@@ -251,7 +251,8 @@ LABEL org.opencontainers.image.title="Paprika" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
-      org.opencontainers.image.created="${CREATED}"
+      org.opencontainers.image.created="${CREATED}" \
+      io.modelcontextprotocol.server.name="io.github.paprikaoss/paprika"
 COPY --link --chmod=0555 --from=sync /out/paprika-sync /app/paprika-sync
 COPY --link --chmod=0555 --from=render /out/paprika-render /app/paprika-render
 COPY --link --chmod=0555 --from=server /out/healthcheck /app/healthcheck

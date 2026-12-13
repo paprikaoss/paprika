@@ -21,7 +21,7 @@ O [`CHANGELOG.md`](CHANGELOG.md) mantém uma seção **Unreleased** (não lança
 Rode a lista inteira no commit que vai receber a tag. Se algum passo falhar, corrija antes de seguir.
 
 1. Confirme que o portão da versão está fechado. Todo item que a ordem de prioridade do backlog coloca antes da versão precisa estar concluído (na 1.0.0, veja o [portão da 1.0](backlog.md#ordem-de-prioridade-portão-da-10-2026-12-09); na v0.1.0 foi o [portão da v0.1.0](backlog.md#ordem-de-prioridade-reconciliada-em-2026-11-28)).
-2. Abra um único PR de versão que mova a seção **Unreleased** do `CHANGELOG.md` (e da [cópia em inglês](../../CHANGELOG.md)) para `## <versão> - <data>` e atualize `version` em todo `package.json` (o `release-image.yml` recusa uma tag cujo `package.json` da raiz diga outra coisa). Adicione o rótulo `ci:full` antes do último push para a CI rodar todos os jobs em vez dos que a mudança seleciona ([CI](ci.md)). Só faça merge com a CI verde.
+2. Abra um único PR de versão que mova a seção **Unreleased** do `CHANGELOG.md` (e da [cópia em inglês](../../CHANGELOG.md)) para `## <versão> - <data>` e atualize `version` em todo `package.json` (o `release-image.yml` recusa uma tag cujo `package.json` da raiz diga outra coisa) e no [`server.json`](../../server.json). Adicione o rótulo `ci:full` antes do último push para a CI rodar todos os jobs em vez dos que a mudança seleciona ([CI](ci.md)). Só faça merge com a CI verde.
 3. Rode `pnpm check` nesse commit, em um checkout limpo (`pnpm install --frozen-lockfile`).
 4. Verifique a paridade de GPU em hardware real. Faça o build do renderizador WASM e do app antes (`pnpm --filter ./apps/web build:wasm` e depois `pnpm build`; sem eles a rodada falha) e então rode `pnpm test:gpu` em uma máquina com adaptador WebGPU de hardware e navegador com janela (a CI não tem nenhum dos dois). Nenhuma cena pode terminar como `gpu-divergent`. Veja como rodar e ler o relatório na [rodada de paridade de GPU](research/gpu-parity-2026-11-28/README.md).
 5. Rode `pnpm test:perf`. Nenhum orçamento com `enforce: true` pode falhar ([desempenho](desempenho.md)).
@@ -54,9 +54,9 @@ git push origin v$VERSION
 
 Crie a release no GitHub a partir dessa tag, usando a seção da versão do `CHANGELOG.md` como notas.
 
-### Imagens Docker
+### Imagens Docker e Official MCP Registry
 
-Enviar a tag dispara o [`release-image.yml`](../../.github/workflows/release-image.yml), que monta a imagem a partir da tag, roda o smoke test, analisa com Trivy e publica no GHCR e no Docker Hub, assinada e com SBOM ([imagens publicadas](docker.md#imagens-publicadas)). Confira que a execução terminou verde e que todas as tags listadas no resumo existem antes de anunciar o lançamento.
+Enviar a tag dispara o [`release-image.yml`](../../.github/workflows/release-image.yml), que monta a imagem a partir da tag, roda o smoke test, analisa com Trivy e publica no GHCR e no Docker Hub, assinada e com SBOM ([imagens publicadas](docker.md#imagens-publicadas)). Assim que a imagem é publicada e verificada, o job `publish-mcp-registry` valida o [`server.json`](../../server.json) e publica `io.github.paprikaoss/paprika` no [Official MCP Registry](https://registry.modelcontextprotocol.io) via GitHub Actions OIDC (verificado pelo rótulo OCI `io.modelcontextprotocol.server.name` no `Dockerfile`). Confira que a execução terminou verde e que todas as tags listadas no resumo existem antes de anunciar o lançamento.
 
 Se a release do GitHub para a tag já existir quando o workflow terminar, ele anexa automaticamente `sbom*.spdx.json`, `digests.txt` e `SHA256SUMS` à release; caso contrário, baixe-os do artefato `paprika-<versão>-image` e anexe-os ao criar a release.
 

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.paprikaoss/paprika",
+  "title": "Paprika",
+  "description": "Local design canvas and MCP server where humans and AI agents draw, lint, and export UI together.",
+  "websiteUrl": "https://paprikaspice.org",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/paprikaoss/paprika/main/docs/en-US/brand/icon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"],
+      "theme": "dark"
+    },
+    {
+      "src": "https://raw.githubusercontent.com/paprikaoss/paprika/main/docs/en-US/brand/icon-light.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"],
+      "theme": "light"
+    }
+  ],
+  "repository": {
+    "url": "https://github.com/paprikaoss/paprika",
+    "source": "github"
+  },
+  "version": "1.1.0",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/paprikaoss/paprika:1.1.0",
+      "runtimeHint": "docker",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://127.0.0.1:4777/mcp"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "-p",
+          "value": "127.0.0.1:4777:4777",
+          "description": "Bind the canvas and MCP server to host loopback port 4777"
+        },
+        {
+          "type": "named",
+          "name": "-v",
+          "value": "paprika-data:/data",
+          "description": "Persist workspaces in a Docker volume"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "PAPRIKA_TOKEN",
+          "description": "Optional bearer token required on /mcp, /api, /ws, and the web app",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/paprikaoss/paprika:1.1.0",
+      "runtimeHint": "docker",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "-v",
+          "value": "paprika-data:/data",
+          "description": "Persist workspaces in a Docker volume"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "valueHint": "subcommand",
+          "value": "mcp",
+          "description": "Run Paprika as a stdio MCP server"
+        },
+        {
+          "type": "named",
+          "name": "--no-ui",
+          "description": "Disable the embedded HTTP canvas listener when running over stdio"
+        }
+      ]
+    }
+  ]
+}

@@ -1,10 +1,17 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -435,5 +442,182 @@ func TestWriteGuardRefusesWithForbidden(t *testing.T) {
 	s.SetWriteGuard(nil)
 	if code, body, _ := httpDo(t, srv, "POST", "/api/ops", nil, `{"ops":[{"op":"create","node":{"type":"rect","id":"r","width":4,"height":4}}]}`); code != 200 {
 		t.Fatalf("unguarded ops: %d %s", code, body)
+	}
+}
+
+func sampleRefPNG(t testing.TB, w, h int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			img.Set(x, y, color.RGBA{R: 31, G: 163, B: 181, A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestPinReferencesHTTPAndMCP(t *testing.T) {
+	s, dbPath := openTemp(t)
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	// Reject SVG / non-image uploads with 415
+	if code, _, _ := httpDo(t, srv, "POST", "/api/pin-references?name=bad.svg", map[string]string{"Content-Type": "image/svg+xml"}, `<svg xmlns="http://www.w3.org/2000/svg"/>`); code != 415 {
+		t.Fatalf("svg upload: want 415, got %d", code)
+	}
+
+	// Upload a valid PNG reference
+	pngBytes := sampleRefPNG(t, 24, 16)
+	req, err := http.NewRequest("POST", srv.URL+"/api/pin-references?workspaceId="+s.DocID()+"&name=ref-hero.png", bytes.NewReader(pngBytes))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "image/png")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 201 {
+		t.Fatalf("upload png: want 201, got %d", resp.StatusCode)
+	}
+	var uploaded struct {
+		Reference PinReference `json:"reference"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&uploaded); err != nil {
+		t.Fatal(err)
+	}
+	if uploaded.Reference.Kind != "image" || uploaded.Reference.Width != 24 || uploaded.Reference.Height != 16 || uploaded.Reference.MIME != "image/png" {
+		t.Fatalf("uploaded reference: %+v", uploaded.Reference)
+	}
+
+	// Serve uploaded PNG with hardened headers
+	getResp, err := http.Get(srv.URL + uploaded.Reference.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer getResp.Body.Close()
+	if getResp.StatusCode != 200 || getResp.Header.Get("Content-Type") != "image/png" || getResp.Header.Get("X-Content-Type-Options") != "nosniff" || getResp.Header.Get("Content-Security-Policy") != "default-src 'none'" {
+		t.Fatalf("serve ref image: status=%d headers=%v", getResp.StatusCode, getResp.Header)
+	}
+
+	// Reject javascript: links
+	if code, _, _ := httpDo(t, srv, "POST", "/api/pins", nil, `{"region":{"x":1,"y":2,"width":10,"height":10},"text":"bad","references":[{"kind":"link","url":"javascript:alert(1)"}]}`); code != 400 {
+		t.Fatalf("javascript url: want 400, got %d", code)
+	}
+
+	// Create pin with uploaded image, inline dataUrl image, and labeled https link
+	inlineDataURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString(sampleRefPNG(t, 8, 8))
+	createBody := fmt.Sprintf(`{"region":{"x":10,"y":20,"width":100,"height":50},"text":"Seguir referências","references":[{"kind":"image","id":%q,"name":"ref-hero.png"},{"kind":"image","name":"inline.png","dataUrl":%q},{"kind":"link","url":"https://stripe.com/pricing","label":"Tabela Stripe"}]}`, uploaded.Reference.ID, inlineDataURL)
+	code, body, _ := httpDo(t, srv, "POST", "/api/pins", nil, createBody)
+	if code != 201 {
+		t.Fatalf("create pin with refs: %d %s", code, body)
+	}
+	var created struct{ Pin Pin }
+	if err := json.Unmarshal([]byte(body), &created); err != nil {
+		t.Fatal(err)
+	}
+	if len(created.Pin.References) != 3 {
+		t.Fatalf("expected 3 references, got %+v", created.Pin.References)
+	}
+	if created.Pin.References[2].Kind != "link" || created.Pin.References[2].Label != "Tabela Stripe" {
+		t.Fatalf("link ref mismatch: %+v", created.Pin.References[2])
+	}
+
+	// MCP list_pins (default compact) and includeImages: true
+	mcp := NewMCP(s, "agent:claude-code", nil)
+	ctx := context.Background()
+	listRes := mcp.CallTool(ctx, "list_pins", jsonv.NewObject("status", "open"), true)
+	if len(listRes.Arr("content")) != 1 {
+		t.Fatalf("default list_pins should not inline images, got %d content items", len(listRes.Arr("content")))
+	}
+	listPins := structuredOf(t, listRes).Arr("pins")
+	if len(listPins) != 1 || len(listPins[0].(*jsonv.Object).Arr("references")) != 3 {
+		t.Fatalf("list_pins missing references: %v", listRes)
+	}
+
+	listImgRes := mcp.CallTool(ctx, "list_pins", jsonv.NewObject("status", "open", "includeImages", true), true)
+	imgCount := 0
+	for _, item := range listImgRes.Arr("content") {
+		if item.(*jsonv.Object).Str("type") == "image" {
+			imgCount++
+		}
+	}
+	if imgCount != 2 {
+		t.Fatalf("list_pins includeImages: want 2 inline images, got %d", imgCount)
+	}
+
+	// MCP wait_for_pins returns references
+	waitRes := mcp.CallTool(ctx, "wait_for_pins", jsonv.NewObject("since", 0.0, "timeoutMs", 100.0), true)
+	waitPins := structuredOf(t, waitRes).Arr("pins")
+	if len(waitPins) != 1 || len(waitPins[0].(*jsonv.Object).Arr("references")) != 3 {
+		t.Fatalf("wait_for_pins missing references: %v", waitRes)
+	}
+
+	// MCP act_on_pin claim automatically attaches inline images
+	claimRes := mcp.CallTool(ctx, "act_on_pin", jsonv.NewObject("action", "claim", "id", created.Pin.ID), true)
+	_ = structuredOf(t, claimRes)
+	claimImgCount := 0
+	for _, item := range claimRes.Arr("content") {
+		if item.(*jsonv.Object).Str("type") == "image" {
+			claimImgCount++
+		}
+	}
+	if claimImgCount != 2 {
+		t.Fatalf("claim pin: want 2 inline images, got %d", claimImgCount)
+	}
+
+	// Survives DB reopen
+	s.Close()
+	s2, err := OpenStore(dbPath, OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	got, err := s2.GetPin(created.Pin.ID)
+	if err != nil || len(got.References) != 3 {
+		t.Fatalf("reopen pin refs: %+v err=%v", got.References, err)
+	}
+	if data, mime, err := s2.GetPinRefImage(uploaded.Reference.ID); err != nil || mime != "image/png" || !bytes.Equal(data, pngBytes) {
+		t.Fatalf("reopen pin ref blob: len=%d mime=%s err=%v", len(data), mime, err)
+	}
+}
+
+func BenchmarkListPinsWithReferences200(b *testing.B) {
+	s, err := OpenStore(filepath.Join(b.TempDir(), "bench.db"), OpenOptions{})
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer s.Close()
+	pngBytes := sampleRefPNG(b, 64, 64)
+	ref, err := s.StorePinRefImage(s.DocID(), "ref.png", pngBytes, "user")
+	if err != nil {
+		b.Fatal(err)
+	}
+	for i := range 200 {
+		if _, err := s.CreatePin(s.DocID(), NewPin{
+			Region: PinRegion{X: float64(i), Y: 0, Width: 80, Height: 40},
+			Text:   fmt.Sprintf("Pin %d com referências", i),
+			References: []NewPinReference{
+				{Kind: "image", ID: ref.ID, Name: "ref.png"},
+				{Kind: "link", URL: "https://example.com/spec", Label: "Spec"},
+			},
+		}, "user"); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		pins, err := s.ListPins(PinFilter{Status: "all"})
+		if err != nil || len(pins) != 200 {
+			b.Fatalf("list: %d %v", len(pins), err)
+		}
 	}
 }

@@ -365,9 +365,9 @@ Humans leave pins on the canvas using the **Comment** tool (`I`), anchored to a 
 
 Only pins addressed to agents are tasks. Pins live in their own SQLite table: they are not canvas nodes, are excluded from exports and undo history, and sync in team mode through the Loro sidecar (pin and reply maps) rather than as document nodes.
 
-- `list_pins` filters by `status` (`open`, the default covering open and claimed; `claimed`; `resolved`; `all`), `to` (`agents`, the default covering any-agent pins plus pins addressed to the caller; `people`; `all`), and optional `pageId`/`workspaceId`, returning pins with `rev`.
+- `list_pins` filters by `status` (`open`, the default covering open and claimed; `claimed`; `resolved`; `all`), `to` (`agents`, the default covering any-agent pins plus pins addressed to the caller; `people`; `all`), and optional `pageId`/`workspaceId`/`includeImages`, returning pins with `rev` and any attached external `references`. Pass `includeImages: true` to also append inline MCP image blocks for attached reference images.
 - `act_on_pin` performs one of four actions:
-  - `action: "claim"` (`{id}`): displays the agent's name and color on the pin. Refused if another agent holds it, if it targets a different agent, or if it is for people (`"resolve"` and `"reanchor"` enforce the same rules).
+  - `action: "claim"` (`{id}`): displays the agent's name and color on the pin and appends inline MCP image blocks for any attached reference images. Refused if another agent holds it, if it targets a different agent, or if it is for people (`"resolve"` and `"reanchor"` enforce the same rules).
   - `action: "reply"` (`{id, text}`): appends a message without closing the pin (allowed on any pin).
   - `action: "resolve"` (`{id, text, nodeId?}`): closes the pin and saves the reply as an agent message on `replies` (the thread; `reply` remains the latest text).
   - `action: "reanchor"` (`{id, nodeId}`): repoints an open or claimed pin to another existing node in the same workspace without resolving it (`"resolve"` does the same when given `nodeId`), updating `region` and `pageId` to match. Use this after a delete-and-recreate redraw leaves a pin with `nodeMissing`.

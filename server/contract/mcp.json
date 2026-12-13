@@ -12000,7 +12000,7 @@
     {
       "name": "list_pins",
       "title": "List pins (requests from the human)",
-      "description": "Lists canvas pins (comments left with the Comment tool, anchored to a nodeId or canvas region) with resolved node/page links and current rev.\n\nBy default returns open and claimed pins addressed to any agent or to this agent (status: open|claimed|resolved|all; to: agents|people|all). Only pins addressed to agents are tasks — call this when the user mentions pins/comments or a write returns openPins, then use act_on_pin (claim -> reply -> resolve/reanchor). Use wait_for_pins to long-poll for new pin activity.",
+      "description": "Lists canvas pins (comments left with the Comment tool, anchored to a nodeId or canvas region) with resolved node/page links, attached external references (images and http(s) links), and current rev.\n\nBy default returns open and claimed pins addressed to any agent or to this agent (status: open|claimed|resolved|all; to: agents|people|all). Pass includeImages: true to also return inline image content blocks for attached reference images. Only pins addressed to agents are tasks — call this when the user mentions pins/comments or a write returns openPins, then use act_on_pin (claim -> reply -> resolve/reanchor). Use wait_for_pins to long-poll for new pin activity.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -12034,6 +12034,10 @@
             "type": "string",
             "minLength": 1,
             "description": "Target workspace ID (defaults to active workspace; does not switch canvas)."
+          },
+          "includeImages": {
+            "type": "boolean",
+            "description": "When true, also append inline image content blocks for any image references attached to the returned pins (default false)."
           }
         },
         "$schema": "http://json-schema.org/draft-07/schema#"
@@ -12209,6 +12213,51 @@
                 },
                 "rev": {
                   "type": "integer"
+                },
+                "references": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "link"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "mime": {
+                        "type": "string"
+                      },
+                      "width": {
+                        "type": "integer"
+                      },
+                      "height": {
+                        "type": "integer"
+                      },
+                      "size": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "url"
+                    ],
+                    "additionalProperties": false
+                  }
                 }
               },
               "required": [
@@ -12484,6 +12533,51 @@
               },
               "rev": {
                 "type": "integer"
+              },
+              "references": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "image",
+                        "link"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "mime": {
+                      "type": "string"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "url"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -12517,7 +12611,7 @@
     {
       "name": "wait_for_pins",
       "title": "Wait for new pins",
-      "description": "Blocks until an open pin for you (any agent or named to you; comments for people never wake it) changed after since (a rev from list_pins or an earlier wait), or timeoutMs passes (max 60000). since 0 returns the open pins at once when there are any. Returns the open pins and the rev to pass next time; timedOut is true when nothing came.",
+      "description": "Blocks until an open pin for you (any agent or named to you; comments for people never wake it) changed after since (a rev from list_pins or an earlier wait), or timeoutMs passes (max 60000). since 0 returns the open pins at once when there are any. Returns the open pins (including any attached external references) and the rev to pass next time; timedOut is true when nothing came.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -12714,6 +12808,51 @@
                 },
                 "rev": {
                   "type": "integer"
+                },
+                "references": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "image",
+                          "link"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "mime": {
+                        "type": "string"
+                      },
+                      "width": {
+                        "type": "integer"
+                      },
+                      "height": {
+                        "type": "integer"
+                      },
+                      "size": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "url"
+                    ],
+                    "additionalProperties": false
+                  }
                 }
               },
               "required": [

@@ -426,6 +426,58 @@ describe("NewPinForm", () => {
     expect(screen.getByRole("button", { name: "Attach" })).toBeInTheDocument();
   });
 
+  it("supports vertical resize handle, inline link form with validation, and image attach/paste", async () => {
+    const user = userEvent.setup();
+    const onAddLink = vi.fn();
+    const onAttachImage = vi.fn(() => Promise.resolve());
+    form({ onAddLink, onAttachImage, maxReferences: 6 });
+
+    expect(screen.getByRole("separator", { name: "Resize comment field" })).toBeInTheDocument();
+
+    // Open inline link form and reject invalid URL
+    await user.click(screen.getByRole("button", { name: "Link" }));
+    await user.type(screen.getByRole("textbox", { name: "Reference URL" }), "javascript:alert(1)");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a valid http:// or https:// URL.");
+    expect(onAddLink).not.toHaveBeenCalled();
+
+    // Valid https URL with optional label
+    await user.clear(screen.getByRole("textbox", { name: "Reference URL" }));
+    await user.type(screen.getByRole("textbox", { name: "Reference URL" }), "https://stripe.com/pricing");
+    await user.type(screen.getByRole("textbox", { name: "Label (optional)" }), "Stripe Pricing");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(onAddLink).toHaveBeenCalledWith({ url: "https://stripe.com/pricing", label: "Stripe Pricing" });
+    expect(screen.queryByTestId("pin-ref-link-form")).toBeNull();
+
+    // Attach image via file input
+    const file = new File([new Uint8Array([137, 80, 78, 71])], "ref.png", { type: "image/png" });
+    await user.upload(screen.getByTestId("pin-ref-file-input"), file);
+    expect(onAttachImage).toHaveBeenCalledWith(file);
+  });
+
+  it("renders attached image and link references in PinCard", () => {
+    const base = pins[1] as PinEntry;
+    card({
+      pin: {
+        ...base,
+        references: [
+          { id: "img-1", kind: "image", name: "ref-hero.png", detail: "1280×720 · 184 KB", url: "/pin-ref/img-1", thumbnailSrc: "/pin-ref/img-1" },
+          { id: "lnk-1", kind: "link", name: "WCAG 2.2", detail: "w3.org/WAI/WCAG22", url: "https://w3.org/WAI/WCAG22" },
+        ],
+      },
+    });
+    const list = screen.getByTestId("pin-card-references");
+    expect(list).toHaveTextContent("References (2)");
+    const imgLink = screen.getByRole("link", { name: "Open ref-hero.png" });
+    expect(imgLink).toHaveAttribute("href", "/pin-ref/img-1");
+    expect(imgLink).toHaveAttribute("target", "_blank");
+    expect(imgLink).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByRole("img", { name: "ref-hero.png" })).toHaveAttribute("src", "/pin-ref/img-1");
+
+    const extLink = screen.getByRole("link", { name: "Open WCAG 2.2" });
+    expect(extLink).toHaveAttribute("href", "https://w3.org/WAI/WCAG22");
+  });
+
   it("renders in pt-BR", async () => {
     await i18n.changeLanguage("pt-BR");
     try {

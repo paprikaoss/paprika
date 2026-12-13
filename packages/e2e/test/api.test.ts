@@ -3152,6 +3152,67 @@ describe("API: MCP", () => {
     for (const id of [forPeople.id, forOther.id, forAny.id]) await fetch(`${srv.url}/api/pins/${id}`, { method: "DELETE" });
   });
 
+  it("pin external references: upload image, attach links, expose in list_pins/wait_for_pins/claim (PAP-A-218)", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    // Minimal 1x1 PNG
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+    const up = await fetch(`${srv.url}/api/pin-references?name=ref-card.png`, {
+      method: "POST",
+      headers: { "content-type": "image/png" },
+      body: png,
+    });
+    expect(up.status).toBe(201);
+    const { reference } = (await up.json()) as { reference: { id: string; kind: string; name: string; url: string; mime: string; width: number; height: number; size: number } };
+    expect(reference).toMatchObject({ kind: "image", name: "ref-card.png", mime: "image/png", width: 1, height: 1, size: png.length });
+
+    const fetchedImg = await fetch(`${srv.url}${reference.url}`);
+    expect(fetchedImg.status).toBe(200);
+    expect(fetchedImg.headers.get("content-type")).toBe("image/png");
+    expect(fetchedImg.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(Buffer.from(await fetchedImg.arrayBuffer())).toEqual(png);
+
+    const badSvg = await fetch(`${srv.url}/api/pin-references?name=x.svg`, {
+      method: "POST",
+      headers: { "content-type": "image/svg+xml" },
+      body: "<svg xmlns='http://www.w3.org/2000/svg'/>",
+    });
+    expect(badSvg.status).toBe(415);
+
+    const created = await fetch(`${srv.url}/api/pins`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        region: { x: 10, y: 20, width: 80, height: 40 },
+        text: "Seguir referências externas",
+        references: [
+          { kind: "image", id: reference.id, name: "ref-card.png" },
+          { kind: "link", url: "https://w3.org/WAI/WCAG22", label: "WCAG 2.2" },
+        ],
+      }),
+    });
+    expect(created.status).toBe(201);
+    const { pin } = (await created.json()) as { pin: { id: string; references: { kind: string; url: string; label?: string; name?: string }[] } };
+    expect(pin.references).toHaveLength(2);
+
+    const listed = (await call(client, "list_pins", {})) as WithStruct;
+    const found = (listed.structuredContent.pins as { id: string; references?: unknown[] }[]).find((p) => p.id === pin.id)!;
+    expect(found.references).toHaveLength(2);
+    expect(listed.content.some((c) => c.type === "image")).toBe(false);
+
+    const listedImg = (await call(client, "list_pins", { includeImages: true })) as WithStruct;
+    expect(listedImg.content.some((c) => c.type === "image")).toBe(true);
+
+    const waited = (await call(client, "wait_for_pins", { since: 0, timeoutMs: 200 })) as WithStruct;
+    const wFound = (waited.structuredContent.pins as { id: string; references?: unknown[] }[]).find((p) => p.id === pin.id)!;
+    expect(wFound.references).toHaveLength(2);
+
+    const claimed = (await call(client, "act_on_pin", { action: "claim", id: pin.id })) as WithStruct;
+    expect((claimed.structuredContent.pin as { references?: unknown[] }).references).toHaveLength(2);
+    expect(claimed.content.some((c) => c.type === "image")).toBe(true);
+
+    await fetch(`${srv.url}/api/pins/${pin.id}`, { method: "DELETE" });
+  });
+
   it("radius aceita um valor ou [tl, tr, br, bl] em frame, rect e image", async () => {
     const c = client;
     expect(textOf(await call(c, "get_design_guide", {}))).toMatch(/\[tl, tr, br, bl\]/);

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Page } from "playwright";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
@@ -7,9 +8,12 @@ import {
   closeSeededCanvas,
   connectAgent,
   openSeededCanvas,
+  repoRoot,
   webDist,
   type CanvasSession,
 } from "./seededCanvas.js";
+
+const fixtureFontsDir = join(repoRoot, "server/internal/server/testdata/fonts");
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -31,7 +35,9 @@ describe.skipIf(!existsSync(webDist))(
     const clients: Client[] = [];
 
     beforeAll(async () => {
-      session = await openSeededCanvas("paprika-text-bounds-");
+      session = await openSeededCanvas("paprika-text-bounds-", {
+        env: { PAPRIKA_FONT_DIRS: fixtureFontsDir, PAPRIKA_WEB_FONTS: "off" },
+      });
       page = session.page;
       agent = await connectAgent(session.url, "e2e-text", clients);
     }, 60_000);
@@ -170,6 +176,85 @@ describe.skipIf(!existsSync(webDist))(
         },
       ];
       await check(nodes, 0.5);
+    });
+
+    it("hug and fixed-width text in non-Inter fonts match Chromium once the font loads (PAP-A-133)", async () => {
+      // Load the exact same local TTF faces into Chromium that the Go server reads via PAPRIKA_FONT_DIRS.
+      const loadFace = async (family: string, file: string, weight: string) => {
+        const b64 = readFileSync(join(fixtureFontsDir, file)).toString("base64");
+        await page.evaluate(
+          async ({ family: f, weight: w, b64: data }) => {
+            const bin = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+            const face = new FontFace(f, bin.buffer, { weight: w, style: "normal" });
+            await face.load();
+            document.fonts.add(face);
+          },
+          { family, weight, b64 },
+        );
+      };
+      await loadFace("Roboto", "Roboto-Regular.ttf", "400");
+      await loadFace("Noto Serif", "NotoSerif-Bold.ttf", "700");
+
+      const nodes = [
+        {
+          type: "text",
+          id: "ni-roboto-narrow",
+          x: 1600,
+          y: 0,
+          text: "iiiiiiiiii",
+          fontFamily: "Roboto, sans-serif",
+          fontSize: 16,
+          fontWeight: 400,
+          lineHeight: 1.4,
+        },
+        {
+          type: "text",
+          id: "ni-roboto-wide",
+          x: 1600,
+          y: 40,
+          text: "WWWWWWWWWW",
+          fontFamily: "Roboto, sans-serif",
+          fontSize: 16,
+          fontWeight: 400,
+          lineHeight: 1.4,
+        },
+        {
+          type: "text",
+          id: "ni-roboto-sample",
+          x: 1600,
+          y: 80,
+          text: "AVAWAY Tolerance · 16px · Roboto",
+          fontFamily: "Roboto, sans-serif",
+          fontSize: 16,
+          fontWeight: 400,
+          letterSpacing: 1,
+          lineHeight: 1.4,
+        },
+        {
+          type: "text",
+          id: "ni-serif-hug",
+          x: 1600,
+          y: 120,
+          text: "Editorial Headline in Noto Serif",
+          fontFamily: "Noto Serif, serif",
+          fontSize: 24,
+          fontWeight: 700,
+          lineHeight: 1.3,
+        },
+        {
+          type: "text",
+          id: "ni-serif-wrap",
+          x: 1600,
+          y: 180,
+          width: 220,
+          text: "Throw in a little spice and see how Noto Serif wraps across lines",
+          fontFamily: "Noto Serif, serif",
+          fontSize: 18,
+          fontWeight: 700,
+          lineHeight: 1.4,
+        },
+      ];
+      await check(nodes, 1.5);
     });
   },
 );

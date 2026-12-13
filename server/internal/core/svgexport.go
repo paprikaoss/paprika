@@ -89,7 +89,11 @@ type Measure struct {
 }
 
 func MeasureFromLayout(doc *Document, rootID string) (Measure, error) {
-	opts := LayoutOptions{}
+	return MeasureFromLayoutWith(doc, rootID, nil)
+}
+
+func MeasureFromLayoutWith(doc *Document, rootID string, fonts FontSet) (Measure, error) {
+	opts := LayoutOptions{Fonts: fonts}
 	if rootID != "" {
 		rootID = PaintRootID(doc, rootID)
 		opts.RootID = rootID

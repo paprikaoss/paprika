@@ -2,7 +2,21 @@ import { variantHidden } from "./component.js";
 import { modeOf, resolvedFontFamily, resolveLength, resolveValue, strokePositionOf } from "./style.js";
 import { contourPathOf, firstPage, ignoresLayout, isContainer, isScene, pageRoots, type Document, type Layout, type Node, type SceneNode, type Size } from "./schema.js";
 import { round4 } from "./num.js";
-import { breakLines, INTER_ASCENT, INTER_DESCENT, matchInterWeight, textFace, type TextFace, type TextStyleAt } from "./textMetrics.js";
+import {
+  breakLines,
+  breakLinesWithMeasurer,
+  INTER_ASCENT,
+  INTER_DESCENT,
+  interCovers,
+  matchInterWeight,
+  textFace,
+  type MeasuredSpanStyle,
+  type TextFace,
+  type TextStyleAt,
+  type TextWidthMeasurer,
+} from "./textMetrics.js";
+
+export type { TextMeasureSpan, TextWidthMeasurer } from "./textMetrics.js";
 
 export interface LayoutBox {
   x: number;
@@ -27,6 +41,7 @@ export interface TextMeasureOptions {
   lineHeight?: number;
   letterSpacing?: number;
   maxWidth?: number;
+  measureWidth?: TextWidthMeasurer;
 }
 
 export function measureText(text: string, fontSize: number, opts: TextMeasureOptions = {}): TextMetrics {
@@ -38,6 +53,7 @@ export interface RichSpan {
   end: number;
   fontSize: number;
   fontWeight: number;
+  italic?: boolean;
 }
 
 export function measureRichText(text: string, fontSize: number, opts: TextMeasureOptions & { runs?: RichSpan[] } = {}): TextMetrics {
@@ -51,7 +67,23 @@ export function measureRichText(text: string, fontSize: number, opts: TextMeasur
     if (!f) faces.set(w, (f = textFace(opts.fontFamily, w)));
     return f;
   };
-  const base: TextStyleAt = { face: faceOf(weight), fontSize };
+  const baseFace = faceOf(weight);
+  if (opts.measureWidth && text.length > 0 && !(baseFace.kind === "inter" && interCovers(text) && !runs.some((r) => r.italic))) {
+    const baseSpan: MeasuredSpanStyle = { fontSize, fontWeight: weight, italic: false };
+    const spanAt = (i: number): MeasuredSpanStyle => {
+      for (const run of runs) {
+        if (i >= run.start && i < run.end) return { fontSize: run.fontSize, fontWeight: run.fontWeight, italic: !!run.italic };
+      }
+      return baseSpan;
+    };
+    const measured = breakLinesWithMeasurer(text, opts.fontFamily, spanAt, letterSpacing, opts.maxWidth, fontSize, opts.measureWidth);
+    if (measured) {
+      let height = 0;
+      for (const line of measured.lines) height += line.maxSize * lineHeight;
+      return { width: round4(measured.width), height: round4(height), lines: measured.lines.length };
+    }
+  }
+  const base: TextStyleAt = { face: baseFace, fontSize };
   const styleAt = (i: number): TextStyleAt => {
     for (const run of runs) if (i >= run.start && i < run.end) return { face: faceOf(run.fontWeight), fontSize: run.fontSize };
     return base;
@@ -171,29 +203,45 @@ function boxAt(x: number, y: number, w: number, h: number, rotation: number): La
 
 type WH = { w: number; h: number };
 
-export function measureTextNode(doc: Document, n: Extract<Node, { type: "text" }>, maxW?: number): TextMetrics {
+interface LayoutCtx {
+  measureWidth: TextWidthMeasurer;
+  cache: Map<string, TextMetrics>;
+}
+
+export function measureTextNode(doc: Document, n: Extract<Node, { type: "text" }>, maxW?: number, measureWidth?: TextWidthMeasurer): TextMetrics {
   const mode = modeOf(doc, n);
   const fs = resolveValue(doc, n.fontSize, mode);
   const fontSize = typeof fs === "number" ? fs : Number.parseFloat(String(fs)) || 16;
   const weight = resolveValue(doc, n.fontWeight, mode);
   const fontWeight = typeof weight === "number" ? weight : 400;
-  const measureOpts = {
+  const measureOpts: TextMeasureOptions = {
     fontFamily: resolvedFontFamily(doc, n.fontFamily, mode),
     fontWeight,
     lineHeight: lengthOr(doc, n.lineHeight, mode, 1.4),
     letterSpacing: lengthOr(doc, n.letterSpacing, mode, 0),
     maxWidth: maxW,
+    measureWidth,
   };
-  const spans = (n.runs ?? []).map((run) => ({
+  const spans: RichSpan[] = (n.runs ?? []).map((run) => ({
     start: run.start,
     end: run.end,
     fontSize: run.fontSize === undefined ? fontSize : lengthOr(doc, run.fontSize, mode, fontSize),
     fontWeight: run.fontWeight === undefined ? fontWeight : typeof run.fontWeight === "number" ? run.fontWeight : lengthOr(doc, run.fontWeight, mode, fontWeight),
+    italic: run.italic,
   }));
   return spans.length ? measureRichText(n.text, fontSize, { ...measureOpts, runs: spans }) : measureText(n.text, fontSize, measureOpts);
 }
 
-function intrinsicText(doc: Document, n: Extract<Node, { type: "text" }>, maxW?: number): WH {
+function intrinsicText(doc: Document, n: Extract<Node, { type: "text" }>, maxW?: number, ctx?: LayoutCtx): WH {
+  if (ctx) {
+    const key = `${n.id}\0${maxW === undefined ? "" : maxW}`;
+    let m = ctx.cache.get(key);
+    if (!m) {
+      m = measureTextNode(doc, n, maxW, ctx.measureWidth);
+      ctx.cache.set(key, m);
+    }
+    return { w: m.width, h: m.height };
+  }
   const m = measureTextNode(doc, n, maxW);
   return { w: m.width, h: m.height };
 }
@@ -261,7 +309,7 @@ function growOf(c: SceneNode, row: boolean): number {
   return "layoutGrow" in c ? (c.layoutGrow ?? 0) : 0;
 }
 
-function preferred(doc: Document, n: Node, hint?: { maxW?: number; maxH?: number } | WH, force?: { w?: number; h?: number }): WH {
+function preferred(doc: Document, n: Node, hint?: { maxW?: number; maxH?: number } | WH, force?: { w?: number; h?: number }, ctx?: LayoutCtx): WH {
   if (n.type === "page" || n.type === "sprite_layer") return { w: 0, h: 0 };
   const maxW = hint && "maxW" in hint ? hint.maxW : hint && "w" in hint ? hint.w : undefined;
   const maxH = hint && "maxH" in hint ? hint.maxH : hint && "h" in hint ? hint.h : undefined;
@@ -270,7 +318,7 @@ function preferred(doc: Document, n: Node, hint?: { maxW?: number; maxH?: number
   const fh = sizeNum(n.height);
   if (n.type === "text") {
     const tw = fw ?? sizedHint.maxW;
-    const t = intrinsicText(doc, n, typeof tw === "number" ? tw : undefined);
+    const t = intrinsicText(doc, n, typeof tw === "number" ? tw : undefined, ctx);
     return { w: fw ?? t.w, h: fh ?? t.h };
   }
   if (n.type === "group") return { w: fw ?? n.width, h: fh ?? n.height };
@@ -282,7 +330,7 @@ function preferred(doc: Document, n: Node, hint?: { maxW?: number; maxH?: number
     const [pt, pr, pb, pl] = padOf(doc, n, n.layout.padding);
     const baseW = force?.w ?? fw ?? (n.width === "fill" ? sizedHint.maxW : undefined);
     const baseH = force?.h ?? fh ?? (n.height === "fill" ? sizedHint.maxH : undefined);
-    const g = gridSizes(doc, n, baseW === undefined ? undefined : Math.max(0, baseW - pl - pr), baseH === undefined ? undefined : Math.max(0, baseH - pt - pb));
+    const g = gridSizes(doc, n, baseW === undefined ? undefined : Math.max(0, baseW - pl - pr), baseH === undefined ? undefined : Math.max(0, baseH - pt - pb), ctx);
     return {
       w: force?.w ?? fw ?? g.width + pl + pr,
       h: force?.h ?? fh ?? g.height + pt + pb,
@@ -296,7 +344,7 @@ function preferred(doc: Document, n: Node, hint?: { maxW?: number; maxH?: number
         maxY = 0;
       for (const c of kids) {
         if (!isScene(c)) continue;
-        const s = preferred(doc, c);
+        const s = preferred(doc, c, undefined, undefined, ctx);
         maxX = Math.max(maxX, c.x + s.w);
         maxY = Math.max(maxY, c.y + s.h);
       }
@@ -307,7 +355,7 @@ function preferred(doc: Document, n: Node, hint?: { maxW?: number; maxH?: number
     const gap = gapOf(doc, n);
     const kids = flowItems(doc, n);
     const row = n.layout.mode === "row";
-    const sizes = kids.map((c) => preferred(doc, c, row ? { maxH: sizedHint.maxH } : { maxW: sizedHint.maxW }));
+    const sizes = kids.map((c) => preferred(doc, c, row ? { maxH: sizedHint.maxH } : { maxW: sizedHint.maxW }, undefined, ctx));
     const wrap = !!n.layout.wrap;
     const baseW = force?.w ?? fw ?? (n.width === "fill" ? sizedHint.maxW : undefined);
     const baseH = force?.h ?? fh ?? (n.height === "fill" ? sizedHint.maxH : undefined);
@@ -326,7 +374,7 @@ function preferred(doc: Document, n: Node, hint?: { maxW?: number; maxH?: number
         const fills = line.filter((k) => kids[k]!.width === "fill").length;
         w = Math.max(0, availW - fixed) / fills;
       } else if (wrap) return;
-      sizes[i] = { w: sizes[i]!.w, h: preferred(doc, c, { maxW: w }, { w }).h };
+      sizes[i] = { w: sizes[i]!.w, h: preferred(doc, c, { maxW: w }, { w }, ctx).h };
     });
     let main = 0;
     let cross = 0;
@@ -367,17 +415,17 @@ interface Place {
   rotation: number;
 }
 
-function placeSized(doc: Document, n: Node, absX: number, absY: number, w: number, h: number, out: Place[]): void {
+function placeSized(doc: Document, n: Node, absX: number, absY: number, w: number, h: number, out: Place[], ctx?: LayoutCtx): void {
   if (n.type === "page" || n.type === "connector") {
-    placeTree(doc, n.id, absX, absY, out);
+    placeTree(doc, n.id, absX, absY, out, undefined, ctx);
     return;
   }
   if (hasFlow(n)) {
-    placeFlowFrame(doc, n, absX, absY, w, h, out);
+    placeFlowFrame(doc, n, absX, absY, w, h, out, ctx);
     return;
   }
   if (hasGrid(n)) {
-    placeGridFrame(doc, n, absX, absY, w, h, out);
+    placeGridFrame(doc, n, absX, absY, w, h, out, ctx);
     return;
   }
   const rotation = n.type === "group" ? 0 : "rotation" in n ? n.rotation : 0;
@@ -388,16 +436,16 @@ function placeSized(doc: Document, n: Node, absX: number, absY: number, w: numbe
       const child = doc.nodes[c];
       if (!child) continue;
       if (child.type === "connector") {
-        placeTree(doc, c, absX, absY, out);
+        placeTree(doc, c, absX, absY, out, undefined, ctx);
         continue;
       }
       if (!isScene(child)) continue;
-      placeTree(doc, c, absX + b + child.x, absY + b + child.y, out, { w, h });
+      placeTree(doc, c, absX + b + child.x, absY + b + child.y, out, { w, h }, ctx);
     }
   }
 }
 
-function placeFlowFrame(doc: Document, n: Extract<Node, { type: "frame" }> & { layout: Layout }, absX: number, absY: number, frameW: number, frameH: number, out: Place[]): void {
+function placeFlowFrame(doc: Document, n: Extract<Node, { type: "frame" }> & { layout: Layout }, absX: number, absY: number, frameW: number, frameH: number, out: Place[], ctx?: LayoutCtx): void {
   const [pt, pr, pb, pl] = padOf(doc, n, n.layout.padding);
   out.push({ id: n.id, x: absX, y: absY, w: frameW, h: frameH, rotation: n.rotation });
 
@@ -407,7 +455,7 @@ function placeFlowFrame(doc: Document, n: Extract<Node, { type: "frame" }> & { l
   const innerH = Math.max(0, frameH - pt - pb);
   const gap = gapOf(doc, n);
   const bases = kids.map((c) => {
-    const p = preferred(doc, c, row ? { maxH: innerH } : { maxW: innerW });
+    const p = preferred(doc, c, row ? { maxH: innerH } : { maxW: innerW }, undefined, ctx);
     return {
       n: c,
       prefW: p.w,
@@ -452,13 +500,13 @@ function placeFlowFrame(doc: Document, n: Extract<Node, { type: "frame" }> & { l
     }
     if (b.n.type === "text") {
       const tw = b.n.width === "fill" || typeof b.n.width === "number" ? w : undefined;
-      const t = intrinsicText(doc, b.n, tw);
+      const t = intrinsicText(doc, b.n, tw, ctx);
       if (b.n.width === "hug") w = t.w + (row ? extra : 0);
       if (b.n.height === "hug" || typeof b.n.height !== "number") h = t.h + (row ? 0 : extra);
     }
     if (b.reflow) {
-      if (b.n.height === "hug") h = preferred(doc, b.n, { maxW: w }, { w }).h + (row ? 0 : extra);
-      if (b.n.width === "hug" && hasFlow(b.n) && b.n.layout.mode === "column") w = preferred(doc, b.n, { maxH: h }, { h }).w + (row ? extra : 0);
+      if (b.n.height === "hug") h = preferred(doc, b.n, { maxW: w }, { w }, ctx).h + (row ? 0 : extra);
+      if (b.n.width === "hug" && hasFlow(b.n) && b.n.layout.mode === "column") w = preferred(doc, b.n, { maxH: h }, { h }, ctx).w + (row ? extra : 0);
     }
     return { n: b.n, w: Math.max(0, w), h: Math.max(0, h) };
   };
@@ -507,7 +555,7 @@ function placeFlowFrame(doc: Document, n: Extract<Node, { type: "frame" }> & { l
       cross += crossCursor;
       const lx = row ? pl + cursor : pl + cross;
       const ly = row ? pt + cross : pt + cursor;
-      placeSized(doc, p.n, absX + lx, absY + ly, p.w, p.h, out);
+      placeSized(doc, p.n, absX + lx, absY + ly, p.w, p.h, out, ctx);
       cursor += (row ? p.w : p.h) + betweenGap;
     }
     crossCursor += lineCross[li]! + gap;
@@ -516,12 +564,12 @@ function placeFlowFrame(doc: Document, n: Extract<Node, { type: "frame" }> & { l
   for (const id of n.children) {
     const child = doc.nodes[id];
     if (!child || !isScene(child) || child.visible === false || variantHidden(doc, child) || child.type === "connector" || !ignoresLayout(child)) continue;
-    placeTree(doc, id, absX + borderInset(doc, n) + child.x, absY + borderInset(doc, n) + child.y, out, { w: frameW, h: frameH });
+    placeTree(doc, id, absX + borderInset(doc, n) + child.x, absY + borderInset(doc, n) + child.y, out, { w: frameW, h: frameH }, ctx);
   }
 
   for (const c of n.children) {
     const child = doc.nodes[c];
-    if (child?.type === "connector") placeTree(doc, c, absX, absY, out);
+    if (child?.type === "connector") placeTree(doc, c, absX, absY, out, undefined, ctx);
   }
 }
 
@@ -738,21 +786,21 @@ interface GridSizes {
   height: number;
 }
 
-function gridItemWidth(doc: Document, c: SceneNode, areaW: number): number {
+function gridItemWidth(doc: Document, c: SceneNode, areaW: number, ctx?: LayoutCtx): number {
   if (typeof c.width === "number") return c.width;
   if (c.width === "fill") return areaW;
-  if (c.type === "text") return intrinsicText(doc, c).w;
-  return preferred(doc, c).w;
+  if (c.type === "text") return intrinsicText(doc, c, undefined, ctx).w;
+  return preferred(doc, c, undefined, undefined, ctx).w;
 }
 
-function gridItemHeight(doc: Document, c: SceneNode, w: number, areaH: number | undefined): number {
+function gridItemHeight(doc: Document, c: SceneNode, w: number, areaH: number | undefined, ctx?: LayoutCtx): number {
   if (typeof c.height === "number") return c.height;
   if (c.height === "fill" && areaH !== undefined) return areaH;
-  if (c.type === "text") return intrinsicText(doc, c, w).h;
-  return preferred(doc, c, { maxW: w }, { w }).h;
+  if (c.type === "text") return intrinsicText(doc, c, w, ctx).h;
+  return preferred(doc, c, { maxW: w }, { w }, ctx).h;
 }
 
-function gridSizes(doc: Document, n: GridFrame, availW: number | undefined, availH: number | undefined): GridSizes {
+function gridSizes(doc: Document, n: GridFrame, availW: number | undefined, availH: number | undefined, ctx?: LayoutCtx): GridSizes {
   const mode = modeOf(doc, n);
   const l = n.layout;
   const gap = gapOf(doc, n);
@@ -767,7 +815,7 @@ function gridSizes(doc: Document, n: GridFrame, availW: number | undefined, avai
     colTracks,
     colGap,
     availW,
-    cells.map((c) => ({ start: c.col, span: c.colSpan, size: typeof c.n.width === "number" ? c.n.width : c.n.type === "text" ? intrinsicText(doc, c.n).w : preferred(doc, c.n).w })),
+    cells.map((c) => ({ start: c.col, span: c.colSpan, size: typeof c.n.width === "number" ? c.n.width : c.n.type === "text" ? intrinsicText(doc, c.n, undefined, ctx).w : preferred(doc, c.n, undefined, undefined, ctx).w })),
   );
   const spanSize = (sizes: number[], start: number, span: number, g: number) => sizes.slice(start, start + span).reduce((s, v) => s + v, 0) + g * (span - 1);
   const rows = sizeTracks(
@@ -775,8 +823,8 @@ function gridSizes(doc: Document, n: GridFrame, availW: number | undefined, avai
     rowGap,
     availH,
     cells.map((c) => {
-      const w = gridItemWidth(doc, c.n, spanSize(cols, c.col, c.colSpan, colGap));
-      return { start: c.row, span: c.rowSpan, size: gridItemHeight(doc, c.n, w, undefined) };
+      const w = gridItemWidth(doc, c.n, spanSize(cols, c.col, c.colSpan, colGap), ctx);
+      return { start: c.row, span: c.rowSpan, size: gridItemHeight(doc, c.n, w, undefined, ctx) };
     }),
   );
   const total = (sizes: number[], g: number) => sizes.reduce((s, v) => s + v, 0) + g * Math.max(0, sizes.length - 1);
@@ -792,12 +840,12 @@ interface GridFrameGeometry {
   colGap: number;
 }
 
-function gridFrameGeometry(doc: Document, n: GridFrame, frameW: number, frameH: number): GridFrameGeometry {
+function gridFrameGeometry(doc: Document, n: GridFrame, frameW: number, frameH: number, ctx?: LayoutCtx): GridFrameGeometry {
   const [pt, pr, pb, pl] = padOf(doc, n, n.layout.padding);
   const innerW = Math.max(0, frameW - pl - pr);
   const innerH = Math.max(0, frameH - pt - pb);
   const definiteH = typeof n.height === "number" || n.height === "fill";
-  const g = gridSizes(doc, n, innerW, definiteH ? innerH : undefined);
+  const g = gridSizes(doc, n, innerW, definiteH ? innerH : undefined, ctx);
   const spare = innerW - g.width;
   let x0 = 0;
   let colGap = g.colGap;
@@ -858,36 +906,36 @@ export function gridGeometry(doc: Document, id: string, size: { width: number; h
   };
 }
 
-function placeGridFrame(doc: Document, n: GridFrame, absX: number, absY: number, frameW: number, frameH: number, out: Place[]): void {
+function placeGridFrame(doc: Document, n: GridFrame, absX: number, absY: number, frameW: number, frameH: number, out: Place[], ctx?: LayoutCtx): void {
   out.push({ id: n.id, x: absX, y: absY, w: frameW, h: frameH, rotation: n.rotation });
-  const { g, pt, pl, colX, rowY, colGap } = gridFrameGeometry(doc, n, frameW, frameH);
+  const { g, pt, pl, colX, rowY, colGap } = gridFrameGeometry(doc, n, frameW, frameH, ctx);
   const align = n.layout.align;
   const offset = (spareCell: number) => (align === "center" ? spareCell / 2 : align === "end" ? spareCell : 0);
   for (const c of g.cells) {
     const areaW = g.cols.slice(c.col, c.col + c.colSpan).reduce((s, v) => s + v, 0) + colGap * (c.colSpan - 1);
     const areaH = g.rows.slice(c.row, c.row + c.rowSpan).reduce((s, v) => s + v, 0) + g.rowGap * (c.rowSpan - 1);
-    const w = Math.max(0, gridItemWidth(doc, c.n, areaW));
-    const h = Math.max(0, gridItemHeight(doc, c.n, w, areaH));
+    const w = Math.max(0, gridItemWidth(doc, c.n, areaW, ctx));
+    const h = Math.max(0, gridItemHeight(doc, c.n, w, areaH, ctx));
     const x = pl + colX[c.col]! + (c.n.width === "fill" ? 0 : offset(areaW - w));
     const y = pt + rowY[c.row]! + (c.n.height === "fill" ? 0 : offset(areaH - h));
-    placeSized(doc, c.n, absX + x, absY + y, w, h, out);
+    placeSized(doc, c.n, absX + x, absY + y, w, h, out, ctx);
   }
   for (const id of n.children) {
     const child = doc.nodes[id];
     if (!child || !isScene(child) || child.visible === false || variantHidden(doc, child) || child.type === "connector" || !ignoresLayout(child)) continue;
-    placeTree(doc, id, absX + borderInset(doc, n) + child.x, absY + borderInset(doc, n) + child.y, out, { w: frameW, h: frameH });
+    placeTree(doc, id, absX + borderInset(doc, n) + child.x, absY + borderInset(doc, n) + child.y, out, { w: frameW, h: frameH }, ctx);
   }
   for (const c of n.children) {
     const child = doc.nodes[c];
-    if (child?.type === "connector") placeTree(doc, c, absX, absY, out);
+    if (child?.type === "connector") placeTree(doc, c, absX, absY, out, undefined, ctx);
   }
 }
 
-function placeTree(doc: Document, id: string, absX: number, absY: number, out: Place[], parentInner?: WH): void {
+function placeTree(doc: Document, id: string, absX: number, absY: number, out: Place[], parentInner?: WH, ctx?: LayoutCtx): void {
   const n = doc.nodes[id];
   if (!n || n.type === "page" || n.type === "sprite_layer") {
     if (n?.type === "page") {
-      for (const c of n.children) placeTree(doc, c, 0, 0, out);
+      for (const c of n.children) placeTree(doc, c, 0, 0, out, undefined, ctx);
     }
     return;
   }
@@ -897,19 +945,19 @@ function placeTree(doc: Document, id: string, absX: number, absY: number, out: P
   }
 
   if (hasFlow(n) || hasGrid(n)) {
-    const pref = preferred(doc, n, parentInner ? { maxW: parentInner.w, maxH: parentInner.h } : undefined);
+    const pref = preferred(doc, n, parentInner ? { maxW: parentInner.w, maxH: parentInner.h } : undefined, undefined, ctx);
     const frameW = sizeNum(n.width) ?? (n.width === "fill" && parentInner ? parentInner.w : pref.w);
     const frameH = sizeNum(n.height) ?? (n.height === "fill" && parentInner ? parentInner.h : pref.h);
-    if (hasGrid(n)) placeGridFrame(doc, n, absX, absY, frameW, frameH, out);
-    else placeFlowFrame(doc, n, absX, absY, frameW, frameH, out);
+    if (hasGrid(n)) placeGridFrame(doc, n, absX, absY, frameW, frameH, out, ctx);
+    else placeFlowFrame(doc, n, absX, absY, frameW, frameH, out, ctx);
     return;
   }
 
-  const pref = preferred(doc, n, parentInner ? { maxW: parentInner.w, maxH: parentInner.h } : undefined);
+  const pref = preferred(doc, n, parentInner ? { maxW: parentInner.w, maxH: parentInner.h } : undefined, undefined, ctx);
   let w = sizeNum(n.width) ?? (n.width === "fill" && parentInner ? parentInner.w : pref.w);
   let h = sizeNum(n.height) ?? (n.height === "fill" && parentInner ? parentInner.h : pref.h);
   if (n.type === "text") {
-    const t = intrinsicText(doc, n, typeof n.width === "number" ? n.width : parentInner?.w);
+    const t = intrinsicText(doc, n, typeof n.width === "number" ? n.width : parentInner?.w, ctx);
     if (n.width === "hug") w = t.w;
     if (n.height === "hug") h = t.h;
   }
@@ -922,11 +970,11 @@ function placeTree(doc: Document, id: string, absX: number, absY: number, out: P
       const child = doc.nodes[c];
       if (!child) continue;
       if (child.type === "connector") {
-        placeTree(doc, c, absX, absY, out);
+        placeTree(doc, c, absX, absY, out, undefined, ctx);
         continue;
       }
       if (!isScene(child)) continue;
-      placeTree(doc, c, absX + b + child.x, absY + b + child.y, out);
+      placeTree(doc, c, absX + b + child.x, absY + b + child.y, out, undefined, ctx);
     }
   }
 }
@@ -934,6 +982,7 @@ function placeTree(doc: Document, id: string, absX: number, absY: number, out: P
 export interface LayoutOptions {
   rootId?: string;
   ids?: readonly string[];
+  measureWidth?: TextWidthMeasurer;
 }
 
 function subtreeIds(doc: Document, rootId: string): Set<string> {
@@ -961,6 +1010,7 @@ function pageIdOf(doc: Document, id: string): string | undefined {
 
 export function layout(doc: Document, opts: LayoutOptions = {}): Record<string, LayoutBox> {
   if (opts.rootId && !doc.nodes[opts.rootId]) throw new Error(`node "${opts.rootId}" does not exist`);
+  const ctx: LayoutCtx | undefined = opts.measureWidth ? { measureWidth: opts.measureWidth, cache: new Map() } : undefined;
   const placed: Place[] = [];
   const pageIds = new Set<string | undefined>();
   if (opts.rootId) pageIds.add(doc.nodes[opts.rootId]?.type === "page" ? opts.rootId : pageIdOf(doc, opts.rootId));
@@ -971,7 +1021,7 @@ export function layout(doc: Document, opts: LayoutOptions = {}): Record<string, 
     for (const id of pageRoots(doc, pageId)) {
       const n = doc.nodes[id];
       if (!n || n.type === "page" || !isScene(n)) continue;
-      placeTree(doc, id, n.x, n.y, placed);
+      placeTree(doc, id, n.x, n.y, placed, undefined, ctx);
     }
   }
 

@@ -1137,7 +1137,17 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 			send(c.Writer, 405, errBody("method not allowed"), "")
 			return
 		}
-		res, err := core.ExportSVG(store.Doc(), c.Query("root"), nil)
+		fonts, cancelFonts := layoutFontsOf(c.Request.Context(), opts.Shot)
+		defer cancelFonts()
+		doc := store.Doc()
+		root := c.Query("root")
+		var measure *core.Measure
+		if fonts != nil {
+			if mLayout, err := core.MeasureFromLayoutWith(doc, root, fonts); err == nil {
+				measure = &mLayout
+			}
+		}
+		res, err := core.ExportSVG(doc, root, measure)
 		if err != nil {
 			logf("erro HTTP: " + err.Error())
 			send(c.Writer, 500, errBody(err.Error()), "")

@@ -1,4 +1,4 @@
-import { lintDocument, type Document, type LintIssue, type Node } from "@paprika/core";
+import { lintDocument, type Document, type LintIssue, type Node, type TextWidthMeasurer } from "@paprika/core";
 
 /** What the panel needs: how many issues (info excluded) and the first `LINT_TOP` of them. */
 export type LintSummary = { count: number; top: LintIssue[] };
@@ -58,8 +58,8 @@ export function applyPatch(doc: Document, patch: DocPatch): Document {
 }
 
 /** `lintDocument` from core, without `info`, and only the first `LINT_TOP` kept. */
-export function summarize(doc: Document): LintSummary {
-  const issues = lintDocument(doc).filter((issue) => issue.severity !== "info");
+export function summarize(doc: Document, measureWidth?: TextWidthMeasurer): LintSummary {
+  const issues = lintDocument(doc, measureWidth ? { measureWidth } : {}).filter((issue) => issue.severity !== "info");
   return { count: issues.length, top: issues.slice(0, LINT_TOP) };
 }
 

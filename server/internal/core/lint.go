@@ -328,6 +328,7 @@ type LintOpts struct {
 	MinFontSize float64
 	Contrast    *[]ContrastPair
 	Inherited   []InheritedDesignSystem
+	Fonts       FontSet
 }
 
 type ContrastPair struct {
@@ -382,7 +383,7 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 	add := func(rule, sev, id, msg string) {
 		issues = append(issues, LintIssue{Rule: rule, Severity: sev, NodeID: id, Message: msg})
 	}
-	boxes := laidOut(doc)
+	boxes := laidOut(doc, opts.Fonts)
 
 	for _, id := range ids {
 		node := GetNode(doc, id)
@@ -540,7 +541,7 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 		}
 	}
 	issues = append(issues, PlacementLint(doc, ids)...)
-	issues = append(issues, layoutLint(doc, ids, boxes)...)
+	issues = append(issues, layoutLint(doc, ids, boxes, opts.Fonts)...)
 	issues = append(issues, gridLint(doc, ids)...)
 	issues = append(issues, geometryLint(doc, ids, boxes)...)
 	issues = append(issues, DesignLint(doc, ids, opts.Inherited)...)
@@ -745,7 +746,7 @@ func containsBox(outer, inner lintBox) bool {
 		inner.y+inner.h <= outer.y+outer.h+lintTouch
 }
 
-func laidOut(doc *Document) map[string]lintBox {
+func laidOut(doc *Document, fonts FontSet) map[string]lintBox {
 	out := map[string]lintBox{}
 	add := func(boxes map[string]LayoutBox) {
 		for id, b := range boxes {
@@ -759,13 +760,13 @@ func laidOut(doc *Document) map[string]lintBox {
 		}
 	}
 	if len(pages) == 0 {
-		if boxes, err := Layout(doc, LayoutOptions{}); err == nil {
+		if boxes, err := Layout(doc, LayoutOptions{Fonts: fonts}); err == nil {
 			add(boxes)
 		}
 		return out
 	}
 	for _, id := range pages {
-		if boxes, err := Layout(doc, LayoutOptions{RootID: id}); err == nil {
+		if boxes, err := Layout(doc, LayoutOptions{RootID: id, Fonts: fonts}); err == nil {
 			add(boxes)
 		}
 	}
@@ -853,7 +854,7 @@ func overflowAxisDetail(axis string, frameDim, strokeTotal, padTotal, needed, av
 	return axis + " (needed " + placeNum(needed) + "px, available " + availDesc + ", +" + placeNum(delta) + "px" + fillHint + ")"
 }
 
-func layoutLint(doc *Document, ids []string, boxes map[string]lintBox) []LintIssue {
+func layoutLint(doc *Document, ids []string, boxes map[string]lintBox, fonts FontSet) []LintIssue {
 	issues := []LintIssue{}
 	reportedHeightOverflow := map[string]bool{}
 	for _, id := range ids {
@@ -953,7 +954,7 @@ func layoutLint(doc *Document, ids []string, boxes map[string]lintBox) []LintIss
 					if txt == "" || strings.Contains(txt, "\n") {
 						continue
 					}
-					m := measureTextNode(doc, child, box.w, true)
+					m := MeasureTextNodeWith(doc, child, box.w, true, fonts)
 					if m.Lines > 1 {
 						wrappedNotes = append(wrappedNotes, `"`+nodeLabel(child, "")+`" wrapped to `+jsString(float64(m.Lines))+" lines")
 					}
@@ -982,11 +983,11 @@ func layoutLint(doc *Document, ids []string, boxes map[string]lintBox) []LintIss
 			Message: mode + " children leave \"" + nodeLabel(node, "") + "\" (" + placeNum(frame.w) + "×" + placeNum(frame.h) + ") on " + strings.Join(axisDetails, " and ") + ": " + shown + wrapSuffix,
 		})
 	}
-	issues = append(issues, textClipLint(doc, ids, boxes, reportedHeightOverflow)...)
+	issues = append(issues, textClipLint(doc, ids, boxes, reportedHeightOverflow, fonts)...)
 	return issues
 }
 
-func textClipLint(doc *Document, ids []string, boxes map[string]lintBox, reportedHeightOverflow map[string]bool) []LintIssue {
+func textClipLint(doc *Document, ids []string, boxes map[string]lintBox, reportedHeightOverflow map[string]bool, fonts FontSet) []LintIssue {
 	issues := []LintIssue{}
 	for _, id := range ids {
 		if reportedHeightOverflow[id] {
@@ -1025,7 +1026,7 @@ func textClipLint(doc *Document, ids []string, boxes map[string]lintBox, reporte
 		if clipper == nil {
 			continue
 		}
-		m := measureTextNode(doc, node, box.w, true)
+		m := MeasureTextNodeWith(doc, node, box.w, true, fonts)
 		if m.Lines <= 1 {
 			continue
 		}

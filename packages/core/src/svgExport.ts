@@ -26,7 +26,7 @@ import {
   LINK_UNDERLINE_THICKNESS,
 } from "./style.js";
 import { shapePadding } from "./diagram.js";
-import { layout } from "./layout.js";
+import { layout, type TextWidthMeasurer } from "./layout.js";
 import { formatSvgNumber as f, roundedRectD } from "./pathOutline.js";
 import { piecesInRange } from "./textRuns.js";
 import { svgBackdrop, svgBoxShadows, svgLayerFilter } from "./svgEffects.js";
@@ -118,9 +118,9 @@ export const MEASURE_SCRIPT = `(() => {
   return { boxes, lines };
 })()`;
 
-export function measureFromLayout(doc: Document, rootId?: string): Measure {
+export function measureFromLayout(doc: Document, rootId?: string, measureWidth?: TextWidthMeasurer): Measure {
   if (rootId) rootId = paintRootId(doc, rootId);
-  const laid = layout(doc, rootId ? { rootId } : {});
+  const laid = layout(doc, { ...(rootId ? { rootId } : {}), ...(measureWidth ? { measureWidth } : {}) });
   const node = rootId ? doc.nodes[rootId] : undefined;
   if (rootId && !node) throw new Error(`node "${rootId}" does not exist`);
   const page = node ? (node.type === "page" ? node : undefined) : firstPage(doc);
@@ -159,7 +159,7 @@ function paint(doc: Document, v: string | undefined, mode: string | undefined, w
 
 export function exportSVG(
   doc: Document,
-  opts: { rootId?: string; measure?: Measure } = {},
+  opts: { rootId?: string; measure?: Measure; measureWidth?: TextWidthMeasurer } = {},
 ): { svg: string; width: number; height: number; warnings: string[] } {
   const warnings: string[] = [];
   const warn = (w: string) => {
@@ -171,7 +171,7 @@ export function exportSVG(
   const single = node && node.type !== "page" ? node : undefined;
   const roots = single ? [single.id] : pageRoots(doc, page?.id);
   const cb = single ? undefined : canvasBounds(doc, page?.id);
-  const measure = opts.measure ?? measureFromLayout(doc, opts.rootId);
+  const measure = opts.measure ?? measureFromLayout(doc, opts.rootId, opts.measureWidth);
   const measured = measure.boxes;
   const boxes = new Map<string, Box>();
 

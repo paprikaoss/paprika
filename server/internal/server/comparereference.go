@@ -242,7 +242,9 @@ func (m *MCP) compareReference(ctx context.Context, a *jsonv.Object, head Worksp
 	}
 	fw, fh := float64(pw)/scale, float64(ph)/scale
 
-	nodes := compareNodes(renderDoc, rootID)
+	fonts, cancelFonts := layoutFontsOf(ctx, m.shot)
+	defer cancelFonts()
+	nodes := compareNodes(renderDoc, rootID, fonts)
 
 	x, y, w, h := fitPlacement(fw, fh, float64(info.width), float64(info.height))
 	in := vision.CompareInput{
@@ -310,8 +312,8 @@ func (m *MCP) compareReference(ctx context.Context, a *jsonv.Object, head Worksp
 
 func round3(v float64) float64 { return math.Round(v*1000) / 1000 }
 
-func compareNodes(d *core.Document, rootID string) []vision.NodeBox {
-	boxes, err := core.Layout(d, core.LayoutOptions{RootID: rootID})
+func compareNodes(d *core.Document, rootID string, fonts core.FontSet) []vision.NodeBox {
+	boxes, err := core.Layout(d, core.LayoutOptions{RootID: rootID, Fonts: fonts})
 	if err != nil {
 		return nil
 	}

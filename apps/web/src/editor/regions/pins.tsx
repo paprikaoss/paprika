@@ -1,6 +1,7 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
 import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
-import { layout, type Document } from "@paprika/core";
+import { layout, type Document, type TextWidthMeasurer } from "@paprika/core";
+import { createBrowserTextMeasurer } from "@/lib/browser-text-metrics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NewPinForm, PinCard, PinsPanel, type NewPinInput, type PinRecipientGroup, type PinTarget } from "@/components/frontends/pins";
@@ -56,11 +57,11 @@ export function usePinsHeader() {
  * The box of a node in canvas coordinates, from the layout of `@paprika/core` (the old app measures the node's element; this is the same box).
  * Falls back to the node's own numbers when the layout has none.
  */
-function nodeRegion(doc: Document, nodeId: string): PinRegion {
+function nodeRegion(doc: Document, nodeId: string, measureWidth?: TextWidthMeasurer): PinRegion {
   const node = doc.nodes[nodeId] as { x?: number; y?: number; width?: unknown; height?: unknown } | undefined;
   let top = doc.nodes[nodeId];
   while (top?.parentId && doc.nodes[top.parentId]?.type !== "page") top = doc.nodes[top.parentId];
-  const box = top ? layout(doc, { rootId: top.id })[nodeId] : undefined;
+  const box = top ? layout(doc, { rootId: top.id, measureWidth })[nodeId] : undefined;
   const round = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.round(value) : 0);
   if (box) return { x: round(box.x), y: round(box.y), width: Math.max(0, round(box.width)), height: Math.max(0, round(box.height)) };
   return { x: round(node?.x), y: round(node?.y), width: Math.max(0, round(node?.width)), height: Math.max(0, round(node?.height)) };
@@ -87,6 +88,7 @@ function NewPin({ docId }: { docId: string }) {
   const actions = usePinActions(docId);
   const recipients = useRecipientGroups(usePinPeople(), pins);
   const exists = useLive((s) => (nodeId ? Boolean(s.doc?.nodes[nodeId]) : false));
+  const textMeasurer = useMemo(() => createBrowserTextMeasurer(), []);
   const number = useMemo(() => pins.reduce((max, pin) => Math.max(max, pin.n), 0) + 1, [pins]);
   const [pendingRefs, setPendingRefs] = useState<ServerPinReference[]>([]);
   const formKey = area ? `${area.x},${area.y},${area.width},${area.height}` : (nodeId ?? "");
@@ -134,12 +136,12 @@ function NewPin({ docId }: { docId: string }) {
         return;
       }
       if (!doc || !nodeId || !doc.nodes[nodeId]) throw new Error(t("app.collab.pins.nodeGone"));
-      const pin = await actions.create({ workspaceId: docId, pageId: pageOfNode(doc, nodeId), nodeId, region: point?.region ?? nodeRegion(doc, nodeId), text: input.text, to: input.recipient, references });
+      const pin = await actions.create({ workspaceId: docId, pageId: pageOfNode(doc, nodeId), nodeId, region: point?.region ?? nodeRegion(doc, nodeId, textMeasurer.measureWidth), text: input.text, to: input.recipient, references });
       setPendingRefs([]);
       setTool("select");
       setPin(pin.id);
     },
-    [actions, area, client, docId, nodeId, pageId, pendingRefs, point, setPin, setTool, t],
+    [actions, area, client, docId, nodeId, pageId, pendingRefs, point, setPin, setTool, t, textMeasurer],
   );
   if (!area && (!nodeId || !exists)) return null;
   const target: PinTarget = area ? { kind: "area", width: area.width, height: area.height } : { kind: "node", name: name || (nodeId as string) };

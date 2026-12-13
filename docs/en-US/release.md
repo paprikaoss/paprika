@@ -72,12 +72,12 @@ It produces versioned packages for three platforms:
 - macOS: `.dmg` for Apple Silicon and `.dmg` for Intel
 - Windows: NSIS installer (`-setup.exe`, x64)
 
-Each package runs a smoke test on its own OS (Linux runs under Xvfb): a fresh install waits for the first setup, the bundled server reports the release version, and killing the app leaves no server behind. On a tag push, the `finalize` job builds a unified `SHA256SUMS` + SPDX SBOM (`desktop-sbom.spdx.json`), signs `SHA256SUMS` keyless with Sigstore (`SHA256SUMS.bundle`), and creates a GitHub build provenance attestation.
+Each package runs a smoke test on its own OS (Linux runs under Xvfb): a fresh install waits for the first setup, the bundled server reports the release version, and killing the app leaves no server behind. On a tag push, the `finalize` job builds a unified `SHA256SUMS` + SPDX SBOM (`sbom-desktop.spdx.json`), signs both keyless with Sigstore (`SHA256SUMS.sigstore.json` and `sbom-desktop.spdx.json.sigstore.json`), and creates a GitHub SLSA build provenance attestation exported alongside the bundles as `paprika-desktop-<version>.intoto.jsonl`.
 
-The workflow does not publish anything on its own. Download the finalized artifacts from the tag's run and attach the packages, `SHA256SUMS`, `SHA256SUMS.bundle`, and `desktop-sbom.spdx.json` to the GitHub release. Users can verify downloaded packages before opening them:
+The workflow does not publish anything on its own. Download the finalized artifacts from the tag's run and attach the packages, `SHA256SUMS`, `SHA256SUMS.sigstore.json`, `sbom-desktop.spdx.json`, `sbom-desktop.spdx.json.sigstore.json`, and `paprika-desktop-<version>.intoto.jsonl` to the GitHub release. Users can verify downloaded packages before opening them:
 
 ```bash
-cosign verify-blob SHA256SUMS --bundle SHA256SUMS.bundle \
+cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
   --certificate-identity-regexp '^https://github\.com/paprikaoss/paprika/\.github/workflows/release-desktop\.yml@refs/tags/v.+$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 sha256sum -c --ignore-missing SHA256SUMS

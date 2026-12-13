@@ -72,12 +72,12 @@ Ele gera pacotes com a versão do lançamento para três plataformas:
 - macOS: `.dmg` para Apple Silicon e `.dmg` para Intel
 - Windows: instalador NSIS (`-setup.exe`, x64)
 
-Cada pacote passa por um smoke test no próprio sistema (no Linux, sob Xvfb): uma instalação nova aguarda a primeira configuração, o servidor empacotado informa a versão do lançamento e matar o app não deixa servidor para trás. Em um push de tag, o job `finalize` gera `SHA256SUMS` unificado + SBOM SPDX (`desktop-sbom.spdx.json`), assina `SHA256SUMS` sem chave com Sigstore (`SHA256SUMS.bundle`) e cria um attestation de proveniência de build no GitHub.
+Cada pacote passa por um smoke test no próprio sistema (no Linux, sob Xvfb): uma instalação nova aguarda a primeira configuração, o servidor empacotado informa a versão do lançamento e matar o app não deixa servidor para trás. Em um push de tag, o job `finalize` gera `SHA256SUMS` unificado + SBOM SPDX (`sbom-desktop.spdx.json`), assina ambos sem chave com Sigstore (`SHA256SUMS.sigstore.json` e `sbom-desktop.spdx.json.sigstore.json`) e cria um attestation SLSA de proveniência de build no GitHub exportado junto aos pacotes como `paprika-desktop-<versão>.intoto.jsonl`.
 
-O workflow não publica nada sozinho. Baixe os artefatos finalizados da execução da tag e anexe os pacotes, `SHA256SUMS`, `SHA256SUMS.bundle` e `desktop-sbom.spdx.json` à release do GitHub. Quem baixar os pacotes pode verificá-los antes de abrir:
+O workflow não publica nada sozinho. Baixe os artefatos finalizados da execução da tag e anexe os pacotes, `SHA256SUMS`, `SHA256SUMS.sigstore.json`, `sbom-desktop.spdx.json`, `sbom-desktop.spdx.json.sigstore.json` e `paprika-desktop-<versão>.intoto.jsonl` à release do GitHub. Quem baixar os pacotes pode verificá-los antes de abrir:
 
 ```bash
-cosign verify-blob SHA256SUMS --bundle SHA256SUMS.bundle \
+cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
   --certificate-identity-regexp '^https://github\.com/paprikaoss/paprika/\.github/workflows/release-desktop\.yml@refs/tags/v.+$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 sha256sum -c --ignore-missing SHA256SUMS

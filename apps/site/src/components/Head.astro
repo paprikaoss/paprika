@@ -55,7 +55,10 @@ const locale = (l: string) => (l === "pt-BR" ? "pt_BR" : "en_US");
 <meta name="twitter:title" content={title} />
 <meta name="twitter:description" content={description} />
 <meta name="theme-color" content={themeColor} />
+<link rel="icon" href={asset("favicon.ico")} sizes="48x48" />
+<link rel="icon" href={asset("favicon-96x96.png")} type="image/png" sizes="96x96" />
 <link rel="icon" href={icon} type="image/svg+xml" />
+<link rel="apple-touch-icon" href={asset("apple-touch-icon.png")} sizes="180x180" />
 <link rel="preload" href={asset(`fonts/${PRELOAD}`)} as="font" type="font/woff2" crossorigin />
 <style is:inline set:html={fonts} />
 {jsonLd.length > 0 && <script is:inline type="application/ld+json" set:html={graph(jsonLd)} />}

@@ -131,9 +131,112 @@ describe("lint that points at what matters", () => {
     const hit = lintDocument(doc).filter((i) => i.rule === "layout-overflow");
     expect(hit).toHaveLength(1);
     expect(hit[0]).toMatchObject({ nodeId: "board", severity: "warning" });
-    expect(hit[0]!.message).toContain("row children leave \"Board\"");
-    expect(hit[0]!.message).toContain("on width: C");
+    expect(hit[0]!.message).toContain('row children leave "Board" (1000×80) on width (needed 1232px, available 1000px, +232px): C');
     expect(lintDocument(doc).some((i) => i.rule === "hug-was-meant")).toBe(false);
+  });
+
+  it("reports exact px deltas, stroke and padding deductions, and border-box fill hint on layout-overflow (PAP-A-215)", () => {
+    const doc = draw([
+      {
+        type: "frame",
+        id: "val-row",
+        name: "Val Row",
+        width: 268,
+        height: 40,
+        fill: "#ffffff",
+        stroke: { color: "#111111", width: 1 },
+        layout: { mode: "row", padding: [0, 16, 0, 16], gap: 8 },
+        children: [
+          { type: "rect", id: "main", name: "Main", width: 200, height: 24, fill: "#111111" },
+          { type: "rect", id: "sub", name: "Sub", width: 60, height: 24, fill: "#111111" },
+        ],
+      },
+      {
+        type: "frame",
+        id: "card",
+        name: "Card",
+        x: 400,
+        y: 0,
+        width: 1120,
+        height: 200,
+        fill: "#ffffff",
+        stroke: { color: "#111111", width: 1 },
+        layout: { mode: "column" },
+        children: [{ type: "rect", id: "inner", name: "Inner", width: 1120, height: 100, fill: "#111111" }],
+      },
+    ]);
+    const hits = lintDocument(doc).filter((i) => i.rule === "layout-overflow");
+    const rowHit = hits.find((i) => i.nodeId === "val-row");
+    const cardHit = hits.find((i) => i.nodeId === "card");
+    expect(rowHit?.message).toBe(
+      'row children leave "Val Row" (268×40) on width (needed 268px, available 234px (268 - 2px stroke - 32px padding), +34px): Sub',
+    );
+    expect(cardHit?.message).toBe(
+      'column children leave "Card" (1120×200) on width (needed 1120px, available 1118px (1120 - 2px stroke), +2px; use "fill" to account for border-box stroke): Inner',
+    );
+  });
+
+  it("flags unexpected text wrapping inside fixed-height clip: true containers (PAP-A-215)", () => {
+    const doc = draw([
+      {
+        type: "frame",
+        id: "pill-hug",
+        name: "Badge Row",
+        width: 120,
+        height: 24,
+        clip: true,
+        fill: "#ffffff",
+        layout: { mode: "row" },
+        children: [
+          {
+            type: "text",
+            id: "lbl-hug",
+            name: "Label",
+            text: "Very long status label that wraps",
+            width: "fill",
+            height: "hug",
+            fontSize: 14,
+            color: "#111111",
+          },
+        ],
+      },
+      {
+        type: "frame",
+        id: "pill-fixed",
+        name: "Clamped Row",
+        x: 200,
+        y: 0,
+        width: 120,
+        height: 24,
+        clip: true,
+        fill: "#ffffff",
+        layout: { mode: "row" },
+        children: [
+          {
+            type: "text",
+            id: "lbl-fixed",
+            name: "Clamped",
+            text: "Very long status label that wraps",
+            width: "fill",
+            height: 24,
+            fontSize: 14,
+            color: "#111111",
+          },
+        ],
+      },
+    ]);
+    const issues = lintDocument(doc);
+    const overflow = issues.find((i) => i.rule === "layout-overflow" && i.nodeId === "pill-hug");
+    expect(overflow?.message).toContain('"Label" wrapped to');
+    expect(overflow?.message).toContain("inside clip: true");
+    // Direct parent layout-overflow avoids a duplicate text-clip warning on lbl-hug.
+    expect(issues.some((i) => i.rule === "text-clip" && i.nodeId === "lbl-hug")).toBe(false);
+
+    // Fixed-height text clamped inside clip: true does not trigger layout-overflow, so text-clip catches it.
+    expect(issues.some((i) => i.rule === "layout-overflow" && i.nodeId === "pill-fixed")).toBe(false);
+    const clip = issues.find((i) => i.rule === "text-clip" && i.nodeId === "lbl-fixed");
+    expect(clip?.severity).toBe("warning");
+    expect(clip?.message).toMatch(/text "Clamped" wrapped to \d+ lines inside fixed-height "Clamped Row" with clip: true \(needed \d+(?:\.\d+)?px, available 24px, \+\d+(?:\.\d+)?px\)/);
   });
 
   it("flags a default 100×100 layout frame whose children leave the box", () => {

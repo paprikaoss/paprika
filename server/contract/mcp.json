@@ -11561,7 +11561,7 @@
     {
       "name": "duplicate_nodes",
       "title": "Duplicate nodes",
-      "description": "Duplicates nodes with their entire subtrees in one atomic undo step.\n\nDefaults to placing copies right of the source (gap 80); pass offset, place (\"free\"/\"below\"/\"right\"/{near,side}/\"none\"), parentId, scale (scales geometry, text, strokes, spacing, instances), and props (e.g. {mode: \"dark\"} for side-by-side themes). Preserves component instances and internal connectors. Use repeat_nodes for radial/linear/grid arrays of one node.",
+      "description": "Duplicates nodes with their entire subtrees in one atomic undo step.\n\nDefaults to placing copies right of the source (gap 80); pass offset, place (\"free\"/\"below\"/\"right\"/{near,side}/\"none\"), parentId, scale (scales geometry, text, strokes, spacing, instances), and props (e.g. {mode: \"dark\"} for side-by-side themes). Preserves component instances and internal connectors. For large subtrees (e.g. 100+ node App Shells), pass compact: true (omits full ids/created lists and keeps only duplicated roots in map, plus totalCreated) and optionally mapDepth or mapNames (case-insensitive substring filter returning matched nodes with {id, sourceId, name, type, parentId}) to keep the response small. Use repeat_nodes for radial/linear/grid arrays of one node.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -11599,6 +11599,26 @@
               "type": "string"
             },
             "additionalProperties": {}
+          },
+          "compact": {
+            "description": "When true, omit full ids and created arrays, include totalCreated, and limit map to duplicated roots (plus nodes matched by mapDepth/mapNames). Ideal when cloning large 100+ node subtrees.",
+            "type": "boolean"
+          },
+          "mapDepth": {
+            "description": "Optional max subtree depth from each duplicated root included in map (0 = roots only, 1 = roots and direct children). Also populates matched.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 50
+          },
+          "mapNames": {
+            "description": "Optional case-insensitive substring filters on cloned node names included in map and matched (duplicated roots are always kept in map).",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           "historyLabel": {
             "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
@@ -11763,6 +11783,44 @@
               "additionalProperties": false
             }
           },
+          "matched": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "sourceId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "parentId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "sourceId",
+                "name",
+                "type",
+                "parentId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totalCreated": {
+            "type": "integer",
+            "minimum": 0
+          },
           "version": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -11808,9 +11866,7 @@
         "required": [
           "copies",
           "map",
-          "ids",
           "roots",
-          "created",
           "version",
           "workspaceId",
           "workspaceName"

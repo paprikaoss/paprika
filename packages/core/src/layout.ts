@@ -111,6 +111,20 @@ function borderInset(doc: Document, n: Node): number {
   return Math.max(0, resolveLength(doc, n.stroke.width, modeOf(doc, n)) ?? 0);
 }
 
+/** Frame inside-stroke and raw layout padding (without stroke folded in), used by lint overflow breakdowns. */
+export function frameInsets(
+  doc: Document,
+  n: Extract<Node, { type: "frame" }>,
+): { border: number; padT: number; padR: number; padB: number; padL: number } {
+  const mode = modeOf(doc, n);
+  const border = borderInset(doc, n);
+  const p = n.layout?.padding;
+  const one = (v: number | string | undefined) => (v === undefined ? 0 : Math.max(0, lengthOr(doc, v, mode, 0)));
+  if (Array.isArray(p)) return { border, padT: one(p[0]), padR: one(p[1]), padB: one(p[2]), padL: one(p[3]) };
+  const pad = one(p);
+  return { border, padT: pad, padR: pad, padB: pad, padL: pad };
+}
+
 function padOf(doc: Document, n: Extract<Node, { type: "frame" }>, p: Layout["padding"]): [number, number, number, number] {
   const mode = modeOf(doc, n);
   const b = borderInset(doc, n);
@@ -157,7 +171,7 @@ function boxAt(x: number, y: number, w: number, h: number, rotation: number): La
 
 type WH = { w: number; h: number };
 
-function intrinsicText(doc: Document, n: Extract<Node, { type: "text" }>, maxW?: number): WH {
+export function measureTextNode(doc: Document, n: Extract<Node, { type: "text" }>, maxW?: number): TextMetrics {
   const mode = modeOf(doc, n);
   const fs = resolveValue(doc, n.fontSize, mode);
   const fontSize = typeof fs === "number" ? fs : Number.parseFloat(String(fs)) || 16;
@@ -176,7 +190,11 @@ function intrinsicText(doc: Document, n: Extract<Node, { type: "text" }>, maxW?:
     fontSize: run.fontSize === undefined ? fontSize : lengthOr(doc, run.fontSize, mode, fontSize),
     fontWeight: run.fontWeight === undefined ? fontWeight : typeof run.fontWeight === "number" ? run.fontWeight : lengthOr(doc, run.fontWeight, mode, fontWeight),
   }));
-  const m = spans.length ? measureRichText(n.text, fontSize, { ...measureOpts, runs: spans }) : measureText(n.text, fontSize, measureOpts);
+  return spans.length ? measureRichText(n.text, fontSize, { ...measureOpts, runs: spans }) : measureText(n.text, fontSize, measureOpts);
+}
+
+function intrinsicText(doc: Document, n: Extract<Node, { type: "text" }>, maxW?: number): WH {
+  const m = measureTextNode(doc, n, maxW);
   return { w: m.width, h: m.height };
 }
 

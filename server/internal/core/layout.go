@@ -110,6 +110,29 @@ func borderInset(doc *Document, n *Node) float64 {
 	return 0
 }
 
+func frameInsets(doc *Document, n *Node) (border, padT, padR, padB, padL float64) {
+	border = borderInset(doc, n)
+	lay := n.Obj("layout")
+	if lay == nil {
+		return border, 0, 0, 0, 0
+	}
+	mode := ModeOf(doc, n)
+	one := func(v any) float64 {
+		if f, ok := ResolveLength(doc, v, mode); ok {
+			return math.Max(0, f)
+		}
+		return 0
+	}
+	if v, ok := lay.Get("padding"); ok {
+		if arr, is := v.([]any); is && len(arr) == 4 {
+			return border, one(arr[0]), one(arr[1]), one(arr[2]), one(arr[3])
+		}
+		p := one(v)
+		return border, p, p, p, p
+	}
+	return border, 0, 0, 0, 0
+}
+
 func padOf(doc *Document, n *Node) (t, r, b, l float64) {
 	lay := n.Obj("layout")
 	if lay == nil {
@@ -192,7 +215,7 @@ func boxAt(x, y, w, h, rotation float64) LayoutBox {
 
 type wh struct{ w, h float64 }
 
-func intrinsicText(doc *Document, n *Node, maxW float64, hasMax bool) wh {
+func measureTextNode(doc *Document, n *Node, maxW float64, hasMax bool) TextMetrics {
 	mode := ModeOf(doc, n)
 	fsRaw, _ := n.Get("fontSize")
 	fs := ResolveValue(doc, fsRaw, mode)
@@ -220,12 +243,14 @@ func intrinsicText(doc *Document, n *Node, maxW float64, hasMax bool) wh {
 	spans := richSpans(doc, n, fontSize, weight)
 	ff, _ := n.Get("fontFamily")
 	family := ResolvedFontFamily(doc, ff, mode)
-	var m TextMetrics
 	if len(spans) > 0 {
-		m = MeasureRichFamily(n.Str("text"), family, fontSize, weight, lh, ls, maxW, hasMax, spans)
-	} else {
-		m = MeasureTextFamily(n.Str("text"), family, fontSize, weight, lh, ls, maxW, hasMax)
+		return MeasureRichFamily(n.Str("text"), family, fontSize, weight, lh, ls, maxW, hasMax, spans)
 	}
+	return MeasureTextFamily(n.Str("text"), family, fontSize, weight, lh, ls, maxW, hasMax)
+}
+
+func intrinsicText(doc *Document, n *Node, maxW float64, hasMax bool) wh {
+	m := measureTextNode(doc, n, maxW, hasMax)
 	return wh{m.Width, m.Height}
 }
 

@@ -2829,6 +2829,9 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		z.Field{Name: "parentId", Schema: z.Optional(z.Nullable(z.String()))},
 		z.Field{Name: "scale", Schema: z.Optional(z.Number().Min(0.01).Max(100))},
 		z.Field{Name: "props", Schema: z.Optional(z.Record(z.String(), z.Unknown()))},
+		z.Field{Name: "compact", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "mapDepth", Schema: z.Optional(z.Int().Min(0).Max(50))},
+		z.Field{Name: "mapNames", Schema: z.Optional(z.Array(z.String().Min(1)).Min(1).Max(100))},
 		z.Field{Name: "place", Schema: placeSchema},
 		label(), batch(), workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
@@ -2840,11 +2843,47 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		if err != nil {
 			return nil, err
 		}
-		r, wrote, err := shapedWrite(a, plan.Ops, labelOr(a, "duplicate "+count(len(plan.Copies))+" node(s)"), "copies", jsonv.FromGo(plan.Copies), "map", plan.Map)
+		compact := a.Bool("compact")
+		hasDepth := a.Has("mapDepth")
+		maxDepth := int(a.Num("mapDepth"))
+		mapNames := a.Strings("mapNames")
+		if !compact && !hasDepth && len(mapNames) == 0 {
+			r, wrote, err := shapedWrite(a, plan.Ops, labelOr(a, "duplicate "+count(len(plan.Copies))+" node(s)"), "copies", jsonv.FromGo(plan.Copies), "map", plan.Map)
+			if err != nil {
+				return nil, err
+			}
+			appendOverlap(r, wrote)
+			return r, nil
+		}
+		resApply, head, err := applyHere(a, plan.Ops, labelOr(a, "duplicate "+count(len(plan.Copies))+" node(s)"))
 		if err != nil {
 			return nil, err
 		}
-		appendOverlap(r, wrote)
+		filteredMap, matched := filterDuplicateMap(head.Doc, plan, compact, hasDepth, maxDepth, mapNames)
+		if !compact {
+			out := jsonv.NewObject("copies", jsonv.FromGo(plan.Copies), "map", filteredMap)
+			if matched != nil {
+				out.Set("matched", matched)
+			}
+			out.Set("created", []any{})
+			out.Set("version", float64(head.Version))
+			stamp(out, head)
+			r := resultWithRoots(out, head.Doc, resApply.Created)
+			appendOverlap(r, head.Doc)
+			return r, nil
+		}
+		_, roots, _, lines := createdShape(head.Doc, resApply.Created)
+		out := jsonv.NewObject("copies", jsonv.FromGo(plan.Copies), "map", filteredMap, "roots", roots, "totalCreated", float64(len(resApply.Created)))
+		if matched != nil {
+			out.Set("matched", matched)
+		}
+		out.Set("version", float64(head.Version))
+		stamp(out, head)
+		r := jsonResult(out)
+		if len(lines) > 0 {
+			r.Set("content", append(r.Arr("content"), jsonv.NewObject("type", "text", "text", strings.Join(lines, "\n"))))
+		}
+		appendOverlap(r, head.Doc)
 		return r, nil
 	})
 	m.addPinTools(add)
@@ -3243,6 +3282,9 @@ func appendOverlap(r ToolResult, doc *core.Document) {
 	if len(ids) == 0 {
 		ids = sc.Strings("ids")
 	}
+	if len(ids) == 0 {
+		ids = sc.Strings("copies")
+	}
 	extra := core.OverlapWarnings(doc, ids)
 	if len(extra) == 0 {
 		return
@@ -3259,6 +3301,83 @@ func appendOverlap(r ToolResult, doc *core.Document) {
 	if o, ok := content[0].(*jsonv.Object); ok && o.Str("type") == "text" {
 		o.Set("text", jsonv.Stringify(sc, "  "))
 	}
+}
+
+func filterDuplicateMap(doc *core.Document, plan *core.DuplicatePlan, compact, hasDepth bool, maxDepth int, mapNames []string) (*jsonv.Object, []any) {
+	rootSet := make(map[string]bool, len(plan.Copies))
+	depths := make(map[string]int, len(plan.Copies))
+	queue := make([]string, 0, len(plan.Copies))
+	for _, id := range plan.Copies {
+		rootSet[id] = true
+		depths[id] = 0
+		queue = append(queue, id)
+	}
+	for head := 0; head < len(queue); head++ {
+		id := queue[head]
+		n := core.GetNode(doc, id)
+		if n == nil {
+			continue
+		}
+		d := depths[id] + 1
+		for _, cid := range n.Strings("children") {
+			if _, seen := depths[cid]; !seen {
+				depths[cid] = d
+				queue = append(queue, cid)
+			}
+		}
+	}
+	var needles []string
+	for _, raw := range mapNames {
+		if s := strings.ToLower(strings.TrimSpace(raw)); s != "" {
+			needles = append(needles, s)
+		}
+	}
+	wantMatched := hasDepth || len(needles) > 0
+	var matched []any
+	if wantMatched {
+		matched = []any{}
+	}
+	filtered := jsonv.NewObject()
+	for _, srcID := range plan.Map.Keys() {
+		copyID := plan.Map.Str(srcID)
+		n := core.GetNode(doc, copyID)
+		isRoot := rootSet[copyID]
+		depth, hasNodeDepth := depths[copyID]
+		inDepth := true
+		if hasDepth {
+			inDepth = hasNodeDepth && depth <= maxDepth
+		} else if len(needles) == 0 && compact {
+			inDepth = isRoot
+		}
+		nameMatch := len(needles) == 0
+		if !nameMatch && n != nil {
+			lower := strings.ToLower(n.Str("name"))
+			for _, needle := range needles {
+				if strings.Contains(lower, needle) {
+					nameMatch = true
+					break
+				}
+			}
+		}
+		keepMatch := inDepth && nameMatch
+		if isRoot || keepMatch {
+			filtered.Set(srcID, copyID)
+		}
+		if wantMatched && keepMatch && n != nil {
+			var parent any
+			if v, ok := n.Get("parentId"); ok {
+				parent = v
+			}
+			matched = append(matched, jsonv.NewObject(
+				"id", copyID,
+				"sourceId", srcID,
+				"name", n.Str("name"),
+				"type", n.Str("type"),
+				"parentId", parent,
+			))
+		}
+	}
+	return filtered, matched
 }
 
 type shapeHolder struct {

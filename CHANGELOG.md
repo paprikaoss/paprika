@@ -6,6 +6,8 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **MCP `duplicate_nodes` compact mode and map filters** (PAP-A-214): pass `compact: true` to omit full `ids`/`created` arrays, return `totalCreated`, and limit `map` to duplicated roots when cloning large 100+ node subtrees; optional `mapDepth` and `mapNames` (case-insensitive name substrings) filter `map` and return `matched` (`{id, sourceId, name, type, parentId}`) directly in one call.
+- **Exact pixel deltas and clip-wrap diagnostics in `lint_design`** (PAP-A-215): `layout-overflow` warnings now report exact `needed` vs `available` pixels with stroke and padding deductions (e.g. `needed 268px, available 234px (268 - 2px stroke - 32px padding), +34px`), recommend `"fill"` when inside border-box stroke explains the overflow, note wrapped text inside `clip: true` containers, and add the `text-clip` rule when single-line text wraps onto multiple lines and clips inside a fixed-height `clip: true` container.
 - **Search bar for pages and layers in the canvas** (PAP-A-213): filter **Pages** and **Layers** from the top of the editor's left panel (`Ctrl/Cmd+K` or `Ctrl/Cmd+F`, clear button, `Esc` to reset and return focus). Matches accent-insensitively by name, node type, or text content; expands matching branches in the virtualized layers tree with dimmed ancestor rows without mutating saved collapse preferences; shows matches from other loaded pages in an **In other pages** section that switches pages and focuses the node on click; and keeps zero extra subscriptions or commits when idle.
 
 ## 1.1.0 - 2026-12-12

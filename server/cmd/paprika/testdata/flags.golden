@@ -192,7 +192,14 @@
 --open	-	string	""
 --port	-p	int	"4777"
 [paprika verify]
+--comparator-hash	-	string	""
 --help	-h	bool	"false"
+--json	-	bool	"false"
+--out	-o	string	""
+--previous	-	string	""
+--seed	-	string	""
+--url	-	string	""
+--workspace	-	string	""
 [paprika verify refs]
 --help	-h	bool	"false"
 --json	-	bool	"false"

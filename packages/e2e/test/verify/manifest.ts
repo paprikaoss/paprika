@@ -32,6 +32,14 @@ export interface ReferenceRecord {
   painter: string;
 }
 
+export interface ContrastCheck {
+  name: string;
+  foreground: string;
+  background: string;
+  large?: boolean;
+  level?: "AA" | "AAA";
+}
+
 export interface VerifyManifest {
   schemaVersion: number;
   screen: string;
@@ -44,6 +52,7 @@ export interface VerifyManifest {
   height: number;
   scale?: number;
   masks?: VerifyMask[];
+  contrast?: ContrastCheck[];
   capture?: CaptureSpec;
   reference?: ReferenceRecord;
 }

@@ -22,6 +22,7 @@ This work corresponds to the **Assisted adversarial verification in the canvas**
 - **`server/internal/visualdiff`**: image comparator and WCAG 2.1 contrast helpers. Every metric is returned as a number and every excused pixel is counted, because a bare `PASS` is not evidence.
 - **`server/internal/verify` and `paprika verify refs` (PAP-A-150)**: per-screen and per-mode reference manifests (`*.manifest.json`) linking a board (`.paprika.json` or SQLite `db` + `workspace`), `frameId`, `mode` (`light`/`dark`), `width × height`, and reasoned `masks`; renders the reference PNG with `paprika-render` (`--write`), records a canonical `frameHash` (SHA-256 of the frame's transitive node closure, components, tokens, modes, assets, and fonts) and `pngHash` (SHA-256 of the rendered PNG bytes), and checks both (`paprika verify refs <path>` or `--rerender` to re-render from scratch) so any edit to either the board frame or the PNG on disk fails immediately.
 - **`packages/e2e/test/verify/` and `pnpm --filter @paprika/e2e capture:screens` (PAP-A-151)**: Playwright screen capture harness that reads the same `*.manifest.json` files, enforces mask validation (rejecting any mask without a written `reason`), opens every screen in both `light` and `dark` modes at the manifest's exact `width × height` and `scale` (with `reducedMotion: "reduce"` and deterministic locale/theme), verifies PNG IHDR pixel dimensions against the reference size, and writes `<screen>.<mode>.capture.png` + `captures.json`.
+- **`paprika verify <manifest-or-dir>` discriminator and anti-cheat guard (PAP-A-152)**: independent verification runner (`verify.Run`, `verify.CheckComparatorCanary`, `verify.ComparatorSourceHash`, `verify.AuditContrast`) that redoes reference rendering (`paprika-render`), live screen capture (`capture:screens`), and pixel comparison (`visualdiff.Compare`) from scratch; fails on similarity `< 95%`, cheating (edited board frame hash, edited reference PNG on disk, unreasoned mask, silently removed screen, or modified `visualdiff` comparator), regression against `--previous <report.json>`, and WCAG 2.1 contrast failures (both automatic visible text nodes and explicit manifest `contrast` checks); emits `report.json` and annotated `<screen>.<mode>.diff.png` files in `--out`.
 
 | Call | Purpose |
 | --- | --- |
@@ -33,12 +34,12 @@ This work corresponds to the **Assisted adversarial verification in the canvas**
 | `verify.LoadManifests` / `verify.FrameHash` | Loads and validates `*.manifest.json` files (rejecting unreasoned masks) and fingerprints a frame's canonical closure |
 | `verify.RenderReference` / `verify.CheckReference` / `verify.CheckReferenceFresh` | Renders references via `paprika-render` and detects edited board frames or edited PNGs on disk |
 | `captureScreens` (`capture:screens`) | Opens every screen in the manifests in Playwright (`light` and `dark`) and saves exact-size capture PNGs + `captures.json` |
+| `verify.Run` (`paprika verify`) | Redoes reference, capture, `visualdiff`, WCAG contrast, anti-cheat guard, and previous-round regression check from scratch, writing `report.json` and diff PNGs |
 
 ## What does not exist yet
 
-The remaining pieces of the backlog item are planned for the next slices:
+The remaining piece of the backlog item is planned for the next slice:
 
-- A cheat guard (`paprika verify`) that re-runs references, captures, contrast checks, and `server/internal/visualdiff` from scratch (`PAP-A-152`).
 - A round driver that manages the three-round budget and canvas report overlay (`PAP-A-153`).
 
 `server/internal/visualdiff` only returns the score and pixel counts; the caller decides whether a screen passes.

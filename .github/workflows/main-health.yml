@@ -10,9 +10,11 @@ on:
     - cron: "17 6 * * 1"
   workflow_dispatch:
 
+# Do not cancel in-progress runs on main: cancelling a CodeQL run leaves the superseded merge commit
+# without a SAST check, which OpenSSF Scorecard flags.
 concurrency:
-  group: main-health-${{ github.ref }}
-  cancel-in-progress: true
+  group: main-health-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read

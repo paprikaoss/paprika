@@ -322,7 +322,7 @@ Base images and downloads are pinned: every `FROM` uses `name:tag@sha256:digest`
 
 - Base image digests: Dependabot (`docker` ecosystem in `.github/dependabot.yml`) updates the tag and digest in `FROM` lines together. By hand, run `docker buildx imagetools inspect <image>:<tag> --format '{{.Manifest.Digest}}'` and replace the `@sha256:` part.
 - Overriding a base image (for a mirror, an internal registry, or a CA injected for a proxy): override the full pinned reference with `docker buildx build --build-context rust:1.100-slim-trixie@sha256:<digest>=docker-image://<other> .`.
-- `wasm-bindgen`: keep `wasm-bindgen = "=…"` in `crates/render/Cargo.toml` in sync with `WASM_BINDGEN_VERSION`, the checksums in `wasm-bindgen-tgz-amd64` and `wasm-bindgen-tgz-arm64`, and the x86_64 checksum in `.github/actions/setup-rust-wasm`. The build checks the first two against each other; Dependabot ignores this crate.
+- `wasm-bindgen`: keep `wasm-bindgen = "=…"` in `crates/render/Cargo.toml` in sync with `WASM_BINDGEN_VERSION`, the amd64/arm64 checksums in `wasm-bindgen-tgz`, and the x86_64 checksum in `.github/actions/setup-rust-wasm`. The build checks the first two against each other; Dependabot ignores this crate.
 - `pnpm`: keep `packageManager` in `package.json` in sync with `PNPM_VERSION` and the checksum in the `pnpm-tgz` stage. The build fails if the version differs. Compute the checksum with `curl -sL https://registry.npmjs.org/pnpm/-/pnpm-<version>.tgz | sha256sum`.
 - Go: the `golang:` tag must be at least the `go` line of `server/go.mod` (`GOTOOLCHAIN=local` stops the toolchain from downloading another version).
 - Node: the `node:` tag follows the `engines` floor and the version CI uses.

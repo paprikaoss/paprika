@@ -122,17 +122,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # vitest --changed diffs BASE...HEAD (merge base). With depth 1 the PR merge commit has no
-          # parents in the clone, so git finds no merge base once the head branch is behind its base.
-          # Depth 2 brings both parents of the merge commit, and BASE is then the merge base.
-          fetch-depth: 2
+          # vitest --changed diffs BASE...HEAD (merge base). Multi-commit and stacked PRs can sit
+          # several commits ahead of BASE_SHA, so a shallow depth stops before the common ancestor
+          # and git fails with "no merge base".
+          fetch-depth: 0
       - uses: ./.github/actions/setup-node-pnpm
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build
       - name: Fetch base commit (for vitest --changed)
         if: matrix.target.mode == 'changed'
-        run: git fetch --no-tags --depth=1 origin "$BASE_SHA"
+        run: git fetch --no-tags origin "$BASE_SHA"
       - name: Test
         env:
           PKG: ${{ matrix.target.pkg }}

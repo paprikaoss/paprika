@@ -191,5 +191,12 @@
 --help	-h	bool	"false"
 --open	-	string	""
 --port	-p	int	"4777"
+[paprika verify]
+--help	-h	bool	"false"
+[paprika verify refs]
+--help	-h	bool	"false"
+--json	-	bool	"false"
+--rerender	-	bool	"false"
+--write	-	bool	"false"
 [paprika version]
 --help	-h	bool	"false"

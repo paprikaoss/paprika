@@ -21,7 +21,7 @@ Versions follow [Semantic Versioning](https://semver.org). Git tags use the `v<v
 Run the full checklist on the commit you plan to tag. If any step fails, fix it before continuing.
 
 1. Confirm the release gate is closed. Every backlog item ordered before the release must be done (for 1.0.0, see the [1.0 gate](backlog.md#priority-order-10-gate-2026-12-09); for v0.1.0 it was the [v0.1.0 gate](backlog.md#priority-order-reconciled-2026-11-28)).
-2. Open a single release PR that moves the **Unreleased** section of `CHANGELOG.md` (and [its pt-BR copy](../pt-BR/CHANGELOG.md)) to `## <version> - <date>`, and updates `version` in every `package.json` (`release-image.yml` refuses a tag whose root `package.json` does not match). Add the `ci:full` label before the last push so CI runs every job instead of only the ones selected by the change ([CI](ci.md)). Merge only when CI is green.
+2. Open a single release PR that moves the **Unreleased** section of `CHANGELOG.md` (and [its pt-BR copy](../pt-BR/CHANGELOG.md)) to `## <version> - <date>`, and updates `version` in every `package.json` (`release-image.yml` refuses a tag whose root `package.json` does not match) and [`server.json`](../../server.json). Add the `ci:full` label before the last push so CI runs every job instead of only the ones selected by the change ([CI](ci.md)). Merge only when CI is green.
 3. Run `pnpm check` on that commit in a clean checkout (`pnpm install --frozen-lockfile`).
 4. Verify GPU parity on real hardware. Build the WASM renderer and the app first (`pnpm --filter ./apps/web build:wasm`, then `pnpm build`; the run fails without them), then run `pnpm test:gpu` on a machine with a hardware WebGPU adapter and a headed browser (CI has neither). No scene may end as `gpu-divergent`. See [GPU parity run](research/gpu-parity-2026-11-28/README.md) for how to run it and read the report.
 5. Run `pnpm test:perf`. No budget with `enforce: true` may fail ([performance](performance.md)).
@@ -54,9 +54,9 @@ git push origin v$VERSION
 
 Create the GitHub release from that tag, using the version's section of `CHANGELOG.md` as its notes.
 
-### Docker images
+### Docker images and Official MCP Registry
 
-Pushing the tag starts [`release-image.yml`](../../.github/workflows/release-image.yml), which builds the image from the tag, smoke-tests it, scans it with Trivy, and publishes it to GHCR and Docker Hub, signed and with an SBOM ([published images](docker.md#published-images)). Check that the run is green and that every tag listed in its summary is published before announcing the release.
+Pushing the tag starts [`release-image.yml`](../../.github/workflows/release-image.yml), which builds the image from the tag, smoke-tests it, scans it with Trivy, and publishes it to GHCR and Docker Hub, signed and with an SBOM ([published images](docker.md#published-images)). Once the image is published and verified, the downstream `publish-mcp-registry` job validates [`server.json`](../../server.json) and publishes `io.github.paprikaoss/paprika` to the [Official MCP Registry](https://registry.modelcontextprotocol.io) via GitHub Actions OIDC (verified against the `io.modelcontextprotocol.server.name` OCI label in the `Dockerfile`). Check that the run is green and that every tag listed in its summary is published before announcing the release.
 
 If the GitHub release for the tag already exists when the workflow finishes, it attaches `sbom*.spdx.json`, `digests.txt`, and `SHA256SUMS` to the release automatically; otherwise download them from the `paprika-<version>-image` workflow artifact and attach them when creating the release.
 

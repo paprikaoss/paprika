@@ -49,6 +49,10 @@ jobs:
     environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      push: ${{ steps.tag.outputs.push }}
     permissions:
       contents: write
       packages: write
@@ -371,3 +375,71 @@ jobs:
           else
             echo "::notice::GitHub Release $TAG does not exist yet; attach the files from the workflow artifact after creating the release."
           fi
+
+  # Publishes server.json to the Official MCP Registry (registry.modelcontextprotocol.io) once the
+  # OCI image carrying `io.modelcontextprotocol.server.name` is pushed and verified on GHCR.
+  # Authenticates keyless via GitHub Actions OIDC for the `io.github.paprikaoss/*` namespace.
+  publish-mcp-registry:
+    name: Publish to Official MCP Registry
+    needs: publish
+    if: needs.publish.outputs.push == 'true' && startsWith(needs.publish.outputs.tag, 'v')
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.publish.outputs.tag }}
+          persist-credentials: false
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Prepare and validate server.json
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+          GHCR_IMAGE: ${{ env.GHCR_IMAGE }}
+        run: |
+          set -euo pipefail
+          image="${GHCR_IMAGE,,}:${VERSION}"
+          jq --arg v "$VERSION" --arg img "$image" \
+            '.version = $v | .packages |= map(.identifier = $img)' \
+            server.json > server.tmp
+          mv server.tmp server.json
+          ./mcp-publisher validate server.json
+
+      - name: Authenticate to Official MCP Registry (OIDC)
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish server.json to Official MCP Registry
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          set -euo pipefail
+          ./mcp-publisher publish server.json
+          {
+            echo "### Official MCP Registry"
+            echo
+            echo "Published \`$(jq -r .name server.json)\` version \`$VERSION\` to \`registry.modelcontextprotocol.io\`."
+          } >> "$GITHUB_STEP_SUMMARY"

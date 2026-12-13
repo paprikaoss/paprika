@@ -4,7 +4,7 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 1.2.0 - 2026-12-13
 
 - **Adversarial visual-verification discriminator and anti-cheat guard (`paprika verify`)** (PAP-A-152): `paprika verify <manifest-or-dir> [--out <dir>] [--previous <report.json>] [--comparator-hash <sha256:...>] [--json]` (`server/internal/verify`) now runs a full from-scratch verification round — re-rendering references via `paprika-render`, re-capturing live app screens via Playwright (`capture:screens`), and re-running `visualdiff.Compare` — failing on similarity `< 95%`, cheating (edited board frame hash, edited reference PNG on disk, unreasoned mask, silently removed screen, or modified `visualdiff` comparator detected by behavioral canary + source hash), regression against the previous round, and WCAG 2.1 contrast failures (both automatic visible text nodes and explicit manifest `contrast` checks), emitting `report.json` and annotated `<screen>.<mode>.diff.png` images.
 - **Playwright app-screen capture runner for visual verification (`capture:screens`)** (PAP-A-151): added `packages/e2e/test/verify/` (`manifest.ts`, `scenarios.ts`, `capture.ts`), `pnpm --filter @paprika/e2e capture:screens <manifest-or-dir> --out <dir>`, optional `capture` (`scenario`, `locale`, `selector`) fields on `*.manifest.json` (in both Go `server/internal/verify` and TypeScript), strict enforcement that every mask has a written reason, exact PNG pixel-dimension verification against the reference size in `light` and `dark` modes, `captures.json` output, and E2E coverage in `packages/e2e/test/e2e/visual-capture.e2e.test.ts`.

@@ -113,11 +113,19 @@ function collectScopeNodes(doc: Document, rootId?: string): Node[] {
   return out;
 }
 
+function trimDotsDashes(s: string): string {
+  let start = 0;
+  let end = s.length;
+  while (start < end && (s[start] === "." || s[start] === "-")) start++;
+  while (end > start && (s[end - 1] === "." || s[end - 1] === "-")) end--;
+  return s.slice(start, end);
+}
+
 function sanitizeExportFontFileName(raw: string | undefined, key: string, format: FontFormat): string {
   const base = (raw ?? "").trim().split(/[\\/]/).pop() ?? "";
-  let clean = base.replace(/[^A-Za-z0-9_.-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "");
+  let clean = trimDotsDashes(base.replace(/[^A-Za-z0-9_.-]+/g, "-"));
   if (!clean) {
-    clean = key.replace(/[^A-Za-z0-9_.-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "") || "font";
+    clean = trimDotsDashes(key.replace(/[^A-Za-z0-9_.-]+/g, "-")) || "font";
   }
   const ext = `.${format}`;
   if (!clean.toLowerCase().endsWith(ext)) clean += ext;

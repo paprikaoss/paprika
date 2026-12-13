@@ -26,5 +26,9 @@ export type PagesPanelProps = {
   listMaxHeight?: number;
   fill?: boolean;
   headingId?: string;
+  /** Optional count badge shown next to the section title (e.g. "2 / 14" while filtering). */
+  badge?: string;
+  /** Custom empty-state message when `pages` is empty (e.g. while filtering). */
+  emptyLabel?: string;
   className?: string;
 };

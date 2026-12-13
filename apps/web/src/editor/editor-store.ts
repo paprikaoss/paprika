@@ -74,6 +74,10 @@ export type EditorState = {
   pixelUnlink: PixelUnlinkAsk | null;
   pixelPlaying: boolean;
   pixelLoop: boolean;
+  /** Filter query for the left panel (pages and layers, PAP-A-213). */
+  leftSearchQuery: string;
+  /** Counter bumped by Ctrl/Cmd+K or Ctrl/Cmd+F to expand the left panel (if collapsed) and focus the search bar. */
+  leftSearchFocusSeq: number;
 };
 
 export type PixelUnlinkAsk = { frame: number; link: number; answer: (ok: boolean) => void };
@@ -134,6 +138,8 @@ export type EditorActions = {
   setPixelTag: (tag: string | null) => void;
   setPixelPreviewOpen: (open: boolean) => void;
   setPixelPreviewScale: (scale: 1 | 2 | 4) => void;
+  setLeftSearchQuery: (query: string) => void;
+  focusLeftSearch: () => void;
 };
 
 type AgentColor = AgentEntry["tone"];
@@ -175,6 +181,8 @@ export function initialEditorState(overrides: Partial<EditorState> = {}): Editor
     pixelUnlink: null,
     pixelPlaying: false,
     pixelLoop: true,
+    leftSearchQuery: "",
+    leftSearchFocusSeq: 0,
     ...overrides,
   };
 }
@@ -263,6 +271,8 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
   setPixelPreviewOpen: (pixelPreviewOpen) => setState((s) => (s.pixelPreviewOpen === pixelPreviewOpen || (pixelPreviewOpen && !s.pixel) ? s : { ...s, pixelPreviewOpen })),
   setPixelPreviewScale: (pixelPreviewScale) => setState((s) => (s.pixelPreviewScale === pixelPreviewScale ? s : { ...s, pixelPreviewScale })),
   closeUnlink: () => setState((s) => (s.pixelUnlink === null ? s : { ...s, pixelUnlink: null })),
+  setLeftSearchQuery: (leftSearchQuery) => setState((s) => (s.leftSearchQuery === leftSearchQuery ? s : { ...s, leftSearchQuery })),
+  focusLeftSearch: () => setState((s) => ({ ...s, leftSearchFocusSeq: s.leftSearchFocusSeq + 1 })),
   assignAgentTones: (actors) =>
     setState((s) => {
       const fresh = actors.filter((actor, i) => !(actor in s.agentTones) && actors.indexOf(actor) === i);

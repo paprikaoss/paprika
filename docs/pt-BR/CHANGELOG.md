@@ -4,6 +4,10 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## Unreleased
+
+- **Barra de pesquisa para páginas e camadas no canvas** (PAP-A-213): filtre **Páginas** e **Camadas** pelo topo do painel esquerdo do editor (`Ctrl/Cmd+K` ou `Ctrl/Cmd+F`, botão limpar e `Esc` para resetar e devolver o foco). Busca sem sensibilidade a acentos por nome, tipo do nó ou conteúdo de texto; expande os ramos correspondentes na árvore virtualizada de camadas com ancestrais atenuados sem alterar o estado salvo de recolher; exibe resultados de outras páginas carregadas em **Em outras páginas** com salto direto de página e câmera; e mantém zero assinaturas ou commits extras em repouso.
+
 ## 1.1.0 - 2026-12-12
 
 - **Painel "Conectar seu agente"**: abra **Conectar agente** pela barra lateral da visão geral, pelo cabeçalho do editor (quando nenhum agente está ativo) ou pelo rodapé do popover de agentes ativos para copiar o endereço `/mcp` real e configurações prontas para Claude Code, Cursor, Codex, VS Code ou qualquer cliente MCP HTTP/stdio. Com login ligado, o painel inclui o placeholder do token bearer e leva direto para Configurações › Agentes para criar um token com escopo.

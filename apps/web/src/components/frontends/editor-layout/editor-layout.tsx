@@ -44,6 +44,7 @@ export function EditorLayout({
   onValueChange,
   onValueCommit,
   storageKey,
+  expandLeftRequest,
   labels,
   className,
 }: EditorLayoutProps) {
@@ -147,6 +148,17 @@ export function EditorLayout({
   useEffect(() => {
     setRtl((root.current?.closest("[dir]")?.getAttribute("dir") ?? "ltr") === "rtl");
   }, []);
+
+  useEffect(() => {
+    if (!expandLeftRequest || !collapsedRef.current.left) return;
+    if (value) {
+      const next = { ...value, leftCollapsed: false };
+      onValueChange?.(next);
+      onValueCommit?.(next);
+      return;
+    }
+    controller.expand(ids.left);
+  }, [expandLeftRequest]);
 
   useEffect(() => {
     const side = focusHandle.current;

@@ -22,6 +22,7 @@ import type { Translation } from "../resources";
 import { zoomBarPtBR } from "./frontends/zoomBar";
 import { toolbarPtBR } from "./frontends/toolbar";
 import { layersPanelPtBR } from "./frontends/layersPanel";
+import { leftPanelSearchPtBR } from "./frontends/leftPanelSearch";
 import { editorHeaderPtBR } from "./frontends/editorHeader";
 import { fontPickerPtBR } from "./frontends/fontPicker";
 import { propertiesPanelPtBR } from "./frontends/propertiesPanel";
@@ -66,6 +67,7 @@ export const ptBR: Translation = {
     propertiesPanel: propertiesPanelPtBR,
     agents: agentsPtBR,
     connectAgent: connectAgentPtBR,
+    leftPanelSearch: leftPanelSearchPtBR,
     pins: pinsPtBR,
     team: teamPtBR,
     historyPanel: historyPanelPtBR,

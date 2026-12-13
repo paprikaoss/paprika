@@ -4,6 +4,10 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- **Search bar for pages and layers in the canvas** (PAP-A-213): filter **Pages** and **Layers** from the top of the editor's left panel (`Ctrl/Cmd+K` or `Ctrl/Cmd+F`, clear button, `Esc` to reset and return focus). Matches accent-insensitively by name, node type, or text content; expands matching branches in the virtualized layers tree with dimmed ancestor rows without mutating saved collapse preferences; shows matches from other loaded pages in an **In other pages** section that switches pages and focuses the node on click; and keeps zero extra subscriptions or commits when idle.
+
 ## 1.1.0 - 2026-12-12
 
 - **"Connect your agent" panel**: open **Connect agent** from the overview sidebar, from the editor header (when no agents are active), or from the footer of the active agents popover to copy the live `/mcp` URL and ready-made configs for Claude Code, Cursor, Codex, VS Code, or any HTTP/stdio MCP client. When login is active, the panel automatically includes the bearer token placeholder and links directly to Settings › Agents to create a scoped token.

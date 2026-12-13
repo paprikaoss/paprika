@@ -2,6 +2,7 @@ import { appEn } from "./app";
 import { zoomBarEn } from "./frontends/zoomBar";
 import { toolbarEn } from "./frontends/toolbar";
 import { layersPanelEn } from "./frontends/layersPanel";
+import { leftPanelSearchEn } from "./frontends/leftPanelSearch";
 import { editorHeaderEn } from "./frontends/editorHeader";
 import { fontPickerEn } from "./frontends/fontPicker";
 import { propertiesPanelEn } from "./frontends/propertiesPanel";
@@ -66,6 +67,7 @@ export const en = {
     propertiesPanel: propertiesPanelEn,
     agents: agentsEn,
     connectAgent: connectAgentEn,
+    leftPanelSearch: leftPanelSearchEn,
     pins: pinsEn,
     team: teamEn,
     historyPanel: historyPanelEn,

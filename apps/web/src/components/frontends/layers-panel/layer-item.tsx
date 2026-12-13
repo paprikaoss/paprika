@@ -65,8 +65,8 @@ function LayerItemView({ row, index, onToggleVisible, onToggleLocked, onRename }
       renameLabel={t("frontends.layersPanel.renameLayer")}
       hideLabel={t("frontends.layersPanel.hideLayer", { name: row.name })}
       lockLabel={t("frontends.layersPanel.lockLayer", { name: row.name })}
-      itemProps={{ ref: item, style, "data-layer-id": row.id, "data-dragging": dragging ? "" : undefined }}
-      className={cn("[[data-dragging]>&]:opacity-45")}
+      itemProps={{ ref: item, style, "data-layer-id": row.id, "data-dragging": dragging ? "" : undefined, "data-dimmed": row.dimmed ? "" : undefined }}
+      className={cn("[[data-dragging]>&]:opacity-45", row.dimmed && "opacity-60")}
       onDoubleClick={(event: MouseEvent<HTMLDivElement>) => {
         if (!canRename || (event.target as Element).closest("button")) return;
         actions.startRename(row.id);

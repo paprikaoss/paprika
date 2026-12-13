@@ -44,6 +44,8 @@ function PagesPanelView({
   listMaxHeight = 104,
   fill = false,
   headingId,
+  badge,
+  emptyLabel,
   className,
 }: PagesPanelProps) {
   const { t } = useTranslation();
@@ -119,6 +121,7 @@ function PagesPanelView({
       panelClassName={cn("flex min-h-0 flex-col group-data-sized/section:flex-1", fill && "flex-1")}
       headingId={headingId}
       title={t("frontends.pagesPanel.title")}
+      badge={badge}
       headingLevel={2}
       open={isOpen}
       onOpenChange={changeOpen}
@@ -149,7 +152,7 @@ function PagesPanelView({
           </div>
         ) : null}
         {pages.length === 0 ? (
-          <p className="px-3 pb-2 text-sm text-muted">{t("frontends.pagesPanel.empty")}</p>
+          <p className="px-3 pb-2 text-sm text-muted">{emptyLabel ?? t("frontends.pagesPanel.empty")}</p>
         ) : (
           <div role="list" aria-label={t("frontends.pagesPanel.pageList")} className="flex flex-col gap-0.5 pe-3.5 pb-2 ps-2" onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
             {pages.map((page) => (

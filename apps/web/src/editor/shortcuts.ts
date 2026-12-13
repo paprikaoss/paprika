@@ -63,6 +63,7 @@ export const shortcutTable = [
   ["Mod+H", "toggle history"],
   ["Mod+O", "open import"],
   ["Mod+E", "open export"],
+  ["Mod+K, Mod+F", "search pages and layers"],
   ["Mod+A", "select all (siblings of the selection, or the page)"],
   ["Mod+G", "group"],
   ["Mod+Alt+G", "wrap in frame"],
@@ -167,6 +168,8 @@ export function useEditorShortcuts() {
       { hotkey: "Mod+H", callback: act(() => actions.toggleDialog("history"), "app") },
       { hotkey: "Mod+O", callback: act(() => actions.openDialog("import"), "app") },
       { hotkey: "Mod+E", callback: act(() => actions.openDialog("export"), "app") },
+      { hotkey: "Mod+K", callback: act(() => actions.focusLeftSearch(), "app") },
+      { hotkey: "Mod+F", callback: act(() => actions.focusLeftSearch(), "app") },
       { hotkey: "Mod+A", callback: act(selection.selectAll, "edit") },
       { hotkey: "Mod+G", callback: act(() => void selection.group(), "edit") },
       { hotkey: "Mod+Alt+G", callback: act(() => void selection.wrap(), "edit") },
@@ -212,7 +215,7 @@ export function useEditorShortcuts() {
       { hotkey: "Mod+PageUp", callback: act(() => void selection.stack(stackStep("PageUp", true)), "arrows") },
       { hotkey: "Mod+PageDown", callback: act(() => void selection.stack(stackStep("PageDown", true)), "arrows") },
     ];
-    const always = new Set(["Mod+Z", "Mod+Shift+Z", "Mod+Y", "Mod+H", "Mod+O", "Mod+E", "Escape", "Shift+I", "Enter", "X", ",", "."]);
+    const always = new Set(["Mod+Z", "Mod+Shift+Z", "Mod+Y", "Mod+H", "Mod+O", "Mod+E", "Mod+K", "Mod+F", "Escape", "Shift+I", "Enter", "X", ",", "."]);
     return list.map((item) => (always.has(item.hotkey) ? item : { ...item, callback: design(item.callback) }));
   }, [editor, selection, history, pixels, link]);
 

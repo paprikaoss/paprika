@@ -3,8 +3,9 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { LayersPanel, type LayerAgent, type LayerContextItem, type LayerMove, type LayerRowData, type LayerSelectMode } from "@/components/frontends/layers-panel";
 import { createLayerRowsCache, deriveLayerRows, moveOps, resolveLayerSelection } from "@/adapters/layer-rows";
+import { filterLayerRows, normalizeSearchText } from "@/adapters/left-panel-search";
 import { centerPlan, convertToFrameTarget, convertToPathPlan, groupPlan, sceneNodes, ungroupPlan, wrapPlan } from "@/adapters/selection-ops";
-import { useLiveClient } from "@/data/live";
+import { useLive, useLiveClient } from "@/data/live";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 import { useActiveAgents } from "../use-active-agents";
 import { useActivePageId, useCorrectSelection, useActivePageReady } from "../use-active-page";
@@ -62,9 +63,16 @@ function LayersBody({ open, onOpenChange, headingId }: LayersProps) {
   const openLibrary = useOpenInLibrary();
   const pageId = useActivePageId();
   const selection = useEditor((s) => s.selection);
+  const searchQuery = useEditor((s) => s.leftSearchQuery);
+  const searching = normalizeSearchText(searchQuery).length > 0;
+  const liveDoc = useLive((s) => (searching ? s.doc : null));
   const touched = useActiveAgents((a) => a.nodes);
   useCorrectSelection();
-  const rows = useLayerRows(pageId, selection, touched);
+  const allRows = useLayerRows(pageId, selection, touched);
+  const filtered = useMemo(
+    () => filterLayerRows(liveDoc ?? client.store.state.doc, allRows, searchQuery),
+    [liveDoc, client, allRows, searchQuery],
+  );
   const ready = useActivePageReady();
 
   const onSelect = useCallback(
@@ -72,6 +80,9 @@ function LayersBody({ open, onOpenChange, headingId }: LayersProps) {
       const next = resolveLayerSelection(store.state.selection, ids, mode);
       const same = next.length === store.state.selection.length && next.every((id, i) => id === store.state.selection[i]);
       editor.select(next);
+      if (normalizeSearchText(store.state.leftSearchQuery).length > 0 && next.length > 0) {
+        editor.focus({ nodes: next });
+      }
       return !same;
     },
     [editor, store],
@@ -156,8 +167,10 @@ function LayersBody({ open, onOpenChange, headingId }: LayersProps) {
 
   return (
     <LayersPanel
-      rows={rows}
-      emptyLabel={ready ? undefined : t("app.pageLoading.layers")}
+      rows={filtered.rows}
+      emptyLabel={filtered.active ? t("frontends.leftPanelSearch.noLayers") : ready ? undefined : t("app.pageLoading.layers")}
+      forceExpandedIds={filtered.active ? filtered.expandedIds : undefined}
+      badge={filtered.active ? String(filtered.matchedCount) : undefined}
       onSelect={onSelect}
       onRename={onRename}
       onMove={onMove}

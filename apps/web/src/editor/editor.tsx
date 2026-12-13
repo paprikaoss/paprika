@@ -1,7 +1,7 @@
 import { EditorLayout } from "@/components/frontends/editor-layout";
 import type { LinkSearch, ReturnTo } from "@/lib/node-link";
 import { RegionProfiler } from "@/perf";
-import { EditorProvider, initialEditorState } from "./editor-store";
+import { EditorProvider, initialEditorState, useEditor } from "./editor-store";
 import { readRendererPreference } from "./renderer-preference";
 import { EditorBoundary } from "./regions/boundary";
 import { Export } from "./regions/export";
@@ -29,6 +29,23 @@ export type EditorProps = {
   onDismissBack?: () => void;
 };
 
+function EditorWorkspaceLayout() {
+  const expandLeftRequest = useEditor((s) => s.leftSearchFocusSeq);
+  return (
+    <EditorLayout
+      storageKey="layout"
+      expandLeftRequest={expandLeftRequest}
+      left={<LeftPanel />}
+      center={
+        <RegionProfiler id="stage">
+          <Stage />
+        </RegionProfiler>
+      }
+      right={<RightPanel />}
+    />
+  );
+}
+
 export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: EditorProps = {}) {
   return (
     <EditorProvider initial={() => initialEditorState({ renderer: readRendererPreference() })}>
@@ -44,18 +61,7 @@ export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: Edit
             </RegionProfiler>
           ) : null}
           <div className="min-h-0 flex-1">
-            <EditorLayout
-              storageKey="layout"
-              left={<LeftPanel />}
-              center={
-                <RegionProfiler id="stage">
-                  <Stage />
-                </RegionProfiler>
-              }
-              right={
-<RightPanel />
-              }
-            />
+            <EditorWorkspaceLayout />
           </div>
           <RegionProfiler id="history">
             <History />

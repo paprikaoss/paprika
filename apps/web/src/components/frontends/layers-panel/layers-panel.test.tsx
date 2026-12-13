@@ -160,6 +160,39 @@ describe("LayersPanel", () => {
     expect(onCollapsedChange).toHaveBeenLastCalledWith([]);
   });
 
+  it("temporarily expands branches listed in forceExpandedIds without mutating saved collapse state", () => {
+    const onCollapsedChange = vi.fn();
+    const handlers = { onSelect: vi.fn(), onRename: vi.fn(), onMove: vi.fn(), onToggleVisible: vi.fn(), onToggleLocked: vi.fn() };
+    const { rerender } = render(
+      <LayersPanel
+        rows={rows.map((r) => (r.id === "nav" ? { ...r, dimmed: true } : r))}
+        collapsedIds={["nav"]}
+        onCollapsedChange={onCollapsedChange}
+        forceExpandedIds={["nav"]}
+        badge="1 / 7"
+        open
+        {...handlers}
+      />,
+    );
+    expect(screen.getByText("1 / 7")).toBeInTheDocument();
+    expect(item("Navigation")).toHaveAttribute("data-dimmed", "");
+    expect(screen.getByRole("treeitem", { name: "Logo" })).toBeInTheDocument();
+    expect(onCollapsedChange).not.toHaveBeenCalled();
+
+    // Removing forceExpandedIds restores the original collapsed branch cleanly.
+    rerender(
+      <LayersPanel
+        rows={rows}
+        collapsedIds={["nav"]}
+        onCollapsedChange={onCollapsedChange}
+        open
+        {...handlers}
+      />,
+    );
+    expect(screen.queryByRole("treeitem", { name: "Logo" })).not.toBeInTheDocument();
+    expect(onCollapsedChange).not.toHaveBeenCalled();
+  });
+
   it("starts with the owner's collapsed branches and follows a controlled value", () => {
     const { rerender, ...rest } = setup({ collapsedIds: ["nav"] });
     expect(screen.queryByRole("treeitem", { name: "Logo" })).not.toBeInTheDocument();

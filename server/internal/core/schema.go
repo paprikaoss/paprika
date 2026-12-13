@@ -683,6 +683,28 @@ var (
 		}
 		return ""
 	})
+	reFontSrc           = regexp.MustCompile(`^data:font/(ttf|otf|woff|woff2);base64,[A-Za-z0-9+/=]+$`)
+	FontAssetNameSchema = z.String().Regex(`^[A-Za-z0-9_.-]{1,100}$`, `/^[\w.-]{1,100}$/`, `font asset name must be [\w.-]{1,100}`).
+				Refine(func(v string) string { return notProto(v, "font asset name cannot be __proto__") })
+	FontFormatSchema    = z.Enum("ttf", "otf", "woff", "woff2")
+	FontEmbeddingSchema = z.Enum("installable", "editable", "preview-print", "restricted", "bitmap-only")
+	FontSrcSchema       = z.String().Max(10_000_000).Refine(func(v string) string {
+		if !reFontSrc.MatchString(v) {
+			return "font src must be a base64 data:font/(ttf|otf|woff|woff2) URI"
+		}
+		return ""
+	})
+	FontAssetSchema = z.Object(
+		z.Field{Name: "family", Schema: z.String().Min(1).Max(120)},
+		z.Field{Name: "weight", Schema: z.Default(z.Int().Min(100).Max(900), 400.0)},
+		z.Field{Name: "italic", Schema: z.Default(z.Bool(), false)},
+		z.Field{Name: "format", Schema: FontFormatSchema},
+		z.Field{Name: "src", Schema: FontSrcSchema},
+		z.Field{Name: "fsType", Schema: z.Optional(z.Int().Min(0).Max(65535))},
+		z.Field{Name: "embedding", Schema: z.Optional(FontEmbeddingSchema)},
+		z.Field{Name: "noSubsetting", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "fileName", Schema: z.Optional(z.String().Min(1).Max(160))},
+	)
 )
 
 var DocumentSchema = z.Object(
@@ -695,6 +717,7 @@ var DocumentSchema = z.Object(
 	z.Field{Name: "rootIds", Schema: z.Default(z.Array(z.String()), []any{})},
 	z.Field{Name: "nodes", Schema: z.Default(z.ParallelRecord(z.String(), NodeSchema), jsonv.NewObject())},
 	z.Field{Name: "assets", Schema: z.Optional(z.Record(AssetNameSchema, AssetSrcSchema))},
+	z.Field{Name: "fonts", Schema: z.Optional(z.Record(FontAssetNameSchema, FontAssetSchema))},
 	z.Field{Name: "designSystem", Schema: z.Optional(z.Lazy(func() z.Schema { return DesignSystemSchema }))},
 )
 
@@ -794,6 +817,8 @@ func notProto(v, msg string) string {
 func Modes(doc *Document) *jsonv.Object { return doc.Obj("modes") }
 
 func Assets(doc *Document) *jsonv.Object { return doc.Obj("assets") }
+
+func Fonts(doc *Document) *jsonv.Object { return doc.Obj("fonts") }
 
 func TokenMeta(doc *Document) *jsonv.Object { return doc.Obj("tokenMeta") }
 

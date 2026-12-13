@@ -520,14 +520,71 @@ func BodySizeCSS(b Bounds, fluid *fluidBox, autoW, autoH bool) string {
 	return "width:100%;min-width:" + jsonv.FormatNumber(fluid.Min) + "px;max-width:" + jsonv.FormatNumber(fluid.Max) + "px;margin-left:auto;margin-right:auto;" + height
 }
 
+var fontCSSFormat = map[string]string{
+	"ttf":   "truetype",
+	"otf":   "opentype",
+	"woff":  "woff",
+	"woff2": "woff2",
+}
+
+func escapeCSSString(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `"`, `\"`)
+	s = strings.ReplaceAll(s, "\r", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	return s
+}
+
+func WorkspaceFontStylesheet(doc *Document) string {
+	fonts := Fonts(doc)
+	if fonts == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, key := range fonts.Keys() {
+		f := fonts.Obj(key)
+		if f == nil {
+			continue
+		}
+		family := strings.TrimSpace(f.Str("family"))
+		src := f.Str("src")
+		fmtName := fontCSSFormat[f.Str("format")]
+		if family == "" || fmtName == "" || !reFontSrc.MatchString(src) {
+			continue
+		}
+		weight := 400
+		if w, ok := f.Get("weight"); ok {
+			if wf, ok := w.(float64); ok && wf >= 100 && wf <= 900 {
+				weight = int(math.Round(wf))
+			}
+		}
+		style := "normal"
+		if f.Bool("italic") {
+			style = "italic"
+		}
+		b.WriteString(`@font-face{font-family:"`)
+		b.WriteString(escapeCSSString(family))
+		b.WriteString(`";font-weight:`)
+		b.WriteString(strconv.Itoa(weight))
+		b.WriteString(`;font-style:`)
+		b.WriteString(style)
+		b.WriteString(`;font-display:swap;src:url("`)
+		b.WriteString(src)
+		b.WriteString(`") format("`)
+		b.WriteString(fmtName)
+		b.WriteString(`");}`)
+	}
+	return b.String()
+}
+
 func RenderHTML(doc *Document, opts RenderOptions) (string, Bounds, error) {
 	p, err := buildExportParts(doc, opts, htmlStyleAttr)
 	if err != nil {
 		return "", Bounds{}, err
 	}
-	sheet := ""
+	sheet := SafeStyleCSS(WorkspaceFontStylesheet(doc))
 	if p.vars {
-		sheet = SafeStyleCSS(TokenStylesheet(doc))
+		sheet += SafeStyleCSS(TokenStylesheet(doc))
 	}
 	html := "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>" + EscapeHTML(doc.Str("name")) + "</title>\n" +
 		"<style>html,body{margin:0;padding:0}body{position:relative;" + BodySizeCSS(p.bounds, p.fluid, p.autoW, p.autoH) +

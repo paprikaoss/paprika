@@ -242,7 +242,7 @@ func (m *MCP) compareReference(ctx context.Context, a *jsonv.Object, head Worksp
 	}
 	fw, fh := float64(pw)/scale, float64(ph)/scale
 
-	fonts, cancelFonts := layoutFontsOf(ctx, m.shot)
+	fonts, cancelFonts := layoutFontsOf(ctx, m.shot, renderDoc)
 	defer cancelFonts()
 	nodes := compareNodes(renderDoc, rootID, fonts)
 

@@ -160,6 +160,10 @@ func init() {
 			z.Field{Name: "op", Schema: z.Literal("set_assets")},
 			z.Field{Name: "assets", Schema: z.Record(AssetNameSchema, z.Nullable(AssetSrcSchema))},
 		)),
+		z.Option("set_fonts", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("set_fonts")},
+			z.Field{Name: "fonts", Schema: z.Record(FontAssetNameSchema, z.Nullable(FontAssetSchema))},
+		)),
 		z.Option("set_design_system", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("set_design_system")},
 			z.Field{Name: "designSystem", Schema: z.Nullable(DesignSystemSchema)},
@@ -1245,6 +1249,36 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 			doc.Delete("assets")
 		}
 		return jsonv.NewObject("op", "set_assets", "assets", prev), nil
+
+	case "set_fonts":
+		ownDocMaps(doc)
+		prev := jsonv.NewObject()
+		fonts := doc.Obj("fonts")
+		if fonts == nil {
+			fonts = jsonv.NewObject()
+			doc.Set("fonts", fonts)
+		}
+		in := op.Obj("fonts")
+		for _, k := range in.Keys() {
+			if k == "__proto__" {
+				continue
+			}
+			v, _ := in.Get(k)
+			if old, has := fonts.Get(k); has && old != nil {
+				prev.Set(k, jsonv.Clone(old))
+			} else {
+				prev.Set(k, nil)
+			}
+			if v == nil {
+				fonts.Delete(k)
+			} else {
+				fonts.Set(k, jsonv.Clone(v))
+			}
+		}
+		if fonts.Len() == 0 {
+			doc.Delete("fonts")
+		}
+		return jsonv.NewObject("op", "set_fonts", "fonts", prev), nil
 
 	case "set_design_system":
 		var prev any

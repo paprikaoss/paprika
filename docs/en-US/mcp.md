@@ -385,6 +385,7 @@ Only pins addressed to agents are tasks. Pins live in their own SQLite table: th
 | `import_svg` | Converts pasted SVG markup into editable Paprika nodes. |
 | `import_html` | Converts HTML with inline or built-in CSS-parsed styles into editable nodes. |
 | `import_image` | Places a raster image (PNG, JPEG, WebP, AVIF, or GIF) as an image node or locked reference layer. |
+| `import_font` | Imports a TTF, OTF, WOFF, or WOFF2 font file as a workspace asset, inspects OS/2 `fsType` license bits, and loads it in the canvas and `paprika-render`. |
 
 #### `render_screenshot`
 

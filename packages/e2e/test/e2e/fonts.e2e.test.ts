@@ -1,9 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { callTool, closeSeededCanvas, connectAgent, openSeededCanvas, webDist, type CanvasSession } from "./seededCanvas.js";
 
 const built = existsSync(webDist);
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
 describe.skipIf(!built)("canvas fonts", () => {
   let session: CanvasSession;
@@ -48,5 +51,40 @@ describe.skipIf(!built)("canvas fonts", () => {
     });
     expect(loaded.length).toBeGreaterThanOrEqual(2);
     expect(await page.evaluate(() => document.fonts.check("600 16px Inter"))).toBe(true);
+  });
+
+  it("loads a workspace-imported font via @font-face when an agent calls import_font", async () => {
+    const writer = await connectAgent(session.url, "e2e-workspace-font", clients);
+    const ttf = readFileSync(join(repoRoot, "server/internal/server/testdata/fonts/Roboto-Regular.ttf"));
+    await callTool(writer, "import_font", {
+      src: `data:font/ttf;base64,${ttf.toString("base64")}`,
+      family: "WorkspaceCustom",
+      fileName: "WorkspaceCustom-Regular.ttf",
+    });
+    await callTool(writer, "create_nodes", {
+      nodes: [
+        {
+          type: "text",
+          id: "font-custom",
+          text: "Workspace custom font",
+          x: 900,
+          y: 160,
+          width: 240,
+          height: 28,
+          fontFamily: "WorkspaceCustom",
+          fontSize: 18,
+          color: "#141827",
+        },
+      ],
+    });
+    const { page } = session;
+    await page.waitForSelector('[data-paprika-id="font-custom"]');
+    await page.waitForFunction(() => document.head.querySelector("style[data-paprika-workspace-fonts]")?.textContent?.includes("WorkspaceCustom") ?? false);
+
+    const loaded = await page.evaluate(async () => {
+      await document.fonts.load('400 18px "WorkspaceCustom"');
+      return document.fonts.check('400 18px "WorkspaceCustom"');
+    });
+    expect(loaded).toBe(true);
   });
 });

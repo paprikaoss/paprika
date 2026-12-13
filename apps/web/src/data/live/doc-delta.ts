@@ -112,5 +112,6 @@ export function applyDelta(doc: Document, delta: DeltaMessage, owned: Set<object
   if (delta.modes) patchMap(owned, next, "modes", delta.modes);
   if (delta.tokenMeta) patchMap(owned, next, "tokenMeta", delta.tokenMeta);
   if (delta.assets) patchMap(owned, next, "assets", delta.assets);
+  if (delta.fonts) patchMap(owned, next, "fonts", delta.fonts);
   return { doc: next as unknown as Document, changed, created };
 }

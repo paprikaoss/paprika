@@ -42,4 +42,23 @@ describe("documentFonts", () => {
     expect(documentFonts(a)).toBe(documentFonts(a));
     expect(documentFonts(a, ["Other"])).toEqual(["Inter"]);
   });
+
+  it("includes families imported in doc.fonts and reacts when doc.fonts changes", () => {
+    const base = withFonts({ n2: "Inter" });
+    const withImported = {
+      ...base,
+      fonts: {
+        "acme-400": {
+          family: "Acme Brand",
+          weight: 400,
+          italic: false,
+          format: "ttf" as const,
+          src: "data:font/ttf;base64,AAEAAA==",
+        },
+      },
+    };
+    const first = documentFonts(withImported);
+    expect(first).toEqual(["Acme Brand", "Inter"]);
+    expect(documentFonts(withImported, first)).toBe(first);
+  });
 });

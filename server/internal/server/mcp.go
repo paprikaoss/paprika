@@ -14,6 +14,7 @@ import (
 	"github.com/paprikaoss/paprika/server/contract"
 	"github.com/paprikaoss/paprika/server/internal/core"
 	"github.com/paprikaoss/paprika/server/internal/export"
+	"github.com/paprikaoss/paprika/server/internal/fonts"
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 	z "github.com/paprikaoss/paprika/server/internal/zod"
 )
@@ -477,7 +478,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		if err != nil {
 			return nil, err
 		}
-		fonts, cancelFonts := layoutFontsOf(ctx, m.shot)
+		fonts, cancelFonts := layoutFontsOf(ctx, m.shot, d)
 		defer cancelFonts()
 		opts := core.LayoutOptions{RootID: a.Str("rootId"), Fonts: fonts}
 		if a.Has("ids") {
@@ -2160,7 +2161,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			pairs = []core.ContrastPair{}
 			opts.Contrast = &pairs
 		}
-		fonts, cancelFonts := layoutFontsOf(ctx, m.shot)
+		fonts, cancelFonts := layoutFontsOf(ctx, m.shot, d)
 		defer cancelFonts()
 		opts.Fonts = fonts
 		issues := core.LintDocumentOpts(d, opts)
@@ -2408,7 +2409,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		}
 		d = core.SpriteFrameDoc(d, int(a.Num("frame")))
 		if a.Str("format") == "svg" {
-			fonts, cancelFonts := layoutFontsOf(ctx, m.shot)
+			fonts, cancelFonts := layoutFontsOf(ctx, m.shot, d)
 			defer cancelFonts()
 			var measure *core.Measure
 			if fonts != nil {
@@ -2517,7 +2518,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			}
 			return textResult("<!-- " + sv.FileName + " -->\n" + sv.Source), nil
 		}
-		fonts, cancelFonts := layoutFontsOf(ctx, m.shot)
+		fonts, cancelFonts := layoutFontsOf(ctx, m.shot, d)
 		defer cancelFonts()
 		var measure *core.Measure
 		if fonts != nil {
@@ -2807,6 +2808,97 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		)
 		stamp(out, head)
 		return resultWithRoots(out, head.Doc, res.Created), nil
+	})
+
+	add("import_font", z.Object(
+		z.Field{Name: "src", Schema: z.String().Min(1).Max(10_000_000)},
+		optStr("name"),
+		optStr("family"),
+		z.Field{Name: "weight", Schema: z.Optional(z.Int().Min(100).Max(900))},
+		z.Field{Name: "italic", Schema: z.Optional(z.Bool())},
+		optStr("fileName"),
+		label(),
+		batch(),
+		workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		raw, stem, origFile, err := readFontSource(a.Str("src"))
+		if err != nil {
+			return nil, err
+		}
+		info, err := fonts.Inspect(raw)
+		if err != nil {
+			return nil, err
+		}
+		family := strings.TrimSpace(a.Str("family"))
+		if family == "" {
+			family = info.Family
+		}
+		if family == "" {
+			family = strings.TrimSpace(stem)
+		}
+		if family == "" {
+			return nil, errors.New("could not infer font family from file; pass family explicitly")
+		}
+		weight := info.Weight
+		if a.Has("weight") {
+			weight = int(a.Num("weight"))
+		}
+		italic := info.Italic
+		if a.Has("italic") {
+			italic = a.Bool("italic")
+		}
+		assetName := strings.TrimSpace(a.Str("name"))
+		if assetName == "" {
+			assetName = fontAssetSlug(family, weight, italic)
+		}
+		fileName := strings.TrimSpace(a.Str("fileName"))
+		if fileName == "" {
+			fileName = origFile
+		}
+		fileName = sanitizeFontFileName(fileName, assetName, info.Format)
+
+		entry := jsonv.NewObject(
+			"family", family,
+			"weight", float64(weight),
+			"italic", italic,
+			"format", info.Format,
+			"src", fonts.DataURI(info.Format, raw),
+			"fileName", fileName,
+		)
+		if info.HasFSType {
+			entry.Set("fsType", float64(info.FSType))
+			entry.Set("embedding", string(info.Embedding))
+			if info.NoSubsetting {
+				entry.Set("noSubsetting", true)
+			}
+		}
+		op := jsonv.NewObject("op", "set_fonts", "fonts", jsonv.NewObject(assetName, entry))
+		_, head, err := applyHere(a, []any{op}, labelOr(a, "import font"))
+		if err != nil {
+			return nil, err
+		}
+		warnings := make([]any, 0, len(info.Warnings))
+		for _, w := range info.Warnings {
+			warnings = append(warnings, w)
+		}
+		out := jsonv.NewObject(
+			"name", assetName,
+			"family", family,
+			"weight", float64(weight),
+			"italic", italic,
+			"format", info.Format,
+			"bytes", float64(len(raw)),
+			"fileName", fileName,
+			"warnings", warnings,
+			"version", float64(head.Version),
+		)
+		if info.HasFSType {
+			out.Set("fsType", float64(info.FSType))
+			out.Set("embedding", string(info.Embedding))
+			out.Set("noSubsetting", info.NoSubsetting)
+		}
+		stamp(out, head)
+		return jsonResult(out), nil
 	})
 
 	add("analyze_image", z.Object(

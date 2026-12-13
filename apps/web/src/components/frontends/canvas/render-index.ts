@@ -26,7 +26,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 const OWN_ONLY = new Set(["x", "y", "width", "height", "name", "rotation", "opacity", "visible", "locked", "stroke", "shadow", "radius", "clip", "filter", "backdropFilter", "outline", "children", "href", "text", "runs"]);
 
 /** The document keys outside `nodes` that change how any node is painted. */
-const ENV_KEYS = ["tokens", "modes", "tokenMeta", "assets"] as const;
+const ENV_KEYS = ["tokens", "modes", "tokenMeta", "assets", "fonts"] as const;
 
 const isContainerType = (node: Node) => node.type === "frame" || node.type === "group" || node.type === "page";
 

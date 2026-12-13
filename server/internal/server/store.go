@@ -126,6 +126,10 @@ func LoadDocument(q querier, id string) (*core.Document, int64, error) {
 	if err != nil {
 		return nil, 0, err
 	}
+	docFonts, err := loadFonts(q, id)
+	if err != nil {
+		return nil, 0, err
+	}
 	nodes, err := loadNodes(q, id)
 	if err != nil {
 		return nil, 0, err
@@ -141,6 +145,9 @@ func LoadDocument(q querier, id string) (*core.Document, int64, error) {
 	raw.Set("nodes", nodes)
 	if assets != nil {
 		raw.Set("assets", assets)
+	}
+	if docFonts != nil {
+		raw.Set("fonts", docFonts)
 	}
 	if designSystem != "" {
 		ds, err := jsonv.Parse([]byte(designSystem))
@@ -307,6 +314,30 @@ func loadAssets(q querier, id string) (*jsonv.Object, error) {
 	return assets, rows.Err()
 }
 
+func loadFonts(q querier, id string) (*jsonv.Object, error) {
+	rows, err := q.Query(`SELECT name, data FROM fonts WHERE doc_id = ? ORDER BY ord`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out *jsonv.Object
+	for rows.Next() {
+		var k, raw string
+		if err := rows.Scan(&k, &raw); err != nil {
+			return nil, err
+		}
+		v, err := jsonv.Parse([]byte(raw))
+		if err != nil {
+			return nil, err
+		}
+		if out == nil {
+			out = jsonv.NewObject()
+		}
+		out.Set(k, v)
+	}
+	return out, rows.Err()
+}
+
 func loadTokenMeta(q querier, id string) (*jsonv.Object, error) {
 	rows, err := q.Query(`SELECT name, meta FROM token_meta WHERE doc_id = ? ORDER BY ord`, id)
 	if err != nil {
@@ -420,11 +451,18 @@ func syncDocMaps(tx querier, id string, doc, prev *core.Document, dd *docDelta) 
 	}, `DELETE FROM token_meta WHERE doc_id = ? AND name = ?`, dd.map_("tokenMeta")); err != nil {
 		return err
 	}
-	return syncRows(tx, `assets`, id, core.Assets(doc), prevObj(prev, core.Assets), nil, func(k string, v any, ord int) error {
+	if err := syncRows(tx, `assets`, id, core.Assets(doc), prevObj(prev, core.Assets), nil, func(k string, v any, ord int) error {
 		_, err := tx.Exec(`INSERT INTO assets(doc_id, name, ord, src) VALUES (?, ?, ?, ?)
 			ON CONFLICT(doc_id, name) DO UPDATE SET ord = excluded.ord, src = excluded.src`, id, k, ord, v)
 		return err
-	}, `DELETE FROM assets WHERE doc_id = ? AND name = ?`, dd.map_("assets"))
+	}, `DELETE FROM assets WHERE doc_id = ? AND name = ?`, dd.map_("assets")); err != nil {
+		return err
+	}
+	return syncRows(tx, `fonts`, id, core.Fonts(doc), prevObj(prev, core.Fonts), nil, func(k string, v any, ord int) error {
+		_, err := tx.Exec(`INSERT INTO fonts(doc_id, name, ord, data) VALUES (?, ?, ?, ?)
+			ON CONFLICT(doc_id, name) DO UPDATE SET ord = excluded.ord, data = excluded.data`, id, k, ord, jsonv.Stringify(v, ""))
+		return err
+	}, `DELETE FROM fonts WHERE doc_id = ? AND name = ?`, dd.map_("fonts"))
 }
 
 func writeJournaled(tx querier, doc, prev *core.Document, version int64, now int64, dd *docDelta, j *core.Journal, next int) (int, bool, error) {
@@ -489,7 +527,7 @@ func writeJournaled(tx querier, doc, prev *core.Document, version int64, now int
 	}
 	dd.begin(doc, prev)
 	for _, e := range j.Doc {
-		if e.Key == "tokens" || e.Key == "modes" || e.Key == "tokenMeta" || e.Key == "assets" {
+		if e.Key == "tokens" || e.Key == "modes" || e.Key == "tokenMeta" || e.Key == "assets" || e.Key == "fonts" {
 			if err := syncDocMaps(tx, id, doc, prev, dd); err != nil {
 				return 0, false, err
 			}
@@ -784,6 +822,7 @@ func ImportDocument(db *sql.DB, raw []byte, replace bool) (*core.Document, error
 			`DELETE FROM modes WHERE doc_id = ?`,
 			`DELETE FROM token_meta WHERE doc_id = ?`,
 			`DELETE FROM assets WHERE doc_id = ?`,
+			`DELETE FROM fonts WHERE doc_id = ?`,
 			`DELETE FROM history WHERE doc_id = ?`,
 			`DELETE FROM history_steps WHERE doc_id = ?`,
 		} {

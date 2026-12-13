@@ -34,11 +34,18 @@ func (c *Chrome) shapeFonts(ctx context.Context) *shapeFonts {
 	return newShapeFonts(ctx, c.Shapes)
 }
 
+func (c *Chrome) shapeFontsFor(ctx context.Context, doc *core.Document) *shapeFonts {
+	return newShapeFontsForDoc(ctx, c.Shapes, doc)
+}
+
 func (c *Chrome) FontData(id string) []byte {
 	if c.Shapes != nil {
 		if f := c.Shapes.ByID(id); f != nil {
 			return f.Data
 		}
+	}
+	if raw := workspaceFontBytes(id); raw != nil {
+		return raw
 	}
 	for _, w := range []int{400, 600, 700} {
 		if f := interFont(w); f != nil && f.ID == id {
@@ -136,7 +143,7 @@ func buildSidecarScene(doc *core.Document, rootID string, sf *shapeFonts) (*side
 
 func (c *Chrome) renderSidecar(ctx context.Context, client *render.Client, doc *core.Document, rootID string, scale float64, mode string) ([]byte, int, int, float64, error) {
 	doc = docForMode(doc, rootID, mode)
-	s, err := buildSidecarScene(doc, rootID, c.shapeFonts(ctx))
+	s, err := buildSidecarScene(doc, rootID, c.shapeFontsFor(ctx, doc))
 	if err != nil {
 		return nil, 0, 0, 0, err
 	}
@@ -176,7 +183,8 @@ func (c *Chrome) PainterNotes(doc *core.Document, rootID, mode string, wasm bool
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	s, err := buildSidecarScene(docForMode(doc, rootID, mode), rootID, c.shapeFonts(ctx))
+	modDoc := docForMode(doc, rootID, mode)
+	s, err := buildSidecarScene(modDoc, rootID, c.shapeFontsFor(ctx, modDoc))
 	if err != nil {
 		return sidecarPainter, nil
 	}

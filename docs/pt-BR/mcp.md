@@ -385,6 +385,7 @@ Apenas apontamentos endereçados a agentes são tarefas. Apontamentos vivem em u
 | `import_svg` | Converte SVG colado em nós editáveis do Paprika. |
 | `import_html` | Converte HTML com estilos inline ou resolvidos pelo parser de CSS embutido em nós editáveis. |
 | `import_image` | Insere uma imagem raster (PNG, JPEG, WebP, AVIF ou GIF) como nó de imagem ou camada de referência travada. |
+| `import_font` | Importa uma fonte TTF, OTF, WOFF ou WOFF2 como asset do workspace, lê a licença OS/2 `fsType` e carrega no canvas e no `paprika-render`. |
 
 #### `render_screenshot`
 

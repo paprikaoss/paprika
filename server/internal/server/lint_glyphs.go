@@ -102,13 +102,20 @@ func missingGlyphLint(ctx context.Context, doc *core.Document, roots []string, s
 	}
 	lctx, cancel := context.WithTimeout(ctx, glyphLintTimeout)
 	defer cancel()
-	sf := &shapeFonts{src: src, ctx: lctx, faces: map[string]*core.ShapeFace{}, failed: map[string]error{}}
+	sf := newShapeFontsForDoc(lctx, src, doc)
+	if sf == nil {
+		sf = &shapeFonts{ctx: lctx, faces: map[string]*core.ShapeFace{}, failed: map[string]error{}}
+	}
 	return missingGlyphLintWith(doc, roots, sf)
 }
 
 func missingGlyphLintWith(doc *core.Document, roots []string, sf core.FontSet) []core.LintIssue {
 	if sf == nil {
-		sf = &shapeFonts{faces: map[string]*core.ShapeFace{}, failed: map[string]error{}}
+		s := newShapeFontsForDoc(context.Background(), nil, doc)
+		if s == nil {
+			s = &shapeFonts{ctx: context.Background(), faces: map[string]*core.ShapeFace{}, failed: map[string]error{}}
+		}
+		sf = s
 	}
 
 	ids := collectLintScopeIDs(doc, roots)

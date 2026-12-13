@@ -731,6 +731,32 @@ export const AssetSrc = z
   .max(5_000_000)
   .refine((v) => /^(https?:|data:image\/)/.test(v), "asset must be http(s) or data:image/");
 
+export const FontAssetName = z
+  .string()
+  .regex(/^[\w.-]{1,100}$/, "font asset name must be [\\w.-]{1,100}")
+  .refine((v) => v !== "__proto__", "font asset name cannot be __proto__");
+
+export const FontFormat = z.enum(["ttf", "otf", "woff", "woff2"]);
+
+export const FontEmbedding = z.enum(["installable", "editable", "preview-print", "restricted", "bitmap-only"]);
+
+export const FontSrc = z
+  .string()
+  .max(10_000_000)
+  .refine((v) => /^data:font\/(ttf|otf|woff|woff2);base64,[A-Za-z0-9+/=]+$/.test(v), "font src must be a base64 data:font/(ttf|otf|woff|woff2) URI");
+
+export const FontAsset = z.object({
+  family: z.string().min(1).max(120),
+  weight: z.number().int().min(100).max(900).default(400),
+  italic: z.boolean().default(false),
+  format: FontFormat,
+  src: FontSrc,
+  fsType: z.number().int().min(0).max(65535).optional(),
+  embedding: FontEmbedding.optional(),
+  noSubsetting: z.boolean().optional(),
+  fileName: z.string().min(1).max(160).optional(),
+});
+
 export const DesignRuleId = z
   .string()
   .regex(/^[A-Za-z0-9_-]{1,40}$/, "rule id must be [A-Za-z0-9_-]{1,40}")
@@ -795,12 +821,16 @@ export const Document = z.object({
   modes: z.record(ModeName, z.record(TokenName, TokenValue)).optional(),
   tokenMeta: z.record(TokenName, TokenMeta).optional(),
   assets: z.record(AssetName, AssetSrc).optional(),
+  fonts: z.record(FontAssetName, FontAsset).optional(),
   designSystem: DesignSystem.optional(),
   rootIds: z.array(z.string()).default([]),
   nodes: z.record(z.string(), Node).default({}),
 });
 
 export type ColorValue = z.infer<typeof ColorValue>;
+export type FontFormat = z.infer<typeof FontFormat>;
+export type FontEmbedding = z.infer<typeof FontEmbedding>;
+export type FontAsset = z.infer<typeof FontAsset>;
 export type Gradient = z.infer<typeof Gradient>;
 export type GradientStop = z.infer<typeof GradientStop>;
 export type Size = z.infer<typeof Size>;

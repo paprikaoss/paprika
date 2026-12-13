@@ -36030,7 +36030,7 @@
     }
    ],
    "ok": false,
-   "error": "op[0]: invalid operation: op: Invalid discriminator value. Expected 'create' | 'update' | 'delete' | 'move' | 'set_tokens' | 'rename_document' | 'restore' | 'group' | 'ungroup' | 'add_page' | 'detach' | 'detach_tokens' | 'combine_paths' | 'align' | 'distribute' | 'wrap' | 'reveal' | 'convert_to_path' | 'convert_to_frame' | 'convert_to_shape' | 'set_assets' | 'set_design_system' | 'paint' | 'sprite_frames'"
+   "error": "op[0]: invalid operation: op: Invalid discriminator value. Expected 'create' | 'update' | 'delete' | 'move' | 'set_tokens' | 'rename_document' | 'restore' | 'group' | 'ungroup' | 'add_page' | 'detach' | 'detach_tokens' | 'combine_paths' | 'align' | 'distribute' | 'wrap' | 'reveal' | 'convert_to_path' | 'convert_to_frame' | 'convert_to_shape' | 'set_assets' | 'set_fonts' | 'set_design_system' | 'paint' | 'sprite_frames'"
   },
   {
    "doc": "empty",
@@ -45165,7 +45165,7 @@
    "input": {
     "op": "x"
    },
-   "error": "[\n  {\n    \"code\": \"invalid_union\",\n    \"errors\": [],\n    \"note\": \"No matching discriminator\",\n    \"discriminator\": \"op\",\n    \"options\": [\n      \"create\",\n      \"update\",\n      \"delete\",\n      \"move\",\n      \"set_tokens\",\n      \"rename_document\",\n      \"restore\",\n      \"group\",\n      \"ungroup\",\n      \"add_page\",\n      \"detach\",\n      \"detach_tokens\",\n      \"combine_paths\",\n      \"align\",\n      \"distribute\",\n      \"wrap\",\n      \"reveal\",\n      \"convert_to_path\",\n      \"convert_to_frame\",\n      \"convert_to_shape\",\n      \"set_assets\",\n      \"set_design_system\",\n      \"paint\",\n      \"sprite_frames\"\n    ],\n    \"path\": [\n      \"op\"\n    ],\n    \"message\": \"Invalid discriminator value. Expected 'create' | 'update' | 'delete' | 'move' | 'set_tokens' | 'rename_document' | 'restore' | 'group' | 'ungroup' | 'add_page' | 'detach' | 'detach_tokens' | 'combine_paths' | 'align' | 'distribute' | 'wrap' | 'reveal' | 'convert_to_path' | 'convert_to_frame' | 'convert_to_shape' | 'set_assets' | 'set_design_system' | 'paint' | 'sprite_frames'\"\n  }\n]"
+   "error": "[\n  {\n    \"code\": \"invalid_union\",\n    \"errors\": [],\n    \"note\": \"No matching discriminator\",\n    \"discriminator\": \"op\",\n    \"options\": [\n      \"create\",\n      \"update\",\n      \"delete\",\n      \"move\",\n      \"set_tokens\",\n      \"rename_document\",\n      \"restore\",\n      \"group\",\n      \"ungroup\",\n      \"add_page\",\n      \"detach\",\n      \"detach_tokens\",\n      \"combine_paths\",\n      \"align\",\n      \"distribute\",\n      \"wrap\",\n      \"reveal\",\n      \"convert_to_path\",\n      \"convert_to_frame\",\n      \"convert_to_shape\",\n      \"set_assets\",\n      \"set_fonts\",\n      \"set_design_system\",\n      \"paint\",\n      \"sprite_frames\"\n    ],\n    \"path\": [\n      \"op\"\n    ],\n    \"message\": \"Invalid discriminator value. Expected 'create' | 'update' | 'delete' | 'move' | 'set_tokens' | 'rename_document' | 'restore' | 'group' | 'ungroup' | 'add_page' | 'detach' | 'detach_tokens' | 'combine_paths' | 'align' | 'distribute' | 'wrap' | 'reveal' | 'convert_to_path' | 'convert_to_frame' | 'convert_to_shape' | 'set_assets' | 'set_fonts' | 'set_design_system' | 'paint' | 'sprite_frames'\"\n  }\n]"
   },
   {
    "input": {

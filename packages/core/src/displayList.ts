@@ -97,6 +97,18 @@ export interface WasmRule {
 
 const strokeWidthOf = (doc: Document, n: Node): number => ("stroke" in n && n.stroke ? (resolveLength(doc, n.stroke.width, modeOf(doc, n)) ?? 0) : 0);
 
+function hasWorkspaceFont(doc: Document, fontFamily: string): boolean {
+  const fonts = doc.fonts;
+  if (!fonts) return false;
+  const primary = fontFamily.split(",")[0]?.trim().replace(/^["']|["']$/g, "").toLowerCase();
+  if (!primary) return false;
+  for (const key of Object.keys(fonts)) {
+    const f = fonts[key];
+    if (f && typeof f.family === "string" && f.family.trim().toLowerCase() === primary) return true;
+  }
+  return false;
+}
+
 export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   { id: "non-shape", reason: "only frame, rect, ellipse, path, image, sprite and text are drawn by the WASM layer; group, connector and shape stay on the DOM", blocks: (_doc, n) => !isShape(n) && n.type !== "text" },
   {
@@ -107,7 +119,11 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   {
     id: "text-font",
     reason: "the WASM layer has the embedded Inter weights only; other font families are drawn by the browser",
-    blocks: (doc, n) => n.type === "text" && textFace(resolvedFontFamily(doc, n.fontFamily, modeOf(doc, n)), 400).kind !== "inter",
+    blocks: (doc, n) => {
+      if (n.type !== "text") return false;
+      const family = resolvedFontFamily(doc, n.fontFamily, modeOf(doc, n));
+      return hasWorkspaceFont(doc, family) || textFace(family, 400).kind !== "inter";
+    },
   },
   { id: "text-runs", reason: "rich text runs (per-range size, weight, color, style) are drawn by the browser", blocks: (_doc, n) => n.type === "text" && !!n.runs?.length },
   { id: "text-link", reason: "a link is underlined by the browser", blocks: (_doc, n) => n.type === "text" && !!n.href },

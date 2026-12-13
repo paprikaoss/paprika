@@ -81,6 +81,7 @@ func TestAnnotationsOfKnownTools(t *testing.T) {
 		{"create_library", false, true, false, false},
 		{"import_document", false, false, false, false},
 		{"import_image", false, false, false, true},
+		{"import_font", false, false, true, true},
 		{"update_nodes", false, true, false, false},
 		{"delete_nodes", false, true, true, false},
 		{"delete_workspace", false, true, false, false},

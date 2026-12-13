@@ -212,7 +212,7 @@ describe("API: MCP", () => {
         "find_nodes", "fit_to_reference", "follow_library",
         "get_bounds", "get_component", "get_design_guide", "get_design_system", "get_document_outline",
         "get_history", "get_nodes", "get_pixels", "get_rig", "group_nodes",
-        "import_document", "import_html", "import_image", "import_sprite", "import_svg", "install_library", "interpolate_rig",
+        "import_document", "import_font", "import_html", "import_image", "import_sprite", "import_svg", "install_library", "interpolate_rig",
         "lint_design", "list_libraries", "list_pins", "list_workspace_ops", "list_workspaces", "load_library",
         "manage_folder", "manage_workspace", "move_nodes",
         "normalize_paths", "outline_stroke",
@@ -239,7 +239,7 @@ describe("API: MCP", () => {
     expect(annOf("delete_workspace")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
     expect(annOf("unload_library")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
     expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.readOnlyHint).length).toBe(23);
-    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.openWorldHint).length).toBe(15);
+    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.openWorldHint).length).toBe(16);
     expect(client.getServerVersion()).toEqual(contract.serverInfo);
     expect(client.getInstructions()).toBe(contract.instructions);
   });
@@ -2437,6 +2437,60 @@ describe("API: MCP", () => {
       await own.stop();
     }
   }, 30_000);
+
+  it("import_font importa TTF com leitura de fsType, aviso de licença restrita, undo e bloqueio de traversal", async () => {
+    const ttfPath = join(repoRoot, "server/internal/server/testdata/fonts/Roboto-Regular.ttf");
+    const raw = readFileSync(ttfPath);
+    const dataURI = `data:font/ttf;base64,${raw.toString("base64")}`;
+
+    const res = (await client.callTool({
+      name: "import_font",
+      arguments: { src: dataURI, family: "Brand Display", fileName: "BrandDisplay.ttf" },
+    })) as ToolResult & { structuredContent?: Record<string, unknown> };
+    expect(res.isError, textOf(res)).toBeFalsy();
+    assertOutput("import_font", res.structuredContent);
+    expect(res.structuredContent).toMatchObject({
+      name: "brand-display-400",
+      family: "Brand Display",
+      weight: 400,
+      italic: false,
+      format: "ttf",
+      fileName: "BrandDisplay.ttf",
+      embedding: "installable",
+    });
+
+    // Mutate OS/2 fsType to Restricted License (0x0002) and verify warning.
+    const restricted = Buffer.from(raw);
+    const numTables = restricted.readUInt16BE(4);
+    for (let i = 0; i < numTables; i++) {
+      const off = 12 + i * 16;
+      if (restricted.subarray(off, off + 4).toString("ascii") === "OS/2") {
+        const tOff = restricted.readUInt32BE(off + 8);
+        restricted.writeUInt16BE(0x0002, tOff + 8);
+        break;
+      }
+    }
+    const rRestr = (await client.callTool({
+      name: "import_font",
+      arguments: { src: `data:font/ttf;base64,${restricted.toString("base64")}`, family: "Restricted Brand" },
+    })) as ToolResult & { structuredContent?: { embedding?: string; warnings?: string[] } };
+    expect(rRestr.isError, textOf(rRestr)).toBeFalsy();
+    assertOutput("import_font", rRestr.structuredContent);
+    expect(rRestr.structuredContent?.embedding).toBe("restricted");
+    expect((rRestr.structuredContent?.warnings ?? []).join(" ")).toMatch(/restricted license/i);
+
+    // Path traversal outside PAPRIKA_IMPORT_DIRS is refused.
+    const traversal = await call(client, "import_font", { src: "../../../../../../../../etc/passwd" });
+    expect(traversal.isError).toBe(true);
+    expect(textOf(traversal)).toMatch(/outside the allowed directories|file not found|unrecognized font/);
+
+    // Undo removes the restricted font cleanly.
+    const undo = await call(client, "step_history", { direction: "undo" });
+    expect(undo.isError, textOf(undo)).toBeFalsy();
+    const doc = (await (await fetch(`${srv.url}/api/document`)).json()) as { doc: { fonts?: Record<string, unknown> } };
+    expect(doc.doc.fonts?.["brand-display-400"]).toBeDefined();
+    expect(doc.doc.fonts?.["restricted-brand-400"]).toBeUndefined();
+  });
 
   it("modos de tema: set_tokens com mode, frame com mode, export com variáveis CSS", async () => {
     const c = client;

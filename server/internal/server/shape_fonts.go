@@ -3,6 +3,8 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"sort"
@@ -14,6 +16,7 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/core"
 	"github.com/paprikaoss/paprika/server/internal/export"
 	"github.com/paprikaoss/paprika/server/internal/fonts"
+	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
 const (
@@ -21,16 +24,21 @@ const (
 	layoutFontTimeout = 5 * time.Second
 )
 
-func layoutFontsOf(ctx context.Context, shot Screenshotter) (core.FontSet, func()) {
+func layoutFontsOf(ctx context.Context, shot Screenshotter, doc *core.Document) (core.FontSet, func()) {
 	src := fontSourceOf(shot)
-	if src == nil {
+	if src == nil && core.Fonts(doc) == nil {
 		return nil, func() {}
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	lctx, cancel := context.WithTimeout(ctx, layoutFontTimeout)
-	return newShapeFonts(lctx, src), cancel
+	sf := newShapeFontsForDoc(lctx, src, doc)
+	if sf == nil {
+		cancel()
+		return nil, func() {}
+	}
+	return sf, cancel
 }
 
 var genericFamilies = map[string]string{
@@ -38,23 +46,127 @@ var genericFamilies = map[string]string{
 	"monospace": "Noto Sans Mono",
 }
 
-var parsedFonts sync.Map
+var (
+	parsedFonts        sync.Map
+	workspaceFontCache sync.Map
+	workspaceFontData  sync.Map
+)
 
 type shapeFonts struct {
-	src    *fonts.Source
-	ctx    context.Context
-	faces  map[string]*core.ShapeFace
-	failed map[string]error
+	src       *fonts.Source
+	ctx       context.Context
+	faces     map[string]*core.ShapeFace
+	failed    map[string]error
+	workspace map[string][]*fonts.Font
+	woff2Only map[string]bool
 }
 
 func newShapeFonts(ctx context.Context, src *fonts.Source) *shapeFonts {
-	if src == nil {
+	return newShapeFontsForDoc(ctx, src, nil)
+}
+
+func newShapeFontsForDoc(ctx context.Context, src *fonts.Source, doc *core.Document) *shapeFonts {
+	ws, woff2 := workspaceFontsOf(doc)
+	if src == nil && len(ws) == 0 && len(woff2) == 0 {
 		return nil
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return &shapeFonts{src: src, ctx: ctx, faces: map[string]*core.ShapeFace{}, failed: map[string]error{}}
+	return &shapeFonts{
+		src:       src,
+		ctx:       ctx,
+		faces:     map[string]*core.ShapeFace{},
+		failed:    map[string]error{},
+		workspace: ws,
+		woff2Only: woff2,
+	}
+}
+
+func workspaceFontsOf(doc *core.Document) (map[string][]*fonts.Font, map[string]bool) {
+	if doc == nil {
+		return nil, nil
+	}
+	fmap := core.Fonts(doc)
+	if fmap == nil || fmap.Len() == 0 {
+		return nil, nil
+	}
+	var out map[string][]*fonts.Font
+	var woff2 map[string]bool
+	for _, k := range fmap.Keys() {
+		raw, _ := fmap.Get(k)
+		entry, ok := raw.(*jsonv.Object)
+		if !ok {
+			continue
+		}
+		family := strings.TrimSpace(entry.Str("family"))
+		src := entry.Str("src")
+		if family == "" || src == "" {
+			continue
+		}
+		norm := strings.ToLower(family)
+		format := entry.Str("format")
+		if format == "woff2" {
+			if woff2 == nil {
+				woff2 = map[string]bool{}
+			}
+			woff2[norm] = true
+			continue
+		}
+		weight := int(entry.Num("weight"))
+		if weight <= 0 {
+			weight = 400
+		}
+		italic := entry.Bool("italic")
+		sum := sha256.Sum256([]byte(src))
+		cacheKey := fmt.Sprintf("%s|%s|%d|%t", hex.EncodeToString(sum[:]), norm, weight, italic)
+		var f *fonts.Font
+		if hit, ok := workspaceFontCache.Load(cacheKey); ok {
+			f = hit.(*fonts.Font)
+		} else {
+			_, data, ok := fonts.DecodeDataURI(src)
+			if !ok {
+				continue
+			}
+			sfnt, err := fonts.UnwrapToSFNT(data)
+			if err != nil {
+				continue
+			}
+			f = fonts.NewFont(family, weight, italic, sfnt)
+			workspaceFontCache.Store(cacheKey, f)
+			workspaceFontData.Store(f.ID, f.Data)
+		}
+		if out == nil {
+			out = map[string][]*fonts.Font{}
+		}
+		out[norm] = append(out[norm], f)
+	}
+	return out, woff2
+}
+
+func nearestWorkspaceFont(list []*fonts.Font, weight int, italic bool) *fonts.Font {
+	var best *fonts.Font
+	score := 1 << 30
+	for _, f := range list {
+		d := f.Weight - weight
+		if d < 0 {
+			d = -d
+		}
+		if f.Italic != italic {
+			d += 1000
+		}
+		if d < score {
+			best, score = f, d
+		}
+	}
+	return best
+}
+
+func workspaceFontBytes(id string) []byte {
+	if v, ok := workspaceFontData.Load(id); ok {
+		return v.([]byte)
+	}
+	return nil
 }
 
 func interFont(weight int) *fonts.Font {
@@ -75,10 +187,19 @@ func interFont(weight int) *fonts.Font {
 
 func (s *shapeFonts) load(family string, weight int, italic bool) *fonts.Font {
 	name := strings.TrimSpace(family)
-	if g, ok := genericFamilies[strings.ToLower(name)]; ok {
-		name = g
+	lower := strings.ToLower(name)
+	if list := s.workspace[lower]; len(list) > 0 {
+		return nearestWorkspaceFont(list, weight, italic)
 	}
-	switch strings.ToLower(name) {
+	if s.woff2Only[lower] {
+		s.failed[name] = errors.New("WOFF2 workspace font renders in the browser canvas; import TTF, OTF, or WOFF for paprika-render")
+		return nil
+	}
+	if g, ok := genericFamilies[lower]; ok {
+		name = g
+		lower = strings.ToLower(name)
+	}
+	switch lower {
 	case "inter", "sans-serif", "system-ui", "":
 		return interFont(weight)
 	}
@@ -152,7 +273,7 @@ func (s *shapeFonts) notes() []string {
 		}
 	}
 	msg := "fonts not loaded: " + strings.Join(parts, ", ")
-	if offline && len(s.src.Dirs) > 0 {
+	if offline && s.src != nil && len(s.src.Dirs) > 0 {
 		msg += fmt.Sprintf("; put the TTF or OTF files in %s to draw them offline", strings.Join(s.src.Dirs, ", "))
 	}
 	return []string{msg}

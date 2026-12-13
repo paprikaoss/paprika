@@ -198,6 +198,8 @@ func Footprint(ops, inverse []any, doc *Document) ([]string, bool) {
 			f.add("tokens")
 		case "set_assets":
 			f.add("assets")
+		case "set_fonts":
+			f.add("fonts")
 		case "rename_document":
 			f.add("name")
 		case "set_design_system":

@@ -15,6 +15,7 @@ import { ReturnBar } from "./regions/return-bar";
 import { RightPanel } from "./regions/right-panel";
 import { Stage } from "./regions/stage";
 import { OpenLink } from "./use-node-link";
+import { WorkspaceFonts } from "./use-workspace-fonts";
 
 /**
  * The editor of one workspace. The route mounts it with `key={workspaceId}` once the document is in, so every
@@ -49,6 +50,7 @@ function EditorWorkspaceLayout() {
 export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: EditorProps = {}) {
   return (
     <EditorProvider initial={() => initialEditorState({ renderer: readRendererPreference() })}>
+      <WorkspaceFonts />
       {link ? <OpenLink link={link} onOpened={onLinkOpened} /> : null}
       <EditorBoundary>
         <div data-workspace-route="editor" className="vt-open-target flex h-dvh min-h-0 flex-col bg-bg text-fg">

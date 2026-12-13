@@ -7,7 +7,7 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
-var docMapKeys = []string{"tokens", "modes", "tokenMeta", "assets"}
+var docMapKeys = []string{"tokens", "modes", "tokenMeta", "assets", "fonts"}
 
 var strictOwnership atomic.Bool
 

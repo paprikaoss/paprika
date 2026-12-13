@@ -13,7 +13,7 @@ const resumeMaxShare = 0.5
 
 const resumeMinNodes = 500
 
-var changeMaps = []string{"nodes", "tokens", "modes", "tokenMeta", "assets"}
+var changeMaps = []string{"nodes", "tokens", "modes", "tokenMeta", "assets", "fonts"}
 
 func logChange(tx querier, docID string, version int64, dd *docDelta) error {
 	if _, err := tx.Exec(`DELETE FROM doc_changes WHERE doc_id = ? AND version <= ?`, docID, version-changeLogKeep); err != nil {
@@ -118,7 +118,7 @@ func (s *Store) changesSince(doc *core.Document, since, head int64) (*docDelta, 
 	if n := core.Nodes(doc).Len(); len(order["nodes"]) > resumeMinNodes && float64(len(order["nodes"])) > resumeMaxShare*float64(n) {
 		return nil, errNoResume
 	}
-	cur := map[string]*jsonv.Object{"nodes": core.Nodes(doc), "tokens": core.Tokens(doc), "modes": core.Modes(doc), "tokenMeta": core.TokenMeta(doc), "assets": core.Assets(doc)}
+	cur := map[string]*jsonv.Object{"nodes": core.Nodes(doc), "tokens": core.Tokens(doc), "modes": core.Modes(doc), "tokenMeta": core.TokenMeta(doc), "assets": core.Assets(doc), "fonts": core.Fonts(doc)}
 	for _, name := range changeMaps {
 		m := d.map_(name)
 		for _, k := range order[name] {

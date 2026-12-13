@@ -361,7 +361,7 @@ func (m *MCP) fitToReference(ctx context.Context, a *jsonv.Object, head Workspac
 	}
 	renderDoc := loaded.renderDoc
 
-	fonts, cancelFonts := layoutFontsOf(ctx, m.shot)
+	fonts, cancelFonts := layoutFontsOf(ctx, m.shot, d)
 	defer cancelFonts()
 	boxes, err := core.Layout(d, core.LayoutOptions{RootID: rootID, Fonts: fonts})
 	if err != nil {

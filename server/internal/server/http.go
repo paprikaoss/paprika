@@ -1137,9 +1137,9 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 			send(c.Writer, 405, errBody("method not allowed"), "")
 			return
 		}
-		fonts, cancelFonts := layoutFontsOf(c.Request.Context(), opts.Shot)
-		defer cancelFonts()
 		doc := store.Doc()
+		fonts, cancelFonts := layoutFontsOf(c.Request.Context(), opts.Shot, doc)
+		defer cancelFonts()
 		root := c.Query("root")
 		var measure *core.Measure
 		if fonts != nil {

@@ -26,9 +26,10 @@ type docDelta struct {
 	modes     mapDelta
 	tokenMeta mapDelta
 	assets    mapDelta
+	fonts     mapDelta
 }
 
-var deltaDocKeys = map[string]bool{"format": true, "id": true, "name": true, "tokens": true, "modes": true, "tokenMeta": true, "rootIds": true, "nodes": true, "assets": true, "designSystem": true}
+var deltaDocKeys = map[string]bool{"format": true, "id": true, "name": true, "tokens": true, "modes": true, "tokenMeta": true, "rootIds": true, "nodes": true, "assets": true, "fonts": true, "designSystem": true}
 
 func (d *docDelta) begin(doc, prev *core.Document) {
 	*d = docDelta{}
@@ -48,7 +49,7 @@ func (d *docDelta) begin(doc, prev *core.Document) {
 	if doc.Str("id") != prev.Str("id") || doc.Str("format") != prev.Str("format") {
 		return
 	}
-	for _, f := range []func(*core.Document) *jsonv.Object{core.Tokens, core.Modes, core.TokenMeta, core.Assets, core.Nodes} {
+	for _, f := range []func(*core.Document) *jsonv.Object{core.Tokens, core.Modes, core.TokenMeta, core.Assets, core.Fonts, core.Nodes} {
 		if (f(doc) == nil) != (f(prev) == nil) {
 			return
 		}
@@ -76,12 +77,14 @@ func (d *docDelta) map_(name string) *mapDelta {
 		return &d.tokenMeta
 	case "assets":
 		return &d.assets
+	case "fonts":
+		return &d.fonts
 	}
 	return &d.nodes
 }
 
 func (d *docDelta) usable() bool {
-	return d != nil && d.valid && !d.nodes.Reordered && !d.tokens.Reordered && !d.modes.Reordered && !d.tokenMeta.Reordered && !d.assets.Reordered
+	return d != nil && d.valid && !d.nodes.Reordered && !d.tokens.Reordered && !d.modes.Reordered && !d.tokenMeta.Reordered && !d.assets.Reordered && !d.fonts.Reordered
 }
 
 func mapPatch(m *mapDelta, cur *jsonv.Object) any {
@@ -137,6 +140,9 @@ func deltaObject(e ChangeEvent, canUndo, canRedo bool) *jsonv.Object {
 	}
 	if !d.assets.empty() {
 		o.Set("assets", mapPatch(&d.assets, core.Assets(e.Doc)))
+	}
+	if !d.fonts.empty() {
+		o.Set("fonts", mapPatch(&d.fonts, core.Fonts(e.Doc)))
 	}
 	return o
 }

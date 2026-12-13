@@ -92,6 +92,7 @@ export type DeltaMessage = {
   modes?: MapPatch<unknown>;
   tokenMeta?: MapPatch<unknown>;
   assets?: MapPatch<string>;
+  fonts?: MapPatch<NonNullable<Document["fonts"]>[string]>;
   /** Sent to a partial tab when the set of loaded pages changed (a loaded page was deleted). */
   loaded?: string[];
 };

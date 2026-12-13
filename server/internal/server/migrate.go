@@ -43,6 +43,7 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(12, &goose.GoFunc{RunTx: exploreTables}, nil),
 	goose.NewGoMigration(13, &goose.GoFunc{RunTx: exploreIndex}, nil),
 	goose.NewGoMigration(14, &goose.GoFunc{RunTx: pinReferencesMigration}, nil),
+	goose.NewGoMigration(15, &goose.GoFunc{RunTx: workspaceFontsTable}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }
@@ -79,6 +80,18 @@ CREATE TABLE IF NOT EXISTS pin_ref_blobs (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS pin_ref_blobs_doc ON pin_ref_blobs(doc_id)`)
+	return err
+}
+
+func workspaceFontsTable(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS fonts (
+  doc_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  name   TEXT NOT NULL,
+  ord    INTEGER NOT NULL,
+  data   TEXT NOT NULL,
+  PRIMARY KEY (doc_id, name)
+)`)
 	return err
 }
 

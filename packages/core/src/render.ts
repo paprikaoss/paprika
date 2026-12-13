@@ -357,11 +357,42 @@ export function exportParts(doc: Document, opts: RenderOptions, emit: StyleEmitt
   return { body, bounds, background, bodyMode, vars, fluid, auto };
 }
 
+const FONT_CSS_FORMAT: Record<string, string> = {
+  ttf: "truetype",
+  otf: "opentype",
+  woff: "woff",
+  woff2: "woff2",
+};
+
+const SAFE_FONT_SRC = /^data:font\/(ttf|otf|woff|woff2);base64,[A-Za-z0-9+/=]+$/;
+
+function escapeCssString(s: string): string {
+  return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r|\n/g, " ");
+}
+
+export function workspaceFontStylesheet(doc: Pick<Document, "fonts"> | null | undefined): string {
+  const fonts = doc?.fonts;
+  if (!fonts) return "";
+  let out = "";
+  for (const key of Object.keys(fonts)) {
+    const f = fonts[key];
+    if (!f || typeof f.family !== "string" || !f.family.trim() || typeof f.src !== "string" || !SAFE_FONT_SRC.test(f.src)) continue;
+    const fmt = FONT_CSS_FORMAT[f.format];
+    if (!fmt) continue;
+    const weight = typeof f.weight === "number" && Number.isFinite(f.weight) && f.weight >= 100 && f.weight <= 900 ? Math.round(f.weight) : 400;
+    const style = f.italic ? "italic" : "normal";
+    out += `@font-face{font-family:"${escapeCssString(f.family.trim())}";font-weight:${weight};font-style:${style};font-display:swap;src:url("${f.src}") format("${fmt}");}`;
+  }
+  return out;
+}
+
 export function renderHTML(doc: Document, opts: RenderOptions = {}): { html: string; bounds: Bounds } {
   const p = exportParts(doc, opts, htmlStyleAttr);
+  const fontsCSS = safeStyleCSS(workspaceFontStylesheet(doc));
+  const tokensCSS = p.vars ? safeStyleCSS(tokenStylesheet(doc)) : "";
   const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>${escapeHtml(doc.name)}</title>
-<style>html,body{margin:0;padding:0}body{position:relative;${bodySizeCSS(p.bounds, p.fluid, p.auto)};background:${safeStyleCSS(escapeHtml(p.background))};font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}${p.vars ? safeStyleCSS(tokenStylesheet(doc)) : ""}</style>
+<style>html,body{margin:0;padding:0}body{position:relative;${bodySizeCSS(p.bounds, p.fluid, p.auto)};background:${safeStyleCSS(escapeHtml(p.background))};font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}${fontsCSS}${tokensCSS}</style>
 </head><body${p.bodyMode}>${p.body}</body></html>`;
   return { html, bounds: p.bounds };
 }

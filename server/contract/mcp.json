@@ -8936,6 +8936,188 @@
       }
     },
     {
+      "name": "import_font",
+      "title": "Import workspace font",
+      "description": "Imports a TTF, OTF, WOFF, or WOFF2 font file (<=6 MiB) from a base64 data URL or allowed local path (PAPRIKA_IMPORT_DIRS) into the workspace as a reusable font asset in one undo step.\n\nReads OpenType name and OS/2 metadata (family, weight, italic, and fsType embedding permissions), warns on restricted licenses or non-subsettable fonts, loads the face in the browser canvas via @font-face, and makes TTF/OTF/WOFF faces immediately available to paprika-render, get_bounds, and lint_design.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "src": {
+            "description": "Base64 data URL (data:font/...;base64,...) or local font file path under PAPRIKA_IMPORT_DIRS",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000000
+          },
+          "name": {
+            "description": "Optional font asset key in doc.fonts ([\\w.-]{1,100}; defaults to a slug derived from family, weight, and style)",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "family": {
+            "description": "Optional font family name override (auto-detected from the font's OpenType name table or filename stem)",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "weight": {
+            "description": "Optional CSS font weight override (100–900; auto-detected from OS/2 metadata or defaults to 400)",
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 900
+          },
+          "italic": {
+            "description": "Optional italic style override (auto-detected from OS/2 metadata or defaults to false)",
+            "type": "boolean"
+          },
+          "fileName": {
+            "description": "Optional original filename preserved for code exports (defaults to the source basename or <name>.<format>)",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "historyLabel": {
+            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch": {
+            "description": "Batch key to group consecutive writes into one undo step.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "workspaceId": {
+            "description": "Target workspace ID (defaults to active workspace; does not switch canvas).",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "src"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "openPins": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "integer"
+          },
+          "italic": {
+            "type": "boolean"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "ttf",
+              "otf",
+              "woff",
+              "woff2"
+            ]
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "fsType": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "embedding": {
+            "type": "string",
+            "enum": [
+              "installable",
+              "editable",
+              "preview-print",
+              "restricted",
+              "bitmap-only"
+            ]
+          },
+          "noSubsetting": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "tokens": {
+                "type": "string"
+              },
+              "nodes": {
+                "type": "string"
+              },
+              "pages": {
+                "type": "string"
+              },
+              "assets": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tokens",
+              "nodes",
+              "pages",
+              "assets"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "name",
+          "family",
+          "weight",
+          "italic",
+          "format",
+          "bytes",
+          "fileName",
+          "warnings",
+          "version",
+          "workspaceId",
+          "workspaceName"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
       "name": "analyze_image",
       "title": "Analyze reference image",
       "description": "Analyzes a reference image (src data URL/base64/local path, or existing image nodeId) before redrawing — pure local vision analysis.\n\nReturns dimensions, border background, perceptual OKLab palette (maxColors), connected blobs with best-fit primitives (circle, ellipse, rect/roundRect, polygon, or freeform) ready for create_nodes, non-overlapping regions classified by kind (photo, gradient, text, flat) with recommended tool (suggest), and layout patterns (grids, repeats, radials).\n\nPass frame {width, height} for target-frame coordinates. Call this first when replicating a reference, then mix import_image, create_nodes/create_shape_path, and trace_image per region.",

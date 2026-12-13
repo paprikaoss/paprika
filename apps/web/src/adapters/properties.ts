@@ -13,7 +13,7 @@ const EMPTY: PanelInput = { doc: null, node: null, selected: NONE };
 const sameIds = (a: readonly string[], b: readonly string[]) => a === b || (a.length === b.length && a.every((id, i) => id === b[i]));
 
 /** Ids of the document-level fields the panel reads. A node delta never replaces them, so the comparison is by identity. */
-const docFields = ["name", "rootIds", "tokens", "modes", "tokenMeta", "assets"] as const;
+const docFields = ["name", "rootIds", "tokens", "modes", "tokenMeta", "assets", "fonts"] as const;
 
 /**
  * The nodes the panel reads for a selection: the selected nodes themselves, their ancestors (mode, owning component,

@@ -14,6 +14,9 @@ import {
   AssetName,
   GRADIENT_COLOR_MSG,
   AssetSrc,
+  FontAsset,
+  FontAssetName,
+  type FontAsset as FontAssetT,
   ModeName,
   CollectionName,
   DesignSystem,
@@ -267,6 +270,11 @@ export const SetAssetsOp = z.object({
   assets: z.record(AssetName, AssetSrc.nullable()),
 });
 
+export const SetFontsOp = z.object({
+  op: z.literal("set_fonts"),
+  fonts: z.record(FontAssetName, FontAsset.nullable()),
+});
+
 export const SetDesignSystemOp = z.object({
   op: z.literal("set_design_system"),
   designSystem: DesignSystem.nullable(),
@@ -302,6 +310,7 @@ export const Op = z.discriminatedUnion("op", [
   ConvertToFrameOp,
   ConvertToShapeOp,
   SetAssetsOp,
+  SetFontsOp,
   SetDesignSystemOp,
   PaintOp,
   SpriteFramesOp,
@@ -824,6 +833,18 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
       }
       if (Object.keys(target).length === 0) delete doc.assets;
       return [{ op: "set_assets", assets: prev }];
+    }
+    case "set_fonts": {
+      const prev: Record<string, FontAssetT | null> = {};
+      const target = (doc.fonts ??= {});
+      for (const [k, v] of Object.entries(op.fonts)) {
+        if (k === "__proto__") continue;
+        prev[k] = Object.hasOwn(target, k) ? structuredClone(target[k]!) : null;
+        if (v === null) delete target[k];
+        else target[k] = structuredClone(v);
+      }
+      if (Object.keys(target).length === 0) delete doc.fonts;
+      return [{ op: "set_fonts", fonts: prev }];
     }
     case "set_design_system": {
       const prev = doc.designSystem ? structuredClone(doc.designSystem) : null;

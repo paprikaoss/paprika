@@ -1213,7 +1213,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 				measure = &mLayout
 			}
 		}
-		res, err := core.ExportSVG(doc, root, measure)
+		res, err := export.ExportSVGWithFonts(doc, root, measure, fontResolverOf(c.Request.Context(), opts.Shot))
 		if err != nil {
 			logf("erro HTTP: " + err.Error())
 			send(c.Writer, 500, errBody(err.Error()), "")

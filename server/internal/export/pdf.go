@@ -9,12 +9,18 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/go-text/typesetting/font"
 	"github.com/paprikaoss/paprika/server/internal/core"
+	"github.com/paprikaoss/paprika/server/internal/fonts"
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 	"github.com/phpdave11/gofpdf"
 )
 
 func WritePDF(doc *core.Document, rootID string, scale float64) (Result, error) {
+	return WritePDFWithFonts(doc, rootID, scale, nil)
+}
+
+func WritePDFWithFonts(doc *core.Document, rootID string, scale float64, resolve FontResolver) (Result, error) {
 	svg, err := core.ExportSVG(doc, rootID, nil)
 	if err != nil {
 		return Result{}, err
@@ -33,7 +39,7 @@ func WritePDF(doc *core.Document, rootID string, scale float64) (Result, error) 
 	})
 	pdf.SetMargins(0, 0, 0)
 	pdf.SetAutoPageBreak(false, 0)
-	reg, err := registerPDFFonts(pdf)
+	reg, fontWarnings, err := registerPDFFonts(pdf, doc, rootID, resolve)
 	if err != nil {
 		return Result{}, err
 	}
@@ -42,7 +48,7 @@ func WritePDF(doc *core.Document, rootID string, scale float64) (Result, error) 
 	if err != nil {
 		return Result{}, err
 	}
-	warnings := append([]string{}, svg.Warnings...)
+	warnings := mergeWarnings(svg.Warnings, fontWarnings)
 	layers, err := core.ExportSVGLayers(doc, rootID, &measure, pdfEffectNodes(doc, rootID))
 	if err != nil {
 		return Result{}, err
@@ -64,30 +70,147 @@ func WritePDF(doc *core.Document, rootID string, scale float64) (Result, error) 
 	}, nil
 }
 
-type pdfFonts struct {
-	regular, semibold, bold string
+func mergeWarnings(groups ...[]string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, g := range groups {
+		for _, w := range g {
+			if w == "" || seen[w] {
+				continue
+			}
+			seen[w] = true
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
-func registerPDFFonts(pdf *gofpdf.Fpdf) (pdfFonts, error) {
-	out := pdfFonts{regular: "Inter", semibold: "Inter", bold: "Inter"}
-	for _, w := range []struct {
-		weight int
-		style  string
-		name   *string
-	}{
-		{400, "", &out.regular},
-		{600, "S", &out.semibold},
-		{700, "B", &out.bold},
-	} {
-		raw, err := fontBytes(w.weight)
-		if err != nil {
-			return out, err
-		}
-		name := "Inter" + w.style
-		pdf.AddUTF8FontFromBytes(name, "", raw)
-		*w.name = name
+type pdfFontEntry struct {
+	pdfName     string
+	outlineFace *font.Face
+}
+
+type pdfFonts struct {
+	entries       map[fontUsageKey]pdfFontEntry
+	fallbackInter map[int]string
+	pdf           *gofpdf.Fpdf
+}
+
+func (pf *pdfFonts) ensureInterFallback(weight int) (string, error) {
+	w := core.MatchInterWeight(float64(weight))
+	if name, ok := pf.fallbackInter[w]; ok {
+		return name, nil
 	}
-	return out, nil
+	raw, err := fontBytes(w)
+	if err != nil {
+		return "", err
+	}
+	name := fmt.Sprintf("InterFallback%d", w)
+	pf.pdf.AddUTF8FontFromBytes(name, "", raw)
+	pf.fallbackInter[w] = name
+	return name, nil
+}
+
+func (pf *pdfFonts) lookup(family string, weight int, italic bool) pdfFontEntry {
+	fam := core.FamilyName(family)
+	if fam == "" {
+		fam = "Inter"
+	}
+	if weight <= 0 {
+		weight = 400
+	}
+	k := fontUsageKey{familyLower: strings.ToLower(fam), weight: weight, italic: italic}
+	if e, ok := pf.entries[k]; ok {
+		return e
+	}
+	// Fallback to matching non-italic or bundled Inter if a face wasn't pre-collected.
+	if e, ok := pf.entries[fontUsageKey{familyLower: k.familyLower, weight: weight, italic: false}]; ok {
+		return e
+	}
+	name, _ := pf.ensureInterFallback(weight)
+	return pdfFontEntry{pdfName: name}
+}
+
+func registerPDFFonts(pdf *gofpdf.Fpdf, doc *core.Document, rootID string, resolve FontResolver) (pdfFonts, []string, error) {
+	reg := pdfFonts{
+		entries:       map[fontUsageKey]pdfFontEntry{},
+		fallbackInter: map[int]string{},
+		pdf:           pdf,
+	}
+	usages := collectFontUsage(doc, rootID)
+	if len(usages) == 0 {
+		return reg, nil, nil
+	}
+	ws := workspaceFontEntries(doc)
+	var warnings []string
+	nextID := 0
+
+	for _, u := range usages {
+		res, ok := resolveFontData(ws, u.cssFamily, u.key.weight, u.key.italic, resolve)
+		if !ok {
+			name, err := reg.ensureInterFallback(u.key.weight)
+			if err != nil {
+				return reg, warnings, err
+			}
+			reg.entries[u.key] = pdfFontEntry{pdfName: name}
+			continue
+		}
+		if res.format == "woff2" {
+			warnings = append(warnings, fmt.Sprintf(`font %q is WOFF2 and cannot be embedded in PDF (import TTF, OTF, or WOFF): fell back to Inter`, u.cssFamily))
+			name, err := reg.ensureInterFallback(u.key.weight)
+			if err != nil {
+				return reg, warnings, err
+			}
+			reg.entries[u.key] = pdfFontEntry{pdfName: name}
+			continue
+		}
+		if res.hasInfo && !fonts.EmbeddingAllowed(res.info) {
+			if parsed, err := font.ParseTTF(bytes.NewReader(res.sfnt)); err == nil {
+				reg.entries[u.key] = pdfFontEntry{outlineFace: font.NewFace(parsed.Font)}
+				warnings = append(warnings, fmt.Sprintf(`font %q forbids embedding (OS/2 fsType=0x%04x, %s): converted text to vector outlines in PDF`, u.cssFamily, res.info.FSType, res.info.Embedding))
+				continue
+			}
+			warnings = append(warnings, fmt.Sprintf(`font %q forbids embedding (OS/2 fsType=0x%04x, %s): fell back to Inter in PDF`, u.cssFamily, res.info.FSType, res.info.Embedding))
+			name, err := reg.ensureInterFallback(u.key.weight)
+			if err != nil {
+				return reg, warnings, err
+			}
+			reg.entries[u.key] = pdfFontEntry{pdfName: name}
+			continue
+		}
+		if res.hasInfo && res.info.NoSubsetting {
+			if parsed, err := font.ParseTTF(bytes.NewReader(res.sfnt)); err == nil {
+				reg.entries[u.key] = pdfFontEntry{outlineFace: font.NewFace(parsed.Font)}
+				warnings = append(warnings, fmt.Sprintf(`font %q forbids subsetting (OS/2 fsType=0x%04x): converted text to vector outlines in PDF`, u.cssFamily, res.info.FSType))
+				continue
+			}
+		}
+		if !fonts.IsTrueType(res.sfnt) {
+			if parsed, err := font.ParseTTF(bytes.NewReader(res.sfnt)); err == nil {
+				reg.entries[u.key] = pdfFontEntry{outlineFace: font.NewFace(parsed.Font)}
+				warnings = append(warnings, fmt.Sprintf(`font %q uses CFF outlines (OTF): converted text to vector outlines in PDF`, u.cssFamily))
+				continue
+			}
+			name, err := reg.ensureInterFallback(u.key.weight)
+			if err != nil {
+				return reg, warnings, err
+			}
+			reg.entries[u.key] = pdfFontEntry{pdfName: name}
+			continue
+		}
+		ttfBytes := res.sfnt
+		if sub, subsetted, err := fonts.SubsetTTF(res.sfnt, sortedRunes(u.runes)); err == nil && subsetted {
+			ttfBytes = sub
+		}
+		nextID++
+		pdfName := fmt.Sprintf("f%d", nextID)
+		pdf.AddUTF8FontFromBytes(pdfName, "", ttfBytes)
+		if err := pdf.Error(); err != nil {
+			return reg, warnings, fmt.Errorf("register PDF font %q: %w", u.cssFamily, err)
+		}
+		reg.entries[u.key] = pdfFontEntry{pdfName: pdfName}
+	}
+	return reg, warnings, nil
 }
 
 func hasBoxEffects(n *core.Node) bool {
@@ -463,7 +586,7 @@ func tokenizePath(d string) []string {
 	return out
 }
 
-func drawPDFText(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf, measure core.Measure, box [4]float64, scale float64, fonts pdfFonts) {
+func drawPDFText(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf, measure core.Measure, box [4]float64, scale float64, fnts pdfFonts) {
 	text := n.Str("text")
 	if text == "" {
 		return
@@ -478,29 +601,18 @@ func drawPDFText(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf, measure cor
 			size = 16
 		}
 	}
-	weight := 400
-	if fw, ok := n.Get("fontWeight"); ok {
-		switch v := fw.(type) {
-		case float64:
-			weight = int(v)
-		default:
-			weight = int(jsonv.ParseFloat(fmt.Sprint(v)))
-		}
-	}
-	fname := fonts.regular
-	switch {
-	case weight >= 650:
-		fname = fonts.bold
-	case weight >= 500:
-		fname = fonts.semibold
-	}
+	fwRaw, _ := n.Get("fontWeight")
+	weight := int(core.ResolvedFontWeight(doc, fwRaw, mode))
+	famRaw, _ := n.Get("fontFamily")
+	family := core.ResolvedFontFamily(doc, famRaw, mode)
+	lsRaw, _ := n.Get("letterSpacing")
+	letterSpacing, _ := core.ResolveLength(doc, lsRaw, mode)
+
 	colorV, _ := n.Get("color")
 	col, ok := core.ParseColor(fmt.Sprint(core.ResolveValue(doc, colorV, mode)))
 	if !ok {
 		col = core.RGBA{R: 0, G: 0, B: 0, A: 1}
 	}
-	pdf.SetTextColor(int(col.R), int(col.G), int(col.B))
-	pdf.SetFont(fname, "", size*scale)
 	lh := n.Num("lineHeight")
 	if lh == 0 {
 		lh = 1.4
@@ -518,9 +630,35 @@ func drawPDFText(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf, measure cor
 		top = 0
 	}
 	if n.Str("type") == "text" && len(n.Arr("runs")) > 0 {
-		drawPDFRich(doc, n, pdf, fonts, text, ox, oy, w, size, weight, col, lh, scale, align)
+		drawPDFRich(doc, n, pdf, fnts, family, text, ox, oy, w, size, weight, letterSpacing, col, lh, scale, align)
 		return
 	}
+	entry := fnts.lookup(family, weight, false)
+	if entry.outlineFace != nil {
+		pdf.SetFillColor(int(col.R), int(col.G), int(col.B))
+		if col.A < 1 {
+			pdf.SetAlpha(col.A, "Normal")
+			defer pdf.SetAlpha(1, "Normal")
+		}
+		for k, line := range lines {
+			if line == "" {
+				continue
+			}
+			shaped := fonts.ShapeLineOutlines(entry.outlineFace, line, size*scale, letterSpacing*scale)
+			ax := 0.0
+			switch align {
+			case "center":
+				ax = (w - shaped.AdvancePx) / 2
+			case "right":
+				ax = w - shaped.AdvancePx
+			}
+			baseline := top + float64(k)*lineH + (lineH-size*scale)/2 + size*scale*0.8
+			shaped.DrawPDF(pdf, ox+ax, oy+baseline)
+		}
+		return
+	}
+	pdf.SetTextColor(int(col.R), int(col.G), int(col.B))
+	pdf.SetFont(entry.pdfName, "", size*scale)
 	for k, line := range lines {
 		if line == "" {
 			continue
@@ -538,18 +676,7 @@ func drawPDFText(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf, measure cor
 	}
 }
 
-func pdfFace(fonts pdfFonts, weight int) string {
-	switch {
-	case weight >= 650:
-		return fonts.bold
-	case weight >= 500:
-		return fonts.semibold
-	default:
-		return fonts.regular
-	}
-}
-
-func drawPDFRich(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf, fonts pdfFonts, text string, ox, oy, w, baseSize float64, baseWeight int, base core.RGBA, lineHeight, scale float64, align string) {
+func drawPDFRich(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf, fnts pdfFonts, family, text string, ox, oy, w, baseSize float64, baseWeight int, letterSpacing float64, base core.RGBA, lineHeight, scale float64, align string) {
 	mode := core.ModeOf(doc, n)
 	abs := 0
 	top := 0.0
@@ -572,23 +699,43 @@ func drawPDFRich(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf, fonts pdfFo
 		lineH := lineHeight * sizeL * scale
 		if line != "" {
 			pieces := core.PiecesInRange(line, abs, n.Arr("runs"))
-			widths := make([]float64, len(pieces))
+			type piecePlan struct {
+				entry  pdfFontEntry
+				sz     float64
+				col    core.RGBA
+				width  float64
+				shaped fonts.ShapedOutlines
+				text   string
+			}
+			plans := make([]piecePlan, len(pieces))
 			total := 0.0
 			for i, p := range pieces {
-				sz, wt := baseSize, baseWeight
+				sz, wt, it, colr := baseSize, baseWeight, false, base
 				if p.Run != nil {
 					if fs, ok := p.Run.Get("fontSize"); ok {
 						sz = resolvedExportSize(doc, fs, mode, baseSize)
 					}
 					if fw, ok := p.Run.Get("fontWeight"); ok {
-						if f, ok := fw.(float64); ok {
-							wt = int(f)
+						wt = int(core.ResolvedFontWeight(doc, fw, mode))
+					}
+					it = p.Run.Bool("italic")
+					if c, ok := p.Run.Get("color"); ok {
+						if parsed, ok := core.ParseColor(fmt.Sprint(core.ResolveValue(doc, c, mode))); ok {
+							colr = parsed
 						}
 					}
 				}
-				pdf.SetFont(pdfFace(fonts, wt), "", sz*scale)
-				widths[i] = pdf.GetStringWidth(p.Text)
-				total += widths[i]
+				entry := fnts.lookup(family, wt, it)
+				pl := piecePlan{entry: entry, sz: sz, col: colr, text: p.Text}
+				if entry.outlineFace != nil {
+					pl.shaped = fonts.ShapeLineOutlines(entry.outlineFace, p.Text, sz*scale, letterSpacing*scale)
+					pl.width = pl.shaped.AdvancePx
+				} else {
+					pdf.SetFont(entry.pdfName, "", sz*scale)
+					pl.width = pdf.GetStringWidth(p.Text)
+				}
+				plans[i] = pl
+				total += pl.width
 			}
 			ax := 0.0
 			switch align {
@@ -599,27 +746,22 @@ func drawPDFRich(doc *core.Document, n *core.Node, pdf *gofpdf.Fpdf, fonts pdfFo
 			}
 			x := ox + ax
 			baseline := oy + top + (lineH-sizeL*scale)/2 + sizeL*scale*0.8
-			for i, p := range pieces {
-				sz, wt, colr := baseSize, baseWeight, base
-				if p.Run != nil {
-					if fs, ok := p.Run.Get("fontSize"); ok {
-						sz = resolvedExportSize(doc, fs, mode, baseSize)
+			for _, pl := range plans {
+				if pl.entry.outlineFace != nil {
+					pdf.SetFillColor(int(pl.col.R), int(pl.col.G), int(pl.col.B))
+					if pl.col.A < 1 {
+						pdf.SetAlpha(pl.col.A, "Normal")
 					}
-					if fw, ok := p.Run.Get("fontWeight"); ok {
-						if f, ok := fw.(float64); ok {
-							wt = int(f)
-						}
+					pl.shaped.DrawPDF(pdf, x, baseline)
+					if pl.col.A < 1 {
+						pdf.SetAlpha(1, "Normal")
 					}
-					if c, ok := p.Run.Get("color"); ok {
-						if parsed, ok := core.ParseColor(fmt.Sprint(core.ResolveValue(doc, c, mode))); ok {
-							colr = parsed
-						}
-					}
+				} else {
+					pdf.SetTextColor(int(pl.col.R), int(pl.col.G), int(pl.col.B))
+					pdf.SetFont(pl.entry.pdfName, "", pl.sz*scale)
+					pdf.Text(x, baseline, pl.text)
 				}
-				pdf.SetTextColor(int(colr.R), int(colr.G), int(colr.B))
-				pdf.SetFont(pdfFace(fonts, wt), "", sz*scale)
-				pdf.Text(x, baseline, p.Text)
-				x += widths[i]
+				x += pl.width
 			}
 		}
 		top += lineH

@@ -26,6 +26,10 @@ type Result struct {
 }
 
 func Export(doc *core.Document, rootID string, format string, scale float64) (Result, error) {
+	return ExportWithFonts(doc, rootID, format, scale, nil)
+}
+
+func ExportWithFonts(doc *core.Document, rootID string, format string, scale float64, resolve FontResolver) (Result, error) {
 	format = strings.ToLower(strings.TrimSpace(format))
 	if scale <= 0 {
 		scale = 1
@@ -53,7 +57,7 @@ func Export(doc *core.Document, rootID string, format string, scale float64) (Re
 			Warnings: warnings,
 		}, nil
 	case FormatPDF:
-		return WritePDF(doc, rootID, scale)
+		return WritePDFWithFonts(doc, rootID, scale, resolve)
 	default:
 		return Result{}, fmt.Errorf("unsupported format %q: expected png, jpeg, webp, avif or pdf", format)
 	}

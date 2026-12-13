@@ -347,7 +347,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		optStr("rootId"),
 		z.Field{Name: "depth", Schema: z.Optional(z.Int().Min(0).Max(50))},
 		workspaceID(),
-	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
 		head, err := store.ReadWorkspace(a.Str("workspaceId"))
 		if err != nil {
 			return nil, wsErr(a.Str("workspaceId"), err)
@@ -821,20 +821,66 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	})
 
 	add("update_nodes", z.Object(
-		z.Field{Name: "updates", Schema: z.Array(z.Object(
-			z.Field{Name: "id", Schema: z.String()},
+		z.Field{Name: "updates", Schema: z.Optional(z.Array(z.Object(
+			z.Field{Name: "id", Schema: z.Optional(z.String())},
+			z.Field{Name: "ids", Schema: z.Optional(z.Array(z.String().Min(1)).Min(1).Max(500))},
 			z.Field{Name: "props", Schema: z.Record(z.String(), z.Unknown())},
-		)).Min(1).Max(500)},
+		)).Min(1).Max(500))},
+		z.Field{Name: "ids", Schema: z.Optional(z.Array(z.String().Min(1)).Min(1).Max(500))},
+		z.Field{Name: "props", Schema: z.Optional(z.Record(z.String(), z.Unknown()))},
 		label(), batch(), workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
-		ups := a.Arr("updates")
-		ops := make([]any, len(ups))
-		for i, u := range ups {
-			uo := u.(*jsonv.Object)
-			props, _ := uo.Get("props")
-			ops[i] = jsonv.NewObject("op", "update", "id", uo.Str("id"), "props", props)
+		hasUpdates := a.Has("updates")
+		hasTopIDs := a.Has("ids")
+		hasTopProps := a.Has("props")
+		if hasTopIDs != hasTopProps {
+			return nil, errors.New(`top-level "ids" and "props" must be passed together`)
 		}
-		return write(a, ops, labelOr(a, "update "+count(len(ups))+" node(s)"))
+		if !hasUpdates && !hasTopIDs {
+			return nil, errors.New(`pass either "updates" or top-level "ids" and "props"`)
+		}
+		ops := make([]any, 0)
+		appendTarget := func(id string, props any) error {
+			if len(ops) >= 500 {
+				return errors.New("update_nodes supports at most 500 node updates per call")
+			}
+			ops = append(ops, jsonv.NewObject("op", "update", "id", id, "props", props))
+			return nil
+		}
+		if hasTopIDs {
+			props, _ := a.Get("props")
+			for _, id := range a.Strings("ids") {
+				if err := appendTarget(id, props); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if hasUpdates {
+			for idx, u := range a.Arr("updates") {
+				uo := u.(*jsonv.Object)
+				hasID := uo.Has("id")
+				hasIDs := uo.Has("ids")
+				if hasID && hasIDs {
+					return nil, fmt.Errorf(`updates[%d] cannot set both "id" and "ids"`, idx)
+				}
+				if !hasID && !hasIDs {
+					return nil, fmt.Errorf(`updates[%d] requires "id" or "ids"`, idx)
+				}
+				props, _ := uo.Get("props")
+				if hasID {
+					if err := appendTarget(uo.Str("id"), props); err != nil {
+						return nil, err
+					}
+				} else {
+					for _, id := range uo.Strings("ids") {
+						if err := appendTarget(id, props); err != nil {
+							return nil, err
+						}
+					}
+				}
+			}
+		}
+		return write(a, ops, labelOr(a, "update "+count(len(ops))+" node(s)"))
 	})
 
 	add("delete_nodes", z.Object(z.Field{Name: "ids", Schema: z.Array(z.String()).Min(1).Max(500)}, label(), batch(), workspaceID()),
@@ -1353,6 +1399,10 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		z.Field{Name: "overrides", Schema: z.Optional(z.Record(z.String(), z.Record(z.String(), z.Unknown())))},
 		z.Field{Name: "propValues", Schema: z.Optional(z.Record(propNameArg(), z.Union(z.String().Max(2000), z.Bool())))},
 		z.Field{Name: "slots", Schema: z.Optional(z.Record(propNameArg(), z.Array(z.String()).Max(40)))},
+		z.Field{Name: "slotNodes", Schema: z.Optional(z.Record(propNameArg(), z.Array(core.NodeInputSchema).Min(1).Max(40)))},
+		z.Field{Name: "slotParentId", Schema: z.Optional(z.Nullable(z.String()))},
+		z.Field{Name: "place", Schema: placeSchema},
+		z.Field{Name: "compact", Schema: z.Optional(z.Bool())},
 		optStr("id"),
 		z.Field{Name: "libraryId", Schema: z.Optional(z.String().Min(1))},
 		z.Field{Name: "onConflict", Schema: z.Optional(z.Enum(ConflictPrefix, ConflictKeepLocal))},
@@ -1382,6 +1432,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		if !a.Has("id") {
 			iid = core.NewID()
 		}
+		hasPlace := a.Has("place")
 		scene := comp != nil && comp.Str("type") != "page" && !inSystem
 		node := jsonv.NewObject("type", "frame", "id", iid, "instanceOf", compID)
 		switch {
@@ -1394,18 +1445,18 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		}
 		if v, ok := a.Get("x"); ok {
 			node.Set("x", v)
-		} else if scene {
+		} else if !hasPlace && scene {
 			w, _ := comp.Get("width")
 			wf, _ := w.(float64)
 			node.Set("x", comp.Num("x")+wf+40)
-		} else {
+		} else if !hasPlace {
 			node.Set("x", 0.0)
 		}
 		if v, ok := a.Get("y"); ok {
 			node.Set("y", v)
-		} else if scene {
+		} else if !hasPlace && scene {
 			node.Set("y", comp.Num("y"))
-		} else {
+		} else if !hasPlace {
 			node.Set("y", 0.0)
 		}
 		if v, ok := a.Get("scale"); ok {
@@ -1417,8 +1468,46 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		if v, ok := a.Get("propValues"); ok {
 			node.Set("propValues", v)
 		}
-		if v, ok := a.Get("slots"); ok {
-			node.Set("slots", v)
+		mergedSlots := jsonv.NewObject()
+		if sl := a.Obj("slots"); sl != nil {
+			for _, k := range sl.Keys() {
+				v, _ := sl.Get(k)
+				mergedSlots.Set(k, v)
+			}
+		}
+		var preOps []any
+		var slotSources *jsonv.Object
+		if sn := a.Obj("slotNodes"); sn != nil && sn.Len() > 0 {
+			var slotParent any
+			if v, ok := a.Get("slotParentId"); ok {
+				slotParent = v
+			} else if comp != nil && !inSystem {
+				slotParent, _ = comp.Get("parentId")
+			} else if p := core.FirstPage(d); p != nil {
+				slotParent = p.Str("id")
+			}
+			slotSources = jsonv.NewObject()
+			for _, slotName := range sn.Keys() {
+				if mergedSlots.Has(slotName) {
+					return nil, fmt.Errorf(`slot "%s" cannot be set in both slots and slotNodes`, slotName)
+				}
+				srcIDs := make([]string, 0, len(sn.Arr(slotName)))
+				for _, raw := range sn.Arr(slotName) {
+					o := raw.(*jsonv.Object).Spread()
+					sid := o.Str("id")
+					if sid == "" {
+						sid = core.NewID()
+						o.Set("id", sid)
+					}
+					srcIDs = append(srcIDs, sid)
+					preOps = append(preOps, jsonv.NewObject("op", "create", "parentId", slotParent, "node", o, "place", "free"))
+				}
+				mergedSlots.Set(slotName, jsonv.FromGo(srcIDs))
+				slotSources.Set(slotName, jsonv.FromGo(srcIDs))
+			}
+		}
+		if mergedSlots.Len() > 0 {
+			node.Set("slots", mergedSlots)
 		}
 		var parent any
 		if v, ok := a.Get("parentId"); ok {
@@ -1429,7 +1518,12 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			parent = p.Str("id")
 		}
 		op := jsonv.NewObject("op", "create", "parentId", parent, "node", node)
+		if hasPlace {
+			pv, _ := a.Get("place")
+			op.Set("place", pv)
+		}
 		copies := jsonv.NewObject()
+		totalCopies := 0
 		var walk func(root, inst string)
 		walk = func(root, inst string) {
 			n := core.GetNode(d, root)
@@ -1443,6 +1537,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 				}
 				cid := core.CopyID(inst, c)
 				copies.Set(c, cid)
+				totalCopies++
 				if core.IsInstance(ch) {
 					walk(ch.Str("instanceOf"), cid)
 				} else {
@@ -1451,7 +1546,8 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			}
 		}
 		walk(compID, iid)
-		if sl := a.Obj("slots"); sl != nil {
+		slotCopies := jsonv.NewObject()
+		if mergedSlots.Len() > 0 {
 			frames := map[string]string{}
 			var find func(id string)
 			find = func(id string) {
@@ -1473,20 +1569,50 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 				}
 			}
 			find(compID)
-			for _, name := range sl.Keys() {
+			for _, name := range mergedSlots.Keys() {
 				frame := frames[name]
 				if frame == "" {
 					continue
 				}
-				for _, src := range sl.Strings(name) {
-					copies.Set(name+"/"+src, core.CopyID(iid, frame+"/"+src))
+				for _, src := range mergedSlots.Strings(name) {
+					cid := core.CopyID(iid, frame+"/"+src)
+					copies.Set(name+"/"+src, cid)
+					slotCopies.Set(name+"/"+src, cid)
 				}
 			}
 		}
-		if libID == "" {
-			return writeWith(a, []any{op}, labelOr(a, "create instance"), "instance", iid, "copies", copies)
+		compact := a.Bool("compact")
+		outCopies := copies
+		if compact {
+			outCopies = slotCopies
 		}
-		ops := append(bring.Ops, op)
+		txOps := append(preOps, op)
+		if libID == "" {
+			if !compact && slotSources == nil {
+				return writeWith(a, txOps, labelOr(a, "create instance"), "instance", iid, "copies", outCopies)
+			}
+			r, head, err := applyHere(a, txOps, labelOr(a, "create instance"))
+			if err != nil {
+				return nil, err
+			}
+			out := jsonv.NewObject("instance", iid, "copies", outCopies)
+			if slotSources != nil {
+				out.Set("slotSources", slotSources)
+			}
+			if compact {
+				out.Set("totalCopies", float64(totalCopies))
+			} else {
+				created := r.Created
+				if created == nil {
+					created = []string{}
+				}
+				out.Set("created", jsonv.FromGo(created))
+			}
+			out.Set("version", float64(head.Version))
+			stamp(out, head)
+			return jsonResult(out), nil
+		}
+		ops := append(bring.Ops, txOps...)
 		r, head, err := store.applyIn(a.Str("workspaceId"), ops, m.actorName(), labelOr(a, "create instance from library"), a.Str("batch"), len(bring.Ops) > 0)
 		if err != nil {
 			return nil, wsErr(a.Str("workspaceId"), err)
@@ -1496,9 +1622,16 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 				return nil, err
 			}
 		}
-		out := jsonv.NewObject("instance", iid, "copies", copies, "component", compID,
+		out := jsonv.NewObject("instance", iid, "copies", outCopies, "component", compID,
 			"library", jsonv.NewObject("libraryId", libID, "version", float64(bring.Version), "loaded", bring.Loaded, "copied", jsonv.FromGo(append([]string{}, bring.Copies...)), "tokens", jsonv.FromGo(append([]string{}, bring.Tokens...))))
-		out.Set("created", jsonv.FromGo(r.Created))
+		if slotSources != nil {
+			out.Set("slotSources", slotSources)
+		}
+		if compact {
+			out.Set("totalCopies", float64(totalCopies))
+		} else {
+			out.Set("created", jsonv.FromGo(r.Created))
+		}
 		out.Set("version", float64(head.Version))
 		stamp(out, head)
 		return jsonResult(out), nil
@@ -1547,9 +1680,33 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		}
 	})
 
-	add("apply_ops", z.Object(z.Field{Name: "ops", Schema: z.Array(core.OpSchema).Min(1).Max(1000)}, label(), batch(), workspaceID()),
+	bulkUpdateOpSchema := z.Object(
+		z.Field{Name: "op", Schema: z.Literal("update")},
+		z.Field{Name: "ids", Schema: z.Array(z.String().Min(1)).Min(1).Max(500)},
+		z.Field{Name: "props", Schema: z.Record(z.String(), z.Unknown())},
+	)
+	applyOpEntrySchema := z.Switch(func(v any) bool {
+		o, ok := v.(*jsonv.Object)
+		return ok && o.Str("op") == "update" && o.Has("ids") && !o.Has("id")
+	}, bulkUpdateOpSchema, core.OpSchema)
+	add("apply_ops", z.Object(z.Field{Name: "ops", Schema: z.Array(applyOpEntrySchema).Min(1).Max(1000)}, label(), batch(), workspaceID()),
 		func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
-			ops := a.Arr("ops")
+			rawOps := a.Arr("ops")
+			ops := make([]any, 0, len(rawOps))
+			for _, raw := range rawOps {
+				o, ok := raw.(*jsonv.Object)
+				if !ok || o.Str("op") != "update" || !o.Has("ids") {
+					ops = append(ops, raw)
+					continue
+				}
+				props, _ := o.Get("props")
+				for _, id := range o.Strings("ids") {
+					if len(ops) >= 1000 {
+						return nil, errors.New("apply_ops supports at most 1000 expanded ops per call")
+					}
+					ops = append(ops, jsonv.NewObject("op", "update", "id", id, "props", props))
+				}
+			}
 			return write(a, ops, labelOr(a, "transaction of "+count(len(ops))+" op(s)"))
 		})
 
@@ -1599,7 +1756,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	add("get_design_system", z.Object(
 		z.Field{Name: "include", Schema: z.Optional(z.Array(z.Enum("tokens", "components", "rules")).Min(1).Max(3))},
 		workspaceID(),
-	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
 		head, err := store.ReadWorkspace(a.Str("workspaceId"))
 		if err != nil {
 			return nil, wsErr(a.Str("workspaceId"), err)
@@ -1962,7 +2119,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		z.Field{Name: "ignoreRules", Schema: z.Optional(z.Array(z.String()).Max(100))},
 		z.Field{Name: "report", Schema: z.Optional(z.Enum("contrast"))},
 		workspaceID(),
-	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
 		head, err := store.ReadWorkspace(a.Str("workspaceId"))
 		if err != nil {
 			return nil, wsErr(a.Str("workspaceId"), err)
@@ -2002,7 +2159,11 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			opts.Contrast = &pairs
 		}
 		issues := core.LintDocumentOpts(d, opts)
-		if skip := a.Strings("ignoreRules"); len(skip) > 0 {
+		skip := a.Strings("ignoreRules")
+		if opts.MinSeverity != "error" && !slices.Contains(skip, "missing-glyph") {
+			issues = append(issues, missingGlyphLint(ctx, d, roots, fontSourceOf(m.shot))...)
+		}
+		if len(skip) > 0 {
 			kept := issues[:0:0]
 			for _, i := range issues {
 				if !slices.Contains(skip, i.Rule) {

@@ -67,6 +67,9 @@ func (s *shapeFonts) load(family string, weight int, italic bool) *fonts.Font {
 	case "inter", "sans-serif", "system-ui", "":
 		return interFont(weight)
 	}
+	if s.src == nil {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(s.ctx, shapeFontTimeout)
 	defer cancel()
 	f, err := s.src.Face(ctx, name, weight, italic)

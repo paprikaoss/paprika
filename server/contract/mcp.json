@@ -1395,13 +1395,13 @@
     {
       "name": "update_nodes",
       "title": "Update nodes",
-      "description": "Updates fields on up to 500 existing nodes in one atomic undo step.\n\nPass updates: [{id, props}]. Set a field to null to remove it; use \"field.key\" (one level deep, not combined with the whole field) to patch one key of an object field without overwriting sibling keys. Supports props.index (number or front/back/forward/backward) for z-order, propValues/slots on instances, component: true + componentProps, and normalize: false on path d updates.\n\nOverwrites existing field values (undoable via step_history). No-op updates are skipped. Use move_nodes to reparent nodes, or apply_ops to mix updates with creates/deletes in one transaction.",
+      "description": "Updates fields on up to 500 existing nodes in one atomic undo step.\n\nPass updates: [{id, props}] (or [{ids: [...], props}] to apply the same props to multiple nodes), or top-level ids: [...] with shared props: {...} for bulk cross-screen edits. Set a field to null to remove it; use \"field.key\" (one level deep, not combined with the whole field) to patch one key of an object field without overwriting sibling keys. Supports props.index (number or front/back/forward/backward) for z-order, propValues/slots on instances, component: true + componentProps, and normalize: false on path d updates.\n\nOverwrites existing field values (undoable via step_history). No-op updates are skipped. Use move_nodes to reparent nodes, or apply_ops to mix updates with creates/deletes in one transaction.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "updates": {
-            "description": "One entry per node: {id, props}, where props holds the fields to set (null removes one; \"field.key\" changes one key of an object field).",
+            "description": "List of updates: each entry has either id (single node) or ids (multiple nodes sharing props), plus props (null removes a field; \"field.key\" changes one key of an object field).",
             "minItems": 1,
             "maxItems": 500,
             "type": "array",
@@ -1409,7 +1409,18 @@
               "type": "object",
               "properties": {
                 "id": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "Single target node id (mutually exclusive with ids)."
+                },
+                "ids": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 500,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "Multiple target node ids receiving the same props (mutually exclusive with id)."
                 },
                 "props": {
                   "type": "object",
@@ -1426,9 +1437,32 @@
                 }
               },
               "required": [
-                "id",
                 "props"
               ]
+            }
+          },
+          "ids": {
+            "description": "Bulk shorthand: list of node ids (1..500) that all receive the top-level props in one atomic undo step.",
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "props": {
+            "description": "Shared props object applied to every id in top-level ids (required when top-level ids is set).",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {},
+            "properties": {
+              "normalize": {
+                "type": "boolean",
+                "description": "For path d updates without width/height/viewBox: renormalize box to ink (default true; false keeps d as written)."
+              }
             }
           },
           "historyLabel": {
@@ -1448,9 +1482,6 @@
             "minLength": 1
           }
         },
-        "required": [
-          "updates"
-        ],
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "outputSchema": {
@@ -3763,7 +3794,7 @@
     {
       "name": "create_instance",
       "title": "Create instance",
-      "description": "Creates an instance of a component (a frame with instanceOf). By default it goes in the component's parent, 40px to its right. propValues set text, boolean and variant props; slots map a slot name to node ids cloned into it. Returns the instance id and, in copies, the id of each component-node copy (and slot/id for slot fills) so update_nodes can override them. A nested copy is overridden by the path instance/copy.",
+      "description": "Creates an instance of a component (a frame with instanceOf). By default it goes in the component's parent, 40px to its right (or pass place: \"free\"/\"below\"/\"right\"/{near,side}/\"none\"). propValues set text, boolean and variant props; slots map a slot name to existing node ids cloned into it; slotNodes creates inline slot content trees (placed in slotParentId, defaulting to the component's parent) and wires them into slots in the same atomic undo step — ideal for an App Shell component with active-item prop + content slot. Pass compact: true on large components to omit internal copies/created and keep only slot copy entries plus totalCopies. Returns the instance id and copies map so update_nodes can override them. A nested copy is overridden by the path instance/copy.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -3813,6 +3844,68 @@
               },
               "maxItems": 40
             }
+          },
+          "slotNodes": {
+            "description": "Slot name to inline node trees created atomically in slotParentId (default: the component's parent) and wired into that slot. Cannot reuse a slot name already set in slots.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 40,
+              "items": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            }
+          },
+          "slotParentId": {
+            "description": "Parent container (e.g. a Components or Slot pieces page) where inline slotNodes sources are created (default: the component's parent).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "place": {
+            "description": "Placement for the new instance: \"free\", \"below\", \"right\", {near, side}, or \"none\" (exact x/y).",
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "free",
+                  "below",
+                  "right",
+                  "none"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "near": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "side": {
+                    "type": "string",
+                    "enum": [
+                      "left",
+                      "right",
+                      "above",
+                      "below"
+                    ]
+                  }
+                },
+                "required": [
+                  "near",
+                  "side"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "compact": {
+            "description": "When true, omit full created array and non-slot internal copies from the response, returning only slot copy entries in copies plus totalCopies.",
+            "type": "boolean"
           },
           "overrides": {
             "description": "{ idOfTheComponentNode or instance/copy: { text: ..., fill: ... } }",
@@ -3925,6 +4018,22 @@
               "type": "string"
             }
           },
+          "slotSources": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "totalCopies": {
+            "type": "integer",
+            "minimum": 0
+          },
           "created": {
             "type": "array",
             "items": {
@@ -3970,7 +4079,6 @@
         "required": [
           "instance",
           "copies",
-          "created",
           "version",
           "workspaceId",
           "workspaceName"
@@ -4209,6 +4317,15 @@
                     "id": {
                       "type": "string"
                     },
+                    "ids": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 500,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
                     "props": {
                       "type": "object",
                       "propertyNames": {
@@ -4219,7 +4336,6 @@
                   },
                   "required": [
                     "op",
-                    "id",
                     "props"
                   ]
                 },
@@ -7079,7 +7195,7 @@
     {
       "name": "lint_design",
       "title": "Review design",
-      "description": "Runs deterministic visual and accessibility checks: WCAG AA text & non-text contrast, overflow, layout-overflow, hug-was-meant, grid-span-overflow, missing tokens, small text, missing alt text, geometry issues (detached-sibling, near-gap, fully-hidden), dangling-slot (a slot that shows a node that no longer exists), overlapping-boards, covered-by-overlay, and design-system rules.\n\nScope with rootIds (or rootId) for fast per-frame checks. Result always includes severity-ordered groups; pass issues: false for a compact summary, ignoreRules to skip specific rules, minSeverity / minFontSize to filter noise, or report: \"contrast\" to include all measured contrast ratios. Use after drawing and before render_screenshot.",
+      "description": "Runs deterministic visual and accessibility checks: WCAG AA text & non-text contrast, overflow, layout-overflow, hug-was-meant, grid-span-overflow, missing tokens, missing-glyph (characters missing from the node's configured font), small text, missing alt text, geometry issues (detached-sibling, near-gap, fully-hidden), dangling-slot (a slot that shows a node that no longer exists), overlapping-boards, covered-by-overlay, and design-system rules.\n\nScope with rootIds (or rootId) for fast per-frame checks. Result always includes severity-ordered groups; pass issues: false for a compact summary, ignoreRules to skip specific rules, minSeverity / minFontSize to filter noise, or report: \"contrast\" to include all measured contrast ratios. Use after drawing and before render_screenshot.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

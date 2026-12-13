@@ -755,3 +755,20 @@ func (nullSchema) parse(v any, present bool, path []any, c *ctx) (any, bool) {
 	invalidType(c, path, "null", v, present)
 	return nil, false
 }
+
+type switchSchema struct {
+	pred                func(v any) bool
+	whenTrue, whenFalse Schema
+}
+
+// Switch dispatches to whenTrue when pred(v) holds and otherwise to whenFalse, preserving exact field-level error paths.
+func Switch(pred func(v any) bool, whenTrue, whenFalse Schema) Schema {
+	return switchSchema{pred: pred, whenTrue: whenTrue, whenFalse: whenFalse}
+}
+
+func (s switchSchema) parse(v any, present bool, path []any, c *ctx) (any, bool) {
+	if present && s.pred(v) {
+		return s.whenTrue.parse(v, present, path, c)
+	}
+	return s.whenFalse.parse(v, present, path, c)
+}

@@ -29,6 +29,13 @@ type Chrome struct {
 	Shapes     *fonts.Source
 }
 
+func (c *Chrome) FontSource() *fonts.Source {
+	if c == nil {
+		return nil
+	}
+	return c.Shapes
+}
+
 const maxSide = 4096.0
 
 const sidecarMissingMessage = "screenshot unavailable: paprika-render sidecar not found. Build it with 'cargo build --release --features server' in crates/render or set PAPRIKA_RENDER"

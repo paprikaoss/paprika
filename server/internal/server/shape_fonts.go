@@ -278,3 +278,26 @@ func (s *shapeFonts) notes() []string {
 	}
 	return []string{msg}
 }
+
+func fontResolverOf(ctx context.Context, shot Screenshotter) export.FontResolver {
+	src := fontSourceOf(shot)
+	if src == nil {
+		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return func(family string, weight int, italic bool) ([]byte, bool) {
+		fctx, cancel := context.WithTimeout(ctx, layoutFontTimeout)
+		defer cancel()
+		name := strings.TrimSpace(family)
+		if g, ok := genericFamilies[strings.ToLower(name)]; ok {
+			name = g
+		}
+		f, err := src.Face(fctx, name, weight, italic)
+		if err != nil || f == nil || len(f.Data) == 0 {
+			return nil, false
+		}
+		return f.Data, true
+	}
+}

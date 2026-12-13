@@ -399,7 +399,7 @@ Gera um PNG de um nó, de uma página ou do canvas inteiro. Páginas e o canvas 
 
 #### `export_image`
 
-Exporta um nó, página ou canvas como PNG, JPEG, WebP, AVIF, PDF vetorial ou SVG (o mesmo SVG vetorial do `export_code` com `format: "svg"`, devolvido como bloco de texto; `scale` não se aplica). Aceita `workspaceId` opcional e `frame` (frame de sprite contado a partir de 0, limitado ao último frame de cada sprite, PAP-A-112).
+Exporta um nó, página ou canvas como PNG, JPEG, WebP, AVIF, PDF vetorial ou SVG (o mesmo SVG vetorial do `export_code` com `format: "svg"`, devolvido como bloco de texto; `scale` não se aplica). Aceita `workspaceId` opcional e `frame` (frame de sprite contado a partir de 0, limitado ao último frame de cada sprite, PAP-A-112). Exports SVG e PDF embutem um subset apenas com os glifos usados de cada fonte embutível (`@font-face` em data URI no SVG, `/FontFile2` no PDF) e convertem texto de fontes cujo `OS/2 fsType` proíbe embutir (`restricted` ou `bitmap-only`, além de `noSubsetting`/OTF CFF no PDF) em contornos vetoriais moldados pelo HarfBuzz com aviso (PAP-A-156).
 
 - Formatos raster seguem o mesmo caminho do `render_screenshot` (`paprika-render` ou Chromium), mantendo fidelidade com o canvas. Sem nenhum dos dois, caem para rasterização em Go puro do `ExportSVG` do core (com Inter embutida) e avisam em `warnings`. Cada lado da saída é limitado a 4096px; quando `scale` passaria desse limite, a escala é reduzida, `warnings` avisa e a resposta devolve o `scale` efetivo junto de `width` e `height`.
 - O fundo segue o `render_screenshot`: raízes que não são páginas ficam transparentes em PNG/WebP/AVIF e achatadas sobre branco em JPEG.

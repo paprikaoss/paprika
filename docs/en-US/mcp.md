@@ -399,7 +399,7 @@ Captures a PNG of a node, page, or the full canvas. Pages and the full canvas pa
 
 #### `export_image`
 
-Exports a node, page, or canvas as PNG, JPEG, WebP, AVIF, vector PDF, or SVG (identical to `export_code` with `format: "svg"`, returned as a text block; `scale` does not apply). Accepts optional `workspaceId` and `frame` (0-indexed sprite frame, clamping to each sprite's last frame, PAP-A-112).
+Exports a node, page, or canvas as PNG, JPEG, WebP, AVIF, vector PDF, or SVG (identical to `export_code` with `format: "svg"`, returned as a text block; `scale` does not apply). Accepts optional `workspaceId` and `frame` (0-indexed sprite frame, clamping to each sprite's last frame, PAP-A-112). SVG and PDF exports embed a glyph subset of each used embeddable font (`@font-face` data URI in SVG, `/FontFile2` in PDF) and convert text using fonts whose `OS/2 fsType` forbids embedding (`restricted` or `bitmap-only`, plus `noSubsetting`/CFF OTF in PDF) into HarfBuzz-shaped vector outlines with a warning (PAP-A-156).
 
 - Raster formats use the same pipeline as `render_screenshot` (`paprika-render` or Chromium) so exports match the canvas. If neither is available, they fall back to pure-Go rasterization of core `ExportSVG` (with embedded Inter) and report this in `warnings`. Each output side is capped at 4096px; if `scale` would exceed that limit, the server lowers `scale`, warns, and returns the actual `scale` alongside `width` and `height`.
 - Background handling matches `render_screenshot`: non-page roots stay transparent in PNG/WebP/AVIF and flatten onto white in JPEG.

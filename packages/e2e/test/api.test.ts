@@ -2705,6 +2705,96 @@ describe("API: MCP", () => {
     expect(twNone).not.toContain("fontsCss");
   });
 
+  it("SVG e PDF embutem subset da fonte usada e convertem fonte restrita em outlines com aviso (PAP-A-156)", async () => {
+    const c = client;
+    const ttfPath = join(repoRoot, "server/internal/server/testdata/fonts/Roboto-Regular.ttf");
+    const raw = readFileSync(ttfPath);
+
+    // Patch OS/2 fsType to 0x0002 (restricted license embedding) for the second font.
+    const restricted = Buffer.from(raw);
+    const numTables = restricted.readUInt16BE(4);
+    for (let i = 0; i < numTables; i++) {
+      const off = 12 + i * 16;
+      if (restricted.toString("ascii", off, off + 4) === "OS/2") {
+        const tblOff = restricted.readUInt32BE(off + 8);
+        restricted.writeUInt16BE(0x0002, tblOff + 8);
+        break;
+      }
+    }
+
+    const impOk = await call(c, "import_font", {
+      src: `data:font/ttf;base64,${raw.toString("base64")}`,
+      family: "SubsetBrand",
+      fileName: "SubsetBrand-Regular.ttf",
+    });
+    expect(impOk.isError, textOf(impOk)).toBeFalsy();
+
+    const impRestr = await call(c, "import_font", {
+      src: `data:font/ttf;base64,${restricted.toString("base64")}`,
+      family: "LockedBrand",
+      fileName: "LockedBrand-Regular.ttf",
+    });
+    expect(impRestr.isError, textOf(impRestr)).toBeFalsy();
+
+    const created = await call(c, "create_nodes", {
+      nodes: [
+        { type: "text", id: "svg-ok", text: "Hello", fontFamily: "SubsetBrand, sans-serif", fontSize: 24, color: "#111111", x: 0, y: 1400 },
+        { type: "text", id: "svg-locked", text: "Hello", fontFamily: "LockedBrand, sans-serif", fontSize: 24, color: "#223344", x: 0, y: 1460 },
+      ],
+    });
+    expect(created.isError, textOf(created)).toBeFalsy();
+
+    // 1. Embeddable font -> subsetted @font-face in SVG (both export_image and export_code).
+    const svgOkImg = (await call(c, "export_image", { rootId: "svg-ok", format: "svg" })) as ToolResult & {
+      structuredContent: { warnings: string[] };
+    };
+    expect(svgOkImg.isError, textOf(svgOkImg)).toBeFalsy();
+    const svgOk = svgOkImg.content[0]?.text ?? "";
+    expect(svgOk).toContain('@font-face{font-family:"SubsetBrand"');
+    const match = svgOk.match(/data:font\/ttf;base64,([^"]+)/);
+    expect(match?.[1]).toBeTruthy();
+    const subsetBytes = Buffer.from(match?.[1] ?? "", "base64");
+    expect(subsetBytes.length).toBeLessThan(raw.length / 2);
+    expect(svgOkImg.structuredContent.warnings ?? []).toEqual([]);
+
+    const svgOkCode = textOf(await call(c, "export_code", { rootId: "svg-ok", format: "svg" }));
+    expect(svgOkCode).toContain('@font-face{font-family:"SubsetBrand"');
+
+    // 2. Embeddable font -> subsetted TTF embedded in PDF (/FontFile2) with 0 warnings.
+    const pdfOkImg = (await call(c, "export_image", { rootId: "svg-ok", format: "pdf" })) as ToolResult & {
+      structuredContent: { warnings: string[] };
+    };
+    expect(pdfOkImg.isError, textOf(pdfOkImg)).toBeFalsy();
+    const pdfOkBytes = Buffer.from(pdfOkImg.content[0]?.data ?? "", "base64");
+    expect(pdfOkBytes.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    expect(pdfOkBytes.includes(Buffer.from("/FontFile2"))).toBe(true);
+    expect(pdfOkImg.structuredContent.warnings ?? []).toEqual([]);
+
+    // 3. Restricted font -> vector <path> outlines in SVG, no @font-face, no <text>, with warning.
+    const svgLockedImg = (await call(c, "export_image", { rootId: "svg-locked", format: "svg" })) as ToolResult & {
+      structuredContent: { warnings: string[] };
+    };
+    expect(svgLockedImg.isError, textOf(svgLockedImg)).toBeFalsy();
+    const svgLocked = svgLockedImg.content[0]?.text ?? "";
+    expect(svgLocked).not.toContain("@font-face");
+    expect(svgLocked).not.toContain("<text");
+    expect(svgLocked).toContain('<path d="M');
+    expect(svgLocked).toContain('fill="#223344"');
+    expect((svgLockedImg.structuredContent.warnings ?? []).join("; ")).toContain("LockedBrand");
+    expect((svgLockedImg.structuredContent.warnings ?? []).join("; ")).toContain("outlines");
+
+    // 4. Restricted font -> vector outlines in PDF (no /FontFile2), with warning.
+    const pdfLockedImg = (await call(c, "export_image", { rootId: "svg-locked", format: "pdf" })) as ToolResult & {
+      structuredContent: { warnings: string[] };
+    };
+    expect(pdfLockedImg.isError, textOf(pdfLockedImg)).toBeFalsy();
+    const pdfLockedBytes = Buffer.from(pdfLockedImg.content[0]?.data ?? "", "base64");
+    expect(pdfLockedBytes.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    expect(pdfLockedBytes.includes(Buffer.from("/FontFile2"))).toBe(false);
+    expect((pdfLockedImg.structuredContent.warnings ?? []).join("; ")).toContain("LockedBrand");
+    expect((pdfLockedImg.structuredContent.warnings ?? []).join("; ")).toContain("outlines");
+  });
+
   it("duplicate_nodes: light/dark pair in one call, connectors re-pointed, one undo step", async () => {
     const c = client;
     await call(c, "set_tokens", { tokens: { bg: "#ffffff", fg: "#1e2336" } });

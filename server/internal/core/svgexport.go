@@ -168,8 +168,24 @@ type SVGLayer struct {
 	Region [4]float64
 }
 
+// SVGOptions customizes SVG export (embedded @font-face rules and restricted-font text outlining).
+type SVGOptions struct {
+	// StyleDefs, when non-empty, is emitted inside a root <defs><style>...</style></defs> block.
+	StyleDefs string
+	// OutlineLine shapes a single-style text span and returns its advance width plus a builder
+	// for the SVG path "d" placed at (x, baselineY). Returning ok=false leaves the text as <text>.
+	OutlineLine func(text, family string, weight int, italic bool, fontSize, letterSpacing float64) (advance float64, pathAt func(x, baselineY float64) string, ok bool)
+	// ExtraWarnings are appended to SVGResult.Warnings (deduplicated).
+	ExtraWarnings []string
+}
+
 func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error) {
-	r, _, err := exportSVG(doc, rootID, measure, nil)
+	r, _, err := exportSVG(doc, rootID, measure, nil, SVGOptions{})
+	return r, err
+}
+
+func ExportSVGWithOpts(doc *Document, rootID string, measure *Measure, opts SVGOptions) (SVGResult, error) {
+	r, _, err := exportSVG(doc, rootID, measure, nil, opts)
 	return r, err
 }
 
@@ -178,7 +194,7 @@ func ExportSVGLayers(doc *Document, rootID string, measure *Measure, ids []strin
 	for _, id := range ids {
 		want[id] = true
 	}
-	_, layers, err := exportSVG(doc, rootID, measure, want)
+	_, layers, err := exportSVG(doc, rootID, measure, want, SVGOptions{})
 	return layers, err
 }
 
@@ -209,8 +225,11 @@ func effectReach(doc *Document, n *Node) float64 {
 	return reach + 2
 }
 
-func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[string]bool) (SVGResult, map[string]SVGLayer, error) {
+func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[string]bool, opts SVGOptions) (SVGResult, map[string]SVGLayer, error) {
 	warnings, warn := newWarner()
+	for _, w := range opts.ExtraWarnings {
+		warn(w)
+	}
 	layers := map[string]SVGLayer{}
 	f := r2
 	var node *Node
@@ -405,6 +424,12 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 				size = 16
 			}
 		}
+		type plainLine struct {
+			t     string
+			x, y  float64
+			align string
+		}
+		var plainLines []plainLine
 		var tspans strings.Builder
 		anchor := ""
 		lines, hasLines := []MeasureLine(nil), false
@@ -413,6 +438,7 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 		}
 		if hasLines {
 			for _, l := range lines {
+				plainLines = append(plainLines, plainLine{t: l.T, x: l.X, y: l.Y, align: "left"})
 				fmt.Fprintf(&tspans, `<tspan x="%s" y="%s">%s</tspan>`, f(l.X), f(l.Y), EscapeHTML(l.T))
 			}
 		} else if n.Str("text") != "" {
@@ -440,7 +466,9 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 			}
 			for k, t := range split {
 				if t != "" {
-					fmt.Fprintf(&tspans, `<tspan x="%s" y="%s">%s</tspan>`, f(ax), f(top+float64(k)*lh+(lh-size)/2+size*0.8), EscapeHTML(t))
+					ly := top + float64(k)*lh + (lh-size)/2 + size*0.8
+					plainLines = append(plainLines, plainLine{t: t, x: ax, y: ly, align: align})
+					fmt.Fprintf(&tspans, `<tspan x="%s" y="%s">%s</tspan>`, f(ax), f(ly), EscapeHTML(t))
 				}
 			}
 		}
@@ -448,8 +476,40 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 			colorV, _ := n.Get("color")
 			fw, _ := n.Get("fontWeight")
 			fam, _ := n.Get("fontFamily")
-			fmt.Fprintf(&body, `<text xml:space="preserve" font-family="%s" font-size="%s" font-weight="%s" fill="%s"%s>%s</text>`,
-				EscapeHTML(ResolvedFontFamily(doc, fam, mode)), f(size), jsString(ResolvedFontWeight(doc, fw, mode)), EscapeHTML(jsString(ResolveValue(doc, colorV, mode))), anchor, tspans.String())
+			resolvedFam := ResolvedFontFamily(doc, fam, mode)
+			resolvedW := ResolvedFontWeight(doc, fw, mode)
+			fillCol := EscapeHTML(jsString(ResolveValue(doc, colorV, mode)))
+			outlined := false
+			if opts.OutlineLine != nil && len(plainLines) > 0 {
+				var paths strings.Builder
+				for _, pl := range plainLines {
+					adv, pathAt, ok := opts.OutlineLine(pl.t, resolvedFam, int(resolvedW), false, size, 0)
+					if !ok {
+						outlined = false
+						break
+					}
+					outlined = true
+					lx := pl.x
+					if pl.align == "center" {
+						lx -= adv / 2
+					} else if pl.align == "right" {
+						lx -= adv
+					}
+					if d := pathAt(lx, pl.y); d != "" {
+						if paths.Len() > 0 {
+							paths.WriteByte(' ')
+						}
+						paths.WriteString(d)
+					}
+				}
+				if outlined && paths.Len() > 0 {
+					fmt.Fprintf(&body, `<path d="%s" fill="%s"/>`, paths.String(), fillCol)
+				}
+			}
+			if !outlined {
+				fmt.Fprintf(&body, `<text xml:space="preserve" font-family="%s" font-size="%s" font-weight="%s" fill="%s"%s>%s</text>`,
+					EscapeHTML(resolvedFam), f(size), jsString(resolvedW), fillCol, anchor, tspans.String())
+			}
 		}
 		if defs != "" {
 			return "<defs>" + defs + "</defs>" + body.String()
@@ -736,8 +796,9 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 		}
 		defs += lfDefs
 		if typ == "text" {
+			textMode := ModeOf(doc, n)
 			fsv, _ := n.Get("fontSize")
-			fs := ResolveValue(doc, fsv, ModeOf(doc, n))
+			fs := ResolveValue(doc, fsv, textMode)
 			size, isNum := fs.(float64)
 			if !isNum {
 				size = jsonv.ParseFloat(jsString(fs))
@@ -746,67 +807,210 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 				}
 			}
 			colorV, _ := n.Get("color")
-			color := EscapeHTML(jsString(ResolveValue(doc, colorV, ModeOf(doc, n))))
-			var tspans strings.Builder
-			anchor := ""
+			color := EscapeHTML(jsString(ResolveValue(doc, colorV, textMode)))
+			lsv, _ := n.Get("letterSpacing")
+			lsVal := svgLen(doc, n, lsv)
+			ls := ""
+			if lsVal != 0 {
+				ls = fmt.Sprintf(` letter-spacing="%s"`, f(lsVal))
+			}
+			fw, _ := n.Get("fontWeight")
+			fam, _ := n.Get("fontFamily")
+			resolvedFam := ResolvedFontFamily(doc, fam, textMode)
+			resolvedW := ResolvedFontWeight(doc, fw, textMode)
+
 			lines, hasLines := []MeasureLine(nil), false
 			if measure != nil && measure.Lines != nil {
 				lines, hasLines = measure.Lines[n.Str("id")]
 			}
-			if hasLines {
-				for _, l := range lines {
-					fmt.Fprintf(&tspans, `<tspan x="%s" y="%s">%s</tspan>`, f(l.X), f(l.Y), EscapeHTML(l.T))
-				}
-			} else {
-				lhv, _ := n.Get("lineHeight")
-				mult := svgLen(doc, n, lhv)
-				align := n.Str("textAlign")
-				ax := 0.0
-				if align == "center" {
-					ax = w / 2
-				} else if align == "right" {
-					ax = w
-				}
-				if align != "left" {
-					a := "end"
-					if align == "center" {
-						a = "middle"
-					}
-					anchor = fmt.Sprintf(` text-anchor="%s"`, a)
-				}
-				runs := n.Arr("runs")
-				if len(runs) == 0 {
-					lh := mult * size
-					for k, t := range strings.Split(n.Str("text"), "\n") {
-						if t != "" {
-							fmt.Fprintf(&tspans, `<tspan x="%s" y="%s">%s</tspan>`, f(ax), f(float64(k)*lh+(lh-size)/2+size*0.8), EscapeHTML(t))
+
+			// Attempt vector outlining when requested (e.g., restricted OS/2 fsType fonts).
+			outlined := false
+			if opts.OutlineLine != nil {
+				if hasLines {
+					var paths strings.Builder
+					for _, l := range lines {
+						if l.T == "" {
+							continue
 						}
+						_, pathAt, ok := opts.OutlineLine(l.T, resolvedFam, int(resolvedW), false, size, lsVal)
+						if !ok {
+							outlined = false
+							break
+						}
+						outlined = true
+						if d := pathAt(l.X, l.Y); d != "" {
+							if paths.Len() > 0 {
+								paths.WriteByte(' ')
+							}
+							paths.WriteString(d)
+						}
+					}
+					if outlined && paths.Len() > 0 {
+						fmt.Fprintf(&body, `<path d="%s" fill="%s"/>`, paths.String(), color)
+					}
+				} else if n.Str("text") != "" {
+					lhv, _ := n.Get("lineHeight")
+					mult := svgLen(doc, n, lhv)
+					align := n.Str("textAlign")
+					ax := 0.0
+					if align == "center" {
+						ax = w / 2
+					} else if align == "right" {
+						ax = w
+					}
+					runs := n.Arr("runs")
+					if len(runs) == 0 {
+						lh := mult * size
+						var paths strings.Builder
+						for k, t := range strings.Split(n.Str("text"), "\n") {
+							if t == "" {
+								continue
+							}
+							adv, pathAt, ok := opts.OutlineLine(t, resolvedFam, int(resolvedW), false, size, lsVal)
+							if !ok {
+								outlined = false
+								break
+							}
+							outlined = true
+							lx := ax
+							if align == "center" {
+								lx -= adv / 2
+							} else if align == "right" {
+								lx -= adv
+							}
+							ly := float64(k)*lh + (lh-size)/2 + size*0.8
+							if d := pathAt(lx, ly); d != "" {
+								if paths.Len() > 0 {
+									paths.WriteByte(' ')
+								}
+								paths.WriteString(d)
+							}
+						}
+						if outlined && paths.Len() > 0 {
+							fmt.Fprintf(&body, `<path d="%s" fill="%s"/>`, paths.String(), color)
+						}
+					} else {
+						abs := 0
+						top := 0.0
+						var richOut strings.Builder
+						allOK := true
+						sawPiece := false
+						for t := range strings.SplitSeq(n.Str("text"), "\n") {
+							sizeL := lineRunSize(doc, n, t, abs, size)
+							lh := mult * sizeL
+							if t != "" {
+								y := top + (lh-sizeL)/2 + sizeL*0.8
+								pieces := PiecesInRange(t, abs, runs)
+								type shapedPiece struct {
+									adv    float64
+									pathAt func(float64, float64) string
+									fill   string
+								}
+								shaped := make([]shapedPiece, 0, len(pieces))
+								totalAdv := 0.0
+								for _, p := range pieces {
+									pw := int(resolvedW)
+									ps := size
+									pi := false
+									pf := color
+									if p.Run != nil {
+										if rw, ok := p.Run.Get("fontWeight"); ok {
+											pw = int(ResolvedFontWeight(doc, rw, textMode))
+										}
+										if rfs, ok := p.Run.Get("fontSize"); ok {
+											ps = resolvedSize(doc, n, rfs, size)
+										}
+										pi = p.Run.Bool("italic")
+										if rc, ok := p.Run.Get("color"); ok {
+											pf = EscapeHTML(jsString(ResolveValue(doc, rc, textMode)))
+										}
+									}
+									adv, pathAt, ok := opts.OutlineLine(p.Text, resolvedFam, pw, pi, ps, lsVal)
+									if !ok {
+										allOK = false
+										break
+									}
+									sawPiece = true
+									shaped = append(shaped, shapedPiece{adv: adv, pathAt: pathAt, fill: pf})
+									totalAdv += adv
+								}
+								if !allOK {
+									break
+								}
+								cx := ax
+								if align == "center" {
+									cx -= totalAdv / 2
+								} else if align == "right" {
+									cx -= totalAdv
+								}
+								for _, sp := range shaped {
+									if d := sp.pathAt(cx, y); d != "" {
+										fmt.Fprintf(&richOut, `<path d="%s" fill="%s"/>`, d, sp.fill)
+									}
+									cx += sp.adv
+								}
+							}
+							top += lh
+							abs += len(utf16.Encode([]rune(t))) + 1
+						}
+						if allOK && sawPiece {
+							outlined = true
+							body.WriteString(richOut.String())
+						}
+					}
+				}
+			}
+			if !outlined {
+				var tspans strings.Builder
+				anchor := ""
+				if hasLines {
+					for _, l := range lines {
+						fmt.Fprintf(&tspans, `<tspan x="%s" y="%s">%s</tspan>`, f(l.X), f(l.Y), EscapeHTML(l.T))
 					}
 				} else {
-					abs := 0
-					top := 0.0
-					for t := range strings.SplitSeq(n.Str("text"), "\n") {
-						sizeL := lineRunSize(doc, n, t, abs, size)
-						lh := mult * sizeL
-						if t != "" {
-							y := top + (lh-sizeL)/2 + sizeL*0.8
-							fmt.Fprintf(&tspans, `<tspan x="%s" y="%s">%s</tspan>`, f(ax), f(y), richLineInner(doc, n, t, abs))
+					lhv, _ := n.Get("lineHeight")
+					mult := svgLen(doc, n, lhv)
+					align := n.Str("textAlign")
+					ax := 0.0
+					if align == "center" {
+						ax = w / 2
+					} else if align == "right" {
+						ax = w
+					}
+					if align != "left" {
+						a := "end"
+						if align == "center" {
+							a = "middle"
 						}
-						top += lh
-						abs += len(utf16.Encode([]rune(t))) + 1
+						anchor = fmt.Sprintf(` text-anchor="%s"`, a)
+					}
+					runs := n.Arr("runs")
+					if len(runs) == 0 {
+						lh := mult * size
+						for k, t := range strings.Split(n.Str("text"), "\n") {
+							if t != "" {
+								fmt.Fprintf(&tspans, `<tspan x="%s" y="%s">%s</tspan>`, f(ax), f(float64(k)*lh+(lh-size)/2+size*0.8), EscapeHTML(t))
+							}
+						}
+					} else {
+						abs := 0
+						top := 0.0
+						for t := range strings.SplitSeq(n.Str("text"), "\n") {
+							sizeL := lineRunSize(doc, n, t, abs, size)
+							lh := mult * sizeL
+							if t != "" {
+								y := top + (lh-sizeL)/2 + sizeL*0.8
+								fmt.Fprintf(&tspans, `<tspan x="%s" y="%s">%s</tspan>`, f(ax), f(y), richLineInner(doc, n, t, abs))
+							}
+							top += lh
+							abs += len(utf16.Encode([]rune(t))) + 1
+						}
 					}
 				}
+				fmt.Fprintf(&body, `<text xml:space="preserve" font-family="%s" font-size="%s" font-weight="%s" fill="%s"%s%s>%s</text>`,
+					EscapeHTML(resolvedFam), f(size), jsString(resolvedW), color, ls, anchor, tspans.String())
 			}
-			ls := ""
-			lsv, _ := n.Get("letterSpacing")
-			if v := svgLen(doc, n, lsv); v != 0 {
-				ls = fmt.Sprintf(` letter-spacing="%s"`, f(v))
-			}
-			fw, _ := n.Get("fontWeight")
-			fam, _ := n.Get("fontFamily")
-			textMode := ModeOf(doc, n)
-			fmt.Fprintf(&body, `<text xml:space="preserve" font-family="%s" font-size="%s" font-weight="%s" fill="%s"%s%s>%s</text>`,
-				EscapeHTML(ResolvedFontFamily(doc, fam, textMode)), f(size), jsString(ResolvedFontWeight(doc, fw, textMode)), color, ls, anchor, tspans.String())
 		}
 		if typ == "image" || typ == "sprite" {
 			fit := "none"
@@ -875,7 +1079,11 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 		width, height = cb.Width, cb.Height
 	}
 	bg := pageBackdrop
-	svg := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s">%s%s</svg>`, f(width), f(height), f(width), f(height), bg, content.String())
+	styleDefs := ""
+	if opts.StyleDefs != "" {
+		styleDefs = "<defs><style>" + opts.StyleDefs + "</style></defs>"
+	}
+	svg := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s">%s%s%s</svg>`, f(width), f(height), f(width), f(height), styleDefs, bg, content.String())
 	return SVGResult{SVG: svg, Width: width, Height: height, Warnings: *warnings}, layers, nil
 }
 

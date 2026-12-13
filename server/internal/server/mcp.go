@@ -2419,7 +2419,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 				}
 				measure = &mLayout
 			}
-			r, err := core.ExportSVG(d, a.Str("rootId"), measure)
+			r, err := export.ExportSVGWithFonts(d, a.Str("rootId"), measure, fontResolverOf(ctx, m.shot))
 			if err != nil {
 				return nil, err
 			}
@@ -2558,7 +2558,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			}
 			measure = &mLayout
 		}
-		r, err := core.ExportSVG(d, a.Str("rootId"), measure)
+		r, err := export.ExportSVGWithFonts(d, a.Str("rootId"), measure, fontResolverOf(ctx, m.shot))
 		if err != nil {
 			return nil, err
 		}
@@ -3808,7 +3808,7 @@ func exportImage(ctx context.Context, shot Screenshotter, d *core.Document, root
 		scale = 1
 	}
 	if shot == nil || format == export.FormatPDF || scale < 0.1 || scale > 4 {
-		out, err := export.Export(d, rootID, format, scale)
+		out, err := export.ExportWithFonts(d, rootID, format, scale, fontResolverOf(ctx, shot))
 		out.Scale = scale
 		return out, err
 	}
@@ -3831,7 +3831,7 @@ func exportImage(ctx context.Context, shot Screenshotter, d *core.Document, root
 			return out, nil
 		}
 	}
-	out, ferr := export.Export(d, rootID, format, scale)
+	out, ferr := export.ExportWithFonts(d, rootID, format, scale, fontResolverOf(ctx, shot))
 	if ferr != nil {
 		return out, ferr
 	}

@@ -43,6 +43,8 @@ export type EditorLayoutProps = {
   onValueChange?: (value: EditorLayoutValue) => void;
   onValueCommit?: (value: EditorLayoutValue) => void;
   storageKey?: string;
+  /** Incrementing counter that expands the left panel when collapsed (e.g. Ctrl/Cmd+K focusing left-panel search). */
+  expandLeftRequest?: number;
   labels?: { [Side in EditorLayoutSide]?: Partial<EditorLayoutPanelLabels> };
   className?: string;
 };

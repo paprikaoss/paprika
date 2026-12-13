@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { LibraryMoveDialog } from "@/components/frontends/library-move";
 import { PagesPanel } from "@/components/frontends/pages-panel";
 import { addPageOp, pageBases, samePages, toMovablePages, toPageEntries } from "@/adapters/pages";
+import { filterPages, matchesDesignSystem, normalizeSearchText } from "@/adapters/left-panel-search";
 import { hasDesignSystem } from "@/adapters/design-system";
 import { errorText } from "@/data/api";
 import { useLive, useLiveClient } from "@/data/live";
@@ -30,6 +31,8 @@ export function Pages({ open, onOpenChange, fill, headingId }: PagesProps) {
   const byPage = useActiveAgents((a) => a.pages);
   const pageInView = useActivePageId();
   const designSystemOpen = useEditor((s) => s.designSystemOpen);
+  const searchQuery = useEditor((s) => s.leftSearchQuery);
+  const searching = normalizeSearchText(searchQuery).length > 0;
   const activePageId = designSystemOpen ? null : pageInView;
   const showDesignSystem = useLive((s) => hasDesignSystem(s.doc));
   const ready = useActivePageReady();
@@ -37,7 +40,8 @@ export function Pages({ open, onOpenChange, fill, headingId }: PagesProps) {
   useShowActivePage();
 
   const entries = useMemo(() => toPageEntries(bases, byPage), [bases, byPage]);
-  const pages = useMemo(() => (ready ? entries : entries.map((entry) => (entry.id === activePageId ? { ...entry, loading: true } : entry))), [entries, ready, activePageId]);
+  const allPages = useMemo(() => (ready ? entries : entries.map((entry) => (entry.id === activePageId ? { ...entry, loading: true } : entry))), [entries, ready, activePageId]);
+  const pages = useMemo(() => (searching ? filterPages(allPages, searchQuery) : allPages), [allPages, searching, searchQuery]);
   const locale = (i18n.resolvedLanguage === "pt-BR" ? "pt-BR" : "en") satisfies NameLocale;
 
   const onOpen = useCallback((id: string) => editor.setPage(id), [editor]);
@@ -60,7 +64,12 @@ export function Pages({ open, onOpenChange, fill, headingId }: PagesProps) {
   );
 
   const onCopyLink = useCallback((id: string) => void link.page(id), [link]);
-  const designSystem = useMemo(() => (showDesignSystem || designSystemOpen ? { active: designSystemOpen, onOpen: editor.openDesignSystem } : undefined), [showDesignSystem, designSystemOpen, editor]);
+  const designSystemLabel = t("frontends.pagesPanel.designSystem");
+  const designSystemMatches = !searching || matchesDesignSystem(searchQuery, designSystemLabel);
+  const designSystem = useMemo(
+    () => ((showDesignSystem || designSystemOpen) && designSystemMatches ? { active: designSystemOpen, onOpen: editor.openDesignSystem } : undefined),
+    [showDesignSystem, designSystemOpen, designSystemMatches, editor],
+  );
 
   const isLibrary = useEditor((s) => s.library);
   const move = useLibraryMove();
@@ -81,6 +90,8 @@ export function Pages({ open, onOpenChange, fill, headingId }: PagesProps) {
         onOpenChange={onOpenChange}
         fill={fill}
         headingId={headingId}
+        badge={searching ? `${pages.length} / ${allPages.length}` : undefined}
+        emptyLabel={searching ? t("frontends.leftPanelSearch.noPages") : undefined}
       />
       {move.dialog}
     </>

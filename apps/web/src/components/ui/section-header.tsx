@@ -11,6 +11,7 @@ const titles = {
 export type SectionHeaderProps = Omit<ComponentProps<typeof Collapsible>, "children" | "title" | "className"> & {
   className?: string;
   title: ReactNode;
+  badge?: ReactNode;
   variant?: keyof typeof titles;
   headingLevel?: 2 | 3 | 4 | 5 | 6;
   actions?: ReactNode;
@@ -19,13 +20,19 @@ export type SectionHeaderProps = Omit<ComponentProps<typeof Collapsible>, "child
   headingId?: string;
 };
 
-export function SectionHeader({ className, title, variant = "panel", headingLevel, actions, children, panelClassName, headingId, ...props }: SectionHeaderProps) {
+export function SectionHeader({ className, title, badge, variant = "panel", headingLevel, actions, children, panelClassName, headingId, ...props }: SectionHeaderProps) {
   const Heading: ElementType = headingLevel ? `h${headingLevel}` : "div";
+  const pill = badge ? (
+    <span className="shrink-0 rounded-full bg-surface px-1.5 py-0.5 text-xs font-semibold tabular-nums text-muted">
+      {badge}
+    </span>
+  ) : null;
   if (!children) {
     return (
       <div className={className}>
         <div className="flex h-9 shrink-0 items-center gap-1.5 pe-2 ps-2.5">
           <Heading id={headingId} className={cn("min-w-0 flex-1 truncate", titles[variant])}>{title}</Heading>
+          {pill}
           {actions ? <div className="flex h-6 shrink-0 items-center gap-0.5">{actions}</div> : null}
         </div>
       </div>
@@ -46,6 +53,7 @@ export function SectionHeader({ className, title, variant = "panel", headingLeve
             <span className={cn("truncate text-left", titles[variant])}>{title}</span>
           </CollapsibleTrigger>
         </Heading>
+        {pill}
         {actions ? <div className="flex h-6 shrink-0 items-center gap-0.5">{actions}</div> : null}
       </div>
       <CollapsiblePanel className={panelClassName}>{children}</CollapsiblePanel>

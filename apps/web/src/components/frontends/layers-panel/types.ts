@@ -23,6 +23,8 @@ export type LayerRowData = {
   lockable?: boolean;
   container?: boolean;
   dropTarget?: boolean;
+  /** Shown in a quieter tone while filtering (an ancestor kept for hierarchy context). */
+  dimmed?: boolean;
 };
 
 export type LayerSelectMode = "replace" | "toggle" | "extend";
@@ -74,6 +76,13 @@ export type LayersPanelProps = {
   collapsedIds?: readonly string[];
   defaultCollapsedIds?: readonly string[];
   onCollapsedChange?: (ids: string[]) => void;
+  /**
+   * Branch ids to force-expand temporarily (e.g. while filtering) without mutating saved collapse state.
+   * Passing an array enables temporary filter-expansion mode so toggling branches does not overwrite `collapsedIds`.
+   */
+  forceExpandedIds?: readonly string[];
+  /** Optional count badge shown next to the section title (e.g. match count while filtering). */
+  badge?: string;
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;

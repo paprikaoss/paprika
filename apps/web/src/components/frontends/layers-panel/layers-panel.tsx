@@ -59,6 +59,8 @@ function LayersPanelView({
   collapsedIds,
   defaultCollapsedIds,
   onCollapsedChange,
+  forceExpandedIds,
+  badge,
   open,
   defaultOpen = true,
   onOpenChange,
@@ -78,6 +80,11 @@ function LayersPanelView({
   const isOpen = open ?? storedOpen;
   const [ownCollapsed, setOwnCollapsed] = useState<readonly string[]>(defaultCollapsedIds ?? []);
   const collapsed = collapsedIds ?? ownCollapsed;
+  const [filterCollapsed, setFilterCollapsed] = useState<readonly string[]>([]);
+  const filterExpanding = forceExpandedIds !== undefined;
+  useEffect(() => {
+    setFilterCollapsed([]);
+  }, [forceExpandedIds]);
   const [menu] = useState(() => createMenuController<readonly string[]>());
 
   const changeOpen = (next: boolean) => {
@@ -118,9 +125,15 @@ function LayersPanelView({
   const branches = sameStrings(lastBranches.current, branchList) ? lastBranches.current : branchList;
   lastBranches.current = branches;
   const expanded = useMemo(() => {
+    if (filterExpanding) {
+      const closed = new Set(filterCollapsed);
+      const forced = new Set(forceExpandedIds);
+      const savedClosed = new Set(collapsed);
+      return branches.filter((id) => !closed.has(id) && (forced.has(id) || !savedClosed.has(id)));
+    }
     const closed = new Set(collapsed);
     return branches.filter((id) => !closed.has(id));
-  }, [branches, collapsed]);
+  }, [branches, collapsed, filterExpanding, filterCollapsed, forceExpandedIds]);
   const visible = useMemo(() => visibleTreeRows(items, expanded), [items, expanded]);
   const visibleIndex = useMemo(() => new Map(visible.map((row, index) => [row.item.value, index])), [visible]);
   const { hidden: hiddenCount, locked: lockedCount } = summary;
@@ -178,6 +191,10 @@ function LayersPanelView({
   const onPointerDown = useLayerDrag({ rows, wrapper, overlay, onMove });
 
   const changeCollapsed = (next: string[]) => {
+    if (filterExpanding) {
+      setFilterCollapsed(next);
+      return;
+    }
     if (collapsedIds === undefined) setOwnCollapsed(next);
     onCollapsedChange?.(next);
   };
@@ -268,6 +285,7 @@ function LayersPanelView({
         className="flex min-h-0 flex-1 flex-col"
         panelClassName="flex min-h-0 flex-1 flex-col"
         title={t("frontends.layersPanel.title")}
+        badge={badge}
         headingId={headingId}
         headingLevel={2}
         open={isOpen}

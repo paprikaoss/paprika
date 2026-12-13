@@ -41,6 +41,8 @@ describe("editor store", () => {
       pixelPlaying: false,
       pixelLoop: true,
       pixelSpeed: 1,
+      leftSearchQuery: "",
+      leftSearchFocusSeq: 0,
       designSystemOpen: false,
       library: false,
     });

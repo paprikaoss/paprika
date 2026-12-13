@@ -11,22 +11,18 @@
 
 <div align="center">
 
-[![Versão mais recente](https://img.shields.io/github/v/release/paprikaoss/paprika?sort=semver&label=release)](https://github.com/paprikaoss/paprika/releases/latest)
-[![Licença MIT](https://img.shields.io/github/license/paprikaoss/paprika)](../../LICENSE)
+[![Versão mais recente](https://img.shields.io/github/v/release/paprikaoss/paprika?sort=semver&label=release&style=flat)](https://github.com/paprikaoss/paprika/releases/latest)
+[![Licença MIT](https://img.shields.io/github/license/paprikaoss/paprika?style=flat)](../../LICENSE)
+[![Imagem Docker no GHCR](https://img.shields.io/badge/ghcr.io-paprikaoss%2Fpaprika-2496ED?logo=docker&logoColor=white&style=flat)](https://github.com/paprikaoss/paprika/pkgs/container/paprika)
+[![Downloads no Docker Hub](https://img.shields.io/docker/pulls/paprikaoss/paprika?logo=docker&logoColor=white&style=flat)](https://hub.docker.com/r/paprikaoss/paprika)
 <br>
-[![Versão do Go](https://img.shields.io/github/go-mod/go-version/paprikaoss/paprika?filename=server%2Fgo.mod&logo=go&logoColor=white)](../../server/go.mod)
-[![Versão do TypeScript](https://img.shields.io/github/package-json/dependency-version/paprikaoss/paprika/dev/typescript?logo=typescript&logoColor=white)](../../package.json)
-[![Versão do Rust](https://img.shields.io/badge/rust-1.100%20%C2%B7%20edition%202024-CE422B?logo=rust&logoColor=white)](../../Dockerfile)
+[![Verificações de segurança na main](https://img.shields.io/github/actions/workflow/status/paprikaoss/paprika/main-health.yml?branch=main&label=security%20checks&logo=github&style=flat)](https://github.com/paprikaoss/paprika/actions/workflows/main-health.yml)
+[![Quality gate do SonarCloud](https://img.shields.io/sonar/quality_gate/leonardo-moraes360_paprika?server=https%3A%2F%2Fsonarcloud.io&label=SonarCloud&logo=sonarcloud&style=flat)](https://sonarcloud.io/summary/new_code?id=leonardo-moraes360_paprika)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/paprikaoss/paprika/badge)](https://scorecard.dev/viewer/?uri=github.com/paprikaoss/paprika)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18101/badge)](https://www.bestpractices.dev/projects/18101)
 <br>
-[![Imagem Docker no GHCR](https://img.shields.io/badge/ghcr.io-paprikaoss%2Fpaprika-2496ED?logo=docker&logoColor=white)](https://github.com/paprikaoss/paprika/pkgs/container/paprika)
-[![Imagem no Docker Hub](https://img.shields.io/docker/v/paprikaoss/paprika?sort=semver&logo=docker&logoColor=white&label=docker%20hub)](https://hub.docker.com/r/paprikaoss/paprika)
-[![Downloads no Docker Hub](https://img.shields.io/docker/pulls/paprikaoss/paprika?logo=docker&logoColor=white)](https://hub.docker.com/r/paprikaoss/paprika)
-<br>
-[![CodeQL e govulncheck na main](https://img.shields.io/github/actions/workflow/status/paprikaoss/paprika/main-health.yml?branch=main&label=CodeQL%20%C2%B7%20govulncheck&logo=github)](https://github.com/paprikaoss/paprika/actions/workflows/main-health.yml)
-[![Quality gate do SonarCloud](https://img.shields.io/sonar/quality_gate/leonardo-moraes360_paprika?server=https%3A%2F%2Fsonarcloud.io&logo=sonarcloud)](https://sonarcloud.io/summary/new_code?id=leonardo-moraes360_paprika)
-<br>
-[![M8ven Score](https://m8ven.ai/badge/mcp/leonardo-moraes360-paprika-9m2u9f)](https://m8ven.ai/mcp/leonardo-moraes360-paprika-9m2u9f?s=readme)
 [![Paprika MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/leonardo-moraes360/paprika/badges/score.svg)](https://glama.ai/mcp/servers/leonardo-moraes360/paprika)
+[![M8ven Score](https://m8ven.ai/badge/mcp/leonardo-moraes360-paprika-9m2u9f)](https://m8ven.ai/mcp/leonardo-moraes360-paprika-9m2u9f?s=readme)
 
 </div>
 

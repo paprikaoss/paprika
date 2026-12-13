@@ -96,6 +96,7 @@ Estes workflows rodam fora do gate de PR, cuidando de verificações pós-merge,
 | Workflow | Gatilho | O que faz |
 | --- | --- | --- |
 | [`main-health.yml`](../../.github/workflows/main-health.yml) | Todo push na `main`, semanalmente (segunda, 06:17 UTC) ou à mão | Roda CodeQL (actions, JavaScript/TypeScript, Go, Rust), `go vet`, `govulncheck`, `cargo-audit` (release com checksum fixado via [`setup-cargo-audit`](../../.github/actions/setup-cargo-audit/action.yml)) e `pnpm audit`. Dá à `main` uma linha de base própria de code scanning e um status de checagem, que diretórios de MCP como o Glama leem para a nota de manutenção. Não bloqueia merges. |
+| [`scorecard.yml`](../../.github/workflows/scorecard.yml) | Todo push na `main`, alterações na proteção de branch, semanalmente (segunda, 06:23 UTC) ou à mão na `main` | Roda o [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/paprikaoss/paprika) (`ossf/scorecard-action`), publica a nota via OIDC para o badge do README (`publish_results: true`) e envia os alertas SARIF para o code scanning do GitHub. Fica em workflow próprio para atender às restrições de publicação do Scorecard. Não bloqueia merges. |
 | [`pages.yml`](../../.github/workflows/pages.yml) | Push na `main` que altera o site ou as docs | Workflow de deploy que gera o `apps/site` e publica no GitHub Pages ([apps/site/README.pt-BR.md](../../apps/site/README.pt-BR.md)). |
 | [`docker-cache.yml`](../../.github/workflows/docker-cache.yml) | Push que muda arquivos empacotados na imagem Docker | Grava o cache de camadas do Docker lido pelo job do PR (veja [Caches](#caches)). |
 | [`release-image.yml`](../../.github/workflows/release-image.yml) | Tag `v*` enviada ou à mão | Publica a imagem de container de uma versão, assinada e com SBOM ([docker.md](docker.md#imagens-publicadas)). |
@@ -103,7 +104,7 @@ Estes workflows rodam fora do gate de PR, cuidando de verificações pós-merge,
 
 ## Segurança do workflow
 
-- As permissões padrão são `permissions: contents: read`; apenas o CodeQL recebe `security-events: write`.
+- As permissões padrão são `permissions: contents: read` (ou `permissions: {}` no `scorecard.yml`); apenas o CodeQL recebe `security-events: write`, e o job `analysis` do Scorecard recebe `security-events: write` e `id-token: write` para envio do SARIF e publicação dos resultados via OIDC.
 - Toda action de terceiros fica fixada por SHA de commit com a versão em comentário, e o Dependabot atualiza os dois. O job Plan cobra isso com o [`check-actions-pinned.mjs`](../../.github/scripts/check-actions-pinned.mjs), que imprime um `file:line` para cada `uses:` apontando para tag, branch, SHA curto ou SHA sem comentário de versão (actions locais `./…` e imagens `docker://…` são aceitas). Rode localmente:
 
   ```bash

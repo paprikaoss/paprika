@@ -96,6 +96,7 @@ These workflows run outside PR gating for post-merge checks, deployments, caches
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
 | [`main-health.yml`](../../.github/workflows/main-health.yml) | Every push to `main`, weekly (Monday 06:17 UTC), or manually | Runs CodeQL (actions, JavaScript/TypeScript, Go, Rust), `go vet`, `govulncheck`, `cargo-audit` (checksum-pinned release via [`setup-cargo-audit`](../../.github/actions/setup-cargo-audit/action.yml)), and `pnpm audit`. Gives `main` its own code scanning baseline and check status, which MCP directories such as Glama read for their maintenance grade. Does not gate merges. |
+| [`scorecard.yml`](../../.github/workflows/scorecard.yml) | Every push to `main`, branch protection changes, weekly (Monday 06:23 UTC), or manually on `main` | Runs [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/paprikaoss/paprika) (`ossf/scorecard-action`), publishes the score via OIDC for the README badge (`publish_results: true`), and uploads SARIF alerts to GitHub code scanning. Kept in its own workflow to satisfy Scorecard's publishing restrictions. Does not gate merges. |
 | [`pages.yml`](../../.github/workflows/pages.yml) | Push to `main` touching the site or docs | Deployment workflow that builds `apps/site` and publishes it to GitHub Pages ([apps/site/README.md](../../apps/site/README.md)). |
 | [`docker-cache.yml`](../../.github/workflows/docker-cache.yml) | Push changing files packaged in the Docker image | Writes the Docker layer cache read by the PR job (see [Caches](#caches)). |
 | [`release-image.yml`](../../.github/workflows/release-image.yml) | Pushed `v*` tag or manually | Publishes a signed release container image with its SBOM ([docker.md](docker.md#published-images)). |
@@ -103,7 +104,7 @@ These workflows run outside PR gating for post-merge checks, deployments, caches
 
 ## Workflow security
 
-- Default permissions are `permissions: contents: read`; only CodeQL receives `security-events: write`.
+- Default permissions are `permissions: contents: read` (or `permissions: {}` in `scorecard.yml`); only CodeQL receives `security-events: write`, and Scorecard's `analysis` job receives `security-events: write` and `id-token: write` for SARIF upload and OIDC result publishing.
 - Every third-party action is pinned by commit SHA with the version in a comment, and Dependabot updates both. The Plan job enforces this with [`check-actions-pinned.mjs`](../../.github/scripts/check-actions-pinned.mjs), which prints one `file:line` per `uses:` pointing to a tag, a branch, a short SHA, or a SHA without a version comment (local `./…` actions and `docker://…` images are fine). Run it locally:
 
   ```bash

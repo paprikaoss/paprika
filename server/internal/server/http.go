@@ -25,6 +25,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/paprikaoss/paprika/server/internal/core"
 	"github.com/paprikaoss/paprika/server/internal/export"
+	"github.com/paprikaoss/paprika/server/internal/fonts"
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 	"github.com/paprikaoss/paprika/server/internal/vision"
 	z "github.com/paprikaoss/paprika/server/internal/zod"
@@ -1076,6 +1077,66 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 			return
 		}
 		send(c.Writer, 200, jsonv.NewObject("node", node, "warnings", jsonv.FromGo(warnings)), "")
+	})
+	engine.Any("/api/fonts/inspect", func(c *gin.Context) {
+		if c.Request.Method != http.MethodPost {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		data, err := io.ReadAll(io.LimitReader(c.Request.Body, fonts.MaxAssetBytes+1))
+		if err != nil {
+			send(c.Writer, 400, errBody(err.Error()), "")
+			return
+		}
+		if len(data) == 0 {
+			send(c.Writer, 400, errBody("empty font file"), "")
+			return
+		}
+		if len(data) > fonts.MaxAssetBytes {
+			send(c.Writer, 413, errBody(fontTooLarge(int64(len(data))).Error()), "")
+			return
+		}
+		info, err := fonts.Inspect(data)
+		if err != nil {
+			send(c.Writer, 422, errBody(err.Error()), "")
+			return
+		}
+		rawName := strings.TrimSpace(c.Query("name"))
+		stem := strings.TrimSuffix(filepath.Base(rawName), filepath.Ext(rawName))
+		family := strings.TrimSpace(info.Family)
+		if family == "" {
+			family = strings.TrimSpace(stem)
+		}
+		if family == "" {
+			family = "Custom Font"
+		}
+		weight := info.Weight
+		if weight < 100 || weight > 900 {
+			weight = 400
+		}
+		assetName := fontAssetSlug(family, weight, info.Italic)
+		fileName := sanitizeFontFileName(rawName, assetName, info.Format)
+		warnings := make([]any, len(info.Warnings))
+		for i, w := range info.Warnings {
+			warnings[i] = w
+		}
+		out := jsonv.NewObject(
+			"name", assetName,
+			"family", family,
+			"weight", float64(weight),
+			"italic", info.Italic,
+			"format", info.Format,
+			"bytes", float64(len(data)),
+			"fileName", fileName,
+			"src", fonts.DataURI(info.Format, data),
+			"warnings", warnings,
+		)
+		if info.HasFSType {
+			out.Set("fsType", float64(info.FSType))
+			out.Set("embedding", string(info.Embedding))
+			out.Set("noSubsetting", info.NoSubsetting)
+		}
+		send(c.Writer, 200, out, "")
 	})
 	engine.Any("/api/sprite", func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet {

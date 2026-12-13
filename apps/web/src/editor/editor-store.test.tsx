@@ -22,7 +22,7 @@ describe("editor store", () => {
       rendererStatus: { backend: "idle", detail: "" },
       rightTab: "properties",
       pixelRightTab: "palette",
-      dialogs: { history: false, pins: false, export: false, import: false, agents: false },
+      dialogs: { history: false, pins: false, export: false, import: false, agents: false, fonts: false },
       hoveredId: null,
       pinId: null,
       agentTones: {},

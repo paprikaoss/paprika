@@ -24,6 +24,7 @@ import { toolbarPtBR } from "./frontends/toolbar";
 import { layersPanelPtBR } from "./frontends/layersPanel";
 import { leftPanelSearchPtBR } from "./frontends/leftPanelSearch";
 import { editorHeaderPtBR } from "./frontends/editorHeader";
+import { fontImportPtBR } from "./frontends/fontImport";
 import { fontPickerPtBR } from "./frontends/fontPicker";
 import { propertiesPanelPtBR } from "./frontends/propertiesPanel";
 import { overviewPtBR } from "./frontends/overview";
@@ -63,6 +64,7 @@ export const ptBR: Translation = {
     "pt-BR": "Português (Brasil)",
   },
   frontends: {
+    fontImport: fontImportPtBR,
     fontPicker: fontPickerPtBR,
     propertiesPanel: propertiesPanelPtBR,
     agents: agentsPtBR,

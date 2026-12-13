@@ -1,4 +1,17 @@
-import type { Document, Node } from "@paprika/core";
+import type { Document, FontEmbedding, FontFormat, Node } from "@paprika/core";
+
+export type WorkspaceFontItem = {
+  key: string;
+  family: string;
+  weight: number;
+  italic: boolean;
+  format: FontFormat;
+  bytes: number;
+  fileName?: string;
+  fsType?: number;
+  embedding?: FontEmbedding;
+  noSubsetting?: boolean;
+};
 
 const perNode = new WeakMap<Node, string>();
 const perNodes = new WeakMap<Document["nodes"], readonly string[]>();
@@ -50,4 +63,51 @@ export function documentFonts(doc: Document | null, previous?: readonly string[]
   }
   const list = added ? [...seen].sort((a, b) => a.localeCompare(b)) : fromNodes;
   return previous && sameList(previous, list) ? previous : list;
+}
+
+/** Distinct sorted family names embedded in `doc.fonts`. */
+export function workspaceFontFamilies(doc: Document | null, previous?: readonly string[]): readonly string[] {
+  const imported = doc?.fonts;
+  if (!imported) return previous && previous.length === 0 ? previous : [];
+  const seen = new Set<string>();
+  for (const key in imported) {
+    const family = imported[key]?.family?.trim();
+    if (family) seen.add(family);
+  }
+  const list = [...seen].sort((a, b) => a.localeCompare(b));
+  return previous && sameList(previous, list) ? previous : list;
+}
+
+function approxBase64Bytes(src: string): number {
+  const comma = src.indexOf(",");
+  if (comma < 0) return 0;
+  const payloadLen = src.length - comma - 1;
+  if (payloadLen <= 0) return 0;
+  const padding = src.endsWith("==") ? 2 : src.endsWith("=") ? 1 : 0;
+  return Math.max(0, Math.floor((payloadLen * 3) / 4) - padding);
+}
+
+/** Sorted list of workspace-imported font faces (`doc.fonts`) for the management dialog. */
+export function workspaceFontItems(doc: Document | null): WorkspaceFontItem[] {
+  const imported = doc?.fonts;
+  if (!imported) return [];
+  const items: WorkspaceFontItem[] = [];
+  for (const key of Object.keys(imported)) {
+    const asset = imported[key];
+    if (!asset) continue;
+    items.push({
+      key,
+      family: asset.family,
+      weight: asset.weight,
+      italic: asset.italic,
+      format: asset.format,
+      bytes: approxBase64Bytes(asset.src),
+      fileName: asset.fileName,
+      fsType: asset.fsType,
+      embedding: asset.embedding,
+      noSubsetting: asset.noSubsetting,
+    });
+  }
+  items.sort((a, b) => a.family.localeCompare(b.family) || a.weight - b.weight || Number(a.italic) - Number(b.italic) || a.key.localeCompare(b.key));
+  return items;
 }

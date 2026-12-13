@@ -87,4 +87,54 @@ describe.skipIf(!built)("canvas fonts", () => {
     });
     expect(loaded).toBe(true);
   });
+
+  it("imports a font through the Workspace fonts UI dialog, shows OS/2 fsType warnings, and loads @font-face", async () => {
+    const { page } = session;
+    const ttf = Buffer.from(readFileSync(join(repoRoot, "server/internal/server/testdata/fonts/Roboto-Regular.ttf")));
+    // Patch OS/2 fsType to 0x0102 (restricted + no-subsetting).
+    const numTables = ttf.readUInt16BE(4);
+    for (let i = 0; i < numTables; i++) {
+      const off = 12 + i * 16;
+      if (ttf.subarray(off, off + 4).toString("ascii") === "OS/2") {
+        const tOff = ttf.readUInt32BE(off + 8);
+        ttf.writeUInt16BE(0x0102, tOff + 8);
+        break;
+      }
+    }
+
+    // Select the text node so Typography / FontPicker is shown in Properties.
+    await page.locator('[data-paprika-id="font-custom"]').click();
+    const toggleBtn = page.getByRole("button", { name: /Show fonts|Mostrar fontes/ });
+    await toggleBtn.waitFor({ state: "visible" });
+    await toggleBtn.click();
+
+    const importEntry = page.getByRole("button", { name: /Import fonts…|Importar fontes…/ });
+    await importEntry.waitFor({ state: "visible" });
+    await importEntry.click();
+
+    const dialog = page.getByRole("dialog");
+    await dialog.waitFor({ state: "visible" });
+
+    // Upload the restricted TTF into the dropzone's file input.
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: "UIBrandFont-Regular.ttf",
+      mimeType: "font/ttf",
+      buffer: ttf,
+    });
+
+    // Review screen shows fsType warning and editable Family field.
+    await dialog.getByText(/0x0102/).first().waitFor({ state: "visible" });
+    const familyInput = dialog.getByLabel(/Family|Família/);
+    await familyInput.fill("UIBrandFont");
+    await dialog.getByRole("button", { name: /Import 1 font|Importar 1 fonte/ }).click();
+
+    await dialog.waitFor({ state: "hidden" });
+    await page.waitForFunction(() => document.head.querySelector("style[data-paprika-workspace-fonts]")?.textContent?.includes("UIBrandFont") ?? false);
+
+    const loaded = await page.evaluate(async () => {
+      await document.fonts.load('400 18px "UIBrandFont"');
+      return document.fonts.check('400 18px "UIBrandFont"');
+    });
+    expect(loaded).toBe(true);
+  });
 });

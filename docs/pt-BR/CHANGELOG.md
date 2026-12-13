@@ -4,7 +4,7 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
-## Unreleased
+## 1.2.0 - 2026-12-13
 
 - **Discriminador e guarda antitrapaça de verificação visual (`paprika verify`)** (PAP-A-152): `paprika verify <manifesto-ou-pasta> [--out <pasta>] [--previous <report.json>] [--comparator-hash <sha256:...>] [--json]` (`server/internal/verify`) agora executa a rodada completa do zero — re-renderizando referências pelo `paprika-render`, re-capturando telas reais no Playwright (`capture:screens`) e rodando `visualdiff.Compare` — reprovando por similaridade `< 95%`, trapaça (hash do frame alterado na prancha, PNG de referência editado em disco, máscara sem motivo, tela removida ou comparador `visualdiff` alterado via canário comportamental + hash do código-fonte), regressão contra a rodada anterior e contraste WCAG 2.1 (nós de texto visíveis e pares explícitos `contrast` no manifesto), gravando `report.json` e PNGs anotados `<screen>.<mode>.diff.png`.
 - **Captura Playwright das telas do app para verificação visual (`capture:screens`)** (PAP-A-151): adicionados `packages/e2e/test/verify/` (`manifest.ts`, `scenarios.ts`, `capture.ts`), `pnpm --filter @paprika/e2e capture:screens <manifesto-ou-pasta> --out <pasta>`, campos opcionais `capture` (`scenario`, `locale`, `selector`) nos `*.manifest.json` (em Go `server/internal/verify` e TypeScript), validação obrigatória de motivo escrito em toda máscara, verificação exata das dimensões em pixels do PNG nos modos `light` e `dark`, geração de `captures.json` e suíte E2E em `packages/e2e/test/e2e/visual-capture.e2e.test.ts`.

@@ -1,0 +1,12 @@
+Renderiza e confere referências visuais a partir de manifestos de pranchas (PAP-A-150).
+
+Uso:
+  paprika verify [comando]
+
+Comandos:
+  refs        Renderiza ou confere PNGs de referência a partir dos manifestos
+
+Opções:
+  -h, --help   Mostra a ajuda
+
+Use "paprika verify [comando] --help" para saber mais sobre um comando.

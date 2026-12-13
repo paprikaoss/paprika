@@ -19,7 +19,8 @@ This work corresponds to the **Assisted adversarial verification in the canvas**
 
 ## What exists now
 
-The Go package `server/internal/visualdiff` implements the image comparator and WCAG contrast helpers. Every metric is returned as a number and every excused pixel is counted, because a bare `PASS` is not evidence.
+- **`server/internal/visualdiff`**: image comparator and WCAG 2.1 contrast helpers. Every metric is returned as a number and every excused pixel is counted, because a bare `PASS` is not evidence.
+- **`server/internal/verify` and `paprika verify refs` (PAP-A-150)**: per-screen and per-mode reference manifests (`*.manifest.json`) linking a board (`.paprika.json` or SQLite `db` + `workspace`), `frameId`, `mode` (`light`/`dark`), `width × height`, and reasoned `masks`; renders the reference PNG with `paprika-render` (`--write`), records a canonical `frameHash` (SHA-256 of the frame's transitive node closure, components, tokens, modes, assets, and fonts) and `pngHash` (SHA-256 of the rendered PNG bytes), and checks both (`paprika verify refs <path>` or `--rerender` to re-render from scratch) so any edit to either the board frame or the PNG on disk fails immediately.
 
 | Call | Purpose |
 | --- | --- |
@@ -28,15 +29,16 @@ The Go package `server/internal/visualdiff` implements the image comparator and 
 | `Result.WriteDiffPNG(w)` | Writes an annotated diff image so a human can inspect every excused pixel |
 | `ContrastRatio`, `MeetsContrast`, `MinContrast` | Computes WCAG 2.1 contrast using the same thresholds the loop enforces |
 | `ParseHex` | Parses `#rgb`, `#rgba`, `#rrggbb`, and `#rrggbbaa` colour tokens as written by the board |
+| `verify.LoadManifests` / `verify.FrameHash` | Loads and validates `*.manifest.json` files (rejecting unreasoned masks) and fingerprints a frame's canonical closure |
+| `verify.RenderReference` / `verify.CheckReference` / `verify.CheckReferenceFresh` | Renders references via `paprika-render` and detects edited board frames or edited PNGs on disk |
 
 ## What does not exist yet
 
-The remaining pieces of the backlog item are planned for the next slice:
+The remaining pieces of the backlog item are planned for the next slices:
 
-- Rendering reference images directly from design boards.
-- Capturing screenshots of the live app screens.
-- A cheat guard that re-runs `server/internal/visualdiff` instead of trusting a stored score.
-- A round driver that manages the three-round budget.
+- Capturing screenshots of the live app screens (`PAP-A-151`).
+- A cheat guard (`paprika verify`) that re-runs references, captures, contrast checks, and `server/internal/visualdiff` from scratch (`PAP-A-152`).
+- A round driver that manages the three-round budget and canvas report overlay (`PAP-A-153`).
 
 `server/internal/visualdiff` only returns the score and pixel counts; the caller decides whether a screen passes.
 

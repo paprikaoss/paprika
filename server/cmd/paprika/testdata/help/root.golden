@@ -19,6 +19,7 @@ Comandos:
   restore     Restaura um backup num banco novo
   serve       Sobe o canvas, a API HTTP, o MCP via HTTP e o sync ao vivo
   setup-link  Mostra um link de uso único para a primeira configuração do login (Docker)
+  verify      Verificação visual contra pranchas de design
   version     Mostra a versão
 
 Opções:

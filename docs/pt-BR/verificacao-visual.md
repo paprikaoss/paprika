@@ -19,7 +19,8 @@ Este trabalho corresponde à linha **Verificação adversarial assistida no canv
 
 ## O que existe agora
 
-O pacote Go `server/internal/visualdiff` implementa o comparador de imagens e as checagens de contraste WCAG. Cada métrica retorna um número e todo pixel perdoado entra na conta, porque um `PASS` isolado não serve como evidência.
+- **`server/internal/visualdiff`**: comparador de imagens e checagens de contraste WCAG 2.1. Cada métrica retorna um número e todo pixel perdoado entra na conta, porque um `PASS` isolado não serve como evidência.
+- **`server/internal/verify` e `paprika verify refs` (PAP-A-150)**: manifestos por tela e modo (`*.manifest.json`) ligando uma prancha (`.paprika.json` ou SQLite `db` + `workspace`), `frameId`, `mode` (`light`/`dark`), `width × height` e `masks` com motivo escrito; renderiza o PNG de referência com `paprika-render` (`--write`), grava o `frameHash` canônico (SHA-256 do fechamento transitivo de nós, componentes, tokens, modos, assets e fontes do frame) e o `pngHash` (SHA-256 dos bytes do PNG renderizado), e confere ambos (`paprika verify refs <caminho>` ou `--rerender` para re-renderizar do zero) detectando qualquer edição na prancha ou no PNG em disco.
 
 | Chamada | Finalidade |
 | --- | --- |
@@ -28,15 +29,16 @@ O pacote Go `server/internal/visualdiff` implementa o comparador de imagens e as
 | `Result.WriteDiffPNG(w)` | Gera a imagem anotada de diff para que uma pessoa veja o que foi perdoado |
 | `ContrastRatio`, `MeetsContrast`, `MinContrast` | Calcula o contraste WCAG 2.1 com as mesmas barras que o loop cobra |
 | `ParseHex` | Interpreta tokens de cor `#rgb`, `#rgba`, `#rrggbb` e `#rrggbbaa` no formato usado pelo board |
+| `verify.LoadManifests` / `verify.FrameHash` | Lê e valida `*.manifest.json` (recusando máscaras sem motivo) e calcula a impressão digital canônica do frame |
+| `verify.RenderReference` / `verify.CheckReference` / `verify.CheckReferenceFresh` | Renderiza referências via `paprika-render` e detecta pranchas ou PNGs alterados em disco |
 
 ## O que ainda não existe
 
-O restante da linha do backlog entra na próxima fatia:
+O restante da linha do backlog entra nas próximas fatias:
 
-- Renderizar as imagens de referência diretamente a partir dos boards.
-- Capturar screenshots das telas reais do aplicativo.
-- Um guardião anti-trapaça que rode `server/internal/visualdiff` novamente em vez de confiar em um score guardado.
-- Um driver de rodadas que controle o orçamento de três rodadas.
+- Capturar screenshots das telas reais do aplicativo (`PAP-A-151`).
+- Um guardião anti-trapaça (`paprika verify`) que refaça referências, capturas, contraste e `server/internal/visualdiff` do zero (`PAP-A-152`).
+- Um driver de rodadas que controle o orçamento de três rodadas e o resultado no canvas (`PAP-A-153`).
 
 O pacote `server/internal/visualdiff` devolve apenas o score e as contagens; quem chama decide se a tela passou ou reprovou.
 

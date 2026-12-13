@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -61,6 +62,7 @@ type handlers struct {
 	federation func(federationOptions) error
 	explore    func(exploreOptions) error
 	setupLink  func(setupLinkOptions) error
+	verifyRefs func(verifyRefsOptions, io.Writer, io.Writer) error
 }
 
 func defaultHandlers() handlers {
@@ -83,6 +85,9 @@ func defaultHandlers() handlers {
 		explore:    func(o exploreOptions) error { return runExplore(o, os.Stdin, os.Stdout, os.Stderr) },
 		setupLink: func(o setupLinkOptions) error {
 			return runSetupLink(o, os.Stdout, os.Stderr, &http.Client{Timeout: 10 * time.Second})
+		},
+		verifyRefs: func(o verifyRefsOptions, stdout, stderr io.Writer) error {
+			return runVerifyRefs(o, stdout, stderr, nil)
 		},
 	}
 }
@@ -168,6 +173,7 @@ func newRootCmd(h handlers) *cobra.Command {
 		newLibCmd(h),
 		newFederationCmd(h),
 		newExploreCmd(h),
+		newVerifyCmd(h),
 		newVersionCmd(),
 	)
 	root.InitDefaultCompletionCmd()

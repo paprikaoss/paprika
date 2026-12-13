@@ -1,0 +1,12 @@
+Lê um arquivo *.manifest.json ou todos os manifestos de uma pasta.
+Com --write, renderiza cada frame pelo paprika-render, grava o PNG de referência e atualiza os hashes.
+Sem --write, confere os hashes do frame na prancha e do PNG em disco (use --rerender para re-renderizar do zero).
+
+Uso:
+  paprika verify refs MANIFESTO_OU_PASTA [flags]
+
+Opções:
+  -h, --help       Mostra a ajuda
+      --json       Imprime o relatório estruturado em JSON
+      --rerender   Na conferência, re-renderiza do zero com paprika-render e compara pixel a pixel
+      --write      Renderiza os PNGs de referência com paprika-render e atualiza os manifestos

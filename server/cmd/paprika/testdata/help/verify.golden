@@ -1,12 +1,23 @@
-Renderiza e confere referências visuais a partir de manifestos de pranchas (PAP-A-150).
+Executa o discriminador de verificação visual do zero (PAP-A-152): re-renderiza referências com paprika-render,
+captura as telas reais via Playwright, roda visualdiff + contraste WCAG e aplica a guarda anti-trapaça
+(hash de referência, máscaras com motivo, integridade do comparador e regressão contra a rodada anterior).
+Gera report.json e PNGs anotados de diff em --out.
 
 Uso:
+  paprika verify MANIFESTO_OU_PASTA [flags]
   paprika verify [comando]
 
 Comandos:
   refs        Renderiza ou confere PNGs de referência a partir dos manifestos
 
 Opções:
-  -h, --help   Mostra a ajuda
+      --comparator-hash string   Hash sha256 esperado do pacote server/internal/visualdiff
+  -h, --help                     Mostra a ajuda
+      --json                     Imprime o relatório JSON completo em stdout
+  -o, --out string               Pasta de saída para report.json, referências, capturas e diffs PNG (padrão: pasta temporária)
+      --previous string          Relatório JSON da rodada anterior para detectar regressões e alteração no comparador
+      --seed string              Arquivo .paprika.json para semear o servidor efêmero durante a captura
+      --url string               URL de um servidor Paprika já em execução para as capturas Playwright
+      --workspace string         Id do workspace a abrir nas capturas Playwright
 
 Use "paprika verify [comando] --help" para saber mais sobre um comando.

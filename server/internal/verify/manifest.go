@@ -31,6 +31,16 @@ type CaptureSpec struct {
 	Selector string `json:"selector,omitempty"` // optional element selector; empty captures the full viewport
 }
 
+// ContrastCheck declares an explicit foreground/background WCAG contrast requirement
+// checked by the discriminator in addition to automatic text-node contrast auditing.
+type ContrastCheck struct {
+	Name       string           `json:"name"`
+	Foreground string           `json:"foreground"` // hex or $token
+	Background string           `json:"background"` // hex or $token
+	Large      bool             `json:"large,omitempty"`
+	Level      visualdiff.Level `json:"level,omitempty"` // "AA" (default) | "AAA"
+}
+
 // Manifest describes one reference screen and mode (light or dark) rendered from a
 // Paprika design board, together with the recorded reference metadata and hashes.
 type Manifest struct {
@@ -45,6 +55,7 @@ type Manifest struct {
 	Height        int               `json:"height"`
 	Scale         float64           `json:"scale,omitempty"`
 	Masks         []visualdiff.Mask `json:"masks,omitempty"`
+	Contrast      []ContrastCheck   `json:"contrast,omitempty"`
 	Capture       *CaptureSpec      `json:"capture,omitempty"`
 	Reference     *ReferenceRecord  `json:"reference,omitempty"`
 }
@@ -136,6 +147,17 @@ func (m Manifest) Validate() error {
 		}
 		if strings.TrimSpace(mask.Reason) == "" {
 			return fmt.Errorf("verify: mask %d (%dx%d at %d,%d) has no reason: every mask requires a written explanation", i, mask.Width, mask.Height, mask.X, mask.Y)
+		}
+	}
+	for i, c := range m.Contrast {
+		if strings.TrimSpace(c.Name) == "" {
+			return fmt.Errorf("verify: contrast[%d] requires a name", i)
+		}
+		if strings.TrimSpace(c.Foreground) == "" || strings.TrimSpace(c.Background) == "" {
+			return fmt.Errorf("verify: contrast[%d] (%s) requires foreground and background", i, c.Name)
+		}
+		if c.Level != "" && c.Level != visualdiff.LevelAA && c.Level != visualdiff.LevelAAA {
+			return fmt.Errorf("verify: contrast[%d] (%s) has invalid level %q (expected AA or AAA)", i, c.Name, c.Level)
 		}
 	}
 	if m.Capture != nil {

@@ -62,6 +62,7 @@ type handlers struct {
 	federation func(federationOptions) error
 	explore    func(exploreOptions) error
 	setupLink  func(setupLinkOptions) error
+	verifyRun  func(verifyRunOptions, io.Writer, io.Writer) error
 	verifyRefs func(verifyRefsOptions, io.Writer, io.Writer) error
 }
 
@@ -85,6 +86,9 @@ func defaultHandlers() handlers {
 		explore:    func(o exploreOptions) error { return runExplore(o, os.Stdin, os.Stdout, os.Stderr) },
 		setupLink: func(o setupLinkOptions) error {
 			return runSetupLink(o, os.Stdout, os.Stderr, &http.Client{Timeout: 10 * time.Second})
+		},
+		verifyRun: func(o verifyRunOptions, stdout, stderr io.Writer) error {
+			return runVerify(o, stdout, stderr, nil, nil)
 		},
 		verifyRefs: func(o verifyRefsOptions, stdout, stderr io.Writer) error {
 			return runVerifyRefs(o, stdout, stderr, nil)

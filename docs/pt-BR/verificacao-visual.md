@@ -22,6 +22,7 @@ Este trabalho corresponde à linha **Verificação adversarial assistida no canv
 - **`server/internal/visualdiff`**: comparador de imagens e checagens de contraste WCAG 2.1. Cada métrica retorna um número e todo pixel perdoado entra na conta, porque um `PASS` isolado não serve como evidência.
 - **`server/internal/verify` e `paprika verify refs` (PAP-A-150)**: manifestos por tela e modo (`*.manifest.json`) ligando uma prancha (`.paprika.json` ou SQLite `db` + `workspace`), `frameId`, `mode` (`light`/`dark`), `width × height` e `masks` com motivo escrito; renderiza o PNG de referência com `paprika-render` (`--write`), grava o `frameHash` canônico (SHA-256 do fechamento transitivo de nós, componentes, tokens, modos, assets e fontes do frame) e o `pngHash` (SHA-256 dos bytes do PNG renderizado), e confere ambos (`paprika verify refs <caminho>` ou `--rerender` para re-renderizar do zero) detectando qualquer edição na prancha ou no PNG em disco.
 - **`packages/e2e/test/verify/` e `pnpm --filter @paprika/e2e capture:screens` (PAP-A-151)**: harness Playwright de captura de telas que lê os mesmos `*.manifest.json`, exige motivo escrito em toda máscara, abre cada tela nos modos `light` e `dark` no `width × height` e `scale` exatos da referência (com `reducedMotion: "reduce"` e idioma/tema determinísticos), confere as dimensões IHDR do PNG e grava `<screen>.<mode>.capture.png` + `captures.json`.
+- **Discriminador e guarda anti-trapaça `paprika verify <manifesto-ou-pasta>` (PAP-A-152)**: executor independente (`verify.Run`, `verify.CheckComparatorCanary`, `verify.ComparatorSourceHash`, `verify.AuditContrast`) que refaz do zero a referência (`paprika-render`), a captura ao vivo (`capture:screens`) e a comparação (`visualdiff.Compare`); reprova por similaridade `< 95%`, trapaça (hash de frame alterado na prancha, PNG de referência editado em disco, máscara sem motivo, tela removida ou comparador `visualdiff` modificado), regressão contra `--previous <report.json>` e contraste WCAG 2.1 (tanto nos nós de texto visíveis quanto em pares explícitos `contrast` do manifesto); gera `report.json` e PNGs anotados `<screen>.<mode>.diff.png` em `--out`.
 
 | Chamada | Finalidade |
 | --- | --- |
@@ -33,12 +34,12 @@ Este trabalho corresponde à linha **Verificação adversarial assistida no canv
 | `verify.LoadManifests` / `verify.FrameHash` | Lê e valida `*.manifest.json` (recusando máscaras sem motivo) e calcula a impressão digital canônica do frame |
 | `verify.RenderReference` / `verify.CheckReference` / `verify.CheckReferenceFresh` | Renderiza referências via `paprika-render` e detecta pranchas ou PNGs alterados em disco |
 | `captureScreens` (`capture:screens`) | Abre cada tela dos manifestos no Playwright (`light` e `dark`) e salva capturas PNG no tamanho exato + `captures.json` |
+| `verify.Run` (`paprika verify`) | Refaz referência, captura, `visualdiff`, contraste WCAG, guarda anti-trapaça e regressão do zero, gerando `report.json` e PNGs de diff |
 
 ## O que ainda não existe
 
-O restante da linha do backlog entra nas próximas fatias:
+A última fatia da linha do backlog fica para a próxima etapa:
 
-- Um guardião anti-trapaça (`paprika verify`) que refaça referências, capturas, contraste e `server/internal/visualdiff` do zero (`PAP-A-152`).
 - Um driver de rodadas que controle o orçamento de três rodadas e o resultado no canvas (`PAP-A-153`).
 
 O pacote `server/internal/visualdiff` devolve apenas o score e as contagens; quem chama decide se a tela passou ou reprovou.

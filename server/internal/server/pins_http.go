@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -19,6 +20,15 @@ var pinRegionSchema = z.Object(
 	z.Field{Name: "height", Schema: z.Number().Min(0)},
 )
 
+var newPinRefBody = z.Object(
+	z.Field{Name: "id", Schema: z.Optional(z.String().Min(1).Max(64))},
+	z.Field{Name: "kind", Schema: z.Enum("image", "link")},
+	z.Field{Name: "name", Schema: z.Optional(z.String().Max(MaxPinRefName))},
+	z.Field{Name: "url", Schema: z.Optional(z.String().Max(MaxPinRefURL))},
+	z.Field{Name: "label", Schema: z.Optional(z.String().Max(MaxPinRefLabel))},
+	z.Field{Name: "dataUrl", Schema: z.Optional(z.String())},
+)
+
 var newPinBody = z.Object(
 	z.Field{Name: "workspaceId", Schema: z.Optional(z.String().Min(1))},
 	z.Field{Name: "pageId", Schema: z.Optional(z.String())},
@@ -26,6 +36,7 @@ var newPinBody = z.Object(
 	z.Field{Name: "region", Schema: pinRegionSchema},
 	z.Field{Name: "text", Schema: z.String().Min(1).Max(MaxPinText)},
 	z.Field{Name: "to", Schema: z.Optional(z.String().Max(200))},
+	z.Field{Name: "references", Schema: z.Optional(z.Array(newPinRefBody).Max(MaxPinReferences))},
 )
 
 var patchPinBody = z.Object(
@@ -39,10 +50,36 @@ func regionOf(o *jsonv.Object) PinRegion {
 	return PinRegion{X: o.Num("x"), Y: o.Num("y"), Width: o.Num("width"), Height: o.Num("height")}
 }
 
+func refsOf(arr []any) []NewPinReference {
+	if len(arr) == 0 {
+		return nil
+	}
+	out := make([]NewPinReference, 0, len(arr))
+	for _, item := range arr {
+		o, ok := item.(*jsonv.Object)
+		if !ok {
+			continue
+		}
+		out = append(out, NewPinReference{
+			ID:      o.Str("id"),
+			Kind:    o.Str("kind"),
+			Name:    o.Str("name"),
+			URL:     o.Str("url"),
+			Label:   o.Str("label"),
+			DataURL: o.Str("dataUrl"),
+		})
+	}
+	return out
+}
+
 func pinError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrNoPin), errors.Is(err, ErrNoWorkspace):
 		send(w, 404, errBody(err.Error()), "")
+	case errors.Is(err, ErrPinRefTooLarge):
+		send(w, 413, errBody(err.Error()), "")
+	case errors.Is(err, ErrPinRefUnsupported):
+		send(w, 415, errBody(err.Error()), "")
 	case errors.Is(err, ErrPinInput):
 		send(w, 400, errBody(err.Error()), "")
 	case errors.Is(err, ErrReadOnly):
@@ -90,7 +127,14 @@ func registerPinRoutes(engine *gin.Engine, store *Store) {
 			if !ok {
 				return
 			}
-			pin, err := store.CreatePin(b.Str("workspaceId"), NewPin{PageID: b.Str("pageId"), NodeID: b.Str("nodeId"), Region: regionOf(b.Obj("region")), Text: b.Str("text"), To: b.Str("to")}, "user")
+			pin, err := store.CreatePin(b.Str("workspaceId"), NewPin{
+				PageID:     b.Str("pageId"),
+				NodeID:     b.Str("nodeId"),
+				Region:     regionOf(b.Obj("region")),
+				Text:       b.Str("text"),
+				To:         b.Str("to"),
+				References: refsOf(b.Arr("references")),
+			}, "user")
 			if err != nil {
 				pinError(c.Writer, err)
 				return
@@ -99,6 +143,45 @@ func registerPinRoutes(engine *gin.Engine, store *Store) {
 		default:
 			send(c.Writer, 405, errBody("method not allowed"), "")
 		}
+	})
+	engine.Any("/api/pin-references", func(c *gin.Context) {
+		if c.Request.Method != http.MethodPost {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		data, err := io.ReadAll(io.LimitReader(c.Request.Body, MaxPinRefImageBytes+1))
+		if err != nil {
+			send(c.Writer, 500, errBody(err.Error()), "")
+			return
+		}
+		if len(data) > MaxPinRefImageBytes {
+			pinError(c.Writer, ErrPinRefTooLarge)
+			return
+		}
+		ref, err := store.StorePinRefImage(c.Query("workspaceId"), c.Query("name"), data, "user")
+		if err != nil {
+			pinError(c.Writer, err)
+			return
+		}
+		send(c.Writer, 201, jsonv.NewObject("reference", jsonv.FromGo(ref)), "")
+	})
+	engine.Any("/api/pin-references/:id", func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		data, mime, err := store.GetPinRefImage(c.Param("id"))
+		if err != nil {
+			pinError(c.Writer, err)
+			return
+		}
+		h := c.Writer.Header()
+		h.Set("content-type", mime)
+		h.Set("cache-control", "private, max-age=31536000, immutable")
+		h.Set("x-content-type-options", "nosniff")
+		h.Set("content-security-policy", "default-src 'none'")
+		c.Writer.WriteHeader(200)
+		_, _ = c.Writer.Write(data)
 	})
 	engine.Any("/api/pins/:id/replies", func(c *gin.Context) {
 		if c.Request.Method != http.MethodPost {

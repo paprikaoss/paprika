@@ -1,6 +1,7 @@
-import { Crosshair, Trash2, X } from "lucide-react";
+import { Crosshair, Image as ImageIcon, Link2, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AttachedReference } from "@/components/ui/attached-reference";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { PinBadge, PinBubble, PinReply } from "@/components/ui/pin-bubble";
@@ -71,6 +72,29 @@ function PinCardBody({ pin, links, now: nowProp, clock, onReply, onSetStatus, on
         <p className="m-0 text-base leading-[1.45] break-words whitespace-pre-wrap text-fg">
           <PinText text={pin.text} links={links} />
         </p>
+        {pin.references && pin.references.length > 0 ? (
+          <div className="flex flex-col gap-1.5" role="list" aria-label={t("frontends.pins.references")} data-testid="pin-card-references">
+            <span className="text-xs font-bold tracking-wider uppercase text-muted">
+              {t("frontends.pins.referencesHeading", { count: pin.references.length })}
+            </span>
+            {pin.references.map((reference) => {
+              const safeHref = reference.url && /^(https?:\/\/|\/)/i.test(reference.url) ? reference.url : undefined;
+              return (
+                <AttachedReference
+                  key={reference.id}
+                  role="listitem"
+                  thumbnailSrc={reference.kind === "image" ? reference.thumbnailSrc : undefined}
+                  thumbnailAlt={reference.name}
+                  icon={reference.kind === "image" ? <ImageIcon aria-hidden="true" /> : <Link2 aria-hidden="true" />}
+                  name={reference.name}
+                  detail={reference.detail}
+                  href={safeHref}
+                  openLabel={t("frontends.pins.openReference", { name: reference.name })}
+                />
+              );
+            })}
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           <PinStatusChip status={pin.status} tone={pin.claimedBy?.tone}>
             {pin.status === "open" ? t("frontends.pins.statusOpen") : pin.status === "resolved" ? t("frontends.pins.statusResolved") : (pin.claimedBy?.name ?? t("frontends.pins.statusClaimed"))}

@@ -8,6 +8,22 @@ export type ServerPinStatus = "open" | "claimed" | "resolved";
 
 export type ServerPinReply = { id: string; author: string; text: string; createdAt: number };
 
+export type ServerPinReference = {
+  id: string;
+  kind: "image" | "link";
+  name?: string;
+  url: string;
+  label?: string;
+  mime?: string;
+  width?: number;
+  height?: number;
+  size?: number;
+};
+
+export type NewServerPinReference =
+  | { kind: "link"; url: string; label?: string }
+  | { kind: "image"; id: string; name?: string };
+
 /** `Pin` of `server/internal/server/pins.go` (`GET /api/pins`). `author` and `claimedBy` are `"user"` or `"agent:<name>"`. */
 export type ServerPin = {
   id: string;
@@ -26,12 +42,21 @@ export type ServerPin = {
   claimedBy?: string;
   reply?: string;
   replies?: ServerPinReply[];
+  references?: ServerPinReference[];
   resolvedBy?: string;
   createdAt: number;
   updatedAt: number;
 };
 
-export type NewServerPin = { workspaceId: string; pageId?: string | null; nodeId?: string | null; region: PinRegion; text: string; to?: string };
+export type NewServerPin = {
+  workspaceId: string;
+  pageId?: string | null;
+  nodeId?: string | null;
+  region: PinRegion;
+  text: string;
+  to?: string;
+  references?: readonly NewServerPinReference[];
+};
 
 export const pinsKey = (workspaceId: string) => ["pins", workspaceId] as const;
 
@@ -68,6 +93,7 @@ export function usePinsLiveSync(workspaceId: string) {
 
 export type PinActions = {
   create: (input: NewServerPin) => Promise<ServerPin>;
+  uploadReferenceImage: (file: File) => Promise<ServerPinReference>;
   setStatus: (id: string, status: "open" | "resolved") => Promise<ServerPin>;
   reply: (id: string, text: string) => Promise<ServerPin>;
   setTo: (id: string, to: string) => Promise<ServerPin>;
@@ -80,9 +106,32 @@ export function usePinActions(workspaceId: string): PinActions {
   const refresh = useCallback(() => client.invalidateQueries({ queryKey: pinsKey(workspaceId) }), [client, workspaceId]);
   const create = useMutation({
     mutationFn: (input: NewServerPin) =>
-      api<{ pin: ServerPin }>("/api/pins", jsonRequest("POST", { workspaceId: input.workspaceId, pageId: input.pageId ?? undefined, nodeId: input.nodeId ?? undefined, region: input.region, text: input.text, to: input.to ?? "" })).then((r) => r.pin),
+      api<{ pin: ServerPin }>(
+        "/api/pins",
+        jsonRequest("POST", {
+          workspaceId: input.workspaceId,
+          pageId: input.pageId ?? undefined,
+          nodeId: input.nodeId ?? undefined,
+          region: input.region,
+          text: input.text,
+          to: input.to ?? "",
+          ...(input.references && input.references.length > 0 ? { references: input.references } : {}),
+        }),
+      ).then((r) => r.pin),
     onSettled: refresh,
   });
+  const uploadReferenceImage = useCallback(
+    (file: File) =>
+      api<{ reference: ServerPinReference }>(
+        `/api/pin-references?workspaceId=${encodeURIComponent(workspaceId)}&name=${encodeURIComponent(file.name || "reference.png")}`,
+        {
+          method: "POST",
+          headers: { "content-type": file.type || "application/octet-stream" },
+          body: file,
+        },
+      ).then((r) => r.reference),
+    [workspaceId],
+  );
   const patch = useMutation({
     mutationFn: ({ id, status }: { id: string; status: "open" | "resolved" }) => api<{ pin: ServerPin }>(`/api/pins/${encodeURIComponent(id)}`, jsonRequest("PATCH", { status })).then((r) => r.pin),
     onSettled: refresh,
@@ -106,6 +155,7 @@ export function usePinActions(workspaceId: string): PinActions {
   const { mutateAsync: removeAsync } = remove;
   return {
     create: createAsync,
+    uploadReferenceImage,
     setStatus: useCallback((id, status) => patchAsync({ id, status }), [patchAsync]),
     reply: useCallback((id, text) => replyAsync({ id, text }), [replyAsync]),
     setTo: useCallback((id, to) => retargetAsync({ id, to }), [retargetAsync]),

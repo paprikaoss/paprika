@@ -20,9 +20,41 @@ const (
 )
 
 const (
-	MaxPinText  = 2000
-	MaxPinReply = 2000
+	MaxPinText          = 2000
+	MaxPinReply         = 2000
+	MaxPinReferences    = 6
+	MaxPinRefImageBytes = 5 << 20
+	MaxPinRefURL        = 2048
+	MaxPinRefLabel      = 160
+	MaxPinRefName       = 160
 )
+
+type PinReference struct {
+	ID     string `json:"id"`
+	Kind   string `json:"kind"` // "image" | "link"
+	Name   string `json:"name,omitempty"`
+	URL    string `json:"url"`
+	Label  string `json:"label,omitempty"`
+	MIME   string `json:"mime,omitempty"`
+	Width  int    `json:"width,omitempty"`
+	Height int    `json:"height,omitempty"`
+	Size   int    `json:"size,omitempty"`
+}
+
+// PinSyncReference extends PinReference with base64-encoded image bytes used only inside Loro team sync payloads.
+type PinSyncReference struct {
+	PinReference
+	Data string `json:"data,omitempty"`
+}
+
+type NewPinReference struct {
+	ID      string
+	Kind    string
+	Name    string
+	URL     string
+	Label   string
+	DataURL string
+}
 
 type PinReply struct {
 	ID        string `json:"id"`
@@ -39,25 +71,26 @@ type PinRegion struct {
 }
 
 type Pin struct {
-	ID          string     `json:"id"`
-	N           int        `json:"n"`
-	WorkspaceID string     `json:"workspaceId"`
-	PageID      string     `json:"pageId,omitempty"`
-	NodeID      string     `json:"nodeId,omitempty"`
-	NodeName    string     `json:"nodeName,omitempty"`
-	NodeMissing bool       `json:"nodeMissing,omitempty"`
-	Region      PinRegion  `json:"region"`
-	Text        string     `json:"text"`
-	Author      string     `json:"author"`
-	To          string     `json:"to"`
-	Status      string     `json:"status"`
-	ClaimedBy   string     `json:"claimedBy,omitempty"`
-	Reply       string     `json:"reply,omitempty"`
-	Replies     []PinReply `json:"replies,omitempty"`
-	ResolvedBy  string     `json:"resolvedBy,omitempty"`
-	CreatedAt   int64      `json:"createdAt"`
-	UpdatedAt   int64      `json:"updatedAt"`
-	Rev         int64      `json:"rev"`
+	ID          string         `json:"id"`
+	N           int            `json:"n"`
+	WorkspaceID string         `json:"workspaceId"`
+	PageID      string         `json:"pageId,omitempty"`
+	NodeID      string         `json:"nodeId,omitempty"`
+	NodeName    string         `json:"nodeName,omitempty"`
+	NodeMissing bool           `json:"nodeMissing,omitempty"`
+	Region      PinRegion      `json:"region"`
+	Text        string         `json:"text"`
+	Author      string         `json:"author"`
+	To          string         `json:"to"`
+	Status      string         `json:"status"`
+	ClaimedBy   string         `json:"claimedBy,omitempty"`
+	Reply       string         `json:"reply,omitempty"`
+	Replies     []PinReply     `json:"replies,omitempty"`
+	References  []PinReference `json:"references,omitempty"`
+	ResolvedBy  string         `json:"resolvedBy,omitempty"`
+	CreatedAt   int64          `json:"createdAt"`
+	UpdatedAt   int64          `json:"updatedAt"`
+	Rev         int64          `json:"rev"`
 }
 
 var (
@@ -104,21 +137,28 @@ func agentMayWork(p Pin, actor string) error {
 }
 
 type NewPin struct {
-	PageID string
-	NodeID string
-	Region PinRegion
-	Text   string
-	To     string
+	PageID     string
+	NodeID     string
+	Region     PinRegion
+	Text       string
+	To         string
+	References []NewPinReference
 }
 
 func scanPin(row interface{ Scan(...any) error }) (Pin, error) {
 	var p Pin
-	var region string
+	var region, refs string
 	if err := row.Scan(&p.ID, &p.WorkspaceID, &p.N, &p.PageID, &p.NodeID, &region, &p.Text, &p.Author, &p.To, &p.Status,
-		&p.ClaimedBy, &p.Reply, &p.ResolvedBy, &p.CreatedAt, &p.UpdatedAt, &p.Rev); err != nil {
+		&p.ClaimedBy, &p.Reply, &p.ResolvedBy, &p.CreatedAt, &p.UpdatedAt, &p.Rev, &refs); err != nil {
 		return Pin{}, err
 	}
 	_ = json.Unmarshal([]byte(region), &p.Region)
+	if refs != "" && refs != "[]" {
+		var list []PinReference
+		if json.Unmarshal([]byte(refs), &list) == nil && len(list) > 0 {
+			p.References = list
+		}
+	}
 	return p, nil
 }
 
@@ -172,13 +212,18 @@ func (s *Store) CreatePin(workspaceID string, in NewPin, author string) (Pin, er
 	if in.Region.Width < 0 || in.Region.Height < 0 {
 		return Pin{}, fmt.Errorf("%w: region width and height cannot be negative", ErrPinInput)
 	}
+	refs, err := s.resolveNewPinRefs(docID, in.References, author)
+	if err != nil {
+		return Pin{}, err
+	}
+	refsJSON := marshalPinRefs(refs)
 	region, _ := json.Marshal(in.Region)
 	now := time.Now().UnixMilli()
 	id := core.NewID()
-	_, err = s.db.Exec(`INSERT INTO pins(id, doc_id, n, page_id, node_id, region, text, author, recipient, status, claimed_by, reply, resolved_by, created_at, updated_at, rev) VALUES(?, ?,
+	_, err = s.db.Exec(`INSERT INTO pins(id, doc_id, n, page_id, node_id, region, text, author, recipient, status, claimed_by, reply, resolved_by, created_at, updated_at, rev, refs) VALUES(?, ?,
 		(SELECT COALESCE(MAX(n), 0) + 1 FROM pins WHERE doc_id = ?), ?, ?, ?, ?, ?, ?, 'open', '', '', '', ?, ?,
-		(SELECT COALESCE(MAX(rev), 0) + 1 FROM pins))`,
-		id, docID, docID, in.PageID, in.NodeID, string(region), text, author, in.To, now, now)
+		(SELECT COALESCE(MAX(rev), 0) + 1 FROM pins), ?)`,
+		id, docID, docID, in.PageID, in.NodeID, string(region), text, author, in.To, now, now, refsJSON)
 	if err != nil {
 		return Pin{}, err
 	}
@@ -190,7 +235,7 @@ func (s *Store) CreatePin(workspaceID string, in NewPin, author string) (Pin, er
 }
 
 func (s *Store) GetPin(id string) (Pin, error) {
-	p, err := scanPin(s.db.QueryRow(`SELECT id, doc_id, n, page_id, node_id, region, text, author, recipient, status, claimed_by, reply, resolved_by, created_at, updated_at, rev FROM pins WHERE id = ?`, id))
+	p, err := scanPin(s.db.QueryRow(`SELECT id, doc_id, n, page_id, node_id, region, text, author, recipient, status, claimed_by, reply, resolved_by, created_at, updated_at, rev, refs FROM pins WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Pin{}, ErrNoPin
 	}
@@ -212,7 +257,7 @@ type PinFilter struct {
 	Agent       string
 }
 
-const listPinsSQL = `SELECT id, doc_id, n, page_id, node_id, region, text, author, recipient, status, claimed_by, reply, resolved_by, created_at, updated_at, rev FROM pins
+const listPinsSQL = `SELECT id, doc_id, n, page_id, node_id, region, text, author, recipient, status, claimed_by, reply, resolved_by, created_at, updated_at, rev, refs FROM pins
 	WHERE doc_id = ? AND status IN (?, ?, ?) AND (? = '' OR page_id = ?) AND rev > ? AND (? = 'all'
 	OR (? = 'agents' AND (recipient = '' OR (recipient LIKE 'agent:%' AND (? = '' OR recipient = ?))))
 	OR (? = 'people' AND recipient != '' AND recipient NOT LIKE 'agent:%'))
@@ -548,23 +593,24 @@ func (s *Store) attachReplies(pins []Pin) {
 }
 
 type pinSyncHeader struct {
-	N          int       `json:"n"`
-	PageID     string    `json:"pageId"`
-	NodeID     string    `json:"nodeId"`
-	Region     PinRegion `json:"region"`
-	Text       string    `json:"text"`
-	Author     string    `json:"author"`
-	To         string    `json:"to,omitempty"`
-	Status     string    `json:"status"`
-	ClaimedBy  string    `json:"claimedBy"`
-	Reply      string    `json:"reply"`
-	ResolvedBy string    `json:"resolvedBy"`
-	CreatedAt  int64     `json:"createdAt"`
-	UpdatedAt  int64     `json:"updatedAt"`
+	N          int            `json:"n"`
+	PageID     string         `json:"pageId"`
+	NodeID     string         `json:"nodeId"`
+	Region     PinRegion      `json:"region"`
+	Text       string         `json:"text"`
+	Author     string         `json:"author"`
+	To         string         `json:"to,omitempty"`
+	Status     string         `json:"status"`
+	ClaimedBy  string         `json:"claimedBy"`
+	Reply      string         `json:"reply"`
+	ResolvedBy string         `json:"resolvedBy"`
+	References []PinReference `json:"references,omitempty"`
+	CreatedAt  int64          `json:"createdAt"`
+	UpdatedAt  int64          `json:"updatedAt"`
 }
 
 func (p Pin) syncHeader() pinSyncHeader {
-	return pinSyncHeader{p.N, p.PageID, p.NodeID, p.Region, p.Text, p.Author, p.To, p.Status, p.ClaimedBy, p.Reply, p.ResolvedBy, p.CreatedAt, p.UpdatedAt}
+	return pinSyncHeader{p.N, p.PageID, p.NodeID, p.Region, p.Text, p.Author, p.To, p.Status, p.ClaimedBy, p.Reply, p.ResolvedBy, p.References, p.CreatedAt, p.UpdatedAt}
 }
 
 func (p Pin) HeaderJSON() string {
@@ -583,7 +629,7 @@ func (r PinReply) SyncJSON(pinID string) string {
 }
 
 func (s *Store) ExportPins(docID string) ([]Pin, error) {
-	rows, err := s.db.Query(`SELECT id, doc_id, n, page_id, node_id, region, text, author, recipient, status, claimed_by, reply, resolved_by, created_at, updated_at, rev FROM pins WHERE doc_id = ? ORDER BY n`, docID)
+	rows, err := s.db.Query(`SELECT id, doc_id, n, page_id, node_id, region, text, author, recipient, status, claimed_by, reply, resolved_by, created_at, updated_at, rev, refs FROM pins WHERE doc_id = ? ORDER BY n`, docID)
 	if err != nil {
 		return nil, err
 	}
@@ -611,7 +657,7 @@ func (s *Store) PinSyncMaps(docID string) (pins, replies map[string]json.RawMess
 		return pins, replies
 	}
 	for _, p := range list {
-		pins[p.ID] = json.RawMessage(p.HeaderJSON())
+		pins[p.ID] = json.RawMessage(s.PinSyncPayload(p))
 		for _, r := range p.Replies {
 			replies[r.ID] = json.RawMessage(r.SyncJSON(p.ID))
 		}
@@ -623,7 +669,7 @@ func (s *Store) ApplySyncedPin(docID string, p Pin) error {
 	if p.ID == "" || docID == "" {
 		return fmt.Errorf("%w: missing id", ErrPinInput)
 	}
-	cur, err := scanPin(s.db.QueryRow(`SELECT id, doc_id, n, page_id, node_id, region, text, author, recipient, status, claimed_by, reply, resolved_by, created_at, updated_at, rev FROM pins WHERE id = ?`, p.ID))
+	cur, err := scanPin(s.db.QueryRow(`SELECT id, doc_id, n, page_id, node_id, region, text, author, recipient, status, claimed_by, reply, resolved_by, created_at, updated_at, rev, refs FROM pins WHERE id = ?`, p.ID))
 	missing := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !missing {
 		return err
@@ -632,17 +678,18 @@ func (s *Store) ApplySyncedPin(docID string, p Pin) error {
 		return nil
 	}
 	region, _ := json.Marshal(p.Region)
+	refsJSON := marshalPinRefs(p.References)
 	changed := missing || cur.HeaderJSON() != p.HeaderJSON()
 	if missing {
-		_, err = s.db.Exec(`INSERT INTO pins(id, doc_id, n, page_id, node_id, region, text, author, recipient, status, claimed_by, reply, resolved_by, created_at, updated_at, rev)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(rev), 0) + 1 FROM pins))`,
-			p.ID, docID, p.N, p.PageID, p.NodeID, string(region), p.Text, p.Author, p.To, p.Status, p.ClaimedBy, p.Reply, p.ResolvedBy, p.CreatedAt, p.UpdatedAt)
+		_, err = s.db.Exec(`INSERT INTO pins(id, doc_id, n, page_id, node_id, region, text, author, recipient, status, claimed_by, reply, resolved_by, created_at, updated_at, rev, refs)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(rev), 0) + 1 FROM pins), ?)`,
+			p.ID, docID, p.N, p.PageID, p.NodeID, string(region), p.Text, p.Author, p.To, p.Status, p.ClaimedBy, p.Reply, p.ResolvedBy, p.CreatedAt, p.UpdatedAt, refsJSON)
 		if err != nil {
 			return err
 		}
 	} else if changed {
-		_, err = s.db.Exec(`UPDATE pins SET n=?, page_id=?, node_id=?, region=?, text=?, author=?, recipient=?, status=?, claimed_by=?, reply=?, resolved_by=?, created_at=?, updated_at=?, rev=(SELECT COALESCE(MAX(rev), 0) + 1 FROM pins) WHERE id=? AND doc_id=?`,
-			p.N, p.PageID, p.NodeID, string(region), p.Text, p.Author, p.To, p.Status, p.ClaimedBy, p.Reply, p.ResolvedBy, p.CreatedAt, p.UpdatedAt, p.ID, docID)
+		_, err = s.db.Exec(`UPDATE pins SET n=?, page_id=?, node_id=?, region=?, text=?, author=?, recipient=?, status=?, claimed_by=?, reply=?, resolved_by=?, created_at=?, updated_at=?, rev=(SELECT COALESCE(MAX(rev), 0) + 1 FROM pins), refs=? WHERE id=? AND doc_id=?`,
+			p.N, p.PageID, p.NodeID, string(region), p.Text, p.Author, p.To, p.Status, p.ClaimedBy, p.Reply, p.ResolvedBy, p.CreatedAt, p.UpdatedAt, refsJSON, p.ID, docID)
 		if err != nil {
 			return err
 		}

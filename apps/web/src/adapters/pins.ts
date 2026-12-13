@@ -1,6 +1,6 @@
-import type { PinAuthor, PinEntry, PinRecipient, PinReplyEntry, PinTarget } from "@/components/frontends/pins";
+import type { PinAuthor, PinEntry, PinRecipient, PinReference, PinReplyEntry, PinTarget } from "@/components/frontends/pins";
 import type { RawTeamStatus } from "@/data/live/protocol";
-import type { ServerPin } from "@/data/queries/pins";
+import type { ServerPin, ServerPinReference } from "@/data/queries/pins";
 import { agentLabel, toneFor, type AgentTones } from "./agents";
 
 export type { AgentTones };
@@ -53,6 +53,52 @@ function repliesOf(pin: ServerPin, tones: AgentTones): PinReplyEntry[] {
   return [];
 }
 
+function formatRefSize(bytes: number | undefined): string {
+  if (!bytes || bytes <= 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function hostAndPath(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    const path = parsed.pathname && parsed.pathname !== "/" ? parsed.pathname.replace(/\/$/, "") : "";
+    return `${parsed.host}${path}`;
+  } catch {
+    return rawUrl;
+  }
+}
+
+export function toPinReference(ref: ServerPinReference): PinReference {
+  if (ref.kind === "image") {
+    const dims = ref.width && ref.height ? `${ref.width}×${ref.height}` : "";
+    const size = formatRefSize(ref.size);
+    const detail = [dims, size].filter(Boolean).join(" · ");
+    return {
+      id: ref.id,
+      kind: "image",
+      name: ref.name || "image",
+      ...(detail ? { detail } : {}),
+      url: ref.url,
+      thumbnailSrc: ref.url,
+    };
+  }
+  const summary = hostAndPath(ref.url);
+  return {
+    id: ref.id,
+    kind: "link",
+    name: ref.label || summary || ref.url,
+    ...(ref.label ? { detail: summary } : {}),
+    url: ref.url,
+  };
+}
+
+function referencesOf(pin: ServerPin): PinReference[] | undefined {
+  if (!pin.references || pin.references.length === 0) return undefined;
+  return pin.references.map(toPinReference);
+}
+
 const cache = new WeakMap<ServerPin, { key: string; entry: PinEntry }>();
 
 /** Server pin to panel entry; the same pin with the same tones gives the same object (a refetch of unchanged pins re-renders no row). */
@@ -60,6 +106,7 @@ export function toPinEntry(pin: ServerPin, tones: AgentTones, people: PinPeople 
   const key = [pin.author, pin.claimedBy ?? "", ...(pin.replies?.map((reply) => reply.author) ?? []), pin.resolvedBy ?? "", pin.to ?? ""].map((actor) => (actor ? (tones[actor] ?? "") : "")).join("|") + `|${people.team}|${people.self ?? ""}|${people.members.map((member) => member.name).join(",")}`;
   const hit = cache.get(pin);
   if (hit && hit.key === key) return hit.entry;
+  const references = referencesOf(pin);
   const entry: PinEntry = {
     id: pin.id,
     number: pin.n,
@@ -70,6 +117,7 @@ export function toPinEntry(pin: ServerPin, tones: AgentTones, people: PinPeople 
     target: pinTarget(pin),
     ...(pin.claimedBy ? { claimedBy: { name: agentLabel(pin.claimedBy), tone: toneFor(pin.claimedBy, tones) } } : {}),
     replies: repliesOf(pin, tones),
+    ...(references ? { references } : {}),
     to: pinRecipient(pin.to, tones, people),
     forMe: pinForMe(pin.to, people),
   };

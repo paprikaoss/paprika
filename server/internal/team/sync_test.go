@@ -1,6 +1,11 @@
 package team
 
 import (
+	"bytes"
+	"encoding/base64"
+	"image"
+	"image/color"
+	"image/png"
 	"testing"
 
 	"github.com/paprikaoss/paprika/server/internal/core"
@@ -134,6 +139,41 @@ func TestPinsReplicateBetweenTwoInstances(t *testing.T) {
 	eventually(t, "A receives the new recipient", func() bool {
 		got, err := a.store.GetPin(note.ID)
 		return err == nil && got.To == "agent:claude-code"
+	})
+
+	// External references (image blob + labeled http link) replicate over Loro between peers
+	img := image.NewRGBA(image.Rect(0, 0, 12, 10))
+	img.Set(0, 0, color.RGBA{R: 196, G: 50, B: 31, A: 255})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	imgBytes := buf.Bytes()
+	dataURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString(imgBytes)
+	refPin, err := a.store.CreatePin("", server.NewPin{
+		Region: server.PinRegion{X: 5, Y: 5, Width: 40, Height: 20},
+		Text:   "Seguir o exemplo anexado",
+		References: []server.NewPinReference{
+			{Kind: "image", Name: "exemplo.png", DataURL: dataURL},
+			{Kind: "link", URL: "https://w3.org/WAI/WCAG22", Label: "WCAG 2.2"},
+		},
+	}, "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "B receives pin references and image blob", func() bool {
+		got, err := b.store.GetPin(refPin.ID)
+		if err != nil || len(got.References) != 2 {
+			return false
+		}
+		if got.References[0].Kind != "image" || got.References[0].Name != "exemplo.png" || got.References[0].Width != 12 {
+			return false
+		}
+		if got.References[1].Kind != "link" || got.References[1].Label != "WCAG 2.2" || got.References[1].URL != "https://w3.org/WAI/WCAG22" {
+			return false
+		}
+		blob, mime, err := b.store.GetPinRefImage(got.References[0].ID)
+		return err == nil && mime == "image/png" && bytes.Equal(blob, imgBytes)
 	})
 }
 

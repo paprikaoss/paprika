@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"time"
@@ -30,6 +31,27 @@ func pinMCPError(id string, err error) error {
 	return err
 }
 
+func appendPinRefImages(res ToolResult, store *Store, pins []Pin) ToolResult {
+	content := res.Arr("content")
+	for _, p := range pins {
+		for _, ref := range p.References {
+			if ref.Kind != "image" || ref.ID == "" {
+				continue
+			}
+			data, mime, err := store.GetPinRefImage(ref.ID)
+			if err != nil || len(data) == 0 {
+				continue
+			}
+			content = append(content,
+				jsonv.NewObject("type", "text", "text", fmt.Sprintf("Reference image for pin #%d (%s): %s (%dx%d)", p.N, p.ID, ref.Name, ref.Width, ref.Height)),
+				jsonv.NewObject("type", "image", "data", base64.StdEncoding.EncodeToString(data), "mimeType", mime),
+			)
+		}
+	}
+	res.Set("content", content)
+	return res
+}
+
 func pinsResult(store *Store, pins []Pin, extra ...any) ToolResult {
 	out := jsonv.NewObject("pins", jsonv.FromGo(store.pinsWithLinks(pins)))
 	for i := 0; i+1 < len(extra); i += 2 {
@@ -44,6 +66,7 @@ func (m *MCP) addPinTools(add func(name string, schema *z.ObjectSchema, h func(c
 		z.Field{Name: "status", Schema: z.Default(z.Enum(PinOpen, PinClaimed, PinResolved, "all"), PinOpen)},
 		z.Field{Name: "to", Schema: z.Default(z.Enum("agents", "people", "all"), "agents")},
 		optStr("pageId"),
+		z.Field{Name: "includeImages", Schema: z.Optional(z.Bool())},
 		workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
 		pins, err := store.ListPins(PinFilter{WorkspaceID: a.Str("workspaceId"), Status: a.Str("status"), PageID: a.Str("pageId"), To: a.Str("to"), Agent: m.actorName()})
@@ -53,7 +76,11 @@ func (m *MCP) addPinTools(add func(name string, schema *z.ObjectSchema, h func(c
 			}
 			return nil, err
 		}
-		return pinsResult(store, pins, "rev", float64(store.PinsRev())), nil
+		res := pinsResult(store, pins, "rev", float64(store.PinsRev()))
+		if a.Bool("includeImages") {
+			res = appendPinRefImages(res, store, pins)
+		}
+		return res, nil
 	})
 	add("release_nodes", z.Object(), func(_ context.Context, _ *jsonv.Object) (ToolResult, error) {
 		actor := m.actorName()
@@ -76,7 +103,8 @@ func (m *MCP) addPinTools(add func(name string, schema *z.ObjectSchema, h func(c
 			if err != nil {
 				return nil, pinMCPError(id, err)
 			}
-			return jsonResult(jsonv.NewObject("pin", jsonv.FromGo(store.pinsWithLinks([]Pin{pin})[0]))), nil
+			res := jsonResult(jsonv.NewObject("pin", jsonv.FromGo(store.pinsWithLinks([]Pin{pin})[0])))
+			return appendPinRefImages(res, store, []Pin{pin}), nil
 		case "reply":
 			if a.Has("nodeId") {
 				return nil, errors.New(`action "reply" does not take nodeId`)

@@ -2,6 +2,7 @@ package core
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/go-text/typesetting/di"
@@ -65,13 +66,11 @@ func shapeStyleOf(doc *Document, n *Node) ShapeStyle {
 		}
 	}
 	fwRaw, _ := n.Get("fontWeight")
-	if v, ok := ResolveValue(doc, fwRaw, mode).(float64); ok {
-		st.weight = int(v)
-	}
+	st.weight = int(ResolvedFontWeight(doc, fwRaw, mode))
 	ffRaw, _ := n.Get("fontFamily")
 	st.family = ResolvedFontFamily(doc, ffRaw, mode)
 	lhRaw, _ := n.Get("lineHeight")
-	if lh, ok := ResolveLength(doc, lhRaw, mode); ok {
+	if lh, ok := ResolveLength(doc, lhRaw, mode); ok && lh > 0 {
 		st.lineHeight = lh
 	}
 	lsRaw, _ := n.Get("letterSpacing")
@@ -165,6 +164,220 @@ func ShapedRunOf(doc *Document, n *Node, boxWidth, scale float64, fonts FontSet)
 	}
 	w, _ := n.Get("width")
 	return ShapeText(fonts, primary, n.Str("text"), st, boxWidth, w != "hug", n.Str("textAlign"), scale)
+}
+
+func MeasureShapedText(fonts FontSet, primary *ShapeFace, text string, st ShapeStyle, maxWidth float64, wrap bool) TextMetrics {
+	var m shapeMeasurer
+	return m.measure(fonts, primary, text, st, nil, maxWidth, wrap)
+}
+
+func MeasureShapedRichText(fonts FontSet, primary *ShapeFace, text string, st ShapeStyle, runs []RichSpan, maxWidth float64, wrap bool) TextMetrics {
+	var m shapeMeasurer
+	return m.measure(fonts, primary, text, st, runs, maxWidth, wrap)
+}
+
+// shapeMeasurer reuses HarfBuzz shaper/plan caches, segmenter buffers, and line
+// wrapper state across all text nodes laid out in a single pass.
+type shapeMeasurer struct {
+	shaper  shaping.HarfbuzzShaper
+	seg     shaping.Segmenter
+	wrapper shaping.LineWrapper
+}
+
+func (m *shapeMeasurer) measure(fonts FontSet, primary *ShapeFace, text string, st ShapeStyle, runs []RichSpan, maxWidth float64, wrap bool) TextMetrics {
+	if st.lineHeight <= 0 {
+		st.lineHeight = 1.4
+	}
+	if text == "" {
+		return TextMetrics{Width: 0, Height: Round4(st.fontSize * st.lineHeight), Lines: 1}
+	}
+	unit := 1 / (64.0 * shapeScale)
+	spacing := fixed.Int26_6(math.Round(st.letterSpacing * 64 * shapeScale))
+	doWrap := wrap && maxWidth > 0
+	maxWFixed := fixed.Int26_6(math.MaxInt32 / 2)
+	if doWrap {
+		maxWFixed = fixed.Int26_6(math.Round((maxWidth + textEps) * 64 * shapeScale))
+	}
+	lang := language.NewLanguage("en")
+	if st.lang != "" {
+		lang = language.NewLanguage(st.lang)
+	}
+	baseChain := func(face *ShapeFace, weight int, italic bool) *shapeFontmap {
+		chain := []*ShapeFace{face}
+		if inter := fonts.Face("Inter", weight, italic); inter != nil && inter.ID != face.ID {
+			chain = append(chain, inter)
+		}
+		style := st
+		style.weight = weight
+		style.italic = italic
+		return &shapeFontmap{chain: chain, fonts: fonts, st: style, byFace: map[*font.Face]*ShapeFace{}}
+	}
+	baseFM := baseChain(primary, st.weight, st.italic)
+	baseSizeFixed := fixed.Int26_6(math.Round(st.fontSize * 64 * shapeScale))
+	familyName := FamilyName(st.family)
+
+	maxLineW := 0.0
+	height := 0.0
+	lineCount := 0
+	paraUnit := 0
+
+	type spanKey struct {
+		size   float64
+		weight int
+		italic bool
+	}
+
+	for para := range strings.SplitSeq(text, "\n") {
+		runes := []rune(para)
+		utf16Len := 0
+		for _, r := range runes {
+			if r > 0xffff {
+				utf16Len += 2
+			} else {
+				utf16Len++
+			}
+		}
+		if len(runes) == 0 {
+			lineCount++
+			height += st.fontSize * st.lineHeight
+			paraUnit += 1
+			continue
+		}
+
+		var outs []shaping.Output
+		var runeSizes []float64
+		if len(runs) == 0 {
+			input := shaping.Input{
+				Text: runes, RunStart: 0, RunEnd: len(runes),
+				Direction: di.DirectionLTR, Face: primary.Face, Size: baseSizeFixed,
+				Script: language.LookupScript(runes[0]), Language: lang,
+			}
+			parts := m.seg.Split(input, baseFM)
+			outs = make([]shaping.Output, len(parts))
+			for i, p := range parts {
+				outs[i] = m.shaper.ShapeNoExtents(p)
+				baseFM.fixSpaces(&outs[i], runes, baseSizeFixed)
+				if spacing != 0 {
+					addLetterSpacing(&outs[i], spacing)
+				}
+			}
+		} else {
+			runeStyles := make([]spanKey, len(runes))
+			runeSizes = make([]float64, len(runes))
+			u := paraUnit
+			for i, r := range runes {
+				sk := spanKey{size: st.fontSize, weight: st.weight, italic: st.italic}
+				for _, run := range runs {
+					if u >= run.Start && u < run.End {
+						sk = spanKey{size: run.FontSize, weight: int(run.FontWeight), italic: run.Italic}
+						break
+					}
+				}
+				runeStyles[i] = sk
+				runeSizes[i] = sk.size
+				if r > 0xffff {
+					u += 2
+				} else {
+					u++
+				}
+			}
+			for start := 0; start < len(runes); {
+				sk := runeStyles[start]
+				end := start + 1
+				for end < len(runes) && runeStyles[end] == sk {
+					end++
+				}
+				face := primary
+				fm := baseFM
+				if sk.weight != st.weight || sk.italic != st.italic {
+					if alt := fonts.Face(familyName, sk.weight, sk.italic); alt != nil {
+						face = alt
+					}
+					fm = baseChain(face, sk.weight, sk.italic)
+				}
+				sz := fixed.Int26_6(math.Round(sk.size * 64 * shapeScale))
+				input := shaping.Input{
+					Text: runes, RunStart: start, RunEnd: end,
+					Direction: di.DirectionLTR, Face: face.Face, Size: sz,
+					Script: language.LookupScript(runes[start]), Language: lang,
+				}
+				parts := m.seg.Split(input, fm)
+				for _, p := range parts {
+					o := m.shaper.ShapeNoExtents(p)
+					fm.fixSpaces(&o, runes, sz)
+					if spacing != 0 {
+						addLetterSpacing(&o, spacing)
+					}
+					outs = append(outs, o)
+				}
+				start = end
+			}
+		}
+		paraUnit += utf16Len + 1
+
+		if !doWrap {
+			var adv fixed.Int26_6
+			lineMaxSize := st.fontSize
+			for _, o := range outs {
+				adv += o.Advance
+			}
+			// Trim trailing whitespace advance to match LineWrapper / BreakLines.
+			for _, o := range slices.Backward(outs) {
+				trimmed := false
+				for _, g := range slices.Backward(o.Glyphs) {
+					if isSpaceRune(runes, g.TextIndex()) {
+						adv -= g.Advance
+						trimmed = true
+					} else {
+						trimmed = false
+						break
+					}
+				}
+				if !trimmed {
+					break
+				}
+			}
+			for _, sz := range runeSizes {
+				if sz > lineMaxSize {
+					lineMaxSize = sz
+				}
+			}
+			if w := float64(adv) * unit; w > maxLineW {
+				maxLineW = w
+			}
+			lineCount++
+			height += lineMaxSize * st.lineHeight
+			continue
+		}
+
+		lines, _ := m.wrapper.WrapParagraphF(shaping.WrapConfig{Direction: di.DirectionLTR}, maxWFixed, runes, shaping.NewSliceIterator(outs))
+		if len(lines) == 0 {
+			lineCount++
+			height += st.fontSize * st.lineHeight
+			continue
+		}
+		for _, line := range lines {
+			var adv fixed.Int26_6
+			lineMaxSize := st.fontSize
+			for _, o := range line {
+				adv += o.Advance
+				if runeSizes != nil {
+					end := min(o.Runes.Offset+o.Runes.Count, len(runeSizes))
+					for ri := max(0, o.Runes.Offset); ri < end; ri++ {
+						if runeSizes[ri] > lineMaxSize {
+							lineMaxSize = runeSizes[ri]
+						}
+					}
+				}
+			}
+			if w := float64(adv) * unit; w > maxLineW {
+				maxLineW = w
+			}
+			lineCount++
+			height += lineMaxSize * st.lineHeight
+		}
+	}
+	return TextMetrics{Width: Round4(maxLineW), Height: Round4(height), Lines: lineCount}
 }
 
 func ShapeText(fonts FontSet, primary *ShapeFace, text string, st ShapeStyle, boxWidth float64, wrap bool, align string, scale float64) *ShapedRun {

@@ -411,7 +411,7 @@ type gridSizesT struct {
 	width, height  float64
 }
 
-func gridItemWidth(doc *Document, c *Node, areaW float64) float64 {
+func gridItemWidth(ctx *layoutCtx, doc *Document, c *Node, areaW float64) float64 {
 	if f, ok := sizeNum(c, "width"); ok {
 		return f
 	}
@@ -419,12 +419,12 @@ func gridItemWidth(doc *Document, c *Node, areaW float64) float64 {
 		return areaW
 	}
 	if c.Str("type") == "text" {
-		return intrinsicText(doc, c, 0, false).w
+		return intrinsicText(ctx, doc, c, 0, false).w
 	}
-	return preferred(doc, c, 0, 0, false, false, pforce{}).w
+	return preferred(ctx, doc, c, 0, 0, false, false, pforce{}).w
 }
 
-func gridItemHeight(doc *Document, c *Node, w, areaH float64, hasArea bool) float64 {
+func gridItemHeight(ctx *layoutCtx, doc *Document, c *Node, w, areaH float64, hasArea bool) float64 {
 	if f, ok := sizeNum(c, "height"); ok {
 		return f
 	}
@@ -432,19 +432,19 @@ func gridItemHeight(doc *Document, c *Node, w, areaH float64, hasArea bool) floa
 		return areaH
 	}
 	if c.Str("type") == "text" {
-		return intrinsicText(doc, c, w, true).h
+		return intrinsicText(ctx, doc, c, w, true).h
 	}
-	return preferred(doc, c, w, 0, true, false, pforce{w: w, hasW: true}).h
+	return preferred(ctx, doc, c, w, 0, true, false, pforce{w: w, hasW: true}).h
 }
 
-func gridColumnContribution(doc *Document, c *Node) float64 {
+func gridColumnContribution(ctx *layoutCtx, doc *Document, c *Node) float64 {
 	if f, ok := sizeNum(c, "width"); ok {
 		return f
 	}
 	if c.Str("type") == "text" {
-		return intrinsicText(doc, c, 0, false).w
+		return intrinsicText(ctx, doc, c, 0, false).w
 	}
-	return preferred(doc, c, 0, 0, false, false, pforce{}).w
+	return preferred(ctx, doc, c, 0, 0, false, false, pforce{}).w
 }
 
 func spanSize(sizes []float64, start, span int, gap float64) float64 {
@@ -463,7 +463,7 @@ func trackTotal(sizes []float64, gap float64) float64 {
 	return sum + gap*float64(max(0, len(sizes)-1))
 }
 
-func gridSizes(doc *Document, n *Node, availW float64, hasW bool, availH float64, hasH bool) gridSizesT {
+func gridSizes(ctx *layoutCtx, doc *Document, n *Node, availW float64, hasW bool, availH float64, hasH bool) gridSizesT {
 	mode := ModeOf(doc, n)
 	l := n.Obj("layout")
 	gap := gapOf(doc, n)
@@ -511,19 +511,19 @@ func gridSizes(doc *Document, n *Node, availW float64, hasW bool, availH float64
 	}
 	colItems := make([]gridContribution, len(cells))
 	for i, c := range cells {
-		colItems[i] = gridContribution{c.col, c.colSpan, gridColumnContribution(doc, c.n)}
+		colItems[i] = gridContribution{c.col, c.colSpan, gridColumnContribution(ctx, doc, c.n)}
 	}
 	cols := sizeTracks(colTracks, colGap, availW, hasW, colItems)
 	rowItems := make([]gridContribution, len(cells))
 	for i, c := range cells {
-		w := gridItemWidth(doc, c.n, spanSize(cols, c.col, c.colSpan, colGap))
-		rowItems[i] = gridContribution{c.row, c.rowSpan, gridItemHeight(doc, c.n, w, 0, false)}
+		w := gridItemWidth(ctx, doc, c.n, spanSize(cols, c.col, c.colSpan, colGap))
+		rowItems[i] = gridContribution{c.row, c.rowSpan, gridItemHeight(ctx, doc, c.n, w, 0, false)}
 	}
 	rows := sizeTracks(rowTracks, rowGap, availH, hasH, rowItems)
 	return gridSizesT{cells, cols, rows, colGap, rowGap, trackTotal(cols, colGap), trackTotal(rows, rowGap)}
 }
 
-func gridPreferred(doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHintH bool, fo pforce) wh {
+func gridPreferred(ctx *layoutCtx, doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHintH bool, fo pforce) wh {
 	pt, pr, pb, pl := padOf(doc, n)
 	fw, hasFW := sizeNum(n, "width")
 	fh, hasFH := sizeNum(n, "height")
@@ -549,7 +549,7 @@ func gridPreferred(doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHi
 	default:
 		hasBaseH = false
 	}
-	g := gridSizes(doc, n, math.Max(0, baseW-pl-pr), hasBaseW, math.Max(0, baseH-pt-pb), hasBaseH)
+	g := gridSizes(ctx, doc, n, math.Max(0, baseW-pl-pr), hasBaseW, math.Max(0, baseH-pt-pb), hasBaseH)
 	w, h := g.width+pl+pr, g.height+pt+pb
 	if hasFW {
 		w = fw
@@ -566,13 +566,13 @@ func gridPreferred(doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHi
 	return wh{w, h}
 }
 
-func placeGridFrame(doc *Document, n *Node, absX, absY, frameW, frameH float64, out *[]place) {
+func placeGridFrame(ctx *layoutCtx, doc *Document, n *Node, absX, absY, frameW, frameH float64, out *[]place) {
 	pt, pr, pb, pl := padOf(doc, n)
 	*out = append(*out, place{n.Str("id"), absX, absY, frameW, frameH, n.Num("rotation")})
 	innerW := math.Max(0, frameW-pl-pr)
 	innerH := math.Max(0, frameH-pt-pb)
 	definiteH := sizeNumOk(n, "height") || sizeKind(n, "height") == "fill"
-	g := gridSizes(doc, n, innerW, true, innerH, definiteH)
+	g := gridSizes(ctx, doc, n, innerW, true, innerH, definiteH)
 	lay := n.Obj("layout")
 	spare := innerW - g.width
 	x0, colGap := 0.0, g.colGap
@@ -610,8 +610,8 @@ func placeGridFrame(doc *Document, n *Node, absX, absY, frameW, frameH float64, 
 	for _, c := range g.cells {
 		areaW := spanSize(g.cols, c.col, c.colSpan, colGap)
 		areaH := spanSize(g.rows, c.row, c.rowSpan, g.rowGap)
-		w := math.Max(0, gridItemWidth(doc, c.n, areaW))
-		h := math.Max(0, gridItemHeight(doc, c.n, w, areaH, true))
+		w := math.Max(0, gridItemWidth(ctx, doc, c.n, areaW))
+		h := math.Max(0, gridItemHeight(ctx, doc, c.n, w, areaH, true))
 		x := pl + colX[c.col]
 		if sizeKind(c.n, "width") != "fill" {
 			x += offset(areaW - w)
@@ -620,7 +620,7 @@ func placeGridFrame(doc *Document, n *Node, absX, absY, frameW, frameH float64, 
 		if sizeKind(c.n, "height") != "fill" {
 			y += offset(areaH - h)
 		}
-		placeSized(doc, c.n, absX+x, absY+y, w, h, out)
+		placeSized(ctx, doc, c.n, absX+x, absY+y, w, h, out)
 	}
 	for _, c := range n.Strings("children") {
 		child := GetNode(doc, c)
@@ -630,11 +630,11 @@ func placeGridFrame(doc *Document, n *Node, absX, absY, frameW, frameH float64, 
 		if (child.Has("visible") && !child.Bool("visible")) || variantHidden(doc, child) || !ignoresLayout(child) {
 			continue
 		}
-		placeTree(doc, c, absX+borderInset(doc, n)+child.Num("x"), absY+borderInset(doc, n)+child.Num("y"), out, frameW, frameH, true)
+		placeTree(ctx, doc, c, absX+borderInset(doc, n)+child.Num("x"), absY+borderInset(doc, n)+child.Num("y"), out, frameW, frameH, true)
 	}
 	for _, c := range n.Strings("children") {
 		if child := GetNode(doc, c); child != nil && child.Str("type") == "connector" {
-			placeTree(doc, c, absX, absY, out, 0, 0, false)
+			placeTree(ctx, doc, c, absX, absY, out, 0, 0, false)
 		}
 	}
 }

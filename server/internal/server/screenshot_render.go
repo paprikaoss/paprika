@@ -88,7 +88,11 @@ func buildSidecarScene(doc *core.Document, rootID string, sf *shapeFonts) (*side
 	if layoutRoot == "" {
 		layoutRoot = pageID
 	}
-	boxes, err := core.Layout(doc, core.LayoutOptions{RootID: layoutRoot})
+	var layoutFonts core.FontSet
+	if sf != nil {
+		layoutFonts = sf
+	}
+	boxes, err := core.Layout(doc, core.LayoutOptions{RootID: layoutRoot, Fonts: layoutFonts})
 	if err != nil {
 		return nil, err
 	}

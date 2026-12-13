@@ -6,6 +6,7 @@ import { activePageId, codeRootId, exportCode, exportCodeFormats, exportFileName
 import { ApiError } from "@/data/api";
 import { useLiveClient } from "@/data/live";
 import { fetchImage, fetchSprite } from "@/data/queries/export";
+import { createBrowserTextMeasurer } from "@/lib/browser-text-metrics";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 
 /**
@@ -40,6 +41,7 @@ function ExportContainer() {
   }, [doc, selection, t]);
   const sprite = useMemo(() => (doc ? exportSprite(doc, selection) : undefined), [doc, selection]);
   const fileName = doc ? exportFileName(doc, exportRootId(doc, selected ? "selection" : "page", selection, pageId)) : "paprika";
+  const textMeasurer = useMemo(() => createBrowserTextMeasurer(), []);
   const onOpenChange = useCallback((next: boolean) => !next && closeDialog("export"), [closeDialog]);
   const onRequestExport = useCallback(
     async (request: ExportRequest): Promise<Blob | string | ExportCodeFile[]> => {
@@ -48,7 +50,7 @@ function ExportContainer() {
       if (request.kind === "code") {
         const root = codeRootId(current, selection, pageId);
         if (!root) throw new Error(t("app.collab.export.noFrame"));
-        return exportCode(current, root, request.format, request.tokens);
+        return exportCode(current, root, request.format, request.tokens, textMeasurer.measureWidth);
       }
       if (request.kind === "sprite") {
         if (!sprite) throw new Error(t("app.collab.export.noFrame"));
@@ -61,7 +63,7 @@ function ExportContainer() {
         }
       }
       const root = exportRootId(current, request.scope, selection, pageId);
-      if (!serverImageFormats.has(request.format)) return exportSvgText(spriteFrameDoc(current, request.frame), root);
+      if (!serverImageFormats.has(request.format)) return exportSvgText(spriteFrameDoc(current, request.frame), root, textMeasurer.measureWidth);
       try {
         return await fetchImage(current.id, root, request.format, request.scale, undefined, request.frame);
       } catch (error) {
@@ -71,7 +73,7 @@ function ExportContainer() {
         throw error;
       }
     },
-    [client, selection, pageId, sprite, t],
+    [client, selection, pageId, sprite, t, textMeasurer],
   );
   return (
     <ExportDialog

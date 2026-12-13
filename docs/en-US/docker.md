@@ -221,7 +221,7 @@ Generic names map to Noto fonts: `serif` uses Noto Serif and `monospace` uses No
 
 For offline rendering, put TTF or OTF files in `/data/fonts/local` or in the folders listed in `PAPRIKA_FONT_DIRS`. Files are matched by the family name inside the font. Set `PAPRIKA_WEB_FONTS=off` to stop downloads.
 
-`warnings` reports any family that could not be loaded (with the reason and target folder) and characters no font covers (drawn as empty boxes). Rich runs and links are not drawn yet, and box sizes keep the estimate the canvas uses (PAP-A-133).
+`warnings` reports any family that could not be loaded (with the reason and target folder) and characters no font covers (drawn as empty boxes). Rich runs and links are not drawn yet; box sizes (`hug` and wrapped text) use real metrics from the loaded font (PAP-A-133) and fall back to the shared estimate only when a font cannot be loaded.
 
 ### Unsupported effects and shapes
 

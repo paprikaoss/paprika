@@ -16,7 +16,22 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/fonts"
 )
 
-const shapeFontTimeout = 20 * time.Second
+const (
+	shapeFontTimeout  = 20 * time.Second
+	layoutFontTimeout = 5 * time.Second
+)
+
+func layoutFontsOf(ctx context.Context, shot Screenshotter) (core.FontSet, func()) {
+	src := fontSourceOf(shot)
+	if src == nil {
+		return nil, func() {}
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	lctx, cancel := context.WithTimeout(ctx, layoutFontTimeout)
+	return newShapeFonts(lctx, src), cancel
+}
 
 var genericFamilies = map[string]string{
 	"serif":     "Noto Serif",

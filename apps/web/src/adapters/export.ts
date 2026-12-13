@@ -1,4 +1,4 @@
-import { canvasBounds, exportAngular, exportCssModules, exportReact, exportSVG, exportSvelte, exportTailwind, renderHTML, renderTailwindHTML, rootBounds, type Document } from "@paprika/core";
+import { canvasBounds, exportAngular, exportCssModules, exportReact, exportSVG, exportSvelte, exportTailwind, renderHTML, renderTailwindHTML, rootBounds, type Document, type TextWidthMeasurer } from "@paprika/core";
 import type { ExportCodeFile, ExportCodeFormat, ExportImageFormat, ExportSize, ExportSprite } from "@/components/frontends/export-dialog";
 
 export type ExportScope = "selection" | "page";
@@ -111,13 +111,13 @@ export function codeRootId(doc: Document, selection: readonly string[], pageId: 
  * format that writes several files (CSS Modules, Angular) returns them in order, each with its own name; the others
  * return the text alone, and the dialog names it after the node.
  */
-export function exportCode(doc: Document, rootId: string, format: string, tokens: boolean): string | ExportCodeFile[] {
+export function exportCode(doc: Document, rootId: string, format: string, tokens: boolean, measureWidth?: TextWidthMeasurer): string | ExportCodeFile[] {
   const opts = { cssVariables: tokens };
   switch (format) {
     case "html":
       return renderHTML(doc, { rootId, ...opts }).html;
     case "svg":
-      return exportSVG(doc, { rootId }).svg;
+      return exportSVG(doc, { rootId, measureWidth }).svg;
     case "tailwind":
       return exportTailwind(doc, rootId, opts);
     case "tailwind-html":
@@ -147,6 +147,6 @@ export function exportCode(doc: Document, rootId: string, format: string, tokens
 }
 
 /** The SVG of a node or page, made here with the same `exportSVG` the server runs for `/api/svg` (so the workspace the server has open is not touched). */
-export function exportSvgText(doc: Document, rootId: string | null): string {
-  return exportSVG(doc, rootId ? { rootId } : {}).svg;
+export function exportSvgText(doc: Document, rootId: string | null, measureWidth?: TextWidthMeasurer): string {
+  return exportSVG(doc, { ...(rootId ? { rootId } : {}), measureWidth }).svg;
 }

@@ -472,12 +472,14 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		optStr("rootId"),
 		z.Field{Name: "painted", Schema: z.Optional(z.Bool())},
 		workspaceID(),
-	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
 		d, err := docOf(a)
 		if err != nil {
 			return nil, err
 		}
-		opts := core.LayoutOptions{RootID: a.Str("rootId")}
+		fonts, cancelFonts := layoutFontsOf(ctx, m.shot)
+		defer cancelFonts()
+		opts := core.LayoutOptions{RootID: a.Str("rootId"), Fonts: fonts}
 		if a.Has("ids") {
 			opts.IDs = a.Strings("ids")
 		}
@@ -520,7 +522,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 				for _, id := range opts.IDs {
 					walk(id)
 				}
-				if all, err = core.Layout(d, core.LayoutOptions{RootID: a.Str("rootId"), IDs: withKids}); err != nil {
+				if all, err = core.Layout(d, core.LayoutOptions{RootID: a.Str("rootId"), IDs: withKids, Fonts: fonts}); err != nil {
 					return nil, err
 				}
 			}
@@ -2158,10 +2160,13 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			pairs = []core.ContrastPair{}
 			opts.Contrast = &pairs
 		}
+		fonts, cancelFonts := layoutFontsOf(ctx, m.shot)
+		defer cancelFonts()
+		opts.Fonts = fonts
 		issues := core.LintDocumentOpts(d, opts)
 		skip := a.Strings("ignoreRules")
 		if opts.MinSeverity != "error" && !slices.Contains(skip, "missing-glyph") {
-			issues = append(issues, missingGlyphLint(ctx, d, roots, fontSourceOf(m.shot))...)
+			issues = append(issues, missingGlyphLintWith(d, roots, fonts)...)
 		}
 		if len(skip) > 0 {
 			kept := issues[:0:0]
@@ -2403,7 +2408,17 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		}
 		d = core.SpriteFrameDoc(d, int(a.Num("frame")))
 		if a.Str("format") == "svg" {
-			r, err := core.ExportSVG(d, a.Str("rootId"), nil)
+			fonts, cancelFonts := layoutFontsOf(ctx, m.shot)
+			defer cancelFonts()
+			var measure *core.Measure
+			if fonts != nil {
+				mLayout, err := core.MeasureFromLayoutWith(d, a.Str("rootId"), fonts)
+				if err != nil {
+					return nil, err
+				}
+				measure = &mLayout
+			}
+			r, err := core.ExportSVG(d, a.Str("rootId"), measure)
 			if err != nil {
 				return nil, err
 			}
@@ -2502,7 +2517,17 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			}
 			return textResult("<!-- " + sv.FileName + " -->\n" + sv.Source), nil
 		}
-		r, err := core.ExportSVG(d, a.Str("rootId"), nil)
+		fonts, cancelFonts := layoutFontsOf(ctx, m.shot)
+		defer cancelFonts()
+		var measure *core.Measure
+		if fonts != nil {
+			mLayout, err := core.MeasureFromLayoutWith(d, a.Str("rootId"), fonts)
+			if err != nil {
+				return nil, err
+			}
+			measure = &mLayout
+		}
+		r, err := core.ExportSVG(d, a.Str("rootId"), measure)
 		if err != nil {
 			return nil, err
 		}

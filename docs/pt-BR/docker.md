@@ -221,7 +221,7 @@ Nomes genéricos usam fontes Noto: `serif` usa Noto Serif e `monospace` usa Noto
 
 Para uso offline, coloque arquivos TTF ou OTF em `/data/fonts/local` ou nas pastas listadas em `PAPRIKA_FONT_DIRS`. O casamento usa o nome da família salvo dentro do arquivo. Defina `PAPRIKA_WEB_FONTS=off` para desligar os downloads.
 
-O campo `warnings` informa qualquer família que não carregou (com o motivo e a pasta a usar) e os caracteres sem cobertura em nenhuma fonte, desenhados como caixas vazias. Runs de rich text e links ainda não são desenhados, e o tamanho das caixas continua com a estimativa usada pelo canvas (PAP-A-133).
+O campo `warnings` informa qualquer família que não carregou (com o motivo e a pasta a usar) e os caracteres sem cobertura em nenhuma fonte, desenhados como caixas vazias. Runs de rich text e links ainda não são desenhados; o tamanho das caixas (texto `hug` e quebrado) usa métricas reais da fonte carregada (PAP-A-133) e volta para a estimativa compartilhada apenas quando a fonte não pode ser carregada.
 
 ### Efeitos e formas sem suporte
 

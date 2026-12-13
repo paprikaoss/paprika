@@ -33,6 +33,7 @@ func MeasureTextFamily(text, family string, fontSize float64, fontWeight, lineHe
 type RichSpan struct {
 	Start, End           int
 	FontSize, FontWeight float64
+	Italic               bool
 }
 
 func MeasureRich(text string, fontSize, fontWeight, lineHeight, letterSpacing, maxW float64, hasMax bool, runs []RichSpan) TextMetrics {
@@ -90,7 +91,7 @@ func richSpans(doc *Document, n *Node, base, nodeWeight float64) []RichSpan {
 		if fw, ok := o.Get("fontWeight"); ok {
 			weight = ResolvedFontWeight(doc, fw, mode)
 		}
-		out = append(out, RichSpan{int(o.Num("start")), int(o.Num("end")), size, weight})
+		out = append(out, RichSpan{int(o.Num("start")), int(o.Num("end")), size, weight, o.Bool("italic")})
 	}
 	return out
 }
@@ -215,6 +216,43 @@ func boxAt(x, y, w, h, rotation float64) LayoutBox {
 
 type wh struct{ w, h float64 }
 
+type textMeasureKey struct {
+	nodeID string
+	maxW   float64
+	hasMax bool
+}
+
+type layoutCtx struct {
+	fonts  FontSet
+	cache  map[textMeasureKey]TextMetrics
+	shaper shapeMeasurer
+}
+
+func newLayoutCtx(fonts FontSet) *layoutCtx {
+	if fonts == nil {
+		return nil
+	}
+	return &layoutCtx{fonts: fonts, cache: map[textMeasureKey]TextMetrics{}}
+}
+
+func MeasureTextNodeWith(doc *Document, n *Node, maxW float64, hasMax bool, fonts FontSet) TextMetrics {
+	return measureTextNodeCtx(nil, doc, n, maxW, hasMax, fonts)
+}
+
+func measureTextNodeCtx(ctx *layoutCtx, doc *Document, n *Node, maxW float64, hasMax bool, fonts FontSet) TextMetrics {
+	text := n.Str("text")
+	if fonts != nil && text != "" {
+		if primary, st, ok := primaryShapeFace(doc, n, fonts); ok {
+			spans := richSpans(doc, n, st.fontSize, float64(st.weight))
+			if ctx != nil {
+				return ctx.shaper.measure(fonts, primary, text, st, spans, maxW, hasMax)
+			}
+			return MeasureShapedRichText(fonts, primary, text, st, spans, maxW, hasMax)
+		}
+	}
+	return measureTextNode(doc, n, maxW, hasMax)
+}
+
 func measureTextNode(doc *Document, n *Node, maxW float64, hasMax bool) TextMetrics {
 	mode := ModeOf(doc, n)
 	fsRaw, _ := n.Get("fontSize")
@@ -249,7 +287,16 @@ func measureTextNode(doc *Document, n *Node, maxW float64, hasMax bool) TextMetr
 	return MeasureTextFamily(n.Str("text"), family, fontSize, weight, lh, ls, maxW, hasMax)
 }
 
-func intrinsicText(doc *Document, n *Node, maxW float64, hasMax bool) wh {
+func intrinsicText(ctx *layoutCtx, doc *Document, n *Node, maxW float64, hasMax bool) wh {
+	if ctx != nil && ctx.fonts != nil {
+		key := textMeasureKey{nodeID: n.Str("id"), maxW: maxW, hasMax: hasMax}
+		if m, ok := ctx.cache[key]; ok {
+			return wh{m.Width, m.Height}
+		}
+		m := measureTextNodeCtx(ctx, doc, n, maxW, hasMax, ctx.fonts)
+		ctx.cache[key] = m
+		return wh{m.Width, m.Height}
+	}
 	m := measureTextNode(doc, n, maxW, hasMax)
 	return wh{m.Width, m.Height}
 }
@@ -345,7 +392,7 @@ type pforce struct {
 	hasW, hasH bool
 }
 
-func preferred(doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHintH bool, fo pforce) wh {
+func preferred(ctx *layoutCtx, doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHintH bool, fo pforce) wh {
 	if t := n.Str("type"); t == "page" || t == "sprite_layer" {
 		return wh{}
 	}
@@ -360,7 +407,7 @@ func preferred(doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHintH 
 		} else if hasHintW {
 			maxW, hasMax = hintW, true
 		}
-		t := intrinsicText(doc, n, maxW, hasMax)
+		t := intrinsicText(ctx, doc, n, maxW, hasMax)
 		w, h := t.w, t.h
 		if hasFW {
 			w = fw
@@ -382,7 +429,7 @@ func preferred(doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHintH 
 		return wh{w, h}
 	case "frame":
 		if hasGrid(n) {
-			return gridPreferred(doc, n, hintW, hintH, hasHintW, hasHintH, fo)
+			return gridPreferred(ctx, doc, n, hintW, hintH, hasHintW, hasHintH, fo)
 		}
 		if !hasFlow(n) {
 			if hasFW && hasFH {
@@ -391,7 +438,7 @@ func preferred(doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHintH 
 			kids := flowChildren(doc, n)
 			maxX, maxY := 0.0, 0.0
 			for _, c := range kids {
-				s := preferred(doc, c, 0, 0, false, false, pforce{})
+				s := preferred(ctx, doc, c, 0, 0, false, false, pforce{})
 				maxX = math.Max(maxX, c.Num("x")+s.w)
 				maxY = math.Max(maxY, c.Num("y")+s.h)
 			}
@@ -414,9 +461,9 @@ func preferred(doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHintH 
 		sizes := make([]wh, len(kids))
 		for i, c := range kids {
 			if row {
-				sizes[i] = preferred(doc, c, 0, hintH, false, hasHintH, pforce{})
+				sizes[i] = preferred(ctx, doc, c, 0, hintH, false, hasHintH, pforce{})
 			} else {
-				sizes[i] = preferred(doc, c, hintW, 0, hasHintW, false, pforce{})
+				sizes[i] = preferred(ctx, doc, c, hintW, 0, hasHintW, false, pforce{})
 			}
 		}
 		var baseW, baseH float64
@@ -492,7 +539,7 @@ func preferred(doc *Document, n *Node, hintW, hintH float64, hasHintW, hasHintH 
 			} else if wrap {
 				continue
 			}
-			sizes[i] = wh{sizes[i].w, preferred(doc, c, w, 0, true, false, pforce{w: w, hasW: true}).h}
+			sizes[i] = wh{sizes[i].w, preferred(ctx, doc, c, w, 0, true, false, pforce{w: w, hasW: true}).h}
 		}
 		main, cross := 0.0, 0.0
 		for i, s := range sizes {
@@ -562,18 +609,18 @@ type place struct {
 	x, y, w, h, rot float64
 }
 
-func placeSized(doc *Document, n *Node, absX, absY, w, h float64, out *[]place) {
+func placeSized(ctx *layoutCtx, doc *Document, n *Node, absX, absY, w, h float64, out *[]place) {
 	t := n.Str("type")
 	if t == "page" || t == "connector" {
-		placeTree(doc, n.Str("id"), absX, absY, out, 0, 0, false)
+		placeTree(ctx, doc, n.Str("id"), absX, absY, out, 0, 0, false)
 		return
 	}
 	if hasFlow(n) {
-		placeFlowFrame(doc, n, absX, absY, w, h, out)
+		placeFlowFrame(ctx, doc, n, absX, absY, w, h, out)
 		return
 	}
 	if hasGrid(n) {
-		placeGridFrame(doc, n, absX, absY, w, h, out)
+		placeGridFrame(ctx, doc, n, absX, absY, w, h, out)
 		return
 	}
 	rot := 0.0
@@ -589,15 +636,15 @@ func placeSized(doc *Document, n *Node, absX, absY, w, h float64, out *[]place) 
 				continue
 			}
 			if child.Str("type") == "connector" {
-				placeTree(doc, c, absX, absY, out, 0, 0, false)
+				placeTree(ctx, doc, c, absX, absY, out, 0, 0, false)
 				continue
 			}
-			placeTree(doc, c, absX+inset+child.Num("x"), absY+inset+child.Num("y"), out, w, h, true)
+			placeTree(ctx, doc, c, absX+inset+child.Num("x"), absY+inset+child.Num("y"), out, w, h, true)
 		}
 	}
 }
 
-func placeFlowFrame(doc *Document, n *Node, absX, absY, frameW, frameH float64, out *[]place) {
+func placeFlowFrame(ctx *layoutCtx, doc *Document, n *Node, absX, absY, frameW, frameH float64, out *[]place) {
 	pt, pr, pb, pl := padOf(doc, n)
 	*out = append(*out, place{n.Str("id"), absX, absY, frameW, frameH, n.Num("rotation")})
 	kids := flowItems(doc, n)
@@ -619,9 +666,9 @@ func placeFlowFrame(doc *Document, n *Node, absX, absY, frameW, frameH float64, 
 	for i, c := range kids {
 		var p wh
 		if row {
-			p = preferred(doc, c, 0, innerH, false, true, pforce{})
+			p = preferred(ctx, doc, c, 0, innerH, false, true, pforce{})
 		} else {
-			p = preferred(doc, c, innerW, 0, true, false, pforce{})
+			p = preferred(ctx, doc, c, innerW, 0, true, false, pforce{})
 		}
 		bw, bh := p.w, p.h
 		if f, ok := sizeNum(c, "width"); ok {
@@ -707,7 +754,7 @@ func placeFlowFrame(doc *Document, n *Node, absX, absY, frameW, frameH float64, 
 			if sizeKind(b.n, "width") == "fill" || sizeNumOk(b.n, "width") {
 				tw, has = w, true
 			}
-			t := intrinsicText(doc, b.n, tw, has)
+			t := intrinsicText(ctx, doc, b.n, tw, has)
 			if sizeKind(b.n, "width") == "hug" {
 				w = t.w
 				if row {
@@ -723,13 +770,13 @@ func placeFlowFrame(doc *Document, n *Node, absX, absY, frameW, frameH float64, 
 		}
 		if b.reflow {
 			if sizeKind(b.n, "height") == "hug" {
-				h = preferred(doc, b.n, w, 0, true, false, pforce{w: w, hasW: true}).h
+				h = preferred(ctx, doc, b.n, w, 0, true, false, pforce{w: w, hasW: true}).h
 				if !row {
 					h += extra
 				}
 			}
 			if sizeKind(b.n, "width") == "hug" && hasFlow(b.n) && b.n.Obj("layout").Str("mode") == "column" {
-				w = preferred(doc, b.n, 0, h, false, true, pforce{h: h, hasH: true}).w
+				w = preferred(ctx, doc, b.n, 0, h, false, true, pforce{h: h, hasH: true}).w
 				if row {
 					w += extra
 				}
@@ -840,7 +887,7 @@ func placeFlowFrame(doc *Document, n *Node, absX, absY, frameW, frameH float64, 
 			} else {
 				lx, ly = pl+cross, pt+cursor
 			}
-			placeSized(doc, p.n, absX+lx, absY+ly, p.w, p.h, out)
+			placeSized(ctx, doc, p.n, absX+lx, absY+ly, p.w, p.h, out)
 			step := p.h
 			if row {
 				step = p.w
@@ -860,11 +907,11 @@ func placeFlowFrame(doc *Document, n *Node, absX, absY, frameW, frameH float64, 
 		if !ignoresLayout(child) {
 			continue
 		}
-		placeTree(doc, c, absX+borderInset(doc, n)+child.Num("x"), absY+borderInset(doc, n)+child.Num("y"), out, frameW, frameH, true)
+		placeTree(ctx, doc, c, absX+borderInset(doc, n)+child.Num("x"), absY+borderInset(doc, n)+child.Num("y"), out, frameW, frameH, true)
 	}
 	for _, c := range n.Strings("children") {
 		if child := GetNode(doc, c); child != nil && child.Str("type") == "connector" {
-			placeTree(doc, c, absX, absY, out, 0, 0, false)
+			placeTree(ctx, doc, c, absX, absY, out, 0, 0, false)
 		}
 	}
 }
@@ -885,7 +932,7 @@ func sizeNumOk(n *Node, key string) bool {
 	return ok
 }
 
-func placeTree(doc *Document, id string, absX, absY float64, out *[]place, parentW, parentH float64, hasParent bool) {
+func placeTree(ctx *layoutCtx, doc *Document, id string, absX, absY float64, out *[]place, parentW, parentH float64, hasParent bool) {
 	n := GetNode(doc, id)
 	if n == nil {
 		return
@@ -895,7 +942,7 @@ func placeTree(doc *Document, id string, absX, absY float64, out *[]place, paren
 	}
 	if n.Str("type") == "page" {
 		for _, c := range n.Strings("children") {
-			placeTree(doc, c, 0, 0, out, 0, 0, false)
+			placeTree(ctx, doc, c, 0, 0, out, 0, 0, false)
 		}
 		return
 	}
@@ -904,7 +951,7 @@ func placeTree(doc *Document, id string, absX, absY float64, out *[]place, paren
 		return
 	}
 	if hasFlow(n) || hasGrid(n) {
-		pref := preferred(doc, n, parentW, parentH, hasParent, hasParent, pforce{})
+		pref := preferred(ctx, doc, n, parentW, parentH, hasParent, hasParent, pforce{})
 		frameW, frameH := pref.w, pref.h
 		if f, ok := sizeNum(n, "width"); ok {
 			frameW = f
@@ -917,13 +964,13 @@ func placeTree(doc *Document, id string, absX, absY float64, out *[]place, paren
 			frameH = parentH
 		}
 		if hasGrid(n) {
-			placeGridFrame(doc, n, absX, absY, frameW, frameH, out)
+			placeGridFrame(ctx, doc, n, absX, absY, frameW, frameH, out)
 		} else {
-			placeFlowFrame(doc, n, absX, absY, frameW, frameH, out)
+			placeFlowFrame(ctx, doc, n, absX, absY, frameW, frameH, out)
 		}
 		return
 	}
-	pref := preferred(doc, n, parentW, parentH, hasParent, hasParent, pforce{})
+	pref := preferred(ctx, doc, n, parentW, parentH, hasParent, hasParent, pforce{})
 	w, h := pref.w, pref.h
 	if f, ok := sizeNum(n, "width"); ok {
 		w = f
@@ -943,7 +990,7 @@ func placeTree(doc *Document, id string, absX, absY float64, out *[]place, paren
 		} else if hasParent {
 			maxW, has = parentW, true
 		}
-		t := intrinsicText(doc, n, maxW, has)
+		t := intrinsicText(ctx, doc, n, maxW, has)
 		if sizeKind(n, "width") == "hug" {
 			w = t.w
 		}
@@ -964,10 +1011,10 @@ func placeTree(doc *Document, id string, absX, absY float64, out *[]place, paren
 				continue
 			}
 			if child.Str("type") == "connector" {
-				placeTree(doc, c, absX, absY, out, 0, 0, false)
+				placeTree(ctx, doc, c, absX, absY, out, 0, 0, false)
 				continue
 			}
-			placeTree(doc, c, absX+inset+child.Num("x"), absY+inset+child.Num("y"), out, 0, 0, false)
+			placeTree(ctx, doc, c, absX+inset+child.Num("x"), absY+inset+child.Num("y"), out, 0, 0, false)
 		}
 	}
 }
@@ -1010,12 +1057,14 @@ func pageIdOf(doc *Document, id string) string {
 type LayoutOptions struct {
 	RootID string
 	IDs    []string
+	Fonts  FontSet
 }
 
 func Layout(doc *Document, opts LayoutOptions) (map[string]LayoutBox, error) {
 	if opts.RootID != "" && GetNode(doc, opts.RootID) == nil {
 		return nil, fmt.Errorf(`node "%s" does not exist`, opts.RootID)
 	}
+	ctx := newLayoutCtx(opts.Fonts)
 	var placed []place
 	var pageIDs []string
 	seen := map[string]bool{}
@@ -1057,7 +1106,7 @@ func Layout(doc *Document, opts LayoutOptions) (map[string]LayoutBox, error) {
 			if n == nil || n.Str("type") == "page" {
 				continue
 			}
-			placeTree(doc, id, n.Num("x"), n.Num("y"), &placed, 0, 0, false)
+			placeTree(ctx, doc, id, n.Num("x"), n.Num("y"), &placed, 0, 0, false)
 		}
 	}
 

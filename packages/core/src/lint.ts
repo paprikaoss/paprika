@@ -2,7 +2,7 @@ import { designLint } from "./designLint.js";
 import type { DesignSource, InheritedDesignSystem } from "./designSystem.js";
 import { variantHidden } from "./component.js";
 import { parseModernColor } from "./color.js";
-import { frameInsets, layout, measureTextNode } from "./layout.js";
+import { frameInsets, layout, measureTextNode, type TextWidthMeasurer } from "./layout.js";
 import { round4 } from "./num.js";
 import { placeNum, placementLint } from "./placement.js";
 import { ignoresLayout, isContainer, listShadows, type Document, type GridPlace, type Node } from "./schema.js";
@@ -198,6 +198,8 @@ export interface LintOptions {
   minFontSize?: number;
   /** Design systems of the loaded libraries, whose rules the lint enforces too. */
   inherited?: readonly InheritedDesignSystem[];
+  /** Optional real-font advance measurer for non-Inter text sizing and wrapping. */
+  measureWidth?: TextWidthMeasurer;
 }
 
 export interface LintGroup {
@@ -215,7 +217,7 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
   const ids = scopeIds(doc, opts);
   const minFont = opts.minFontSize ?? 12;
   const hasColorTokens = Object.values(doc.tokens).some((v) => typeof v === "string" && !!parseColor(v));
-  const boxes = laidOut(doc);
+  const boxes = laidOut(doc, opts.measureWidth);
 
   for (const id of ids) {
     const node = doc.nodes[id];
@@ -343,7 +345,7 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
     return !!c && c.a >= 0.99;
   };
   issues.push(...placementLint(doc, ids, opaque));
-  issues.push(...layoutLint(doc, ids, boxes));
+  issues.push(...layoutLint(doc, ids, boxes, opts.measureWidth));
   issues.push(...gridLint(doc, ids));
   issues.push(...geometryLint(doc, ids, boxes));
   for (const f of designLint(doc, ids, opts.inherited)) {
@@ -486,11 +488,11 @@ function containsBox(outer: Box, inner: Box): boolean {
   );
 }
 
-function laidOut(doc: Document): Record<string, Box> {
+function laidOut(doc: Document, measureWidth?: TextWidthMeasurer): Record<string, Box> {
   const pages = doc.rootIds.filter((id) => doc.nodes[id]?.type === "page");
   const merged: Record<string, { x: number; y: number; width: number; height: number }> = {};
-  if (pages.length === 0) Object.assign(merged, layout(doc));
-  else for (const id of pages) Object.assign(merged, layout(doc, { rootId: id }));
+  if (pages.length === 0) Object.assign(merged, layout(doc, measureWidth ? { measureWidth } : {}));
+  else for (const id of pages) Object.assign(merged, layout(doc, measureWidth ? { rootId: id, measureWidth } : { rootId: id }));
   const out: Record<string, Box> = {};
   for (const [id, b] of Object.entries(merged)) out[id] = { x: b.x, y: b.y, w: b.width, h: b.height };
   return out;
@@ -535,7 +537,7 @@ function overflowAxisDetail(
   return `${axis} (needed ${placeNum(needed)}px, available ${availDesc}, +${placeNum(delta)}px${fillHint})`;
 }
 
-function layoutLint(doc: Document, ids: readonly string[], boxes: Record<string, Box>): LintIssue[] {
+function layoutLint(doc: Document, ids: readonly string[], boxes: Record<string, Box>, measureWidth?: TextWidthMeasurer): LintIssue[] {
   const issues: LintIssue[] = [];
   const reportedHeightOverflow = new Set<string>();
   for (const id of ids) {
@@ -604,7 +606,7 @@ function layoutLint(doc: Document, ids: readonly string[], boxes: Record<string,
           const child = doc.nodes[cid];
           const box = boxes[cid];
           if (!child || child.type !== "text" || !box || !child.text || child.text.includes("\n")) continue;
-          const m = measureTextNode(doc, child, box.w);
+          const m = measureTextNode(doc, child, box.w, measureWidth);
           if (m.lines > 1) wrappedNotes.push(`"${nodeLabel(child)}" wrapped to ${m.lines} lines`);
         }
       }
@@ -621,7 +623,7 @@ function layoutLint(doc: Document, ids: readonly string[], boxes: Record<string,
       message: `${mode} children leave "${nodeLabel(node)}" (${placeNum(frame.w)}×${placeNum(frame.h)}) on ${axisDetails.join(" and ")}: ${listed}${wrapSuffix}`,
     });
   }
-  issues.push(...textClipLint(doc, ids, boxes, reportedHeightOverflow));
+  issues.push(...textClipLint(doc, ids, boxes, reportedHeightOverflow, measureWidth));
   return issues;
 }
 
@@ -630,6 +632,7 @@ function textClipLint(
   ids: readonly string[],
   boxes: Record<string, Box>,
   reportedHeightOverflow: ReadonlySet<string>,
+  measureWidth?: TextWidthMeasurer,
 ): LintIssue[] {
   const issues: LintIssue[] = [];
   for (const id of ids) {
@@ -652,7 +655,7 @@ function textClipLint(
       cur = anc.parentId;
     }
     if (!clipper || !clipperBox) continue;
-    const m = measureTextNode(doc, node, box.w);
+    const m = measureTextNode(doc, node, box.w, measureWidth);
     if (m.lines <= 1) continue;
     const selfClip = m.height > box.h + TOUCH;
     const clipBottom = clipperBox.y + clipperBox.h;

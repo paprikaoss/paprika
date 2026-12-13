@@ -235,3 +235,215 @@ func TestShapeTextGivesASpaceTheAdvanceOfTheFontThatOwnsIt(t *testing.T) {
 		t.Fatalf("run advance %v, glyphs %v", out.Advance, sum)
 	}
 }
+
+func TestMeasureShapedTextMatchesInterTablesOnLatinText(t *testing.T) {
+	fonts := newTestFonts(t)
+	face := fonts.Face("Fake", 400, false)
+	for _, tc := range []struct {
+		name string
+		text string
+		size float64
+		lh   float64
+		ls   float64
+		maxW float64
+		wrap bool
+		tolW float64
+	}{
+		{"hug", "Paprika draws text in any family", 16, 1.4, 0, 0, false, 1.5},
+		{"hug-spacing", "Hello world", 16, 1.4, 2, 0, false, 1.0},
+		{"wrap", "Paprika draws text in any family now, with real advances and line breaks", 16, 1.4, 0, 200, true, 3.0},
+		{"long-word", "Supercalifragilisticexpialidocious word", 14, 1.4, 0, 90, true, 2.0},
+		{"empty", "", 16, 1.4, 0, 0, false, 0.01},
+		{"paragraphs", "a\n\nb", 10, 1.4, 0, 0, false, 0.5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := ShapeStyle{family: "Fake", weight: 400, fontSize: tc.size, lineHeight: tc.lh, letterSpacing: tc.ls}
+			got := MeasureShapedText(fonts, face, tc.text, st, tc.maxW, tc.wrap)
+			want := MeasureText(tc.text, tc.size, 400, tc.lh, tc.ls, tc.maxW, tc.wrap)
+			if got.Lines != want.Lines {
+				t.Fatalf("lines=%d, want %d (got=%+v want=%+v)", got.Lines, want.Lines, got, want)
+			}
+			if math.Abs(got.Width-want.Width) > tc.tolW {
+				t.Fatalf("width=%.3f, want %.3f (tol %.2f)", got.Width, want.Width, tc.tolW)
+			}
+			if math.Abs(got.Height-want.Height) > 0.01 {
+				t.Fatalf("height=%.3f, want %.3f", got.Height, want.Height)
+			}
+			// Parity with ShapeText (what paprika-render actually paints).
+			if tc.text != "" && !strings.Contains(tc.text, "\n\n") {
+				run := ShapeText(fonts, face, tc.text, st, tc.maxW, tc.wrap, "", 1)
+				if len(run.Lines) != got.Lines {
+					t.Fatalf("MeasureShapedText lines=%d != ShapeText lines=%d", got.Lines, len(run.Lines))
+				}
+			}
+		})
+	}
+}
+
+func TestLayoutWithFontsUsesRealMetricsForNonInterHugAndWrap(t *testing.T) {
+	fonts := newTestFonts(t)
+	r, err := ApplyOps(CreateDocument("t", "doc1"), []any{
+		jsonv.NewObject("op", "create", "node", jsonv.NewObject(
+			"type", "frame", "id", "row", "x", 0.0, "y", 0.0, "width", "hug", "height", "hug",
+			"layout", jsonv.NewObject("mode", "row", "gap", 8.0, "padding", 0.0),
+			"children", []any{
+				jsonv.NewObject("type", "text", "id", "narrow", "text", "iiiiiiiiii", "fontFamily", "Fake, sans-serif", "fontSize", 16.0, "width", "hug", "height", "hug"),
+				jsonv.NewObject("type", "text", "id", "wide", "text", "WWWWWWWWWW", "fontFamily", "Fake, sans-serif", "fontSize", 16.0, "width", "hug", "height", "hug"),
+			},
+		)),
+		jsonv.NewObject("op", "create", "node", jsonv.NewObject(
+			"type", "text", "id", "wrapped", "x", 0.0, "y", 60.0, "width", 120.0, "height", "hug",
+			"text", "WWWWW WWWWW WWWWW", "fontFamily", "Fake, sans-serif", "fontSize", 16.0, "lineHeight", 1.4,
+		)),
+		jsonv.NewObject("op", "create", "node", jsonv.NewObject(
+			"type", "text", "id", "rich", "x", 0.0, "y", 200.0, "width", "hug", "height", "hug",
+			"text", "Hello BIG", "fontFamily", "Fake, sans-serif", "fontSize", 16.0, "lineHeight", 1.5,
+			"runs", []any{jsonv.NewObject("start", 6.0, "end", 9.0, "fontSize", 32.0, "fontWeight", 700.0)},
+		)),
+		jsonv.NewObject("op", "create", "node", jsonv.NewObject(
+			"type", "text", "id", "missing", "x", 0.0, "y", 300.0, "width", "hug", "height", "hug",
+			"text", "WWWWWWWWWW", "fontFamily", "NotInstalled", "fontSize", 16.0,
+		)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	est, err := Layout(r.Doc, LayoutOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, err := Layout(r.Doc, LayoutOptions{Fonts: fonts})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Without Fonts, estimate gives identical width to "iiiiiiiiii" and "WWWWWWWWWW".
+	if math.Abs(est["narrow"].Width-est["wide"].Width) > 0.01 {
+		t.Fatalf("expected estimate widths to match, got narrow=%.2f wide=%.2f", est["narrow"].Width, est["wide"].Width)
+	}
+	// With Fonts, real Inter outlines make "WWWWWWWWWW" > 3x wider than "iiiiiiiiii".
+	if real["narrow"].Width >= est["narrow"].Width*0.6 {
+		t.Fatalf("expected narrow real width < 60%% of estimate, got real=%.2f est=%.2f", real["narrow"].Width, est["narrow"].Width)
+	}
+	if real["wide"].Width <= est["wide"].Width*1.4 {
+		t.Fatalf("expected wide real width > 140%% of estimate, got real=%.2f est=%.2f", real["wide"].Width, est["wide"].Width)
+	}
+	// Parent hug row tracks the sum of real widths + gap.
+	wantRowW := Round4(real["narrow"].Width + real["wide"].Width + 8)
+	if math.Abs(real["row"].Width-wantRowW) > 0.01 {
+		t.Fatalf("row width=%.3f, want %.3f", real["row"].Width, wantRowW)
+	}
+	// Fixed-width wide words wrap into more lines under real metrics than estimate.
+	if real["wrapped"].Height <= est["wrapped"].Height {
+		t.Fatalf("expected wrapped height under real metrics (%.2f) > estimate (%.2f)", real["wrapped"].Height, est["wrapped"].Height)
+	}
+	// Rich text line height follows the 32px run (32 * 1.5 = 48).
+	if math.Abs(real["rich"].Height-48) > 0.01 {
+		t.Fatalf("rich height=%.2f, want 48", real["rich"].Height)
+	}
+	// Unknown family falls back cleanly to the deterministic estimate.
+	if real["missing"].Width != est["missing"].Width || real["missing"].Height != est["missing"].Height {
+		t.Fatalf("missing font fallback mismatch: real=%+v est=%+v", real["missing"], est["missing"])
+	}
+}
+
+func TestLintDocumentWithFontsDetectsRealOverflowAndTextClip(t *testing.T) {
+	fonts := newTestFonts(t)
+	r, err := ApplyOps(CreateDocument("t", "doc1"), []any{
+		// Estimate width of "WWWWWWWWWW" at 16px is ~88.3px, so a 110px row fits under FontAvg,
+		// but real width is ~155px so real-font lint catches layout-overflow.
+		jsonv.NewObject("op", "create", "node", jsonv.NewObject(
+			"type", "frame", "id", "card", "name", "Card", "x", 0.0, "y", 0.0, "width", 110.0, "height", 40.0, "fill", "#ffffff",
+			"layout", jsonv.NewObject("mode", "row", "padding", 4.0),
+			"children", []any{
+				jsonv.NewObject("type", "text", "id", "label", "name", "Label", "text", "WWWWWWWWWW", "fontFamily", "Fake", "fontSize", 16.0, "color", "#111111", "width", "hug", "height", "hug"),
+			},
+		)),
+		// Clipped fixed-height frame where "WWWWW WWWWW" wraps to 2 lines under real font (not under estimate).
+		jsonv.NewObject("op", "create", "node", jsonv.NewObject(
+			"type", "frame", "id", "clipbox", "name", "ClipBox", "x", 0.0, "y", 80.0, "width", 110.0, "height", 26.0, "clip", true, "fill", "#ffffff",
+			"children", []any{
+				jsonv.NewObject("type", "text", "id", "clipped", "name", "Clipped", "text", "WWWWW WWWWW", "fontFamily", "Fake", "fontSize", 16.0, "lineHeight", 1.4, "color", "#111111", "x", 0.0, "y", 0.0, "width", 104.0, "height", 24.0),
+			},
+		)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	without := LintDocumentOpts(r.Doc, LintOpts{})
+	for _, iss := range without {
+		if iss.Rule == "layout-overflow" || iss.Rule == "text-clip" {
+			t.Fatalf("estimate lint unexpectedly flagged %s: %s", iss.Rule, iss.Message)
+		}
+	}
+
+	with := LintDocumentOpts(r.Doc, LintOpts{Fonts: fonts})
+	var sawOverflow, sawClip bool
+	for _, iss := range with {
+		if iss.Rule == "layout-overflow" && iss.NodeID == "card" {
+			sawOverflow = true
+		}
+		if iss.Rule == "text-clip" && iss.NodeID == "clipped" {
+			sawClip = true
+		}
+	}
+	if !sawOverflow || !sawClip {
+		t.Fatalf("expected layout-overflow and text-clip with real fonts, got %+v", with)
+	}
+}
+
+func BenchmarkLayoutRealFont200(b *testing.B) {
+	inter := loadShapeFaceB(b, "inter-400", filepath.Join("..", "export", "fonts", "Inter-Regular.ttf"))
+	fonts := &testFonts{faces: map[string]*ShapeFace{"inter|400": inter, "fake|400": inter}}
+	ops := make([]any, 0, 201)
+	children := make([]any, 0, 200)
+	for i := range 200 {
+		children = append(children, jsonv.NewObject(
+			"type", "text",
+			"id", "t"+string(rune('a'+(i%26)))+string(rune('0'+(i/26))),
+			"text", "Row "+string(rune('A'+(i%26)))+string(rune('0'+(i/26)))+": Quarterly performance overview and regional metrics",
+			"fontFamily", "Fake, sans-serif",
+			"fontSize", 15.0,
+			"width", "hug",
+			"height", "hug",
+		))
+	}
+	ops = append(ops, jsonv.NewObject("op", "create", "node", jsonv.NewObject(
+		"type", "frame", "id", "col", "x", 0.0, "y", 0.0, "width", "hug", "height", "hug",
+		"layout", jsonv.NewObject("mode", "column", "gap", 8.0, "padding", 16.0),
+		"children", children,
+	)))
+	r, err := ApplyOps(CreateDocument("bench", "d"), ops)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Run("estimate", func(b *testing.B) {
+		for b.Loop() {
+			if _, err := Layout(r.Doc, LayoutOptions{}); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("real-font", func(b *testing.B) {
+		for b.Loop() {
+			if _, err := Layout(r.Doc, LayoutOptions{Fonts: fonts}); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
+
+func loadShapeFaceB(b *testing.B, id, path string) *ShapeFace {
+	b.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		b.Fatal(err)
+	}
+	f, err := font.ParseTTF(bytes.NewReader(raw))
+	if err != nil {
+		b.Fatal(err)
+	}
+	return &ShapeFace{ID: id, Face: f}
+}

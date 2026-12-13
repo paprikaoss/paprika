@@ -172,9 +172,17 @@ describe("E2E: the server's Tailwind page with the Tailwind browser script", () 
         body: browserBuild,
       }),
     );
+    await page.route(/^https:\/\/fonts\.googleapis\.com\/css2\?/, (route) =>
+      route.fulfill({
+        contentType: "text/css; charset=utf-8",
+        headers: { "access-control-allow-origin": "*" },
+        body: "",
+      }),
+    );
     await page.route(/^https?:/, (route) => {
-      if (route.request().url() === TAILWIND_CDN) return route.fallback();
-      outside.push(route.request().url());
+      const url = route.request().url();
+      if (url === TAILWIND_CDN || url.startsWith("https://fonts.googleapis.com/css2?")) return route.fallback();
+      outside.push(url);
       return route.abort();
     });
   }, 60_000);

@@ -2782,6 +2782,120 @@ describe("API: MCP", () => {
     );
   });
 
+  it("bulk ids updates in update_nodes/apply_ops and create_instance slotNodes/place/compact (PAP-A-216)", async () => {
+    const c = client;
+    await call(c, "create_page", { id: "p-comp", name: "Components" });
+    await call(c, "create_page", { id: "p-screens", name: "Screens" });
+    await call(c, "create_nodes", {
+      parentId: "p-comp",
+      nodes: [
+        { type: "rect", id: "sel1", name: "Selector 1", width: 120, height: 32, radius: 0, fill: "#ffffff" },
+        { type: "rect", id: "sel2", name: "Selector 2", x: 140, width: 120, height: 32, radius: 0, fill: "#ffffff" },
+        { type: "rect", id: "sel3", name: "Selector 3", x: 280, width: 120, height: 32, radius: 0, fill: "#ffffff" },
+        {
+          type: "frame",
+          id: "app-shell",
+          name: "App Shell",
+          y: 80,
+          width: 1280,
+          height: 800,
+          fill: "#ffffff",
+          children: [
+            { type: "frame", id: "sidebar", name: "Sidebar", width: 240, height: 800, fill: "#111111" },
+            { type: "frame", id: "content-slot", name: "Content", slot: "content", x: 240, width: 1040, height: 800, fill: "#fafafa" },
+          ],
+        },
+      ],
+    });
+    await call(c, "create_component", {
+      id: "app-shell",
+      props: [{ name: "activeNav", type: "variant", default: "home", options: ["home", "orders"] }],
+    });
+
+    await call(c, "update_nodes", { ids: ["sel1", "sel2", "sel3"], props: { radius: 8 } });
+    const afterTop = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["sel1", "sel2", "sel3"] }))).nodes as { radius: number }[];
+    expect(afterTop.map((n) => n.radius)).toEqual([8, 8, 8]);
+
+    await call(c, "update_nodes", {
+      updates: [
+        { ids: ["sel1", "sel2"], props: { fill: "#222222" } },
+        { id: "sel3", props: { fill: "#333333" } },
+      ],
+    });
+    await call(c, "apply_ops", { ops: [{ op: "update", ids: ["sel1", "sel2"], props: { radius: 12 } }] });
+    const afterBulk = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["sel1", "sel2", "sel3"] }))).nodes as { radius: number; fill: string }[];
+    expect(afterBulk).toEqual([
+      expect.objectContaining({ radius: 12, fill: "#222222" }),
+      expect.objectContaining({ radius: 12, fill: "#222222" }),
+      expect.objectContaining({ radius: 8, fill: "#333333" }),
+    ]);
+
+    const instRes = (await c.callTool({
+      name: "create_instance",
+      arguments: {
+        componentId: "app-shell",
+        parentId: "p-screens",
+        name: "Orders Screen",
+        place: "free",
+        compact: true,
+        propValues: { activeNav: "orders" },
+        slotNodes: {
+          content: [{ type: "frame", id: "orders-body", name: "Orders Body", width: 1040, height: 600, fill: "#ffffff" }],
+        },
+      },
+    })) as ToolResult & {
+      structuredContent?: {
+        instance: string;
+        copies: Record<string, string>;
+        slotSources?: Record<string, string[]>;
+        totalCopies?: number;
+        created?: unknown;
+      };
+    };
+    const sc = instRes.structuredContent!;
+    assertOutput("create_instance", sc);
+    expect(sc.created).toBeUndefined();
+    expect(sc.totalCopies).toBe(2);
+    expect(Object.keys(sc.copies)).toEqual(["content/orders-body"]);
+    expect(sc.slotSources).toEqual({ content: ["orders-body"] });
+
+    await call(c, "step_history", { direction: "undo" });
+    expect(textOf(await call(c, "get_nodes", { ids: [sc.instance] }))).toMatch(/nodes do not exist/);
+    expect(textOf(await call(c, "get_nodes", { ids: ["orders-body"] }))).toMatch(/nodes do not exist/);
+  });
+
+  it("lint_design flags missing-glyph for characters absent from the node's font (PAP-A-217)", async () => {
+    const c = client;
+    await call(c, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "glyph-board",
+          name: "Glyph Board",
+          width: 360,
+          height: 120,
+          fill: "#ffffff",
+          children: [
+            { type: "text", id: "bad-glyph", name: "Select", text: "Operador ▾", fontFamily: "Inter, sans-serif", x: 16, y: 16, color: "#111111" },
+            { type: "text", id: "good-glyph", name: "Title", text: "Configurações · Operador", fontFamily: "Inter, sans-serif", x: 16, y: 56, color: "#111111" },
+          ],
+        },
+      ],
+    });
+    const lint = JSON.parse(textOf(await call(c, "lint_design", { rootId: "glyph-board", ignoreRules: ["raw-color"] }))) as {
+      issues: { rule: string; severity: string; nodeId: string; message: string }[];
+    };
+    const missing = lint.issues.filter((i) => i.rule === "missing-glyph");
+    expect(missing).toHaveLength(1);
+    expect(missing[0]).toMatchObject({ nodeId: "bad-glyph", severity: "warning" });
+    expect(missing[0]!.message).toContain('"▾" (U+25BE)');
+
+    const ignored = JSON.parse(textOf(await call(c, "lint_design", { rootId: "glyph-board", ignoreRules: ["raw-color", "missing-glyph"] }))) as {
+      issues: { rule: string }[];
+    };
+    expect(ignored.issues.some((i) => i.rule === "missing-glyph")).toBe(false);
+  });
+
   it("agent layer: structuredContent, undo batch, actor from clientInfo over HTTP sessions, pt-BR guide", async () => {
     const c = client;
     const r = (await c.callTool({ name: "create_nodes", arguments: { nodes: [{ type: "rect", id: "b1" }], batch: "draw 3" } })) as ToolResult & { structuredContent?: unknown };

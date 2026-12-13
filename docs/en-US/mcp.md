@@ -115,7 +115,7 @@ Returns absolute boxes after auto-layout (`row`/`column`, `hug`/`fill`, `wrap`):
 
 Runs checks across the workspace or scoped to `rootIds`:
 
-- Accessibility and contrast: WCAG AA text contrast (measured against ancestors' fills and any `rect`, `frame`, `image`, or rect/note `shape` painted below that contains the whole text; not measured over images or gradients), `non-text-contrast` (border or stroke under 3:1 against what sits behind it, WCAG 1.4.11, unless the fill already stands out), small text, and missing alt text.
+- Accessibility and contrast: WCAG AA text contrast (measured against ancestors' fills and any `rect`, `frame`, `image`, or rect/note `shape` painted below that contains the whole text; not measured over images or gradients), `non-text-contrast` (border or stroke under 3:1 against what sits behind it, WCAG 1.4.11, unless the fill already stands out), small text, `missing-glyph` (warns when a text/shape node uses codepoints missing from its configured font, e.g. `▾` U+25BE), and missing alt text.
 - Layout and tokens: overflow, missing tokens, `layout-overflow` (row/column children extending past their frame, with exact `needed` vs `available` px, stroke/padding deductions, a border-box `"fill"` hint when inside stroke explains the overflow, and wrapped-text notes inside `clip: true`), `text-clip` (single-line text that wrapped onto multiple lines and clips inside a fixed-height `clip: true` container), `hug-was-meant` (default 100×100 layout frame), `dangling-slot` (an instance slot pointing to a deleted node, which renders empty and no longer blocks other writes), and `grid-span-overflow` (a grid child whose `start` + `span` exceeds the declared columns or rows).
 - Geometry and overlays: `detached-sibling`, `near-gap` (under 4px), `fully-hidden` (only `frame`, `rect`, `image`, or rect/note `shape` can cover a sibling), `overlapping-boards`, and `covered-by-overlay`.
 - Design system rules: `design-rule` flags values breaking a local or inherited rule check and adds `ruleId`, `check`, `prop`, `value`, `source`, `text`, and `suggest` (the token or component to use).
@@ -163,6 +163,7 @@ In-place updates with `upsert` and `prune`:
 - Updating `d` on a path without `width`, `height`, or `viewBox` in the same update renormalizes the box to the ink (`x`/`y` absorb the offset so the drawing stays in place); set `normalize: false` on that node's props to keep `d` as written.
 - `index` in `update_nodes` props or in `move_nodes` sets Z-order within the parent: a number starting at `0` (back) or `front`, `back`, `forward`, or `backward`, recorded in the same undo step as other changes.
 - Passing a whole object field (`layout`, `stroke`, `outline`, `filter`, …) replaces it completely. Passing `"field.key"` in `update_nodes` props updates a single key while preserving the rest, including concurrent edits by another writer (`"layout.align": "center"`, or `null` to delete the key; one level deep, cannot be combined with the whole field; undo restores only those keys). The canvas properties panel uses this mechanism.
+- For cross-screen bulk edits, pass top-level `ids: [...]` with shared `props` (or `{ids: [...], props}` entries inside `updates`), or `{op: "update", ids: [...], props}` in `apply_ops` to update up to 500 nodes in one atomic undo step.
 
 #### `duplicate_nodes`
 
@@ -253,7 +254,7 @@ Draws a flowchart, architecture diagram, or mind map from shapes and edges. It a
 #### `create_component`, `create_instance`, and `detach`
 
 - `create_component` marks a frame as a component with optional `props` (text, boolean, variant). Because `bind` references are validated at transaction end, a single `create_nodes` call can include bound children and `component: true` on their frame together.
-- `create_instance` places a copy with optional `scale`, `overrides`, `propValues`, and `slots`, returning each copy id (including `slot/id` and nested paths). For library components, see `create_instance {libraryId}` under [Component libraries and Explore](#component-libraries-and-explore).
+- `create_instance` places a copy with optional `scale`, `place`, `overrides`, `propValues`, `slots`, `slotNodes` (creates inline slot content trees in `slotParentId`, defaulting to the component's parent, and wires them into slots in the same undo step), and `compact: true` (omits full `created` and non-slot internal copies, returning `totalCopies`), returning each copy id (including `slot/id` and nested paths). For library components, see `create_instance {libraryId}` under [Component libraries and Explore](#component-libraries-and-explore).
 - `detach` takes `target`: `"instances"` converts instances into plain frames and drops copy `bind`s whose resolved values already sit on the node; `"tokens"` replaces `$name` with the literal resolved in each node's theme mode, optionally restricted to `fields`, recording inherited component fields on instances/copies under `skipped` instead of failing.
 
 #### `propose_tokens`, `set_tokens`, and `set_assets`

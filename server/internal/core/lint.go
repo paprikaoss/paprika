@@ -833,8 +833,29 @@ func indexOfStr(list []string, id string) int {
 	return -1
 }
 
+func overflowAxisDetail(axis string, frameDim, strokeTotal, padTotal, needed, avail float64) string {
+	delta := math.Max(0, needed-avail)
+	var deductions []string
+	if strokeTotal > 0 {
+		deductions = append(deductions, placeNum(strokeTotal)+"px stroke")
+	}
+	if padTotal > 0 {
+		deductions = append(deductions, placeNum(padTotal)+"px padding")
+	}
+	availDesc := placeNum(avail) + "px"
+	if len(deductions) > 0 {
+		availDesc += " (" + placeNum(frameDim) + " - " + strings.Join(deductions, " - ") + ")"
+	}
+	fillHint := ""
+	if strokeTotal > 0 && delta > 0 && delta <= strokeTotal+lintTouch {
+		fillHint = `; use "fill" to account for border-box stroke`
+	}
+	return axis + " (needed " + placeNum(needed) + "px, available " + availDesc + ", +" + placeNum(delta) + "px" + fillHint + ")"
+}
+
 func layoutLint(doc *Document, ids []string, boxes map[string]lintBox) []LintIssue {
 	issues := []LintIssue{}
+	reportedHeightOverflow := map[string]bool{}
 	for _, id := range ids {
 		node := GetNode(doc, id)
 		if node == nil || node.Str("type") != "frame" {
@@ -850,12 +871,27 @@ func layoutLint(doc *Document, ids []string, boxes map[string]lintBox) []LintIss
 		}
 		mode := lay.Str("mode")
 		var kids []string
+		var heightKids []string
 		width, height := false, false
+		minLeft, maxRight := math.Inf(1), math.Inf(-1)
+		minTop, maxBottom := math.Inf(1), math.Inf(-1)
 		for _, cid := range node.Strings("children") {
 			child := GetNode(doc, cid)
 			box, has := boxes[cid]
 			if child == nil || !has || !child.Bool("visible") || variantHidden(doc, child) || child.Str("type") == "connector" {
 				continue
+			}
+			if box.x < minLeft {
+				minLeft = box.x
+			}
+			if box.x+box.w > maxRight {
+				maxRight = box.x + box.w
+			}
+			if box.y < minTop {
+				minTop = box.y
+			}
+			if box.y+box.h > maxBottom {
+				maxBottom = box.y + box.h
 			}
 			overW := box.x < frame.x-lintTouch || box.x+box.w > frame.x+frame.w+lintTouch
 			overH := box.y < frame.y-lintTouch || box.y+box.h > frame.y+frame.h+lintTouch
@@ -863,6 +899,9 @@ func layoutLint(doc *Document, ids []string, boxes map[string]lintBox) []LintIss
 				continue
 			}
 			kids = append(kids, cid)
+			if overH {
+				heightKids = append(heightKids, cid)
+			}
 			width = width || overW
 			height = height || overH
 		}
@@ -878,12 +917,50 @@ func layoutLint(doc *Document, ids []string, boxes map[string]lintBox) []LintIss
 			})
 			continue
 		}
-		axes := "height"
-		if width && height {
-			axes = "width and height"
-		} else if width {
-			axes = "width"
+		border, padT, padR, padB, padL := frameInsets(doc, node)
+		strokeW, strokeH := border*2, border*2
+		padW, padH := padL+padR, padT+padB
+		availW := math.Max(0, frame.w-strokeW-padW)
+		availH := math.Max(0, frame.h-strokeH-padH)
+		innerLeft := frame.x + border + padL
+		innerRight := frame.x + frame.w - border - padR
+		innerTop := frame.y + border + padT
+		innerBottom := frame.y + frame.h - border - padB
+		neededW := math.Max(maxRight-minLeft, math.Max(maxRight-innerLeft, innerRight-minLeft))
+		neededH := math.Max(maxBottom-minTop, math.Max(maxBottom-innerTop, innerBottom-minTop))
+
+		var axisDetails []string
+		if width {
+			axisDetails = append(axisDetails, overflowAxisDetail("width", frame.w, strokeW, padW, neededW, availW))
 		}
+		if height {
+			axisDetails = append(axisDetails, overflowAxisDetail("height", frame.h, strokeH, padH, neededH, availH))
+		}
+
+		var wrappedNotes []string
+		if height {
+			for _, cid := range heightKids {
+				reportedHeightOverflow[cid] = true
+			}
+			if node.Bool("clip") && hok {
+				for _, cid := range heightKids {
+					child := GetNode(doc, cid)
+					box, has := boxes[cid]
+					if child == nil || !has || child.Str("type") != "text" {
+						continue
+					}
+					txt := child.Str("text")
+					if txt == "" || strings.Contains(txt, "\n") {
+						continue
+					}
+					m := measureTextNode(doc, child, box.w, true)
+					if m.Lines > 1 {
+						wrappedNotes = append(wrappedNotes, `"`+nodeLabel(child, "")+`" wrapped to `+jsString(float64(m.Lines))+" lines")
+					}
+				}
+			}
+		}
+
 		labels := make([]string, len(kids))
 		for i, cid := range kids {
 			labels[i] = nodeLabel(GetNode(doc, cid), "")
@@ -892,9 +969,80 @@ func layoutLint(doc *Document, ids []string, boxes map[string]lintBox) []LintIss
 		if len(labels) > 3 {
 			shown += " +" + jsString(float64(len(labels)-3))
 		}
+		wrapSuffix := ""
+		if len(wrappedNotes) > 0 {
+			wn := strings.Join(wrappedNotes[:min(len(wrappedNotes), 2)], ", ")
+			if len(wrappedNotes) > 2 {
+				wn += " +" + jsString(float64(len(wrappedNotes)-2))
+			}
+			wrapSuffix = "; " + wn + " inside clip: true"
+		}
 		issues = append(issues, LintIssue{
 			Rule: "layout-overflow", Severity: "warning", NodeID: id,
-			Message: mode + " children leave \"" + nodeLabel(node, "") + "\" (" + placeNum(frame.w) + "×" + placeNum(frame.h) + ") on " + axes + ": " + shown,
+			Message: mode + " children leave \"" + nodeLabel(node, "") + "\" (" + placeNum(frame.w) + "×" + placeNum(frame.h) + ") on " + strings.Join(axisDetails, " and ") + ": " + shown + wrapSuffix,
+		})
+	}
+	issues = append(issues, textClipLint(doc, ids, boxes, reportedHeightOverflow)...)
+	return issues
+}
+
+func textClipLint(doc *Document, ids []string, boxes map[string]lintBox, reportedHeightOverflow map[string]bool) []LintIssue {
+	issues := []LintIssue{}
+	for _, id := range ids {
+		if reportedHeightOverflow[id] {
+			continue
+		}
+		node := GetNode(doc, id)
+		if node == nil || node.Str("type") != "text" || !node.Bool("visible") || variantHidden(doc, node) {
+			continue
+		}
+		txt := node.Str("text")
+		if txt == "" || strings.Contains(txt, "\n") {
+			continue
+		}
+		box, has := boxes[id]
+		if !has || box.w <= 0 || box.h <= 0 {
+			continue
+		}
+		var clipper *Node
+		var clipperBox lintBox
+		cur, hasParent := ParentID(node)
+		for hasParent && cur != "" {
+			anc := GetNode(doc, cur)
+			if anc == nil {
+				break
+			}
+			_, ancHOK := mustNum(anc, "height")
+			if anc.Str("type") == "frame" && anc.Bool("clip") && ancHOK {
+				if ab, ok := boxes[cur]; ok {
+					clipper = anc
+					clipperBox = ab
+					break
+				}
+			}
+			cur, hasParent = ParentID(anc)
+		}
+		if clipper == nil {
+			continue
+		}
+		m := measureTextNode(doc, node, box.w, true)
+		if m.Lines <= 1 {
+			continue
+		}
+		selfClip := m.Height > box.h+lintTouch
+		clipBottom := clipperBox.y + clipperBox.h
+		ancClip := box.y+m.Height > clipBottom+lintTouch
+		if !selfClip && !ancClip {
+			continue
+		}
+		avail := math.Max(0, clipBottom-box.y)
+		if selfClip {
+			avail = box.h
+		}
+		delta := math.Max(0, m.Height-avail)
+		issues = append(issues, LintIssue{
+			Rule: "text-clip", Severity: "warning", NodeID: id,
+			Message: `text "` + nodeLabel(node, "") + `" wrapped to ` + jsString(float64(m.Lines)) + ` lines inside fixed-height "` + nodeLabel(clipper, "") + `" with clip: true (needed ` + placeNum(m.Height) + "px, available " + placeNum(avail) + "px, +" + placeNum(delta) + "px)",
 		})
 	}
 	return issues

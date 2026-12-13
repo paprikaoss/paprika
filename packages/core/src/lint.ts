@@ -2,7 +2,7 @@ import { designLint } from "./designLint.js";
 import type { DesignSource, InheritedDesignSystem } from "./designSystem.js";
 import { variantHidden } from "./component.js";
 import { parseModernColor } from "./color.js";
-import { layout } from "./layout.js";
+import { frameInsets, layout, measureTextNode } from "./layout.js";
 import { round4 } from "./num.js";
 import { placeNum, placementLint } from "./placement.js";
 import { ignoresLayout, isContainer, listShadows, type Document, type GridPlace, type Node } from "./schema.js";
@@ -518,8 +518,26 @@ function opaqueNode(doc: Document, n: Node): boolean {
   return !!color && color.a >= 0.99;
 }
 
+function overflowAxisDetail(
+  axis: "width" | "height",
+  frameDim: number,
+  strokeTotal: number,
+  padTotal: number,
+  needed: number,
+  avail: number,
+): string {
+  const delta = Math.max(0, needed - avail);
+  const deductions: string[] = [];
+  if (strokeTotal > 0) deductions.push(`${placeNum(strokeTotal)}px stroke`);
+  if (padTotal > 0) deductions.push(`${placeNum(padTotal)}px padding`);
+  const availDesc = deductions.length ? `${placeNum(avail)}px (${placeNum(frameDim)} - ${deductions.join(" - ")})` : `${placeNum(avail)}px`;
+  const fillHint = strokeTotal > 0 && delta > 0 && delta <= strokeTotal + TOUCH ? `; use "fill" to account for border-box stroke` : "";
+  return `${axis} (needed ${placeNum(needed)}px, available ${availDesc}, +${placeNum(delta)}px${fillHint})`;
+}
+
 function layoutLint(doc: Document, ids: readonly string[], boxes: Record<string, Box>): LintIssue[] {
   const issues: LintIssue[] = [];
+  const reportedHeightOverflow = new Set<string>();
   for (const id of ids) {
     const node = doc.nodes[id];
     if (!node || node.type !== "frame" || !node.layout || node.layout.mode === "none") continue;
@@ -527,16 +545,26 @@ function layoutLint(doc: Document, ids: readonly string[], boxes: Record<string,
     if (!frame) continue;
     const mode = node.layout.mode;
     const kids: string[] = [];
+    const heightKids: string[] = [];
     let width = false;
     let height = false;
+    let minLeft = Infinity;
+    let maxRight = -Infinity;
+    let minTop = Infinity;
+    let maxBottom = -Infinity;
     for (const cid of node.children) {
       const child = doc.nodes[cid];
       const box = boxes[cid];
       if (!child || !box || !shown(doc, child) || child.type === "connector") continue;
+      if (box.x < minLeft) minLeft = box.x;
+      if (box.x + box.w > maxRight) maxRight = box.x + box.w;
+      if (box.y < minTop) minTop = box.y;
+      if (box.y + box.h > maxBottom) maxBottom = box.y + box.h;
       const overW = box.x < frame.x - TOUCH || box.x + box.w > frame.x + frame.w + TOUCH;
       const overH = box.y < frame.y - TOUCH || box.y + box.h > frame.y + frame.h + TOUCH;
       if (!overW && !overH) continue;
       kids.push(cid);
+      if (overH) heightKids.push(cid);
       width = width || overW;
       height = height || overH;
     }
@@ -550,14 +578,93 @@ function layoutLint(doc: Document, ids: readonly string[], boxes: Record<string,
       });
       continue;
     }
-    const axes = width && height ? "width and height" : width ? "width" : "height";
+    const insets = frameInsets(doc, node);
+    const strokeW = insets.border * 2;
+    const strokeH = insets.border * 2;
+    const padW = insets.padL + insets.padR;
+    const padH = insets.padT + insets.padB;
+    const availW = Math.max(0, frame.w - strokeW - padW);
+    const availH = Math.max(0, frame.h - strokeH - padH);
+    const innerLeft = frame.x + insets.border + insets.padL;
+    const innerRight = frame.x + frame.w - insets.border - insets.padR;
+    const innerTop = frame.y + insets.border + insets.padT;
+    const innerBottom = frame.y + frame.h - insets.border - insets.padB;
+    const neededW = Math.max(maxRight - minLeft, maxRight - innerLeft, innerRight - minLeft);
+    const neededH = Math.max(maxBottom - minTop, maxBottom - innerTop, innerBottom - minTop);
+
+    const axisDetails: string[] = [];
+    if (width) axisDetails.push(overflowAxisDetail("width", frame.w, strokeW, padW, neededW, availW));
+    if (height) axisDetails.push(overflowAxisDetail("height", frame.h, strokeH, padH, neededH, availH));
+
+    const wrappedNotes: string[] = [];
+    if (height) {
+      for (const cid of heightKids) reportedHeightOverflow.add(cid);
+      if (node.clip && typeof node.height === "number") {
+        for (const cid of heightKids) {
+          const child = doc.nodes[cid];
+          const box = boxes[cid];
+          if (!child || child.type !== "text" || !box || !child.text || child.text.includes("\n")) continue;
+          const m = measureTextNode(doc, child, box.w);
+          if (m.lines > 1) wrappedNotes.push(`"${nodeLabel(child)}" wrapped to ${m.lines} lines`);
+        }
+      }
+    }
     const labels = kids.map((cid) => nodeLabel(doc.nodes[cid]));
     const listed = labels.slice(0, 3).join(", ") + (labels.length > 3 ? ` +${labels.length - 3}` : "");
+    const wrapSuffix = wrappedNotes.length
+      ? `; ${wrappedNotes.slice(0, 2).join(", ")}${wrappedNotes.length > 2 ? ` +${wrappedNotes.length - 2}` : ""} inside clip: true`
+      : "";
     issues.push({
       rule: "layout-overflow",
       severity: "warning",
       nodeId: id,
-      message: `${mode} children leave "${nodeLabel(node)}" (${placeNum(frame.w)}×${placeNum(frame.h)}) on ${axes}: ${listed}`,
+      message: `${mode} children leave "${nodeLabel(node)}" (${placeNum(frame.w)}×${placeNum(frame.h)}) on ${axisDetails.join(" and ")}: ${listed}${wrapSuffix}`,
+    });
+  }
+  issues.push(...textClipLint(doc, ids, boxes, reportedHeightOverflow));
+  return issues;
+}
+
+function textClipLint(
+  doc: Document,
+  ids: readonly string[],
+  boxes: Record<string, Box>,
+  reportedHeightOverflow: ReadonlySet<string>,
+): LintIssue[] {
+  const issues: LintIssue[] = [];
+  for (const id of ids) {
+    if (reportedHeightOverflow.has(id)) continue;
+    const node = doc.nodes[id];
+    if (!node || node.type !== "text" || !shown(doc, node) || !node.text || node.text.includes("\n")) continue;
+    const box = boxes[id];
+    if (!box || box.w <= 0 || box.h <= 0) continue;
+    let clipper: Extract<Node, { type: "frame" }> | undefined;
+    let clipperBox: Box | undefined;
+    let cur = node.parentId;
+    while (cur) {
+      const anc = doc.nodes[cur];
+      if (!anc) break;
+      if (anc.type === "frame" && anc.clip && typeof anc.height === "number" && boxes[cur]) {
+        clipper = anc;
+        clipperBox = boxes[cur];
+        break;
+      }
+      cur = anc.parentId;
+    }
+    if (!clipper || !clipperBox) continue;
+    const m = measureTextNode(doc, node, box.w);
+    if (m.lines <= 1) continue;
+    const selfClip = m.height > box.h + TOUCH;
+    const clipBottom = clipperBox.y + clipperBox.h;
+    const ancClip = box.y + m.height > clipBottom + TOUCH;
+    if (!selfClip && !ancClip) continue;
+    const avail = selfClip ? box.h : Math.max(0, clipBottom - box.y);
+    const delta = Math.max(0, m.height - avail);
+    issues.push({
+      rule: "text-clip",
+      severity: "warning",
+      nodeId: id,
+      message: `text "${nodeLabel(node)}" wrapped to ${m.lines} lines inside fixed-height "${nodeLabel(clipper)}" with clip: true (needed ${placeNum(m.height)}px, available ${placeNum(avail)}px, +${placeNum(delta)}px)`,
     });
   }
   return issues;

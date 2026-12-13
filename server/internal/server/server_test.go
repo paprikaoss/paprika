@@ -1036,6 +1036,99 @@ func TestMCPDuplicateNodes(t *testing.T) {
 	}
 }
 
+func TestMCPDuplicateNodesCompactAndFilters(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	var rows []any
+	for i := range 40 {
+		rows = append(rows, obj("type", "rect", "name", fmt.Sprintf("Row %d", i), "width", 120.0, "height", 20.0))
+	}
+	callText(t, m, "create_nodes", obj("nodes", []any{
+		obj("type", "frame", "id", "shell", "name", "App Shell", "width", 1280.0, "height", 800.0, "children", []any{
+			obj("type", "frame", "id", "sidebar", "name", "Sidebar", "width", 240.0, "height", 800.0, "children", []any{
+				obj("type", "text", "id", "nav-home", "name", "Nav Item Home", "text", "Home"),
+				obj("type", "text", "id", "nav-settings", "name", "Nav Item Settings", "text", "Settings"),
+			}),
+			obj("type", "frame", "id", "main", "name", "Main", "x", 240.0, "width", 1040.0, "height", 800.0, "children", []any{
+				obj("type", "frame", "id", "content-slot", "name", "content_slot", "width", 1040.0, "height", 720.0, "children", rows),
+			}),
+		}),
+	}))
+
+	// 1. compact: true alone returns only roots + root map + totalCreated (omits ids and created).
+	r1 := m.CallTool(context.Background(), "duplicate_nodes", obj("ids", []any{"shell"}, "compact", true), true)
+	if r1.Bool("isError") {
+		t.Fatalf("compact duplicate: %s", jsonv.Stringify(r1, ""))
+	}
+	sc1 := r1.Obj("structuredContent")
+	if sc1.Has("ids") || sc1.Has("created") || sc1.Has("matched") {
+		t.Fatalf("compact should omit ids/created/matched: %s", jsonv.Stringify(sc1, ""))
+	}
+	if sc1.Num("totalCreated") != 46 || sc1.Obj("map").Len() != 1 || len(sc1.Arr("roots")) != 1 {
+		t.Fatalf("unexpected compact output: %s", jsonv.Stringify(sc1, ""))
+	}
+
+	// 2. compact: true + mapNames returns roots + matched descendants by case-insensitive substring.
+	r2 := m.CallTool(context.Background(), "duplicate_nodes", obj("ids", []any{"shell"}, "compact", true, "mapNames", []any{"content_slot", "settings", "MAIN"}), true)
+	if r2.Bool("isError") {
+		t.Fatalf("compact mapNames: %s", jsonv.Stringify(r2, ""))
+	}
+	sc2 := r2.Obj("structuredContent")
+	if sc2.Has("ids") || sc2.Has("created") || sc2.Num("totalCreated") != 46 {
+		t.Fatalf("unexpected compact mapNames envelope: %s", jsonv.Stringify(sc2, ""))
+	}
+	m2 := sc2.Obj("map")
+	if m2.Len() != 4 || m2.Str("shell") == "" || m2.Str("main") == "" || m2.Str("content-slot") == "" || m2.Str("nav-settings") == "" {
+		t.Fatalf("unexpected filtered map: %s", jsonv.Stringify(m2, ""))
+	}
+	matched := sc2.Arr("matched")
+	if len(matched) != 3 {
+		t.Fatalf("expected 3 matched nodes, got %d: %s", len(matched), jsonv.Stringify(matched, ""))
+	}
+
+	// 3. compact: true + mapDepth: 1 returns root + direct children only.
+	r3 := m.CallTool(context.Background(), "duplicate_nodes", obj("ids", []any{"shell"}, "compact", true, "mapDepth", 1.0), true)
+	if r3.Bool("isError") {
+		t.Fatalf("compact mapDepth: %s", jsonv.Stringify(r3, ""))
+	}
+	sc3 := r3.Obj("structuredContent")
+	if sc3.Obj("map").Len() != 3 || len(sc3.Arr("matched")) != 3 {
+		t.Fatalf("expected 3 entries at depth <= 1, got: %s", jsonv.Stringify(sc3, ""))
+	}
+}
+
+func TestMCPLintLayoutOverflowAndTextClip(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	callText(t, m, "create_nodes", obj("nodes", []any{
+		obj("type", "frame", "id", "val-row", "name", "Val Row", "width", 268.0, "height", 40.0, "fill", "#ffffff", "stroke", obj("color", "#111111", "width", 1.0), "layout", obj("mode", "row", "padding", []any{0.0, 16.0, 0.0, 16.0}, "gap", 8.0), "children", []any{
+			obj("type", "rect", "id", "m1", "name", "Main", "width", 200.0, "height", 24.0, "fill", "#111111"),
+			obj("type", "rect", "id", "s1", "name", "Sub", "width", 60.0, "height", 24.0, "fill", "#111111"),
+		}),
+		obj("type", "frame", "id", "card", "name", "Card", "x", 400.0, "y", 0.0, "width", 1120.0, "height", 200.0, "fill", "#ffffff", "stroke", obj("color", "#111111", "width", 1.0), "layout", obj("mode", "column"), "children", []any{
+			obj("type", "rect", "id", "inner", "name", "Inner", "width", 1120.0, "height", 100.0, "fill", "#111111"),
+		}),
+		obj("type", "frame", "id", "clamped", "name", "Clamped Row", "x", 0.0, "y", 300.0, "width", 120.0, "height", 24.0, "clip", true, "fill", "#ffffff", "layout", obj("mode", "row"), "children", []any{
+			obj("type", "text", "id", "lbl", "name", "Clamped", "text", "Very long status label that wraps", "width", "fill", "height", 24.0, "fontSize", 14.0, "color", "#111111"),
+		}),
+	}))
+	out, isErr := callText(t, m, "lint_design", obj("ignoreRules", []any{"raw-color", "non-text-contrast"}))
+	if isErr {
+		t.Fatalf("lint_design error: %s", out)
+	}
+	for _, want := range []string{
+		`needed 268px, available 234px (268 - 2px stroke - 32px padding), +34px`,
+		`needed 1120px, available 1118px (1120 - 2px stroke), +2px; use \"fill\" to account for border-box stroke`,
+		`"rule": "text-clip"`,
+		`wrapped to`,
+		`inside fixed-height \"Clamped Row\" with clip: true`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("lint output missing %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestMCPWriteResultsAndEnsurePage(t *testing.T) {
 	s, _ := openTemp(t)
 	m := NewMCP(s, "agent:test", nil)

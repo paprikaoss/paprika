@@ -2619,6 +2619,169 @@ describe("API: MCP", () => {
     expect(textOf(await call(c, "get_document_outline"))).toContain("4 nodes");
   });
 
+  it("duplicate_nodes compact mode and mapNames/mapDepth filters (PAP-A-214)", async () => {
+    const c = client;
+    await call(c, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "shell",
+          name: "App Shell",
+          x: 0,
+          y: 0,
+          width: 1280,
+          height: 800,
+          children: [
+            {
+              type: "frame",
+              id: "sidebar",
+              name: "Sidebar",
+              width: 240,
+              height: 800,
+              children: [{ type: "text", id: "nav-settings", name: "Nav Settings", text: "Settings" }],
+            },
+            {
+              type: "frame",
+              id: "main",
+              name: "Main",
+              x: 240,
+              width: 1040,
+              height: 800,
+              children: [
+                {
+                  type: "frame",
+                  id: "content-slot",
+                  name: "content_slot",
+                  width: 1040,
+                  height: 700,
+                  children: Array.from({ length: 20 }, (_, i) => ({
+                    type: "rect" as const,
+                    name: `Row ${i}`,
+                    width: 100,
+                    height: 20,
+                  })),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    const compactRes = (await c.callTool({
+      name: "duplicate_nodes",
+      arguments: { ids: ["shell"], compact: true },
+    })) as ToolResult & {
+      structuredContent?: { copies: string[]; map: Record<string, string>; roots: { id: string }[]; totalCreated?: number; ids?: unknown; created?: unknown };
+    };
+    const sc1 = compactRes.structuredContent!;
+    assertOutput("duplicate_nodes", sc1);
+    expect(sc1.ids).toBeUndefined();
+    expect(sc1.created).toBeUndefined();
+    expect(sc1.totalCreated).toBe(25);
+    expect(Object.keys(sc1.map)).toEqual(["shell"]);
+
+    const namedRes = (await c.callTool({
+      name: "duplicate_nodes",
+      arguments: { ids: ["shell"], compact: true, mapNames: ["content_slot", "settings"] },
+    })) as ToolResult & {
+      structuredContent?: {
+        copies: string[];
+        map: Record<string, string>;
+        roots: { id: string }[];
+        matched?: { id: string; sourceId: string; name: string; type: string; parentId: string | null }[];
+        totalCreated?: number;
+      };
+    };
+    const sc2 = namedRes.structuredContent!;
+    assertOutput("duplicate_nodes", sc2);
+    expect(sc2.totalCreated).toBe(25);
+    expect(Object.keys(sc2.map).sort()).toEqual(["content-slot", "nav-settings", "shell"]);
+    expect(sc2.matched?.map((n) => n.sourceId).sort()).toEqual(["content-slot", "nav-settings"]);
+
+    const depthRes = (await c.callTool({
+      name: "duplicate_nodes",
+      arguments: { ids: ["shell"], compact: true, mapDepth: 1 },
+    })) as ToolResult & {
+      structuredContent?: { map: Record<string, string>; matched?: { sourceId: string }[]; totalCreated?: number };
+    };
+    const sc3 = depthRes.structuredContent!;
+    assertOutput("duplicate_nodes", sc3);
+    expect(Object.keys(sc3.map).sort()).toEqual(["main", "shell", "sidebar"]);
+    expect(sc3.matched?.map((n) => n.sourceId).sort()).toEqual(["main", "shell", "sidebar"]);
+  });
+
+  it("lint_design reports exact px deltas, border-box stroke hint, and text-clip inside fixed-height clip: true (PAP-A-215)", async () => {
+    const c = client;
+    await call(c, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "val-row",
+          name: "Val Row",
+          width: 268,
+          height: 40,
+          fill: "#ffffff",
+          stroke: { color: "#111111", width: 1 },
+          layout: { mode: "row", padding: [0, 16, 0, 16], gap: 8 },
+          children: [
+            { type: "rect", id: "main", name: "Main", width: 200, height: 24, fill: "#111111" },
+            { type: "rect", id: "sub", name: "Sub", width: 60, height: 24, fill: "#111111" },
+          ],
+        },
+        {
+          type: "frame",
+          id: "card",
+          name: "Card",
+          x: 400,
+          y: 0,
+          width: 1120,
+          height: 200,
+          fill: "#ffffff",
+          stroke: { color: "#111111", width: 1 },
+          layout: { mode: "column" },
+          children: [{ type: "rect", id: "inner", name: "Inner", width: 1120, height: 100, fill: "#111111" }],
+        },
+        {
+          type: "frame",
+          id: "clamped",
+          name: "Clamped Row",
+          x: 0,
+          y: 300,
+          width: 120,
+          height: 24,
+          clip: true,
+          fill: "#ffffff",
+          layout: { mode: "row" },
+          children: [
+            {
+              type: "text",
+              id: "lbl",
+              name: "Clamped",
+              text: "Very long status label that wraps",
+              width: "fill",
+              height: 24,
+              fontSize: 14,
+              color: "#111111",
+            },
+          ],
+        },
+      ],
+    });
+    const lint = JSON.parse(textOf(await call(c, "lint_design", { ignoreRules: ["raw-color", "non-text-contrast"] }))) as {
+      issues: { rule: string; nodeId: string; message: string }[];
+    };
+    expect(lint.issues.find((i) => i.rule === "layout-overflow" && i.nodeId === "val-row")?.message).toBe(
+      'row children leave "Val Row" (268×40) on width (needed 268px, available 234px (268 - 2px stroke - 32px padding), +34px): Sub',
+    );
+    expect(lint.issues.find((i) => i.rule === "layout-overflow" && i.nodeId === "card")?.message).toBe(
+      'column children leave "Card" (1120×200) on width (needed 1120px, available 1118px (1120 - 2px stroke), +2px; use "fill" to account for border-box stroke): Inner',
+    );
+    expect(lint.issues.find((i) => i.rule === "text-clip" && i.nodeId === "lbl")?.message).toMatch(
+      /text "Clamped" wrapped to \d+ lines inside fixed-height "Clamped Row" with clip: true/,
+    );
+  });
+
   it("agent layer: structuredContent, undo batch, actor from clientInfo over HTTP sessions, pt-BR guide", async () => {
     const c = client;
     const r = (await c.callTool({ name: "create_nodes", arguments: { nodes: [{ type: "rect", id: "b1" }], batch: "draw 3" } })) as ToolResult & { structuredContent?: unknown };

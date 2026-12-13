@@ -34,6 +34,7 @@ export type PinEntry = {
   target: PinTarget;
   claimedBy?: { name: string; tone: AgentColor };
   replies: readonly PinReplyEntry[];
+  references?: readonly PinReference[];
   to: PinRecipient;
   forMe: boolean;
 };
@@ -76,7 +77,14 @@ export type PinRecipientOption = { value: string; label: string };
 
 export type PinRecipientGroup = { label: string; options: readonly PinRecipientOption[] };
 
-export type PinReference = { id: string; kind: "image" | "link"; name: string; detail?: string };
+export type PinReference = {
+  id: string;
+  kind: "image" | "link";
+  name: string;
+  detail?: string;
+  url?: string;
+  thumbnailSrc?: string;
+};
 
 export type NewPinInput = { text: string; recipient: string; attachRegion: boolean };
 
@@ -86,10 +94,14 @@ export type NewPinFormProps = {
   recipients?: readonly PinRecipientGroup[];
   defaultRecipient?: string;
   references?: readonly PinReference[];
+  maxReferences?: number;
   onSubmit: (input: NewPinInput) => Promise<unknown>;
   onCancel: () => void;
   onAttachReference?: () => void;
+  onAttachImage?: (file: File) => Promise<unknown>;
+  onAddLink?: (input: { url: string; label?: string }) => void;
   onRemoveReference?: (id: string) => void;
+  referenceError?: string | null;
   /** Labels of the submit shortcut shown as hints (for example `["Ctrl", "Enter"]` or `["⌘", "Enter"]`); the owner formats them for the platform. Hidden when absent. */
   submitShortcut?: readonly string[];
   maxLength?: number;

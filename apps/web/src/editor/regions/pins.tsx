@@ -1,13 +1,13 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
 import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 import { layout, type Document } from "@paprika/core";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NewPinForm, PinCard, PinsPanel, type NewPinInput, type PinRecipientGroup, type PinTarget } from "@/components/frontends/pins";
 import { agentLabel, pageOfNode, presenceActors } from "@/adapters/agents";
-import { pinActors, pinForMe, pinPeople, toPinEntries, type PinPeople } from "@/adapters/pins";
+import { pinActors, pinForMe, pinPeople, toPinEntries, toPinReference, type PinPeople } from "@/adapters/pins";
 import { useLive, useLiveClient } from "@/data/live";
-import { useOpenPins, usePinActions, usePins, usePinsLiveSync, type PinRegion, type ServerPin } from "@/data/queries/pins";
+import { useOpenPins, usePinActions, usePins, usePinsLiveSync, type NewServerPinReference, type PinRegion, type ServerPin, type ServerPinReference } from "@/data/queries/pins";
 import { showStatusToast } from "@/lib/notify";
 import { useAgentTones, useAssignTones } from "../collab";
 import { useEditor, useEditorActions } from "../editor-store";
@@ -66,6 +66,8 @@ function nodeRegion(doc: Document, nodeId: string): PinRegion {
   return { x: round(node?.x), y: round(node?.y), width: Math.max(0, round(node?.width)), height: Math.max(0, round(node?.height)) };
 }
 
+const MAX_PIN_REFERENCES = 6;
+
 /** The new-pin form for the selected node (the tool `pin` is on). Pointing at an area needs the canvas and waits for it. */
 function NewPin({ docId }: { docId: string }) {
   const { t } = useTranslation();
@@ -86,30 +88,80 @@ function NewPin({ docId }: { docId: string }) {
   const recipients = useRecipientGroups(usePinPeople(), pins);
   const exists = useLive((s) => (nodeId ? Boolean(s.doc?.nodes[nodeId]) : false));
   const number = useMemo(() => pins.reduce((max, pin) => Math.max(max, pin.n), 0) + 1, [pins]);
+  const [pendingRefs, setPendingRefs] = useState<ServerPinReference[]>([]);
+  const formKey = area ? `${area.x},${area.y},${area.width},${area.height}` : (nodeId ?? "");
+  const prevFormKey = useRef(formKey);
+  useEffect(() => {
+    if (prevFormKey.current !== formKey) {
+      prevFormKey.current = formKey;
+      setPendingRefs([]);
+    }
+  }, [formKey]);
+
+  const onAttachImage = useCallback(
+    async (file: File) => {
+      const uploaded = await actions.uploadReferenceImage(file);
+      setPendingRefs((current) => (current.length >= MAX_PIN_REFERENCES ? current : [...current, uploaded]));
+    },
+    [actions],
+  );
+  const onAddLink = useCallback(({ url, label }: { url: string; label?: string }) => {
+    const id = `link-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setPendingRefs((current) => (current.length >= MAX_PIN_REFERENCES ? current : [...current, { id, kind: "link", url, ...(label ? { label } : {}) }]));
+  }, []);
+  const onRemoveReference = useCallback((id: string) => {
+    setPendingRefs((current) => current.filter((ref) => ref.id !== id));
+  }, []);
+  const displayRefs = useMemo(() => pendingRefs.map(toPinReference), [pendingRefs]);
+
   const onCancel = useCallback(() => {
+    setPendingRefs([]);
     setPinPoint(null);
     setTool("select");
   }, [setPinPoint, setTool]);
   const onSubmit = useCallback(
     async (input: NewPinInput) => {
       const doc = client.store.state.doc;
+      const references: NewServerPinReference[] = pendingRefs.map((ref) =>
+        ref.kind === "image" ? { kind: "image", id: ref.id, name: ref.name } : { kind: "link", url: ref.url, ...(ref.label ? { label: ref.label } : {}) },
+      );
       if (area) {
         // An area (or a spot) on the page in view: no node, the box the person drew.
-        const pin = await actions.create({ workspaceId: docId, pageId, nodeId: null, region: area, text: input.text, to: input.recipient });
+        const pin = await actions.create({ workspaceId: docId, pageId, nodeId: null, region: area, text: input.text, to: input.recipient, references });
+        setPendingRefs([]);
         setTool("select");
         setPin(pin.id);
         return;
       }
       if (!doc || !nodeId || !doc.nodes[nodeId]) throw new Error(t("app.collab.pins.nodeGone"));
-      const pin = await actions.create({ workspaceId: docId, pageId: pageOfNode(doc, nodeId), nodeId, region: point?.region ?? nodeRegion(doc, nodeId), text: input.text, to: input.recipient });
+      const pin = await actions.create({ workspaceId: docId, pageId: pageOfNode(doc, nodeId), nodeId, region: point?.region ?? nodeRegion(doc, nodeId), text: input.text, to: input.recipient, references });
+      setPendingRefs([]);
       setTool("select");
       setPin(pin.id);
     },
-    [actions, area, client, docId, nodeId, pageId, point, setPin, setTool, t],
+    [actions, area, client, docId, nodeId, pageId, pendingRefs, point, setPin, setTool, t],
   );
   if (!area && (!nodeId || !exists)) return null;
   const target: PinTarget = area ? { kind: "area", width: area.width, height: area.height } : { kind: "node", name: name || (nodeId as string) };
-  return <NewPinForm key={area ? `${area.x},${area.y},${area.width},${area.height}` : nodeId} number={number} target={target} recipients={recipients} maxLength={2000} showAttachRegion={false} showChangeHint={false} submitShortcut={submitShortcut} onSubmit={onSubmit} onCancel={onCancel} />;
+  return (
+    <NewPinForm
+      key={formKey}
+      number={number}
+      target={target}
+      recipients={recipients}
+      references={displayRefs}
+      maxReferences={MAX_PIN_REFERENCES}
+      maxLength={2000}
+      showAttachRegion={false}
+      showChangeHint={false}
+      submitShortcut={submitShortcut}
+      onAttachImage={onAttachImage}
+      onAddLink={onAddLink}
+      onRemoveReference={onRemoveReference}
+      onSubmit={onSubmit}
+      onCancel={onCancel}
+    />
+  );
 }
 
 function PinsPanels({ docId }: { docId: string }) {
@@ -261,7 +313,7 @@ export function Pins() {
     <>
       {open ? <PinsPanels docId={docId} /> : null}
       {pinning ? (
-        <div className="fixed end-84 top-30 z-30 w-90 max-w-[calc(100vw-1.5rem)]" data-testid="new-pin-region">
+        <div className="fixed end-84 top-30 z-30 max-h-[calc(100dvh-8.5rem)] w-90 max-w-[calc(100vw-1.5rem)] overflow-y-auto" data-testid="new-pin-region">
           <NewPin docId={docId} />
         </div>
       ) : null}

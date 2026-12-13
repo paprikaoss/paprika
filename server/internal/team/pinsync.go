@@ -41,6 +41,10 @@ func (s *syncer) pushPins(doc string) {
 		s.t.log("sync: pins: " + err.Error())
 		return
 	}
+	byID := map[string]server.Pin{}
+	for _, p := range cur {
+		byID[p.ID] = p
+	}
 	have := snapFrom(cur)
 	snap := s.pinSnap(doc)
 	var changes []any
@@ -48,8 +52,9 @@ func (s *syncer) pushPins(doc string) {
 		if snap.pins[id] == js {
 			continue
 		}
+		wire := s.t.store.PinSyncPayload(byID[id])
 		var v any
-		if json.Unmarshal([]byte(js), &v) != nil {
+		if json.Unmarshal([]byte(wire), &v) != nil {
 			continue
 		}
 		changes = append(changes, map[string]any{"k": "pin", "id": id, "value": v})
@@ -113,27 +118,29 @@ func (s *syncer) pullPins(doc string, raw json.RawMessage) {
 	}
 	for id, rawPin := range st.Pins {
 		var h struct {
-			N          int              `json:"n"`
-			PageID     string           `json:"pageId"`
-			NodeID     string           `json:"nodeId"`
-			Region     server.PinRegion `json:"region"`
-			Text       string           `json:"text"`
-			Author     string           `json:"author"`
-			To         string           `json:"to"`
-			Status     string           `json:"status"`
-			ClaimedBy  string           `json:"claimedBy"`
-			Reply      string           `json:"reply"`
-			ResolvedBy string           `json:"resolvedBy"`
-			CreatedAt  int64            `json:"createdAt"`
-			UpdatedAt  int64            `json:"updatedAt"`
+			N          int                       `json:"n"`
+			PageID     string                    `json:"pageId"`
+			NodeID     string                    `json:"nodeId"`
+			Region     server.PinRegion          `json:"region"`
+			Text       string                    `json:"text"`
+			Author     string                    `json:"author"`
+			To         string                    `json:"to"`
+			Status     string                    `json:"status"`
+			ClaimedBy  string                    `json:"claimedBy"`
+			Reply      string                    `json:"reply"`
+			ResolvedBy string                    `json:"resolvedBy"`
+			References []server.PinSyncReference `json:"references"`
+			CreatedAt  int64                     `json:"createdAt"`
+			UpdatedAt  int64                     `json:"updatedAt"`
 		}
 		if json.Unmarshal(rawPin, &h) != nil || id == "" {
 			continue
 		}
+		refs := s.t.store.ApplySyncedPinRefs(doc, h.References)
 		remote := server.Pin{
 			ID: id, N: h.N, WorkspaceID: doc, PageID: h.PageID, NodeID: h.NodeID, Region: h.Region,
 			Text: h.Text, Author: h.Author, To: h.To, Status: h.Status, ClaimedBy: h.ClaimedBy, Reply: h.Reply,
-			ResolvedBy: h.ResolvedBy, CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt,
+			ResolvedBy: h.ResolvedBy, References: refs, CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt,
 			Replies: repliesOf[id],
 		}
 		apply := remote

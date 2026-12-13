@@ -42,6 +42,7 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(11, &goose.GoFunc{RunTx: federationExchangeTables}, nil),
 	goose.NewGoMigration(12, &goose.GoFunc{RunTx: exploreTables}, nil),
 	goose.NewGoMigration(13, &goose.GoFunc{RunTx: exploreIndex}, nil),
+	goose.NewGoMigration(14, &goose.GoFunc{RunTx: pinReferencesMigration}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }
@@ -58,6 +59,27 @@ func pinRecipientColumn(ctx context.Context, tx *sql.Tx) error {
 	return addColumns(ctx, tx, []columnAdd{
 		{"pins", "recipient", `ALTER TABLE pins ADD COLUMN recipient TEXT NOT NULL DEFAULT ''`},
 	})
+}
+
+func pinReferencesMigration(ctx context.Context, tx *sql.Tx) error {
+	if err := addColumns(ctx, tx, []columnAdd{
+		{"pins", "refs", `ALTER TABLE pins ADD COLUMN refs TEXT NOT NULL DEFAULT '[]'`},
+	}); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS pin_ref_blobs (
+  id         TEXT PRIMARY KEY,
+  doc_id     TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  mime       TEXT NOT NULL,
+  width      INTEGER NOT NULL,
+  height     INTEGER NOT NULL,
+  size       INTEGER NOT NULL,
+  data       BLOB NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pin_ref_blobs_doc ON pin_ref_blobs(doc_id)`)
+	return err
 }
 
 func designSystemMigration(ctx context.Context, tx *sql.Tx) error {

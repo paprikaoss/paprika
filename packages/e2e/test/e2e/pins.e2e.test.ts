@@ -139,4 +139,64 @@ describe.skipIf(!existsSync(webRoot))("E2E: comentários (apontamentos)", () => 
     await panel.getByRole("button", { name: /Revisar o texto depois/ }).waitFor();
     await expect(panel.getByRole("button", { name: /Deixe este plano/ }).count()).resolves.toBe(0);
   }, 30_000);
+
+  it("compositor de comentários: contador sem sobreposição, alça de redimensionamento e referências externas (PAP-A-218)", async () => {
+    const box = (await page.locator(NODE).boundingBox())!;
+    await page.locator('[aria-label^="Comentar"]').first().click();
+    await page.mouse.click(box.x + box.width / 2, box.y + 8);
+    const composer = page.getByTestId("new-pin-form");
+    await composer.waitFor();
+
+    // 1. Dedicated quiet footer strip below the scrolling textarea (zero overlap)
+    const textarea = composer.getByRole("textbox");
+    const footer = composer.locator('[data-slot="textarea-footer"]');
+    const longText = Array.from({ length: 12 }, (_, i) => `Linha ${i + 1} do prompt detalhado para o agente.`).join("\n");
+    await textarea.fill(longText);
+    const taBox = (await textarea.boundingBox())!;
+    const footerBox = (await footer.boundingBox())!;
+    expect(footerBox.y).toBeGreaterThanOrEqual(taBox.y + taBox.height - 1);
+    await expect(footer.textContent()).resolves.toContain(`${longText.length}/2000`);
+
+    // 2. Vertical resize handle grows up to capped max height without overflowing viewport
+    const handle = composer.getByTestId("textarea-resize-handle");
+    await handle.focus();
+    await page.keyboard.press("End");
+    const grownBox = (await textarea.boundingBox())!;
+    expect(grownBox.height).toBeGreaterThan(taBox.height);
+    expect(grownBox.height).toBeLessThanOrEqual(282);
+
+    // 3. Attach image and labeled link reference, submit, and verify in PinCard & MCP
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+    await composer.getByTestId("pin-ref-file-input").setInputFiles({
+      name: "ref-layout.png",
+      mimeType: "image/png",
+      buffer: png,
+    });
+    await composer.locator('[data-ref-item="image"]').waitFor();
+
+    await composer.getByRole("button", { name: "Link" }).click();
+    await composer.getByRole("textbox", { name: "URL de referência" }).fill("https://stripe.com/pricing");
+    await composer.getByRole("textbox", { name: "Rótulo (opcional)" }).fill("Tabela Stripe");
+    await composer.getByRole("button", { name: "Adicionar" }).click();
+    await composer.locator('[data-ref-item="link"]').waitFor();
+
+    await composer.getByRole("button", { name: "Enviar" }).click();
+    await waitFor(async () => (await pins()).some((p) => p.text.startsWith("Linha 1 do prompt")));
+
+    // Open PinCard and verify both image thumbnail and external link render
+    const panel = page.getByTestId("pins-panel");
+    if (!(await panel.isVisible())) await page.keyboard.press("Shift+I");
+    await panel.waitFor();
+    await panel.getByRole("radio", { name: /Todos/ }).first().click();
+    await panel.getByRole("button", { name: /Linha 1 do prompt/ }).click();
+    const card = page.getByTestId("pin-card");
+    await card.waitFor();
+    const refs = card.getByTestId("pin-card-references");
+    await refs.waitFor();
+    await expect(refs.textContent()).resolves.toContain("ref-layout.png");
+    await expect(refs.textContent()).resolves.toContain("Tabela Stripe");
+    const imgLoaded = await refs.locator("img").evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0);
+    expect(imgLoaded).toBe(true);
+    await expect(refs.getByRole("link", { name: "Abrir Tabela Stripe" }).getAttribute("href")).resolves.toBe("https://stripe.com/pricing");
+  }, 30_000);
 });

@@ -1,6 +1,6 @@
 module github.com/paprikaoss/paprika/server
 
-go 1.27.5
+go 1.26.12
 
 require (
 	filippo.io/age v1.4.0

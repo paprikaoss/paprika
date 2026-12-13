@@ -1,4 +1,5 @@
 import { paintRootId, type Document, type Node } from "./schema.js";
+import { exportFontPlan, type ExportFontFile, type ExportFontsMode } from "./exportFonts.js";
 import { cssToString, safeStyleCSS, tokenStylesheet, type CSS } from "./style.js";
 import {
   componentName,
@@ -299,10 +300,13 @@ function bodyClasses(bounds: Bounds, background: string, fluid: { min: number; m
 
 export function renderTailwindHTML(doc: Document, opts: RenderOptions = {}): { html: string; bounds: Bounds } {
   const p = exportParts(doc, opts, tailwindClassAttr);
-  const tokens = p.vars ? `\n<style>${safeStyleCSS(tokenStylesheet(doc))}</style>` : "";
+  const plan = exportFontPlan(doc, { rootId: opts.rootId, fonts: opts.fonts });
+  const headLinks = plan.headLinks ? `${plan.headLinks}\n` : "";
+  const styleParts = [safeStyleCSS(plan.workspaceCss), p.vars ? safeStyleCSS(tokenStylesheet(doc)) : ""].filter(Boolean).join("");
+  const styleBlock = styleParts ? `\n<style>${styleParts}</style>` : "";
   const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>${escapeHtml(doc.name)}</title>
-<script src="${TAILWIND_CDN}" integrity="${TAILWIND_CDN_INTEGRITY}" crossorigin="anonymous"></script>${tokens}
+${headLinks}<script src="${TAILWIND_CDN}" integrity="${TAILWIND_CDN_INTEGRITY}" crossorigin="anonymous"></script>${styleBlock}
 </head><body${p.bodyMode} class="${escapeHtml(bodyClasses(p.bounds, p.background, p.fluid))}">${p.body}</body></html>`;
   return { html, bounds: p.bounds };
 }
@@ -314,18 +318,21 @@ function exportRoot(doc: Document, rootId: string): Node {
   return node;
 }
 
-export function exportTailwind(doc: Document, rootId: string, opts: { cssVariables?: boolean } = {}): string {
+export function exportTailwind(doc: Document, rootId: string, opts: { cssVariables?: boolean; fonts?: ExportFontsMode } = {}): string {
   const node = exportRoot(doc, rootId);
   const vars = !!opts.cssVariables;
+  const plan = exportFontPlan(doc, { rootId, fonts: opts.fonts });
+  const fonts = plan.css ? `export const fontsCss = ${JSON.stringify(plan.css)};\n\n` : "";
   const tokens = vars ? `export const tokensCss = ${JSON.stringify(tokenStylesheet(doc))};\n\n` : "";
   const name = componentName(node.name || node.id);
-  return `${tokens}export function ${name}() {\n  return (\n${jsxNode(doc, node, true, "    ", vars, tailwindClassNameAttr)}\n  );\n}\n`;
+  return `${fonts}${tokens}export function ${name}() {\n  return (\n${jsxNode(doc, node, true, "    ", vars, tailwindClassNameAttr)}\n  );\n}\n`;
 }
 
 export interface CssModuleExport {
   component: string;
   css: string;
   fileName: string;
+  fontFiles?: ExportFontFile[];
 }
 
 function cssModuleEmitter(): { emit: StyleEmitter; sheet: () => string } {
@@ -354,16 +361,19 @@ function cssModuleEmitter(): { emit: StyleEmitter; sheet: () => string } {
   return { emit, sheet: () => rules.join("\n") };
 }
 
-export function exportCssModules(doc: Document, rootId: string, opts: { cssVariables?: boolean } = {}): CssModuleExport {
+export function exportCssModules(doc: Document, rootId: string, opts: { cssVariables?: boolean; fonts?: ExportFontsMode } = {}): CssModuleExport {
   const node = exportRoot(doc, rootId);
   const vars = !!opts.cssVariables;
   const name = componentName(node.name || node.id);
   const { emit, sheet } = cssModuleEmitter();
   const body = jsxNode(doc, node, true, "    ", vars, emit);
+  const plan = exportFontPlan(doc, { rootId, fonts: opts.fonts });
+  const fonts = plan.css ? `${plan.css}\n` : "";
   const tokens = vars ? `${tokenStylesheet(doc)}\n` : "";
   return {
     component: `import styles from "./${name}.module.css";\n\nexport function ${name}() {\n  return (\n${body}\n  );\n}\n`,
-    css: `${tokens}${sheet()}\n`,
+    css: `${fonts}${tokens}${sheet()}\n`,
     fileName: `${name}.module.css`,
+    ...(plan.files.length > 0 ? { fontFiles: plan.files } : {}),
   };
 }

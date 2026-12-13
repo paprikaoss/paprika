@@ -1,4 +1,5 @@
 import { paintRootId, type Document, type Node } from "./schema.js";
+import { exportFontPlan, type ExportFontFile, type ExportFontsMode } from "./exportFonts.js";
 import { cssToString, safeStyleCSS, tokenStylesheet } from "./style.js";
 import {
   bodySizeCSS,
@@ -52,13 +53,20 @@ function classSheetEmitter(): { emit: StyleEmitter; sheet: () => string } {
   return { emit, sheet: () => rules.join("\n") };
 }
 
-function classExport(doc: Document, rootId: string, cssVariables: boolean): { body: string; css: string; name: string; bounds: Bounds; background: string; bodyMode: string; fluid: { min: number; max: number } | null } {
+function classExport(
+  doc: Document,
+  rootId: string,
+  cssVariables: boolean,
+  fonts?: ExportFontsMode,
+): { body: string; css: string; name: string; bounds: Bounds; background: string; bodyMode: string; fluid: { min: number; max: number } | null; fontFiles: ExportFontFile[] } {
   const node = exportRoot(doc, rootId);
   const name = componentName(node.name || node.id);
   const { emit, sheet } = classSheetEmitter();
   const p = exportParts(doc, { rootId, cssVariables }, emit);
+  const plan = exportFontPlan(doc, { rootId, fonts });
+  const fontCss = plan.css ? `${plan.css}\n` : "";
   const tokens = cssVariables ? `${tokenStylesheet(doc)}\n` : "";
-  return { body: p.body, css: `${tokens}${sheet()}\n`, name, bounds: p.bounds, background: p.background, bodyMode: p.bodyMode, fluid: p.fluid };
+  return { body: p.body, css: `${fontCss}${tokens}${sheet()}\n`, name, bounds: p.bounds, background: p.background, bodyMode: p.bodyMode, fluid: p.fluid, fontFiles: plan.files };
 }
 
 export interface AngularExport {
@@ -68,10 +76,11 @@ export interface AngularExport {
   className: string;
   selector: string;
   fileBase: string;
+  fontFiles?: ExportFontFile[];
 }
 
-export function exportAngular(doc: Document, rootId: string, opts: { cssVariables?: boolean } = {}): AngularExport {
-  const out = classExport(doc, rootId, !!opts.cssVariables);
+export function exportAngular(doc: Document, rootId: string, opts: { cssVariables?: boolean; fonts?: ExportFontsMode } = {}): AngularExport {
+  const out = classExport(doc, rootId, !!opts.cssVariables, opts.fonts);
   const fileBase = out.name;
   const selector = `app-${kebabName(out.name)}`;
   return {
@@ -81,24 +90,27 @@ export function exportAngular(doc: Document, rootId: string, opts: { cssVariable
     className: out.name,
     selector,
     fileBase,
+    ...(out.fontFiles.length > 0 ? { fontFiles: out.fontFiles } : {}),
   };
 }
 
 export interface SvelteExport {
   source: string;
   fileName: string;
+  fontFiles?: ExportFontFile[];
 }
 
 function svelteGlobalCss(css: string): string {
   return css.replace(/(:root|\[data-paprika-mode="[^"]*"\])\{/g, ":global($1){");
 }
 
-export function exportSvelte(doc: Document, rootId: string, opts: { cssVariables?: boolean } = {}): SvelteExport {
-  const out = classExport(doc, rootId, !!opts.cssVariables);
+export function exportSvelte(doc: Document, rootId: string, opts: { cssVariables?: boolean; fonts?: ExportFontsMode } = {}): SvelteExport {
+  const out = classExport(doc, rootId, !!opts.cssVariables, opts.fonts);
   const styles = opts.cssVariables ? svelteGlobalCss(out.css) : out.css;
   return {
     source: `${out.body}\n\n<style>\n${safeStyleCSS(styles.trimEnd())}\n</style>\n`,
     fileName: `${out.name}.svelte`,
+    ...(out.fontFiles.length > 0 ? { fontFiles: out.fontFiles } : {}),
   };
 }
 

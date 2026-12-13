@@ -21,6 +21,7 @@ import {
 } from "./style.js";
 import { textPieces } from "./textRuns.js";
 import { spriteDataURL } from "./sprite.js";
+import { exportFontPlan, type ExportFontsMode } from "./exportFonts.js";
 
 const kebab = (k: string) => k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
 export const svgAttrs = (o: Record<string, string | number | undefined>) =>
@@ -307,6 +308,7 @@ export interface RenderOptions {
   rootId?: string;
   background?: string;
   cssVariables?: boolean;
+  fonts?: ExportFontsMode;
 }
 
 function renderCanvas(doc: Document, pageId: string | undefined, vars: boolean, emit: StyleEmitter): { body: string; bounds: Bounds } {
@@ -388,11 +390,19 @@ export function workspaceFontStylesheet(doc: Pick<Document, "fonts"> | null | un
 
 export function renderHTML(doc: Document, opts: RenderOptions = {}): { html: string; bounds: Bounds } {
   const p = exportParts(doc, opts, htmlStyleAttr);
-  const fontsCSS = safeStyleCSS(workspaceFontStylesheet(doc));
+  let headLinks = "";
+  let fontsCSS = "";
+  if (opts.fonts === undefined) {
+    fontsCSS = safeStyleCSS(workspaceFontStylesheet(doc));
+  } else if (opts.fonts !== "none") {
+    const plan = exportFontPlan(doc, { rootId: opts.rootId, fonts: opts.fonts });
+    if (plan.headLinks) headLinks = `${plan.headLinks}\n`;
+    fontsCSS = safeStyleCSS(plan.workspaceCss);
+  }
   const tokensCSS = p.vars ? safeStyleCSS(tokenStylesheet(doc)) : "";
   const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>${escapeHtml(doc.name)}</title>
-<style>html,body{margin:0;padding:0}body{position:relative;${bodySizeCSS(p.bounds, p.fluid, p.auto)};background:${safeStyleCSS(escapeHtml(p.background))};font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}${fontsCSS}${tokensCSS}</style>
+${headLinks}<style>html,body{margin:0;padding:0}body{position:relative;${bodySizeCSS(p.bounds, p.fluid, p.auto)};background:${safeStyleCSS(escapeHtml(p.background))};font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}${fontsCSS}${tokensCSS}</style>
 </head><body${p.bodyMode}>${p.body}</body></html>`;
   return { html, bounds: p.bounds };
 }
@@ -498,12 +508,14 @@ export function componentName(s: string): string {
   return base ? base[0]!.toUpperCase() + base.slice(1) : "Design";
 }
 
-export function exportReact(doc: Document, rootId: string, opts: { cssVariables?: boolean } = {}): string {
+export function exportReact(doc: Document, rootId: string, opts: { cssVariables?: boolean; fonts?: ExportFontsMode } = {}): string {
   const node = doc.nodes[paintRootId(doc, rootId)];
   if (!node) throw new Error(`node "${rootId}" does not exist`);
   if (node.type === "page") throw new Error(`"${rootId}" is a page; export one of its frames (export_code with the frame id)`);
   const name = componentName(node.name || node.id);
   const vars = !!opts.cssVariables;
+  const plan = exportFontPlan(doc, { rootId, fonts: opts.fonts });
+  const fonts = plan.css ? `export const fontsCss = ${JSON.stringify(plan.css)};\n\n` : "";
   const css = vars ? `export const tokensCss = ${JSON.stringify(tokenStylesheet(doc))};\n\n` : "";
-  return `${css}export function ${name}() {\n  return (\n${jsxNode(doc, node, true, "    ", vars, jsxStyleAttr)}\n  );\n}\n`;
+  return `${fonts}${css}export function ${name}() {\n  return (\n${jsxNode(doc, node, true, "    ", vars, jsxStyleAttr)}\n  );\n}\n`;
 }

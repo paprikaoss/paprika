@@ -2631,6 +2631,80 @@ describe("API: MCP", () => {
     }
   });
 
+  it("export_code declara Google Fonts e @font-face de fontes do workspace com fonts: link | embed | none (PAP-A-155)", async () => {
+    const c = client;
+    const ttfPath = join(repoRoot, "server/internal/server/testdata/fonts/Roboto-Regular.ttf");
+    const raw = readFileSync(ttfPath);
+    const imp = await call(c, "import_font", {
+      src: `data:font/ttf;base64,${raw.toString("base64")}`,
+      family: "ExportBrand",
+      fileName: "ExportBrand-Regular.ttf",
+    });
+    expect(imp.isError, textOf(imp)).toBeFalsy();
+
+    const created = await call(c, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "fx",
+          name: "Font Export Card",
+          x: 0,
+          y: 1200,
+          width: 300,
+          height: 120,
+          fill: "#ffffff",
+          children: [
+            { type: "text", id: "fx-ws", text: "Brand", fontFamily: "ExportBrand, sans-serif", fontSize: 24, color: "#111111", x: 12, y: 12 },
+            { type: "text", id: "fx-g", text: "Jakarta italic", fontFamily: "Plus Jakarta Sans, sans-serif", fontSize: 14, fontWeight: 400, runs: [{ start: 8, end: 14, italic: true, fontWeight: 700 }], color: "#333333", x: 12, y: 56 },
+          ],
+        },
+      ],
+    });
+    expect(created.isError, textOf(created)).toBeFalsy();
+
+    const wantGoogle = "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;1,700&display=swap";
+
+    // Default (link): HTML has <link>, @font-face pointing to ./fonts/ExportBrand-Regular.ttf, and returns copied font block.
+    const htmlLink = await call(c, "export_code", { rootId: "fx", format: "html" });
+    expect(htmlLink.isError, textOf(htmlLink)).toBeFalsy();
+    expect(htmlLink.content).toHaveLength(2);
+    expect(htmlLink.content[0]?.text).toContain(wantGoogle.replace(/&/g, "&amp;"));
+    expect(htmlLink.content[0]?.text).toContain('url("./fonts/ExportBrand-Regular.ttf")');
+    expect(htmlLink.content[1]?.text).toContain("/* fonts/ExportBrand-Regular.ttf */");
+    expect(htmlLink.content[1]?.text).toContain("data:font/ttf;base64,");
+
+    // embed: inline data URI in CSS, single content block for HTML/React/Tailwind/Svelte.
+    const reactEmbed = await call(c, "export_code", { rootId: "fx", format: "react", fonts: "embed" });
+    expect(reactEmbed.content).toHaveLength(1);
+    expect(textOf(reactEmbed)).toContain("export const fontsCss =");
+    expect(textOf(reactEmbed)).toContain(wantGoogle);
+    expect(textOf(reactEmbed)).toContain("data:font/ttf;base64,");
+
+    // css-modules / angular / svelte in link mode
+    const mods = await call(c, "export_code", { rootId: "fx", format: "css-modules", fonts: "link" });
+    expect(mods.content).toHaveLength(3);
+    expect(mods.content[1]?.text).toContain(`@import url("${wantGoogle}");`);
+    expect(mods.content[1]?.text).toContain('url("./fonts/ExportBrand-Regular.ttf")');
+    expect(mods.content[2]?.text).toContain("/* fonts/ExportBrand-Regular.ttf */");
+
+    const ang = await call(c, "export_code", { rootId: "fx", format: "angular", fonts: "link" });
+    expect(ang.content).toHaveLength(4);
+    expect(ang.content[2]?.text).toContain(`@import url("${wantGoogle}");`);
+    expect(ang.content[3]?.text).toContain("/* fonts/ExportBrand-Regular.ttf */");
+
+    const sv = await call(c, "export_code", { rootId: "fx", format: "svelte", fonts: "embed" });
+    expect(sv.content).toHaveLength(1);
+    expect(textOf(sv)).toContain(`@import url("${wantGoogle}");`);
+    expect(textOf(sv)).toContain("data:font/ttf;base64,");
+
+    // none: omits Google Fonts and @font-face completely.
+    const htmlNone = textOf(await call(c, "export_code", { rootId: "fx", format: "html", fonts: "none" }));
+    expect(htmlNone).not.toContain("fonts.googleapis.com");
+    expect(htmlNone).not.toContain("@font-face");
+    const twNone = textOf(await call(c, "export_code", { rootId: "fx", format: "tailwind", fonts: "none" }));
+    expect(twNone).not.toContain("fontsCss");
+  });
+
   it("duplicate_nodes: light/dark pair in one call, connectors re-pointed, one undo step", async () => {
     const c = client;
     await call(c, "set_tokens", { tokens: { bg: "#ffffff", fg: "#1e2336" } });

@@ -338,6 +338,12 @@ type RenderOptions struct {
 	RootID       string
 	Background   string
 	CSSVariables bool
+	Fonts        ExportFontsMode
+}
+
+type ExportCodeOptions struct {
+	CSSVariables bool
+	Fonts        ExportFontsMode
 }
 
 type fluidBox struct{ Min, Max float64 }
@@ -582,11 +588,25 @@ func RenderHTML(doc *Document, opts RenderOptions) (string, Bounds, error) {
 	if err != nil {
 		return "", Bounds{}, err
 	}
-	sheet := SafeStyleCSS(WorkspaceFontStylesheet(doc))
+	headLinks := ""
+	sheet := ""
+	switch opts.Fonts {
+	case "":
+		sheet = SafeStyleCSS(WorkspaceFontStylesheet(doc))
+	case ExportFontsNone:
+		sheet = ""
+	default:
+		plan := BuildExportFontPlan(doc, opts.RootID, opts.Fonts)
+		if plan.HeadLinks != "" {
+			headLinks = plan.HeadLinks + "\n"
+		}
+		sheet = SafeStyleCSS(plan.WorkspaceCSS)
+	}
 	if p.vars {
 		sheet += SafeStyleCSS(TokenStylesheet(doc))
 	}
 	html := "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>" + EscapeHTML(doc.Str("name")) + "</title>\n" +
+		headLinks +
 		"<style>html,body{margin:0;padding:0}body{position:relative;" + BodySizeCSS(p.bounds, p.fluid, p.autoW, p.autoH) +
 		";background:" + SafeStyleCSS(EscapeHTML(p.background)) + ";font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}" + sheet + "</style>\n" +
 		"</head><body" + p.bodyMode + ">" + p.body + "</body></html>"
@@ -808,6 +828,10 @@ func componentName(s string) string {
 }
 
 func ExportReact(doc *Document, rootID string, cssVariables bool) (string, error) {
+	return ExportReactOpts(doc, rootID, ExportCodeOptions{CSSVariables: cssVariables})
+}
+
+func ExportReactOpts(doc *Document, rootID string, opts ExportCodeOptions) (string, error) {
 	node := GetNode(doc, PaintRootID(doc, rootID))
 	if node == nil {
 		return "", fmt.Errorf(`node "%s" does not exist`, rootID)
@@ -819,9 +843,14 @@ func ExportReact(doc *Document, rootID string, cssVariables bool) (string, error
 	if n == "" {
 		n = node.Str("id")
 	}
+	plan := BuildExportFontPlan(doc, rootID, opts.Fonts)
+	fonts := ""
+	if plan.CSS != "" {
+		fonts = "export const fontsCss = " + jsonv.Quote(plan.CSS) + ";\n\n"
+	}
 	css := ""
-	if cssVariables {
+	if opts.CSSVariables {
 		css = "export const tokensCss = " + jsonv.Quote(TokenStylesheet(doc)) + ";\n\n"
 	}
-	return css + "export function " + componentName(n) + "() {\n  return (\n" + jsxNode(doc, node, true, "    ", cssVariables, jsxStyleAttr, linkCtx{}) + "\n  );\n}\n", nil
+	return fonts + css + "export function " + componentName(n) + "() {\n  return (\n" + jsxNode(doc, node, true, "    ", opts.CSSVariables, jsxStyleAttr, linkCtx{}) + "\n  );\n}\n", nil
 }

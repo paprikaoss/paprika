@@ -911,7 +911,7 @@ func TestMCPExportTailwindAndCSSModules(t *testing.T) {
 	if !strings.HasPrefix(tsx, "// CardGrande.tsx\nimport styles from \"./CardGrande.module.css\";") || !strings.Contains(tsx, "className={styles.cardGrande}") {
 		t.Fatalf("css-modules component: %q", tsx)
 	}
-	if !strings.HasPrefix(css, "/* CardGrande.module.css */\n:root{") || !strings.Contains(css, ".cardGrande{box-sizing:border-box;") {
+	if !strings.HasPrefix(css, "/* CardGrande.module.css */\n@import url(\"https://fonts.googleapis.com/css2?family=Inter:wght@400&display=swap\");\n:root{") || !strings.Contains(css, ".cardGrande{box-sizing:border-box;") {
 		t.Fatalf("css-modules sheet: %q", css)
 	}
 	ang := m.CallTool(context.Background(), "export_code", obj("rootId", "card", "format", "angular", "cssVariables", true), true)
@@ -926,7 +926,7 @@ func TestMCPExportTailwindAndCSSModules(t *testing.T) {
 	if !strings.Contains(tpl, `class="cardGrande"`) || strings.Contains(tpl, ` style="`) {
 		t.Fatalf("angular template: %q", tpl)
 	}
-	if !strings.HasPrefix(cssAng, "/* CardGrande.component.css */\n:root{") || !strings.Contains(cssAng, ".cardGrande{box-sizing:border-box;") {
+	if !strings.HasPrefix(cssAng, "/* CardGrande.component.css */\n@import url(\"https://fonts.googleapis.com/css2?family=Inter:wght@400&display=swap\");\n:root{") || !strings.Contains(cssAng, ".cardGrande{box-sizing:border-box;") {
 		t.Fatalf("angular css: %q", cssAng)
 	}
 	sv, isErr := callText(t, m, "export_code", obj("rootId", "card", "format", "svelte"))

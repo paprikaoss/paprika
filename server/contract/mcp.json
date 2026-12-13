@@ -7755,7 +7755,7 @@
     {
       "name": "export_code",
       "title": "Export code",
-      "description": "Generates code for a node subtree (format: html, react [default], svg, tailwind, tailwind-html, css-modules, angular, or svelte).\n\nSet cssVariables: true to emit design tokens as var(--name) with per-mode rules. Pass frame to select a sprite frame. Pure read-only codegen (never writes files). Use export_image for raster/PDF exports.",
+      "description": "Generates code for a node subtree (format: html, react [default], svg, tailwind, tailwind-html, css-modules, angular, or svelte).\n\nSet cssVariables: true to emit design tokens as var(--name) with per-mode rules. Use fonts (\"link\" [default], \"embed\", or \"none\") to control @font-face and Google Fonts declarations for families used in the exported subtree. Pass frame to select a sprite frame. Pure read-only codegen (never writes files). Use export_image for raster/PDF exports.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -7783,6 +7783,16 @@
             "default": false,
             "description": "html/react/tailwind/tailwind-html/css-modules/angular/svelte: tokens as var(--name), with one stylesheet rule per theme mode (react and tailwind export tokensCss; css-modules and angular put the sheet at the top of the CSS; svelte wraps :root and [data-paprika-mode] in :global)",
             "type": "boolean"
+          },
+          "fonts": {
+            "default": "link",
+            "description": "How to declare font families used in the exported subtree (html/react/tailwind/tailwind-html/css-modules/angular/svelte): \"link\" (default) emits Google Fonts links/@import plus @font-face pointing to ./fonts/<file> and returns each workspace font file; \"embed\" inlines workspace fonts as base64 data URIs in @font-face; \"none\" omits font declarations.",
+            "type": "string",
+            "enum": [
+              "link",
+              "embed",
+              "none"
+            ]
           },
           "frame": {
             "description": "Sprite frame to draw, counted from 0 (default 0). Every sprite in the export shows that frame; a sprite with fewer frames shows its last one.",

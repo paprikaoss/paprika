@@ -69,25 +69,31 @@ type frameworkClassExport struct {
 	bounds     Bounds
 	background string
 	bodyMode   string
+	fontFiles  []ExportFontFile
 }
 
-func classExport(doc *Document, rootID string, cssVariables bool) (frameworkClassExport, error) {
+func classExport(doc *Document, rootID string, opts ExportCodeOptions) (frameworkClassExport, error) {
 	node, err := exportRoot(doc, rootID)
 	if err != nil {
 		return frameworkClassExport{}, err
 	}
 	sheet := newClassSheet()
-	p, err := buildExportParts(doc, RenderOptions{RootID: rootID, CSSVariables: cssVariables}, sheet.emit)
+	p, err := buildExportParts(doc, RenderOptions{RootID: rootID, CSSVariables: opts.CSSVariables}, sheet.emit)
 	if err != nil {
 		return frameworkClassExport{}, err
 	}
+	plan := BuildExportFontPlan(doc, rootID, opts.Fonts)
+	fonts := ""
+	if plan.CSS != "" {
+		fonts = plan.CSS + "\n"
+	}
 	tokens := ""
-	if cssVariables {
+	if opts.CSSVariables {
 		tokens = TokenStylesheet(doc) + "\n"
 	}
 	return frameworkClassExport{
-		body: p.body, css: tokens + sheet.sheet() + "\n", name: exportName(node),
-		bounds: p.bounds, background: p.background, bodyMode: p.bodyMode,
+		body: p.body, css: fonts + tokens + sheet.sheet() + "\n", name: exportName(node),
+		bounds: p.bounds, background: p.background, bodyMode: p.bodyMode, fontFiles: plan.Files,
 	}, nil
 }
 
@@ -98,10 +104,15 @@ type AngularExport struct {
 	ClassName  string
 	Selector   string
 	FileBase   string
+	FontFiles  []ExportFontFile
 }
 
 func ExportAngular(doc *Document, rootID string, cssVariables bool) (AngularExport, error) {
-	out, err := classExport(doc, rootID, cssVariables)
+	return ExportAngularOpts(doc, rootID, ExportCodeOptions{CSSVariables: cssVariables})
+}
+
+func ExportAngularOpts(doc *Document, rootID string, opts ExportCodeOptions) (AngularExport, error) {
+	out, err := classExport(doc, rootID, opts)
 	if err != nil {
 		return AngularExport{}, err
 	}
@@ -114,14 +125,16 @@ func ExportAngular(doc *Document, rootID string, cssVariables bool) (AngularExpo
 		Typescript: "import { Component } from \"@angular/core\";\n\n@Component({\n  selector: " + jsonv.Quote(selector) +
 			",\n  standalone: true,\n  templateUrl: \"./" + fileBase + ".component.html\",\n  styleUrl: \"./" + fileBase +
 			".component.css\",\n})\nexport class " + out.name + " {}\n",
-		Template: out.body + "\n",
-		Styles:   out.css,
+		Template:  out.body + "\n",
+		Styles:    out.css,
+		FontFiles: out.fontFiles,
 	}, nil
 }
 
 type SvelteExport struct {
-	Source   string
-	FileName string
+	Source    string
+	FileName  string
+	FontFiles []ExportFontFile
 }
 
 var reSvelteGlobal = regexp.MustCompile(`(:root|\[data-paprika-mode="[^"]*"\])\{`)
@@ -131,17 +144,22 @@ func svelteGlobalCSS(css string) string {
 }
 
 func ExportSvelte(doc *Document, rootID string, cssVariables bool) (SvelteExport, error) {
-	out, err := classExport(doc, rootID, cssVariables)
+	return ExportSvelteOpts(doc, rootID, ExportCodeOptions{CSSVariables: cssVariables})
+}
+
+func ExportSvelteOpts(doc *Document, rootID string, opts ExportCodeOptions) (SvelteExport, error) {
+	out, err := classExport(doc, rootID, opts)
 	if err != nil {
 		return SvelteExport{}, err
 	}
 	styles := out.css
-	if cssVariables {
+	if opts.CSSVariables {
 		styles = svelteGlobalCSS(out.css)
 	}
 	return SvelteExport{
-		FileName: out.name + ".svelte",
-		Source:   out.body + "\n\n<style>\n" + SafeStyleCSS(strings.TrimRight(styles, "\n")) + "\n</style>\n",
+		FileName:  out.name + ".svelte",
+		Source:    out.body + "\n\n<style>\n" + SafeStyleCSS(strings.TrimRight(styles, "\n")) + "\n</style>\n",
+		FontFiles: out.fontFiles,
 	}, nil
 }
 

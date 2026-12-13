@@ -28,20 +28,14 @@
 # wasm-bindgen runs on the build machine, so there is one download per build architecture.
 # Must match `wasm-bindgen = "=…"` in crates/render/Cargo.toml; the x86_64 release and checksum are the
 # ones of .github/actions/setup-rust-wasm (bump them together).
-FROM scratch AS wasm-bindgen-tgz-amd64
+FROM scratch AS wasm-bindgen-tgz
 ARG WASM_BINDGEN_VERSION=0.2.130
 ADD --checksum=sha256:9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f \
     https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl.tar.gz \
-    /wasm-bindgen.tgz
-
-FROM scratch AS wasm-bindgen-tgz-arm64
-ARG WASM_BINDGEN_VERSION=0.2.130
+    /wasm-bindgen-amd64.tgz
 ADD --checksum=sha256:99ffc93ce80081b91632e2b539b782821a8f3439ab0fddc645287462b2f55d3d \
     https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/wasm-bindgen-${WASM_BINDGEN_VERSION}-aarch64-unknown-linux-musl.tar.gz \
-    /wasm-bindgen.tgz
-
-# hadolint ignore=DL3006
-FROM wasm-bindgen-tgz-${BUILDARCH} AS wasm-bindgen-tgz
+    /wasm-bindgen-arm64.tgz
 
 FROM scratch AS pnpm-tgz
 # Must match `packageManager` in package.json (checked in the `web` stage); the checksum is the
@@ -52,12 +46,13 @@ ADD --checksum=sha256:43abf6e720fb7bc53c591b0862605c7d323d0a9d2dd33bcac07b062e13
 
 # ------------------------------------------------------------------ WASM renderer (crates/render)
 FROM --platform=$BUILDPLATFORM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS wasm
+ARG BUILDARCH
 ARG WASM_BINDGEN_VERSION=0.2.130
 ARG SOURCE_DATE_EPOCH=0
 ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH} \
     CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128 --remap-path-prefix=/usr/local/cargo=/cargo --remap-path-prefix=/src=/src"
-RUN --mount=type=bind,from=wasm-bindgen-tgz,source=/wasm-bindgen.tgz,target=/tmp/wasm-bindgen.tgz \
-    tar -xzf /tmp/wasm-bindgen.tgz -C /usr/local/bin --strip-components=1 --wildcards \
+RUN --mount=type=bind,from=wasm-bindgen-tgz,source=/,target=/tmp/wasm-bindgen \
+    tar -xzf "/tmp/wasm-bindgen/wasm-bindgen-${BUILDARCH}.tgz" -C /usr/local/bin --strip-components=1 --wildcards \
       "wasm-bindgen-${WASM_BINDGEN_VERSION}-*-unknown-linux-musl/wasm-bindgen" \
  && rustup target add wasm32-unknown-unknown
 WORKDIR /src/crates/render
@@ -172,12 +167,16 @@ RUN . /cargo-target.env \
 # ------------------------------------------------------------------ web app (apps/web + packages/core)
 FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS web
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1 npm_config_update_notifier=false
-# Node 25+ no longer ships corepack, so pnpm comes from npm: the checksum-pinned tarball of the
-# `pnpm-tgz` stage, whose version must be the one in package.json `packageManager` (checked below).
-# Before any repo file, so it is cached for good.
+# Node 25+ no longer ships corepack, so pnpm is unpacked directly from the checksum-pinned tarball
+# of the `pnpm-tgz` stage (self-contained bundle, no `npm install`), whose version must match
+# package.json `packageManager` (checked below). Before any repo file, so it is cached for good.
 ARG PNPM_VERSION=10.0.0
 RUN --mount=type=bind,from=pnpm-tgz,source=/pnpm.tgz,target=/tmp/pnpm.tgz \
-    npm install --global --no-audit --no-fund --ignore-scripts /tmp/pnpm.tgz
+    mkdir -p /pnpm/lib \
+ && tar -xzf /tmp/pnpm.tgz -C /pnpm/lib --strip-components=1 \
+ && chmod +x /pnpm/lib/bin/pnpm.cjs /pnpm/lib/bin/pnpx.cjs \
+ && ln -s /pnpm/lib/bin/pnpm.cjs /pnpm/pnpm \
+ && ln -s /pnpm/lib/bin/pnpx.cjs /pnpm/pnpx
 WORKDIR /src
 # Manifests first, so `pnpm install` stays cached until a dependency changes. No `pnpm fetch` +
 # `--offline`: the store is a cache mount, which the layer cache of CI does not restore, so an

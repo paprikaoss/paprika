@@ -322,7 +322,7 @@ Imagens base e downloads são fixados: todo `FROM` usa `nome:tag@sha256:digest`,
 
 - Digests das imagens base: o Dependabot (ecossistema `docker` em `.github/dependabot.yml`) atualiza a tag e o digest das linhas `FROM` juntos. À mão, rode `docker buildx imagetools inspect <imagem>:<tag> --format '{{.Manifest.Digest}}'` e troque a parte `@sha256:`.
 - Trocar uma base (para um espelho, registry interno ou CA injetada por causa de proxy): sobrescreva a referência fixada inteira com `docker buildx build --build-context rust:1.100-slim-trixie@sha256:<digest>=docker-image://<outra> .`.
-- `wasm-bindgen`: mantenha `wasm-bindgen = "=…"` em `crates/render/Cargo.toml` igual a `WASM_BINDGEN_VERSION`, aos checksums nos estágios `wasm-bindgen-tgz-amd64` e `wasm-bindgen-tgz-arm64` e ao checksum x86_64 em `.github/actions/setup-rust-wasm`. O build confere os dois primeiros entre si; o Dependabot ignora esse crate.
+- `wasm-bindgen`: mantenha `wasm-bindgen = "=…"` em `crates/render/Cargo.toml` igual a `WASM_BINDGEN_VERSION`, aos checksums amd64/arm64 no estágio `wasm-bindgen-tgz` e ao checksum x86_64 em `.github/actions/setup-rust-wasm`. O build confere os dois primeiros entre si; o Dependabot ignora esse crate.
 - `pnpm`: mantenha `packageManager` em `package.json` igual a `PNPM_VERSION` e ao checksum no estágio `pnpm-tgz`. O build falha se a versão divergir. Calcule o checksum com `curl -sL https://registry.npmjs.org/pnpm/-/pnpm-<versão>.tgz | sha256sum`.
 - Go: a tag `golang:` precisa ser no mínimo a versão da linha `go` de `server/go.mod` (`GOTOOLCHAIN=local` impede o toolchain de baixar outra versão).
 - Node: a tag `node:` acompanha o piso de `engines` e a versão usada na CI.

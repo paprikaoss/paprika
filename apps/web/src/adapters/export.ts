@@ -1,4 +1,4 @@
-import { canvasBounds, exportAngular, exportCssModules, exportReact, exportSVG, exportSvelte, exportTailwind, renderHTML, renderTailwindHTML, rootBounds, type Document, type TextWidthMeasurer } from "@paprika/core";
+import { canvasBounds, exportAngular, exportCssModules, exportFontPlan, exportReact, exportSVG, exportSvelte, exportTailwind, renderHTML, renderTailwindHTML, rootBounds, type Document, type ExportFontFile, type ExportFontsMode, type TextWidthMeasurer } from "@paprika/core";
 import type { ExportCodeFile, ExportCodeFormat, ExportImageFormat, ExportSize, ExportSprite } from "@/components/frontends/export-dialog";
 
 export type ExportScope = "selection" | "page";
@@ -111,22 +111,42 @@ export function codeRootId(doc: Document, selection: readonly string[], pageId: 
  * format that writes several files (CSS Modules, Angular) returns them in order, each with its own name; the others
  * return the text alone, and the dialog names it after the node.
  */
-export function exportCode(doc: Document, rootId: string, format: string, tokens: boolean, measureWidth?: TextWidthMeasurer): string | ExportCodeFile[] {
-  const opts = { cssVariables: tokens };
+const toFontFiles = (files?: readonly ExportFontFile[]): ExportCodeFile[] =>
+  (files ?? []).map((file) => ({ name: file.path, text: file.src }));
+
+export function exportCode(
+  doc: Document,
+  rootId: string,
+  format: string,
+  tokens: boolean,
+  measureWidth?: TextWidthMeasurer,
+  fonts?: ExportFontsMode,
+): string | ExportCodeFile[] {
+  const opts = { cssVariables: tokens, ...(fonts ? { fonts } : {}) };
   switch (format) {
-    case "html":
-      return renderHTML(doc, { rootId, ...opts }).html;
+    case "html": {
+      const html = renderHTML(doc, { rootId, ...opts }).html;
+      const fontFiles = fonts === "link" ? toFontFiles(exportFontPlan(doc, { rootId, fonts }).files) : [];
+      return fontFiles.length > 0 ? [{ name: `${exportFileName(doc, rootId)}.html`, text: html }, ...fontFiles] : html;
+    }
     case "svg":
       return exportSVG(doc, { rootId, measureWidth }).svg;
-    case "tailwind":
-      return exportTailwind(doc, rootId, opts);
-    case "tailwind-html":
-      return renderTailwindHTML(doc, { rootId, ...opts }).html;
+    case "tailwind": {
+      const code = exportTailwind(doc, rootId, opts);
+      const fontFiles = fonts === "link" ? toFontFiles(exportFontPlan(doc, { rootId, fonts }).files) : [];
+      return fontFiles.length > 0 ? [{ name: `${exportFileName(doc, rootId)}.tsx`, text: code }, ...fontFiles] : code;
+    }
+    case "tailwind-html": {
+      const html = renderTailwindHTML(doc, { rootId, ...opts }).html;
+      const fontFiles = fonts === "link" ? toFontFiles(exportFontPlan(doc, { rootId, fonts }).files) : [];
+      return fontFiles.length > 0 ? [{ name: `${exportFileName(doc, rootId)}.html`, text: html }, ...fontFiles] : html;
+    }
     case "css-modules": {
       const out = exportCssModules(doc, rootId, opts);
       return [
         { name: out.fileName.replace(/\.module\.css$/, ".tsx"), text: out.component },
         { name: out.fileName, text: out.css },
+        ...toFontFiles(out.fontFiles),
       ];
     }
     case "angular": {
@@ -135,14 +155,18 @@ export function exportCode(doc: Document, rootId: string, format: string, tokens
         { name: `${out.fileBase}.component.ts`, text: out.typescript },
         { name: `${out.fileBase}.component.html`, text: out.template },
         { name: `${out.fileBase}.component.css`, text: out.styles },
+        ...toFontFiles(out.fontFiles),
       ];
     }
     case "svelte": {
       const out = exportSvelte(doc, rootId, opts);
-      return [{ name: out.fileName, text: out.source }];
+      return [{ name: out.fileName, text: out.source }, ...toFontFiles(out.fontFiles)];
     }
-    default:
-      return exportReact(doc, rootId, opts);
+    default: {
+      const code = exportReact(doc, rootId, opts);
+      const fontFiles = fonts === "link" ? toFontFiles(exportFontPlan(doc, { rootId, fonts }).files) : [];
+      return fontFiles.length > 0 ? [{ name: `${exportFileName(doc, rootId)}.tsx`, text: code }, ...fontFiles] : code;
+    }
   }
 }
 

@@ -5,6 +5,7 @@ export * from "./history.js";
 export * from "./style.js";
 export * from "./shadowToken.js";
 export * from "./render.js";
+export * from "./exportFonts.js";
 export * from "./exportTailwind.js";
 export * from "./exportFrameworks.js";
 export * from "./lint.js";

@@ -351,12 +351,22 @@ func RenderTailwindHTML(doc *Document, opts RenderOptions) (string, Bounds, erro
 	if err != nil {
 		return "", Bounds{}, err
 	}
-	tokens := ""
+	plan := BuildExportFontPlan(doc, opts.RootID, opts.Fonts)
+	headLinks := ""
+	if plan.HeadLinks != "" {
+		headLinks = plan.HeadLinks + "\n"
+	}
+	styleParts := SafeStyleCSS(plan.WorkspaceCSS)
 	if p.vars {
-		tokens = "\n<style>" + SafeStyleCSS(TokenStylesheet(doc)) + "</style>"
+		styleParts += SafeStyleCSS(TokenStylesheet(doc))
+	}
+	styleBlock := ""
+	if styleParts != "" {
+		styleBlock = "\n<style>" + styleParts + "</style>"
 	}
 	html := "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>" + EscapeHTML(doc.Str("name")) + "</title>\n" +
-		`<script src="` + tailwindCDN + `" integrity="` + tailwindCDNIntegrity + `" crossorigin="anonymous"></script>` + tokens + "\n" +
+		headLinks +
+		`<script src="` + tailwindCDN + `" integrity="` + tailwindCDNIntegrity + `" crossorigin="anonymous"></script>` + styleBlock + "\n" +
 		"</head><body" + p.bodyMode + ` class="` + EscapeHTML(twBodyClasses(p.bounds, p.background, p.fluid)) + `">` + p.body + "</body></html>"
 	return html, p.bounds, nil
 }
@@ -381,21 +391,31 @@ func exportName(node *Node) string {
 }
 
 func ExportTailwind(doc *Document, rootID string, cssVariables bool) (string, error) {
+	return ExportTailwindOpts(doc, rootID, ExportCodeOptions{CSSVariables: cssVariables})
+}
+
+func ExportTailwindOpts(doc *Document, rootID string, opts ExportCodeOptions) (string, error) {
 	node, err := exportRoot(doc, rootID)
 	if err != nil {
 		return "", err
 	}
+	plan := BuildExportFontPlan(doc, rootID, opts.Fonts)
+	fonts := ""
+	if plan.CSS != "" {
+		fonts = "export const fontsCss = " + jsonv.Quote(plan.CSS) + ";\n\n"
+	}
 	tokens := ""
-	if cssVariables {
+	if opts.CSSVariables {
 		tokens = "export const tokensCss = " + jsonv.Quote(TokenStylesheet(doc)) + ";\n\n"
 	}
-	return tokens + "export function " + exportName(node) + "() {\n  return (\n" + jsxNode(doc, node, true, "    ", cssVariables, tailwindClassNameAttr, linkCtx{}) + "\n  );\n}\n", nil
+	return fonts + tokens + "export function " + exportName(node) + "() {\n  return (\n" + jsxNode(doc, node, true, "    ", opts.CSSVariables, tailwindClassNameAttr, linkCtx{}) + "\n  );\n}\n", nil
 }
 
 type CSSModuleExport struct {
 	Component string
 	CSS       string
 	FileName  string
+	FontFiles []ExportFontFile
 }
 
 type cssModuleSheet struct {
@@ -437,20 +457,30 @@ func (s *cssModuleSheet) emit(css *CSS, node *Node, label string) string {
 }
 
 func ExportCSSModules(doc *Document, rootID string, cssVariables bool) (CSSModuleExport, error) {
+	return ExportCSSModulesOpts(doc, rootID, ExportCodeOptions{CSSVariables: cssVariables})
+}
+
+func ExportCSSModulesOpts(doc *Document, rootID string, opts ExportCodeOptions) (CSSModuleExport, error) {
 	node, err := exportRoot(doc, rootID)
 	if err != nil {
 		return CSSModuleExport{}, err
 	}
 	name := exportName(node)
 	sheet := &cssModuleSheet{used: map[string]bool{}, shared: map[string]string{}}
-	body := jsxNode(doc, node, true, "    ", cssVariables, sheet.emit, linkCtx{})
+	body := jsxNode(doc, node, true, "    ", opts.CSSVariables, sheet.emit, linkCtx{})
+	plan := BuildExportFontPlan(doc, rootID, opts.Fonts)
+	fonts := ""
+	if plan.CSS != "" {
+		fonts = plan.CSS + "\n"
+	}
 	tokens := ""
-	if cssVariables {
+	if opts.CSSVariables {
 		tokens = TokenStylesheet(doc) + "\n"
 	}
 	return CSSModuleExport{
 		Component: "import styles from \"./" + name + ".module.css\";\n\nexport function " + name + "() {\n  return (\n" + body + "\n  );\n}\n",
-		CSS:       tokens + strings.Join(sheet.rules, "\n") + "\n",
+		CSS:       fonts + tokens + strings.Join(sheet.rules, "\n") + "\n",
 		FileName:  name + ".module.css",
+		FontFiles: plan.Files,
 	}, nil
 }

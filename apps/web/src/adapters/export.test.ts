@@ -77,6 +77,42 @@ describe("code", () => {
     expect(exportCode(doc, "f1", "tailwind-html", false)).toContain("tailwindcss");
   });
 
+  it("forwards fonts: link | embed | none and appends copied workspace font files in link mode", () => {
+    const withFonts = {
+      ...doc,
+      fonts: {
+        "acme-400": {
+          family: "Acme Brand",
+          weight: 400,
+          italic: false,
+          format: "woff2" as const,
+          src: "data:font/woff2;base64,d09GMg==",
+          fileName: "Acme.woff2",
+        },
+      },
+      nodes: {
+        ...doc.nodes,
+        f1: { ...doc.nodes.f1, children: ["t1"] },
+        t1: { ...doc.nodes.t1, parentId: "f1", fontFamily: "Acme Brand, sans-serif" },
+      },
+    } as unknown as Document;
+
+    const linked = exportCode(withFonts, "f1", "css-modules", false, undefined, "link");
+    expect(Array.isArray(linked)).toBe(true);
+    if (Array.isArray(linked)) {
+      expect(linked.map((f) => f.name)).toEqual(["CardPro.tsx", "CardPro.module.css", "fonts/Acme.woff2"]);
+      expect(linked[1]?.text).toContain('url("./fonts/Acme.woff2")');
+    }
+
+    const embedded = exportCode(withFonts, "f1", "html", false, undefined, "embed");
+    expect(typeof embedded).toBe("string");
+    expect(embedded).toContain("data:font/woff2;base64,d09GMg==");
+
+    const none = exportCode(withFonts, "f1", "html", false, undefined, "none");
+    expect(typeof none).toBe("string");
+    expect(none).not.toContain("@font-face");
+  });
+
   it("names every file of the formats that write several, and Svelte's one, as @paprika/core names them", () => {
     const names = (out: ReturnType<typeof exportCode>) => (Array.isArray(out) ? out.map((f) => f.name) : out);
     expect(names(exportCode(doc, "f1", "css-modules", false))).toEqual(["CardPro.tsx", "CardPro.module.css"]);

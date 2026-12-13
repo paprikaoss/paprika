@@ -2459,6 +2459,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		z.Field{Name: "rootId", Schema: z.String()},
 		z.Field{Name: "format", Schema: z.Default(z.Enum("html", "react", "svg", "tailwind", "tailwind-html", "css-modules", "angular", "svelte"), "react")},
 		z.Field{Name: "cssVariables", Schema: z.Default(z.Bool(), false)},
+		z.Field{Name: "fonts", Schema: z.Default(z.Enum("link", "embed", "none"), "link")},
 		spriteFrameField(),
 		workspaceID(),
 	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
@@ -2467,54 +2468,83 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			return nil, err
 		}
 		d = core.SpriteFrameDoc(d, int(a.Num("frame")))
+		rootID := a.Str("rootId")
+		cssVars := a.Bool("cssVariables")
+		fontsMode := core.ExportFontsMode(a.Str("fonts"))
+		codeOpts := core.ExportCodeOptions{CSSVariables: cssVars, Fonts: fontsMode}
+		appendFontFiles := func(content []any, files []core.ExportFontFile) ToolResult {
+			for _, f := range files {
+				content = append(content, jsonv.NewObject("type", "text", "text", "/* "+f.Path+" */\n"+f.Src))
+			}
+			return jsonv.NewObject("content", content)
+		}
 		switch a.Str("format") {
 		case "html":
-			html, _, err := core.RenderHTML(d, core.RenderOptions{RootID: a.Str("rootId"), CSSVariables: a.Bool("cssVariables")})
+			html, _, err := core.RenderHTML(d, core.RenderOptions{RootID: rootID, CSSVariables: cssVars, Fonts: fontsMode})
 			if err != nil {
 				return nil, err
+			}
+			plan := core.BuildExportFontPlan(d, rootID, fontsMode)
+			if len(plan.Files) > 0 {
+				return appendFontFiles([]any{jsonv.NewObject("type", "text", "text", html)}, plan.Files), nil
 			}
 			return textResult(html), nil
 		case "react":
-			code, err := core.ExportReact(d, a.Str("rootId"), a.Bool("cssVariables"))
+			code, err := core.ExportReactOpts(d, rootID, codeOpts)
 			if err != nil {
 				return nil, err
+			}
+			plan := core.BuildExportFontPlan(d, rootID, fontsMode)
+			if len(plan.Files) > 0 {
+				return appendFontFiles([]any{jsonv.NewObject("type", "text", "text", code)}, plan.Files), nil
 			}
 			return textResult(code), nil
 		case "tailwind":
-			code, err := core.ExportTailwind(d, a.Str("rootId"), a.Bool("cssVariables"))
+			code, err := core.ExportTailwindOpts(d, rootID, codeOpts)
 			if err != nil {
 				return nil, err
+			}
+			plan := core.BuildExportFontPlan(d, rootID, fontsMode)
+			if len(plan.Files) > 0 {
+				return appendFontFiles([]any{jsonv.NewObject("type", "text", "text", code)}, plan.Files), nil
 			}
 			return textResult(code), nil
 		case "tailwind-html":
-			html, _, err := core.RenderTailwindHTML(d, core.RenderOptions{RootID: a.Str("rootId"), CSSVariables: a.Bool("cssVariables")})
+			html, _, err := core.RenderTailwindHTML(d, core.RenderOptions{RootID: rootID, CSSVariables: cssVars, Fonts: fontsMode})
 			if err != nil {
 				return nil, err
+			}
+			plan := core.BuildExportFontPlan(d, rootID, fontsMode)
+			if len(plan.Files) > 0 {
+				return appendFontFiles([]any{jsonv.NewObject("type", "text", "text", html)}, plan.Files), nil
 			}
 			return textResult(html), nil
 		case "css-modules":
-			mod, err := core.ExportCSSModules(d, a.Str("rootId"), a.Bool("cssVariables"))
+			mod, err := core.ExportCSSModulesOpts(d, rootID, codeOpts)
 			if err != nil {
 				return nil, err
 			}
-			return jsonv.NewObject("content", []any{
+			return appendFontFiles([]any{
 				jsonv.NewObject("type", "text", "text", "// "+strings.TrimSuffix(mod.FileName, ".module.css")+".tsx\n"+mod.Component),
 				jsonv.NewObject("type", "text", "text", "/* "+mod.FileName+" */\n"+mod.CSS),
-			}), nil
+			}, mod.FontFiles), nil
 		case "angular":
-			ang, err := core.ExportAngular(d, a.Str("rootId"), a.Bool("cssVariables"))
+			ang, err := core.ExportAngularOpts(d, rootID, codeOpts)
 			if err != nil {
 				return nil, err
 			}
-			return jsonv.NewObject("content", []any{
+			return appendFontFiles([]any{
 				jsonv.NewObject("type", "text", "text", "// "+ang.FileBase+".component.ts\n"+ang.Typescript),
 				jsonv.NewObject("type", "text", "text", "<!-- "+ang.FileBase+".component.html -->\n"+ang.Template),
 				jsonv.NewObject("type", "text", "text", "/* "+ang.FileBase+".component.css */\n"+ang.Styles),
-			}), nil
+			}, ang.FontFiles), nil
 		case "svelte":
-			sv, err := core.ExportSvelte(d, a.Str("rootId"), a.Bool("cssVariables"))
+			sv, err := core.ExportSvelteOpts(d, rootID, codeOpts)
 			if err != nil {
 				return nil, err
+			}
+			if len(sv.FontFiles) > 0 {
+				return appendFontFiles([]any{jsonv.NewObject("type", "text", "text", "<!-- "+sv.FileName+" -->\n"+sv.Source)}, sv.FontFiles), nil
 			}
 			return textResult("<!-- " + sv.FileName + " -->\n" + sv.Source), nil
 		}

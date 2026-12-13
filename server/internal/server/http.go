@@ -940,7 +940,12 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 			send(c.Writer, 405, errBody("method not allowed"), "")
 			return
 		}
-		html, _, err := core.RenderHTML(store.Doc(), core.RenderOptions{RootID: c.Query("root")})
+		var fontsMode core.ExportFontsMode
+		switch c.Query("fonts") {
+		case "link", "embed", "none":
+			fontsMode = core.ExportFontsMode(c.Query("fonts"))
+		}
+		html, _, err := core.RenderHTML(store.Doc(), core.RenderOptions{RootID: c.Query("root"), Fonts: fontsMode})
 		if err != nil {
 			send(c.Writer, 500, errBody(err.Error()), "")
 			return

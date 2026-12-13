@@ -410,6 +410,7 @@ Exports a node, page, or canvas as PNG, JPEG, WebP, AVIF, vector PDF, or SVG (id
 Exports standalone HTML, React (TSX), vector SVG (computed from core `layout(doc)`, no headless Chromium), React with Tailwind (`tailwind`), standalone HTML with Tailwind (`tailwind-html`), React plus CSS Modules (`css-modules`: two text blocks, `.tsx` first and `.module.css` second), an Angular standalone component (`angular`: three text blocks for `.ts`, template, and `.css`), or a Svelte single-file component (`svelte`).
 
 - `cssVariables: true` writes tokens as `var(--name)` with one CSS rule per theme mode.
+- `fonts`: `"link"` (default), `"embed"`, or `"none"` (PAP-A-155). `"link"` declares external families with a Google Fonts stylesheet (`<link>` in HTML/Tailwind-HTML, `@import` in CSS Modules/Angular/Svelte/React/Tailwind `fontsCss`) and workspace fonts with `@font-face` referencing `./fonts/<file>` (returning each workspace font file block); `"embed"` inlines workspace fonts as base64 data URIs; `"none"` omits font declarations.
 - `frame` (0-indexed) renders that frame of every sprite inside the export; sprites with fewer frames show their last frame (PAP-A-112).
 
 #### `import_svg`, `import_html`, and `import_image`

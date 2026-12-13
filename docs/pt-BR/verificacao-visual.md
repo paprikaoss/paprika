@@ -21,6 +21,7 @@ Este trabalho corresponde à linha **Verificação adversarial assistida no canv
 
 - **`server/internal/visualdiff`**: comparador de imagens e checagens de contraste WCAG 2.1. Cada métrica retorna um número e todo pixel perdoado entra na conta, porque um `PASS` isolado não serve como evidência.
 - **`server/internal/verify` e `paprika verify refs` (PAP-A-150)**: manifestos por tela e modo (`*.manifest.json`) ligando uma prancha (`.paprika.json` ou SQLite `db` + `workspace`), `frameId`, `mode` (`light`/`dark`), `width × height` e `masks` com motivo escrito; renderiza o PNG de referência com `paprika-render` (`--write`), grava o `frameHash` canônico (SHA-256 do fechamento transitivo de nós, componentes, tokens, modos, assets e fontes do frame) e o `pngHash` (SHA-256 dos bytes do PNG renderizado), e confere ambos (`paprika verify refs <caminho>` ou `--rerender` para re-renderizar do zero) detectando qualquer edição na prancha ou no PNG em disco.
+- **`packages/e2e/test/verify/` e `pnpm --filter @paprika/e2e capture:screens` (PAP-A-151)**: harness Playwright de captura de telas que lê os mesmos `*.manifest.json`, exige motivo escrito em toda máscara, abre cada tela nos modos `light` e `dark` no `width × height` e `scale` exatos da referência (com `reducedMotion: "reduce"` e idioma/tema determinísticos), confere as dimensões IHDR do PNG e grava `<screen>.<mode>.capture.png` + `captures.json`.
 
 | Chamada | Finalidade |
 | --- | --- |
@@ -31,12 +32,12 @@ Este trabalho corresponde à linha **Verificação adversarial assistida no canv
 | `ParseHex` | Interpreta tokens de cor `#rgb`, `#rgba`, `#rrggbb` e `#rrggbbaa` no formato usado pelo board |
 | `verify.LoadManifests` / `verify.FrameHash` | Lê e valida `*.manifest.json` (recusando máscaras sem motivo) e calcula a impressão digital canônica do frame |
 | `verify.RenderReference` / `verify.CheckReference` / `verify.CheckReferenceFresh` | Renderiza referências via `paprika-render` e detecta pranchas ou PNGs alterados em disco |
+| `captureScreens` (`capture:screens`) | Abre cada tela dos manifestos no Playwright (`light` e `dark`) e salva capturas PNG no tamanho exato + `captures.json` |
 
 ## O que ainda não existe
 
 O restante da linha do backlog entra nas próximas fatias:
 
-- Capturar screenshots das telas reais do aplicativo (`PAP-A-151`).
 - Um guardião anti-trapaça (`paprika verify`) que refaça referências, capturas, contraste e `server/internal/visualdiff` do zero (`PAP-A-152`).
 - Um driver de rodadas que controle o orçamento de três rodadas e o resultado no canvas (`PAP-A-153`).
 

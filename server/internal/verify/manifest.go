@@ -24,6 +24,13 @@ const ManifestSuffix = ".manifest.json"
 
 var screenSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
+// CaptureSpec holds optional Playwright screen-capture instructions (PAP-A-151).
+type CaptureSpec struct {
+	Scenario string `json:"scenario,omitempty"` // defaults to Manifest.Screen
+	Locale   string `json:"locale,omitempty"`   // "en" (default) | "pt-BR"
+	Selector string `json:"selector,omitempty"` // optional element selector; empty captures the full viewport
+}
+
 // Manifest describes one reference screen and mode (light or dark) rendered from a
 // Paprika design board, together with the recorded reference metadata and hashes.
 type Manifest struct {
@@ -38,6 +45,7 @@ type Manifest struct {
 	Height        int               `json:"height"`
 	Scale         float64           `json:"scale,omitempty"`
 	Masks         []visualdiff.Mask `json:"masks,omitempty"`
+	Capture       *CaptureSpec      `json:"capture,omitempty"`
 	Reference     *ReferenceRecord  `json:"reference,omitempty"`
 }
 
@@ -128,6 +136,14 @@ func (m Manifest) Validate() error {
 		}
 		if strings.TrimSpace(mask.Reason) == "" {
 			return fmt.Errorf("verify: mask %d (%dx%d at %d,%d) has no reason: every mask requires a written explanation", i, mask.Width, mask.Height, mask.X, mask.Y)
+		}
+	}
+	if m.Capture != nil {
+		if m.Capture.Scenario != "" && !screenSlugRe.MatchString(m.Capture.Scenario) {
+			return fmt.Errorf("verify: invalid capture.scenario %q", m.Capture.Scenario)
+		}
+		if m.Capture.Locale != "" && m.Capture.Locale != "en" && m.Capture.Locale != "pt-BR" {
+			return fmt.Errorf("verify: invalid capture.locale %q (expected \"en\" or \"pt-BR\")", m.Capture.Locale)
 		}
 	}
 	if m.Reference != nil {

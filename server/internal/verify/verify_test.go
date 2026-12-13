@@ -118,6 +118,12 @@ func TestManifestValidationAndDirectoryLoading(t *testing.T) {
 		{"negative mask origin", func(m *Manifest) {
 			m.Masks = []visualdiff.Mask{{X: -1, Y: 0, Width: 10, Height: 10, Reason: "clock"}}
 		}, "negative origin"},
+		{"bad capture locale", func(m *Manifest) {
+			m.Capture = &CaptureSpec{Locale: "fr-FR"}
+		}, "capture.locale"},
+		{"bad capture scenario", func(m *Manifest) {
+			m.Capture = &CaptureSpec{Scenario: "Bad Name!"}
+		}, "capture.scenario"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

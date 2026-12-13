@@ -61,7 +61,7 @@ describe("Follow an agent", () => {
   });
 
   it("Esc with the roster open closes the roster first and keeps following", async () => {
-    const view = await renderRegions({ regions: [["follow", <FollowOverlay key="f" />]], initial: { dialogs: { history: false, pins: false, export: false, import: false, agents: true } } });
+    const view = await renderRegions({ regions: [["follow", <FollowOverlay key="f" />]], initial: { dialogs: { history: false, pins: false, export: false, import: false, agents: true, fonts: false } } });
     serve(view.rig, view.doc);
     view.rig.push(presence("s:1", "agent:claude", "update_nodes", ["n3"]));
     act(() => view.handle.current!.actions.follow("s:1"));

@@ -1,7 +1,7 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { documentFonts } from "@/adapters/doc-fonts";
+import { documentFonts, workspaceFontFamilies } from "@/adapters/doc-fonts";
 import { rebasePanelOps, rememberWrites, toPatchKeys, type OwnWrites } from "@/adapters/panel-rebase";
 import { panelInput, type PanelInput } from "@/adapters/properties";
 import { FontPicker } from "@/components/frontends/font-picker";
@@ -113,7 +113,10 @@ export function usePanelInput(refreshMs = panelRefreshMs()): PanelView {
 /** Font picker for the typography section: the document's families come from a memoized function of the live document. */
 function FontSlot({ value, onValueChange }: { value: string; onValueChange: (family: string) => void }) {
   const fonts = useLive((state) => documentFonts(state.doc), shallow);
-  return <FontPicker value={value} onValueChange={onValueChange} documentFonts={fonts} />;
+  const workspaceFonts = useLive((state) => workspaceFontFamilies(state.doc), shallow);
+  const { openDialog } = useEditorActions();
+  const handleManageFonts = useCallback(() => openDialog("fonts"), [openDialog]);
+  return <FontPicker value={value} onValueChange={onValueChange} documentFonts={fonts} workspaceFonts={workspaceFonts} onManageFonts={handleManageFonts} />;
 }
 
 const renderFontPicker: FontPickerSlot = (props) => <FontSlot {...props} />;

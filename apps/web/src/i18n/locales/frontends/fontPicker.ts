@@ -14,6 +14,8 @@ export const fontPickerEn = {
   results_one: "{{count}} font",
   results_other: "{{count}} fonts",
   noResults: "No fonts",
+  workspaceBadge: "Workspace",
+  importFonts: "Import fonts…",
 } as const;
 
 export const fontPickerPtBR = {
@@ -32,4 +34,6 @@ export const fontPickerPtBR = {
   results_one: "{{count}} fonte",
   results_other: "{{count}} fontes",
   noResults: "Nenhuma fonte",
+  workspaceBadge: "Workspace",
+  importFonts: "Importar fontes…",
 } as const;

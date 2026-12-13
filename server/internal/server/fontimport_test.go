@@ -328,3 +328,43 @@ func strSlice(arr []any) []string {
 	}
 	return out
 }
+
+func TestHTTPInspectFont(t *testing.T) {
+	s, _ := openTemp(t)
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = srv.Close() }()
+
+	raw, err := os.ReadFile(testFontPath(t, "Roboto-Regular.ttf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	restricted := makeRestrictedTTF(t, raw, 0x0102)
+
+	code, body, _ := httpDo(t, srv, "POST", "/api/fonts/inspect?name=BrandDisplay-Regular.ttf", nil, string(restricted))
+	if code != 200 {
+		t.Fatalf("expected 200, got %d: %s", code, body)
+	}
+	res := parseJSONObj(t, body)
+	if res.Str("format") != "ttf" || res.Str("embedding") != "restricted" || !res.Bool("noSubsetting") {
+		t.Fatalf("unexpected inspect response: %s", body)
+	}
+	if !strings.HasPrefix(res.Str("src"), "data:font/ttf;base64,") {
+		t.Fatalf("expected data URI src, got %q", res.Str("src"))
+	}
+	if len(res.Arr("warnings")) < 2 {
+		t.Fatalf("expected license warnings, got %s", body)
+	}
+
+	if code, _, _ = httpDo(t, srv, "GET", "/api/fonts/inspect", nil, ""); code != 405 {
+		t.Fatalf("expected 405 for GET, got %d", code)
+	}
+	if code, _, _ = httpDo(t, srv, "POST", "/api/fonts/inspect", nil, ""); code != 400 {
+		t.Fatalf("expected 400 for empty body, got %d", code)
+	}
+	if code, _, _ = httpDo(t, srv, "POST", "/api/fonts/inspect?name=bad.eot", nil, "not a font"); code != 422 {
+		t.Fatalf("expected 422 for invalid font, got %d", code)
+	}
+}

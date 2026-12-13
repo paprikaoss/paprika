@@ -11,12 +11,13 @@ import {
   ComboboxSeparator,
   ComboboxTrigger,
 } from "@ui-sdk/react/combobox";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronsUpDown, Upload } from "lucide-react";
 import { Fragment, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { bareInput, fieldBoxWrapper } from "@/components/ui/field-box";
 import { FormField } from "@/components/ui/form-field";
 import { popupItem, popupSurface } from "@/components/ui/overlay-surface";
+import { Tag } from "@/components/ui/tag";
 import { cn, focusRing } from "@/lib/utils";
 import { COMMON_FAMILIES, familyLabel, groupFonts } from "./groups";
 import type { FontPickerProps, QueryLocalFonts } from "./types";
@@ -31,13 +32,24 @@ function browserQuery(): QueryLocalFonts | null {
   return typeof query === "function" ? query.bind(window) : null;
 }
 
-export function FontPicker({ value, onValueChange, documentFonts = NO_FONTS, commonFonts = COMMON_FAMILIES, queryLocalFonts, disabled, className }: FontPickerProps) {
+export function FontPicker({
+  value,
+  onValueChange,
+  documentFonts = NO_FONTS,
+  workspaceFonts = NO_FONTS,
+  commonFonts = COMMON_FAMILIES,
+  queryLocalFonts,
+  onManageFonts,
+  disabled,
+  className,
+}: FontPickerProps) {
   const { t } = useTranslation();
   const [system, setSystem] = useState<SystemState>({ status: "idle" });
   const [open, setOpen] = useState(false);
   const requestId = useRef(0);
   const systemFonts = system.status === "loaded" ? system.fonts : NO_FONTS;
   const groups = useMemo(() => groupFonts({ value, documentFonts, commonFonts, systemFonts }), [value, documentFonts, commonFonts, systemFonts]);
+  const workspaceSet = useMemo(() => new Set(workspaceFonts.map((f) => f.trim().toLowerCase())), [workspaceFonts]);
 
   const loadSystem = async () => {
     const query = queryLocalFonts === undefined ? browserQuery() : queryLocalFonts;
@@ -103,21 +115,42 @@ export function FontPicker({ value, onValueChange, documentFonts = NO_FONTS, com
                 {index > 0 ? <ComboboxSeparator className="my-1 h-px bg-line" /> : null}
                 <ComboboxGroup>
                   <ComboboxGroupLabel className="px-2 py-1 text-xs font-bold tracking-[0.8px] text-muted uppercase">{section.label}</ComboboxGroupLabel>
-                  {section.fonts.map((family) => (
-                    <ComboboxItem key={family} value={family} label={familyLabel(family)} title={family} className={cn(popupItem, "justify-between")}>
-                      <span className="min-w-0 flex-1 truncate" style={{ fontFamily: family }}>
-                        {familyLabel(family)}
-                      </span>
-                      <ComboboxItemIndicator>
-                        <Check aria-hidden="true" className="size-4 shrink-0" />
-                      </ComboboxItemIndicator>
-                    </ComboboxItem>
-                  ))}
+                  {section.fonts.map((family) => {
+                    const isWorkspace = workspaceSet.has(familyLabel(family).trim().toLowerCase());
+                    return (
+                      <ComboboxItem key={family} value={family} label={familyLabel(family)} title={family} className={cn(popupItem, "justify-between gap-2")}>
+                        <span className="min-w-0 flex-1 truncate" style={{ fontFamily: family }}>
+                          {familyLabel(family)}
+                        </span>
+                        {isWorkspace ? <Tag tone="select" className="h-5 px-2 text-[11px]">{t("frontends.fontPicker.workspaceBadge")}</Tag> : null}
+                        <ComboboxItemIndicator>
+                          <Check aria-hidden="true" className="size-4 shrink-0" />
+                        </ComboboxItemIndicator>
+                      </ComboboxItem>
+                    );
+                  })}
                 </ComboboxGroup>
               </Fragment>
             ))}
           </ComboboxList>
           <div className="mt-1 flex flex-col gap-1 border-t border-line pt-1">
+            {onManageFonts ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onManageFonts();
+                }}
+                className={cn(
+                  "flex h-8 cursor-pointer items-center gap-2 rounded-sm bg-select-soft px-2 text-start text-sm font-semibold text-select-soft-ink hover:bg-select-soft/80",
+                  focusRing,
+                  "focus-visible:-outline-offset-2",
+                )}
+              >
+                <Upload aria-hidden="true" className="size-3.5 shrink-0" />
+                <span>{t("frontends.fontPicker.importFonts")}</span>
+              </button>
+            ) : null}
             <button
               type="button"
               disabled={system.status === "loading"}

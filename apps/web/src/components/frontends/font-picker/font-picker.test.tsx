@@ -169,6 +169,21 @@ describe("FontPicker", () => {
     const html = renderToString(<FontPicker value="serif" onValueChange={() => {}} />);
     expect(html).toContain("Font");
   });
+
+  it("badges workspace fonts and exposes the Import fonts action when onManageFonts is provided", async () => {
+    const user = userEvent.setup();
+    const onManageFonts = vi.fn();
+    setup({
+      documentFonts: ["Acme Brand", "Inter"],
+      workspaceFonts: ["Acme Brand"],
+      onManageFonts,
+    });
+    await openList(user);
+    expect(screen.getByText("Workspace")).toBeInTheDocument();
+    const importBtn = screen.getByRole("button", { name: "Import fonts…" });
+    await user.click(importBtn);
+    expect(onManageFonts).toHaveBeenCalledOnce();
+  });
 });
 
 declare global {

@@ -1,7 +1,7 @@
 import type { Node } from "@paprika/core";
 import { describe, expect, it } from "vitest";
 import { makeDocument } from "@/test/live-harness";
-import { documentFonts } from "./doc-fonts";
+import { documentFonts, workspaceFontFamilies, workspaceFontItems } from "./doc-fonts";
 
 const withFonts = (fonts: Record<string, string>) => {
   const doc = makeDocument(20);
@@ -60,5 +60,9 @@ describe("documentFonts", () => {
     const first = documentFonts(withImported);
     expect(first).toEqual(["Acme Brand", "Inter"]);
     expect(documentFonts(withImported, first)).toBe(first);
+    expect(workspaceFontFamilies(withImported)).toEqual(["Acme Brand"]);
+    const items = workspaceFontItems(withImported);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ key: "acme-400", family: "Acme Brand", weight: 400, italic: false, format: "ttf", bytes: 4 });
   });
 });

@@ -21,7 +21,7 @@ export type EditorPixelTab = (typeof editorPixelTabs)[number];
 export type EditorRenderer = "dom" | "cpu" | "gpu";
 
 /** Panels and dialogs that open over the editor. `agents` is the roster popover; the team is a tab of the right panel (`rightTab`), not a dialog. */
-export const editorDialogs = ["history", "pins", "export", "import", "agents"] as const;
+export const editorDialogs = ["history", "pins", "export", "import", "agents", "fonts"] as const;
 export type EditorDialog = (typeof editorDialogs)[number];
 
 export const MIN_ZOOM = 0.1;
@@ -161,7 +161,7 @@ export function initialEditorState(overrides: Partial<EditorState> = {}): Editor
     renderer: "dom",
     rendererStatus: { backend: "idle", detail: "" },
     rightTab: "properties",
-    dialogs: { history: false, pins: false, export: false, import: false, agents: false },
+    dialogs: { history: false, pins: false, export: false, import: false, agents: false, fonts: false },
     hoveredId: null,
     pinId: null,
     agentTones: {},

@@ -200,7 +200,7 @@ RUN pnpm --filter @paprika/core build \
 # ------------------------------------------------------------------ server (Go)
 # The SQLite driver (ncruces/go-sqlite3) is pure Go; `nodynamic` keeps gen2brain webp/avif on WASM so purego does not
 # pull libc (the image has none). GOTOOLCHAIN=local: never download a toolchain.
-FROM --platform=$BUILDPLATFORM golang:1.27-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS go-base
+FROM --platform=$BUILDPLATFORM golang:1.27-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS go-base
 ARG TARGETARCH
 ENV CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH GOTOOLCHAIN=local GOFLAGS="-mod=readonly -trimpath -buildvcs=false -tags=nodynamic"
 WORKDIR /src/server

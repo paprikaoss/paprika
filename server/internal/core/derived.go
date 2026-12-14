@@ -65,7 +65,7 @@ func plainNode(doc *Document, n *Node, idx *ScopeIndex) bool {
 }
 
 func planDerived(prev, draft *Document, idx *ScopeIndex) *derivedScope {
-	if idx == nil || idx.lagging || prev == nil {
+	if idx == nil || prev == nil {
 		return nil
 	}
 	for _, e := range draft.Journal() {
@@ -99,10 +99,23 @@ func planDerived(prev, draft *Document, idx *ScopeIndex) *derivedScope {
 			d.structural = true
 		}
 	}
-	d.next = &ScopeIndex{slotRefs: idx.slotRefs, hasConnectors: idx.hasConnectors, lagging: idx.lagging, pinned: maps.Clone(idx.pinned)}
+	if !d.plain && idx.lagging {
+		return nil
+	}
+	d.next = &ScopeIndex{
+		slotRefs:   idx.slotRefs,
+		connectors: maps.Clone(idx.connectors),
+		lagging:    idx.lagging,
+		pinned:     maps.Clone(idx.pinned),
+	}
 	affected := map[string]bool{}
 	for _, id := range d.ids {
 		affected[id] = true
+		if cur := nodes.Obj(id); cur != nil && cur.Str("type") == "connector" {
+			d.next.connectors[id] = true
+		} else {
+			delete(d.next.connectors, id)
+		}
 		for _, doc := range []*Document{prev, draft} {
 			if n := GetNode(doc, id); n != nil {
 				if pid, ok := ParentID(n); ok && pid != "" {
@@ -454,8 +467,38 @@ func (d *derivedScope) beforeSync() []any {
 	return d.fitGroups()
 }
 
+func paintOnlyDelta(prev, draft *Document, ids []string) bool {
+	pnodes, nodes := Nodes(prev), Nodes(draft)
+	for _, id := range ids {
+		old, cur := pnodes.Obj(id), nodes.Obj(id)
+		if old == nil || cur == nil || cur.Str("type") == "connector" || old.Str("type") == "connector" {
+			return false
+		}
+		for _, k := range cur.Keys() {
+			v, _ := cur.Get(k)
+			pv, ok := old.Get(k)
+			if (!ok || !jsonv.Equal(pv, v)) && !scopedProps[k] {
+				return false
+			}
+		}
+		for _, k := range old.Keys() {
+			if !cur.Has(k) && !scopedProps[k] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func (d *derivedScope) afterSync(last int, first []any) ([]any, error) {
 	d.refresh()
+	for _, id := range d.ids {
+		if n := GetNode(d.draft, id); n != nil && n.Str("type") == "connector" {
+			d.next.connectors[id] = true
+		} else {
+			delete(d.next.connectors, id)
+		}
+	}
 	second := d.fitGroups()
 	inverse := append(second, first...)
 	if msg := d.lengthTokenError(); msg != "" {
@@ -467,15 +510,18 @@ func (d *derivedScope) afterSync(last int, first []any) ([]any, error) {
 	if msg := d.nestingError(); msg != "" {
 		return nil, opErr(last, "%s", msg)
 	}
-	route := d.idx.hasConnectors
-	for _, id := range d.present {
-		if GetNode(d.draft, id).Str("type") == "connector" {
-			route = true
+	if len(d.next.connectors) > 0 && !paintOnlyDelta(d.prev, d.draft, d.ids) {
+		cids := make([]string, 0, len(d.next.connectors))
+		for cid := range d.next.connectors {
+			cids = append(cids, cid)
 		}
-	}
-	if route {
-		if err := RouteConnectors(d.draft); err != nil {
-			return nil, opErr(last, "%s", err.Error())
+		slices.Sort(cids)
+		for _, cid := range cids {
+			if c := GetNode(d.draft, cid); c != nil && c.Str("type") == "connector" {
+				if err := RouteConnector(d.draft, c); err != nil {
+					return nil, opErr(last, "%s", err.Error())
+				}
+			}
 		}
 	}
 	return inverse, nil

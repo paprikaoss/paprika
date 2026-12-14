@@ -16,14 +16,14 @@ var scopedTypes = map[string]bool{
 }
 
 type ScopeIndex struct {
-	slotRefs      map[string]bool
-	pinned        map[string]bool
-	hasConnectors bool
-	lagging       bool
+	slotRefs   map[string]bool
+	pinned     map[string]bool
+	connectors map[string]bool
+	lagging    bool
 }
 
 func BuildScopeIndex(doc *Document) *ScopeIndex {
-	idx := &ScopeIndex{slotRefs: map[string]bool{}, pinned: map[string]bool{}}
+	idx := &ScopeIndex{slotRefs: map[string]bool{}, pinned: map[string]bool{}, connectors: map[string]bool{}}
 	nodes := Nodes(doc)
 	if nodes == nil {
 		return idx
@@ -34,7 +34,7 @@ func BuildScopeIndex(doc *Document) *ScopeIndex {
 			continue
 		}
 		if n.Str("type") == "connector" {
-			idx.hasConnectors = true
+			idx.connectors[id] = true
 		}
 		if n.Str("type") == "frame" && hasPinned(doc, n) {
 			idx.pinned[id] = true
@@ -104,7 +104,7 @@ func ApplyScoped(doc *Document, ops []any, idx *ScopeIndex) (res *ApplyResult, o
 		}
 	}()
 	nodes := Nodes(doc)
-	if len(ops) == 0 || nodes == nil || idx == nil || idx.lagging {
+	if len(ops) == 0 || nodes == nil || idx == nil {
 		return nil, false
 	}
 	parsed := make([]*jsonv.Object, len(ops))

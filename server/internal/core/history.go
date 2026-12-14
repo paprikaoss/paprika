@@ -137,9 +137,23 @@ func (h *History) run(ops []any) (*ApplyResult, error) {
 		h.settled = true
 	}
 	h.scope = r.Scope
-	h.derived, h.plain = r.Derived, r.Scope != nil
+	h.derived, h.plain = r.Derived, r.Plain
 	h.journal = r.Journal
 	return r, nil
+}
+
+// ScopeIndex returns the cached ScopeIndex of the current document (if any).
+func (h *History) ScopeIndex() *ScopeIndex { return h.scope }
+
+// ReplaceRemote swaps the current document after a remote sync merge while keeping undo/redo,
+// COW journal, ScopeIndex, and persisted mirror intact so SQLite writes only the changed rows.
+func (h *History) ReplaceRemote(doc *Document, journal *Journal, scope *ScopeIndex) {
+	h.current = doc
+	h.open = false
+	h.settled = journal != nil
+	h.scope = scope
+	h.touched, h.scoped, h.derived, h.plain = nil, false, false, false
+	h.journal = journal
 }
 
 func (h *History) Apply(ops []any, actor, label string) (*ApplyResult, error) {

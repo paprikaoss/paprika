@@ -399,6 +399,7 @@ type ApplyResult struct {
 	Journal *Journal
 	Scope   *ScopeIndex
 	Derived bool
+	Plain   bool
 }
 
 func (r *ApplyResult) Scoped() bool { return r.Touched != nil }
@@ -1367,6 +1368,23 @@ func ApplyOps(doc *Document, ops []any) (*ApplyResult, error) {
 	return applyOps(doc, ops, false, nil)
 }
 
+// ApplyOpsCOW applies ops with copy-on-write journaling against an already-settled document (e.g. remote sync).
+func ApplyOpsCOW(doc *Document, ops []any, idx *ScopeIndex) (*ApplyResult, error) {
+	if !isShared(doc) {
+		jsonv.Freeze(doc)
+	}
+	if idx == nil {
+		idx = BuildScopeIndex(doc)
+	}
+	if r, ok := ApplyScoped(doc, ops, idx); ok {
+		r.Scope = idx
+		r.Derived = true
+		r.Plain = true
+		return r, nil
+	}
+	return applyOps(doc, ops, true, idx)
+}
+
 func applyOps(doc *Document, ops []any, settled bool, idx *ScopeIndex) (r *ApplyResult, err error) {
 	if !isShared(doc) {
 		return applyOpsOn(doc, jsonv.Clone(doc).(*jsonv.Object), ops, settled, false, nil)
@@ -1391,7 +1409,7 @@ func applyOps(doc *Document, ops []any, settled bool, idx *ScopeIndex) (r *Apply
 func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIndex) (*ApplyResult, error) {
 	var inverse []any
 	var scope *ScopeIndex
-	derived := false
+	derived, plain := false, false
 	created := []string{}
 	deleted := map[string]bool{}
 	var touched []string
@@ -1464,7 +1482,8 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 			}
 			inverse = append(inv, inverse...)
 			derived = true
-			if d.plain {
+			plain = d.plain
+			if d.plain || (!d.structural && Nodes(draft).Len() == Nodes(doc).Len()) {
 				scope = d.next
 			}
 		} else {
@@ -1498,7 +1517,7 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 	if inverse == nil {
 		inverse = []any{}
 	}
-	res := &ApplyResult{Doc: draft, Inverse: inverse, Created: created, Scope: scope, Derived: derived}
+	res := &ApplyResult{Doc: draft, Inverse: inverse, Created: created, Scope: scope, Derived: derived, Plain: plain}
 	if cow {
 		res.Journal = sealDraft(draft)
 	}

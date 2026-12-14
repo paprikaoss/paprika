@@ -35,9 +35,9 @@ All budget limits live in `packages/e2e/test/perf/budgets.ts`.
 | Doc snapshots on open | 1 | 1 (enforced; was 2) | PAP-A-057 |
 | Wire bytes of the snapshot on open, as % of its JSON | 25% | 9% on the worst case (enforced; was 100%) | PAP-A-070 |
 | Server time per one-prop write (plain node) | 50 ms | 2 to 7 ms over a small document (enforced; was 1.08 s) | PAP-A-060 |
-| Server time per one-prop write on a component master with 1,000 instances | 50 ms | 0.29 to 0.34 s (report-only; was 2.2 s) | PAP-A-060 |
-| Server time to create a frame with 200 children | 50 ms | 31 ms over a small document (report-only; was about 450 ms) | PAP-A-060 |
-| Server time to delete a frame with 200 children | 50 ms | 14 ms over a small document (enforced; was about 430 ms) | PAP-A-060 |
+| Server time per one-prop write on a component master with 1,000 instances | 50 ms | 27 to 35 ms over a small document (enforced; was 0.29 to 0.34 s / 2.2 s) | PAP-A-060 |
+| Server time to create a frame with 200 children | 50 ms | 23 ms over a small document (enforced; was about 450 ms) | PAP-A-060 |
+| Server time to delete a frame with 200 children | 50 ms | 8 to 14 ms over a small document (enforced; was about 430 ms) | PAP-A-060 |
 | Script time in the tab on one incoming write | 50 ms | 7 to 26 ms over a small document (enforced) | PAP-A-068 |
 | p95 frame on scroll, zoom, and pan | 20 ms | 17 ms, met (was 33 to 83 ms) | PAP-A-062 |
 | Panel resize step | 20 ms | 17 ms over a small document, met (was 750 ms) | PAP-A-063 |
@@ -51,7 +51,7 @@ All budget limits live in `packages/e2e/test/perf/budgets.ts`.
 ### Measurement notes
 
 - Snapshot compression (PAP-A-070): `/ws` previously had no permessage-deflate. On the maintainer's real workspace (17,139 nodes), compression cuts the open snapshot from 8.4 MB to 1.25 MB.
-- Component master write with 1,000 instances (PAP-A-060): dropped from 2.2 s to between 0.35 and 0.42 s, then to between 0.29 and 0.34 s once copies kept their place in the node map. The write now sends 384 KB over `/ws` instead of the whole document (5.9 MB). Rebuilding the 1,000 copies and writing their rows accounts for the remaining time.
+- Component master write with 1,000 instances (PAP-A-060): dropped from 2.2 s to 0.29–0.34 s, and now to 27–35 ms (enforced, <= 50 ms budget) by replacing stringify-based `jsonEqual` with structural `jsonv.Equal`, reusing unchanged instance roots and leaf copies, caching parsed leaf copy templates per master edit, journaling only changed copies, keeping `ScopeIndex` across non-structural master edits, and preparing SQLite statements in `writeJournaled`. Plain-node updates stay scoped even in documents with connectors or groups inside components/slots, `RouteConnectors` iterates indexed connectors and skips paint-only edits, and `ApplyRemote` now persists via the journaled write path instead of rewriting every row.
 - Incoming write script time (PAP-A-068): 11 runs on `main` 3502274 measured 7 to 26 ms over the small document, down from about 0.1 s on the old app and 2.5 s before that (when the inspector linted the whole document on the main thread for every version).
 - Agent-created 200-node frame on the heavy page (PAP-A-068): 11 runs on `main` 3502274 finished in 106 to 146 ms, down from 0.7 to 0.97 s on the old app and 25 s before that.
 - Sprite `paint` stroke server time (PAP-A-124): the delta is one cel now, and most of the remaining time is SQLite rewriting the 2.4 MB layer row.

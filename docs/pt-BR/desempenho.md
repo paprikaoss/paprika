@@ -35,9 +35,9 @@ Todos os limites ficam em `packages/e2e/test/perf/budgets.ts`.
 | Snapshots do documento ao abrir | 1 | 1 (exigido; eram 2) | PAP-A-057 |
 | Bytes no fio do snapshot de abertura, em % do JSON | 25% | 9% no pior caso (exigido; era 100%) | PAP-A-070 |
 | Tempo do servidor por escrita de 1 prop (nó comum) | 50 ms | 2 a 7 ms acima de um documento pequeno (exigido; era 1,08 s) | PAP-A-060 |
-| Tempo do servidor por escrita de 1 prop em um componente-mestre com 1.000 instâncias | 50 ms | 0,29 a 0,34 s (só relatório; era 2,2 s) | PAP-A-060 |
-| Tempo do servidor para criar um frame com 200 filhos | 50 ms | 31 ms acima de um documento pequeno (só relatório; era cerca de 450 ms) | PAP-A-060 |
-| Tempo do servidor para apagar um frame com 200 filhos | 50 ms | 14 ms acima de um documento pequeno (exigido; era cerca de 430 ms) | PAP-A-060 |
+| Tempo do servidor por escrita de 1 prop em um componente-mestre com 1.000 instâncias | 50 ms | 27 a 35 ms acima de um documento pequeno (exigido; era 0,29 a 0,34 s / 2,2 s) | PAP-A-060 |
+| Tempo do servidor para criar um frame com 200 filhos | 50 ms | 23 ms acima de um documento pequeno (exigido; era cerca de 450 ms) | PAP-A-060 |
+| Tempo do servidor para apagar um frame com 200 filhos | 50 ms | 8 a 14 ms acima de um documento pequeno (exigido; era cerca de 430 ms) | PAP-A-060 |
 | Tempo de script na aba numa escrita recebida | 50 ms | 7 a 26 ms acima do documento pequeno (exigido) | PAP-A-068 |
 | Quadro p95 em scroll, zoom e pan | 20 ms | 17 ms, cumprido (era 33 a 83 ms) | PAP-A-062 |
 | Passo de redimensionar painel | 20 ms | 17 ms acima do documento pequeno, cumprido (era 750 ms) | PAP-A-063 |
@@ -51,7 +51,7 @@ Todos os limites ficam em `packages/e2e/test/perf/budgets.ts`.
 ### Notas das medições
 
 - Compressão do snapshot (PAP-A-070): o `/ws` antes não tinha permessage-deflate. No workspace real do mantenedor (17.139 nós), a compressão reduz o snapshot de abertura de 8,4 MB para 1,25 MB.
-- Escrita em componente-mestre com 1.000 instâncias (PAP-A-060): caiu de 2,2 s para entre 0,35 e 0,42 s, e depois para entre 0,29 e 0,34 s quando as cópias passaram a manter o lugar no mapa de nós. A mesma escrita agora envia 384 KB pelo `/ws` em vez do documento inteiro (5,9 MB). O tempo restante vai para reconstruir as 1.000 cópias e gravar as linhas delas.
+- Escrita em componente-mestre com 1.000 instâncias (PAP-A-060): caiu de 2,2 s para 0,29–0,34 s, e agora para 27–35 ms (exigido, orçamento <= 50 ms) trocando `jsonEqual` via `Stringify` por `jsonv.Equal` estrutural, reaproveitando raízes e cópias-folha intactas, cacheando o template validado de folhas alteradas por edição do mestre, registrando no journal apenas as cópias alteradas, preservando o `ScopeIndex` em edições não estruturais do mestre e usando statements preparados do SQLite em `writeJournaled`. Edições de nós comuns permanecem escopadas mesmo em documentos com conectores ou grupos dentro de componentes/slots, `RouteConnectors` percorre apenas os conectores indexados e pula edições só de pintura, e `ApplyRemote` passou a persistir pelo caminho de journal em vez de regravar todas as linhas.
 - Tempo de script numa escrita recebida (PAP-A-068): 11 execuções na `main` 3502274 ficaram entre 7 e 26 ms acima do documento pequeno, abaixo de cerca de 0,1 s no app antigo e de 2,5 s antes disso (quando o inspetor rodava o lint do documento inteiro na thread principal a cada versão).
 - Frame de 200 nós criado pelo agente na página pesada (PAP-A-068): 11 execuções na `main` 3502274 levaram de 106 a 146 ms, abaixo dos 0,7 a 0,97 s no app antigo e dos 25 s antes disso.
 - Tempo do servidor num traço `paint` no sprite (PAP-A-124): o delta agora é um cel, e a maior parte do resto é o SQLite regravando a linha de 2,4 MB da camada.

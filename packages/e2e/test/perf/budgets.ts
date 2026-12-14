@@ -64,8 +64,8 @@ export const BUDGETS: Record<string, Budget> = {
     unit: "ms",
     kind: "relative",
     limit: 50,
-    today: "0.29-0.34 s (1,000 instance copies rebuilt and persisted; was 0.35-0.42 s)",
-    enforce: false,
+    today: "27 to 35 ms (reused unchanged copies, cached leaf template, structural jsonv.Equal, prepared SQLite statements; was 0.29-0.34 s)",
+    enforce: true,
     ticket: "PAP-A-060",
   },
   serverCreate200Ms: {
@@ -75,8 +75,8 @@ export const BUDGETS: Record<string, Budget> = {
     unit: "ms",
     kind: "relative",
     limit: 50,
-    today: "31 ms over a small document (report-only)",
-    enforce: false,
+    today: "23 ms over a small document (prepared SQLite statements; was about 450 ms)",
+    enforce: true,
     ticket: "PAP-A-060",
   },
   serverDelete200Ms: {

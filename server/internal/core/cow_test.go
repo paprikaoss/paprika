@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
@@ -319,4 +320,49 @@ func TestScopedConstraintsFollowResizedFrames(t *testing.T) {
 		}
 	}
 	t.Logf("scoped steps %d pin1 %s", scoped, jsonv.Stringify(Nodes(fast.Doc()).Obj("pin1"), ""))
+}
+
+func TestPlainEditsStayScopedWithLaggingComponents(t *testing.T) {
+	// Keep groups and connectors inside components/slots (lagging=true) while removing the unrelated dynamic-hug pinned frame.
+	raw := strings.Replace(opgen.LaggingSeed(), `,"layoutPositioning":"absolute","x":50,"y":5,"constraints":{"horizontal":"right"}`, `,"layoutPositioning":"absolute","x":50,"y":5`, 1)
+	seed := cowSeedDoc(t, raw)
+	if !BuildScopeIndex(seed).lagging {
+		t.Fatal("expected lagging=true for seed with groups/connectors inside components")
+	}
+	fast, slow := NewHistory(seed), NewHistory(seed)
+	slow.legacy = true
+	// Prime settled state on a plain edit first, then verify subsequent plain paint + geometry edits stay scoped.
+	script := []string{
+		`[{"op":"update","id":"r1","props":{"opacity":0.8}}]`,
+		`[{"op":"update","id":"r1","props":{"opacity":0.5}}]`,
+		`[{"op":"update","id":"t1","props":{"text":"scoped-with-lagging"}}]`,
+	}
+	scopedCount, derivedPlain := 0, 0
+	for i, s := range script {
+		v, err := jsonv.Parse([]byte(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, fe := fast.Apply(v.([]any), "a", "l")
+		slow.settled = false
+		_, se := slow.Apply(v.([]any), "a", "l")
+		if fe != nil || se != nil {
+			t.Fatalf("step %d: %v %v", i, fe, se)
+		}
+		if a, b := jsonv.Stringify(fast.Doc(), ""), jsonv.Stringify(slow.Doc(), ""); a != b {
+			t.Fatalf("step %d: documents differ: %s", i, firstDifference(fast.Doc(), slow.Doc()))
+		}
+		if _, ok := fast.LastTouched(); ok {
+			scopedCount++
+		}
+		if d, p := fast.LastDerivedScoped(); d && p {
+			derivedPlain++
+		}
+	}
+	if scopedCount == 0 {
+		t.Fatalf("expected plain paint update to take ApplyScoped even with lagging components/slots")
+	}
+	if derivedPlain == 0 {
+		t.Fatalf("expected plain non-paint update to take scoped plain derived pass even with lagging components/slots")
+	}
 }

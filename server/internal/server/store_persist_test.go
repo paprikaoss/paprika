@@ -300,3 +300,32 @@ func TestPersistedDocumentAndDeltaMatchEveryOp(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyRemoteTakesJournaledPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "remote.db")
+	s, err := OpenStore(path, OpenOptions{Poll: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Apply(parseOps(t, opgen.PlainSeed()), "user", "seed"); err != nil {
+		t.Fatal(err)
+	}
+	before := journaledWrites.Load()
+	res, err := s.ApplyRemote(s.DocID(), "", "peer:ana", "time: ana", func(_ *core.Document) []any {
+		return parseOps(t, `[{"op":"update","id":"r1","props":{"opacity":0.42}}]`)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Ops != 1 || len(res.Failed) != 0 {
+		t.Fatalf("unexpected remote result: %+v", res)
+	}
+	if journaledWrites.Load() == before {
+		t.Fatalf("expected ApplyRemote to use journaled write path")
+	}
+	samePersisted(t, s, 0)
+	if !s.CanUndo() {
+		t.Fatalf("expected existing undo history to be preserved after ApplyRemote")
+	}
+}

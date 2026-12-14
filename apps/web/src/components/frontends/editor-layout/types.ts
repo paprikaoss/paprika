@@ -45,6 +45,8 @@ export type EditorLayoutProps = {
   storageKey?: string;
   /** Incrementing counter that expands the left panel when collapsed (e.g. Ctrl/Cmd+K focusing left-panel search). */
   expandLeftRequest?: number;
+  /** Incrementing counter that expands the right panel when collapsed (e.g. clicking the team chip in the header). */
+  expandRightRequest?: number;
   labels?: { [Side in EditorLayoutSide]?: Partial<EditorLayoutPanelLabels> };
   className?: string;
 };

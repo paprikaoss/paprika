@@ -7,7 +7,7 @@ import { slot } from "@/lib/utils";
 export type ListProps = DistributiveOmit<Extract<ListboxPrimitiveProps<string, false>, { multiple?: false }>, "multiple">;
 
 export function List({ className, ...props }: ListProps) {
-  return <ListboxPrimitive multiple={false} className={slot("flex flex-col gap-0.5 outline-none", className)} {...props} />;
+  return <ListboxPrimitive multiple={false} className={slot("relative flex flex-col gap-0.5 outline-none", className)} {...props} />;
 }
 
 export type ListItemProps = ComponentProps<typeof ListboxItem>;

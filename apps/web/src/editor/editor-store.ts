@@ -46,6 +46,8 @@ export type EditorState = {
   /** Where the WASM renderer stands (the canvas reports it; the zoom bar's renderer menu shows it). */
   rendererStatus: CanvasRendererStatus;
   rightTab: EditorRightTab;
+  /** Counter bumped when an action (e.g. the team chip in the header) asks to expand the right panel if collapsed. */
+  rightExpandSeq: number;
   dialogs: Record<EditorDialog, boolean>;
   /** Layer under the pointer in the layers panel (so the canvas can outline it). */
   hoveredId: string | null;
@@ -104,6 +106,8 @@ export type EditorActions = {
   setRenderer: (renderer: EditorRenderer) => void;
   setRendererStatus: (status: CanvasRendererStatus) => void;
   setRightTab: (tab: EditorRightTab) => void;
+  /** Picks a right-panel tab and expands the right panel if it is collapsed. */
+  openRightTab: (tab: EditorRightTab) => void;
   openDialog: (dialog: EditorDialog) => void;
   closeDialog: (dialog: EditorDialog) => void;
   toggleDialog: (dialog: EditorDialog) => void;
@@ -161,6 +165,7 @@ export function initialEditorState(overrides: Partial<EditorState> = {}): Editor
     renderer: "dom",
     rendererStatus: { backend: "idle", detail: "" },
     rightTab: "properties",
+    rightExpandSeq: 0,
     dialogs: { history: false, pins: false, export: false, import: false, agents: false, fonts: false },
     hoveredId: null,
     pinId: null,
@@ -214,6 +219,7 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
   setRenderer: (renderer) => setState((s) => (s.renderer === renderer ? s : { ...s, renderer })),
   setRendererStatus: (rendererStatus) => setState((s) => (s.rendererStatus.backend === rendererStatus.backend && s.rendererStatus.detail === rendererStatus.detail ? s : { ...s, rendererStatus })),
   setRightTab: (rightTab) => setState((s) => (s.rightTab === rightTab ? s : { ...s, rightTab })),
+  openRightTab: (rightTab) => setState((s) => ({ ...s, rightTab, rightExpandSeq: s.rightExpandSeq + 1 })),
   openDialog: (dialog) => setState((s) => setDialog(s, dialog, true)),
   closeDialog: (dialog) => setState((s) => setDialog(s, dialog, false)),
   toggleDialog: (dialog) => setState((s) => setDialog(s, dialog, !s.dialogs[dialog])),

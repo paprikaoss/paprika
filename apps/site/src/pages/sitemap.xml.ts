@@ -5,7 +5,11 @@ const LANGS: Lang[] = ["en", "pt-BR"];
 
 export function GET({ site }: { site?: URL }) {
   const origin = siteOrigin(site);
-  const groups: Record<Lang, string>[] = [{ en: "index.html", "pt-BR": "pt-BR/index.html" }, ...ENTRIES.filter((e) => e.index).map((e) => e.out)];
+  const groups: Record<Lang, string>[] = [
+    { en: "index.html", "pt-BR": "pt-BR/index.html" },
+    { en: "downloads/index.html", "pt-BR": "pt-BR/downloads/index.html" },
+    ...ENTRIES.filter((e) => e.index).map((e) => e.out),
+  ];
   const urls = groups.flatMap((g) =>
     LANGS.map((lang) => {
       const links = [...LANGS.map((l) => [l, g[l]]), ["x-default", g.en]]

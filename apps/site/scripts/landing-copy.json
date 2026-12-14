@@ -7,6 +7,8 @@
       "href": "link:pt-BR/"
     },
     "docs": "link:docs/",
+    "downloads": "link:downloads/",
+    "downloadsLabel": "Downloads",
     "team": "link:docs/team-sync.html",
     "nav": [
       "Docs",
@@ -511,6 +513,8 @@
       "href": "link:../"
     },
     "docs": "link:../docs/pt-BR/",
+    "downloads": "link:downloads/",
+    "downloadsLabel": "Downloads",
     "team": "link:../docs/pt-BR/sincronizacao-time.html",
     "nav": [
       "Docs",

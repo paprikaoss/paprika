@@ -127,11 +127,23 @@ func TestAgentScopesLimitTools(t *testing.T) {
 	if msg := toolError(viewer.tool("reply_pin", map[string]any{"id": "p1", "text": "oi"})); !strings.Contains(msg, "viewer") {
 		t.Fatalf("viewer legacy reply_pin: %q", msg)
 	}
+	if r := viewer.tool("read_chat", nil); toolError(r) != "" {
+		t.Fatalf("viewer read_chat: %s", r.raw)
+	}
+	if r := viewer.tool("wait_for_chat", map[string]any{"timeoutMs": 0}); toolError(r) != "" {
+		t.Fatalf("viewer wait_for_chat: %s", r.raw)
+	}
+	if msg := toolError(viewer.tool("post_chat", map[string]any{"text": "oi"})); !strings.Contains(msg, "viewer") {
+		t.Fatalf("viewer post_chat: %q", msg)
+	}
 	if msg := toolError(commenter.tool("create_nodes", create)); !strings.Contains(msg, "commenter") {
 		t.Fatalf("commenter write: %q", msg)
 	}
 	if msg := toolError(commenter.tool("act_on_pin", map[string]any{"action": "reply", "id": "p1", "text": "oi"})); strings.Contains(msg, "commenter") {
 		t.Fatalf("commenter must reach act_on_pin: %q", msg)
+	}
+	if r := commenter.tool("post_chat", map[string]any{"text": "oi do commenter"}); toolError(r) != "" {
+		t.Fatalf("commenter must post_chat: %s", r.raw)
 	}
 	if msg := toolError(commenter.tool("reply_pin", map[string]any{"id": "p1", "text": "oi"})); strings.Contains(msg, "commenter") {
 		t.Fatalf("commenter must reach legacy reply_pin: %q", msg)

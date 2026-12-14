@@ -2,13 +2,12 @@
 
 # Roadmap
 
-Where Paprika is going, in three horizons. This page is the short version: every line points to the [backlog](docs/en-US/backlog.md), which holds the scope, the slices and the status. Releases are cut by hand, only with the maintainer's ok, so there are no dates here. Last revised on 2026-12-13. The same items are on the [Paprika roadmap project](https://github.com/users/leonardo-moraes360/projects/1), with a Roadmap view.
+Where Paprika is going, in three horizons. This page is the short version: every line points to the [backlog](docs/en-US/backlog.md), which holds the scope, the slices and the status. Releases are cut by hand, only with the maintainer's ok, so there are no dates here. Last revised on 2026-12-14. The same items are on the [Paprika roadmap project](https://github.com/users/leonardo-moraes360/projects/1), with a Roadmap view.
 
 ## Now: 1.x collaboration and verification (non-breaking)
 
-`v1.2.0` shipped on 2026-12-13 with canvas page and layer search (PAP-A-213), MCP agent ergonomics (PAP-A-214..217), comment composer ergonomics and external references (PAP-A-218), real font metrics beyond Inter (PAP-A-133), workspace fonts and font embedding/outlines across code, SVG, and PDF exports (PAP-A-154..156), and adversarial visual verification (PAP-A-150..152) (see the [changelog](CHANGELOG.md)). Work continues on 1.x-compatible (non-breaking) slices in the [post-1.0 priority order](docs/en-US/backlog.md#priority-order-post-10-2026-12-11):
+`v1.2.0` shipped on 2026-12-13, and motion/micro-interactions (PAP-A-162..164) and chat on the canvas (PAP-A-157..159) landed on `main` (see the [changelog](CHANGELOG.md)). Work continues on 1.x-compatible (non-breaking) slices in the [post-1.0 priority order](docs/en-US/backlog.md#priority-order-post-10-2026-12-11):
 
-- **Chat on the canvas:** a workspace channel shared by people and the agents connected through the MCP; no model or API key inside Paprika (PAP-A-157..159).
 - **Visual verification rounds and canvas report:** track rounds and inspect pass/fail diffs directly in the workspace (PAP-A-153).
 
 ## Next (1.x)

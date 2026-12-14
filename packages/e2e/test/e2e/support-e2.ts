@@ -80,11 +80,12 @@ export async function timedChoose(page: Page): Promise<number> {
 }
 
 /**
- * A screenshot of the canvas's viewport without what floats over it: the bars (tools and zoom), the agents' marks (outline, tag, cursor)
+ * A screenshot of the canvas's viewport without what floats over it: the bars (tools, zoom and chat dock/pill), the agents' marks (outline, tag, cursor)
  * and the build replay's outlines. None of it is the renderer's: the zoom bar's renderer label ("DOM", "WASM · CPU") must differ between the
  * two renderers, and an agent's mark depends on when its last write was. They stay in the layout (`visibility`), so nothing moves.
  */
-export const HIDE_FLOATING = '[role="toolbar"], [data-testid="agent-layer"], [data-testid="build-outlines"] { visibility: hidden !important; }';
+export const HIDE_FLOATING =
+  '[role="toolbar"], [data-chat-trigger], [data-chat-dock], [data-testid="agent-layer"], [data-testid="build-outlines"] { visibility: hidden !important; }';
 
 export const viewportShot = (page: Page) => page.getByTestId("viewport").screenshot({ style: HIDE_FLOATING });
 

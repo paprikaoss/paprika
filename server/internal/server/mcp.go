@@ -3195,6 +3195,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		return r, nil
 	})
 	m.addPinTools(add)
+	m.addChatTools(add)
 	m.addLibraryTools(add)
 	m.addLibraryLoadTools(add)
 	m.addOutsideTools(add)

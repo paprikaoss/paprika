@@ -216,11 +216,11 @@ describe("API: MCP", () => {
         "lint_design", "list_libraries", "list_pins", "list_workspace_ops", "list_workspaces", "load_library",
         "manage_folder", "manage_workspace", "move_nodes",
         "normalize_paths", "outline_stroke",
-        "paint_pixels", "path_info", "pose_rig", "propose_tokens", "publish_library",
-        "reframe_sprite", "release_nodes", "render_screenshot", "repeat_nodes", "resize_image", "reveal_nodes", "round_path_corners",
+        "paint_pixels", "path_info", "pose_rig", "post_chat", "propose_tokens", "publish_library",
+        "read_chat", "reframe_sprite", "release_nodes", "render_screenshot", "repeat_nodes", "resize_image", "reveal_nodes", "round_path_corners",
         "search_components", "search_explore", "set_assets", "set_design_rules", "set_palette", "set_rig", "set_tokens",
         "set_workspace_cover", "step_history",
-        "trace_image", "unload_library", "update_library", "update_nodes", "wait_for_pins",
+        "trace_image", "unload_library", "update_library", "update_nodes", "wait_for_chat", "wait_for_pins",
       ].sort(),
     );
     for (const t of tools) {
@@ -238,7 +238,7 @@ describe("API: MCP", () => {
     expect(annOf("export_sprite")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true });
     expect(annOf("delete_workspace")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
     expect(annOf("unload_library")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
-    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.readOnlyHint).length).toBe(23);
+    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.readOnlyHint).length).toBe(25);
     expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.openWorldHint).length).toBe(16);
     expect(client.getServerVersion()).toEqual(contract.serverInfo);
     expect(client.getInstructions()).toBe(contract.instructions);
@@ -3429,6 +3429,60 @@ describe("API: MCP", () => {
     expect(claimed.content.some((c) => c.type === "image")).toBe(true);
 
     await fetch(`${srv.url}/api/pins/${pin.id}`, { method: "DELETE" });
+  });
+
+  it("workspace chat: HTTP /api/chat and MCP post_chat, read_chat, wait_for_chat (PAP-A-158)", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const created = await call(client, "create_nodes", {
+      nodes: [{ type: "frame", id: "chat-target", name: "Hero Card", width: 320, height: 180 }],
+    });
+    expect(created.isError, textOf(created)).toBeFalsy();
+
+    // Human posts via HTTP citing the node.
+    const postRes = await fetch(`${srv.url}/api/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "Please refine the Hero Card contrast", to: "", nodeIds: ["chat-target"] }),
+    });
+    expect(postRes.status).toBe(201);
+    const { message: humanMsg } = (await postRes.json()) as { message: { id: string; seq: number; nodes?: { id: string; name?: string }[] } };
+    expect(humanMsg.nodes?.[0]?.id).toBe("chat-target");
+    expect(humanMsg.nodes?.[0]?.name).toBe("Hero Card");
+
+    // Agent reads via read_chat.
+    const read = (await call(client, "read_chat", { since: 0, limit: 20 })) as WithStruct;
+    const msgs = read.structuredContent.messages as { id: string; text: string }[];
+    expect(msgs.some((m) => m.id === humanMsg.id)).toBe(true);
+    const revAfterHuman = read.structuredContent.rev as number;
+
+    // Agent replies via post_chat citing the node.
+    const reply = (await call(client, "post_chat", {
+      text: "Updated Hero Card contrast to AAA.",
+      nodeIds: ["chat-target"],
+    })) as WithStruct;
+    const replyMsg = reply.structuredContent.message as { id: string; author: string; to: string; nodes?: { id: string }[] };
+    expect(replyMsg.author).toMatch(/^agent:/);
+    expect(replyMsg.to).toBe("people");
+    expect(replyMsg.nodes?.[0]?.id).toBe("chat-target");
+    const revAfterReply = reply.structuredContent.rev as number;
+    expect(revAfterReply).toBeGreaterThan(revAfterHuman);
+
+    // wait_for_chat wakes when a new human message arrives after revAfterReply.
+    const waiter = call(client, "wait_for_chat", { since: revAfterReply, timeoutMs: 4000 }) as Promise<WithStruct>;
+    await new Promise((r) => setTimeout(r, 120));
+    const followUp = await fetch(`${srv.url}/api/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "Now check mobile spacing", to: "" }),
+    });
+    expect(followUp.status).toBe(201);
+    const woke = await waiter;
+    expect(woke.structuredContent.timedOut).toBe(false);
+    expect((woke.structuredContent.messages as { text: string }[]).some((m) => m.text === "Now check mobile spacing")).toBe(true);
+
+    // HTTP GET /api/chat returns all messages in chronological order.
+    const listed = (await (await fetch(`${srv.url}/api/chat`)).json()) as { messages: { text: string }[] };
+    expect(listed.messages.map((m) => m.text)).toContain("Updated Hero Card contrast to AAA.");
   });
 
   it("radius aceita um valor ou [tl, tr, br, bl] em frame, rect e image", async () => {

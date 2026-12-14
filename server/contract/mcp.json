@@ -13085,6 +13085,368 @@
       }
     },
     {
+      "name": "post_chat",
+      "title": "Post a workspace chat message",
+      "description": "Posts a message to the workspace chat channel as the connected agent (ADR 0025). Defaults to addressing \"people\" (the human/team on the canvas); pass \"agent:<name>\" to address another agent or \"\" for any connected agent. Optionally pass nodeIds (or include Paprika workspace links in text) to attach clickable node citations.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "description": "Message body (plain text, 1 to 4000 characters; may include Paprika node/page links).",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "to": {
+            "description": "Recipient: \"people\" (default for agents), \"\" (any connected agent), \"agent:<name>\", or \"person:<id>\".",
+            "default": "people",
+            "type": "string",
+            "maxLength": 200
+          },
+          "nodeIds": {
+            "description": "Optional node or page IDs (or Paprika node links) in this workspace to cite as clickable chips (max 12).",
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Target workspace ID (defaults to active workspace; does not switch canvas)."
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "seq": { "type": "integer" },
+              "workspaceId": { "type": "string" },
+              "author": { "type": "string" },
+              "to": { "type": "string" },
+              "text": { "type": "string" },
+              "nodeIds": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "name": { "type": "string" },
+                    "type": { "type": "string" },
+                    "pageId": { "type": "string" },
+                    "missing": { "type": "boolean" }
+                  },
+                  "required": ["id"],
+                  "additionalProperties": false
+                }
+              },
+              "links": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "href": { "type": "string" },
+                    "workspaceId": { "type": "string" },
+                    "pageId": { "type": "string" },
+                    "pageName": { "type": "string" },
+                    "nodes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string" },
+                          "type": { "type": "string" },
+                          "name": { "type": "string" }
+                        },
+                        "required": ["id", "type"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "missing": {
+                      "type": "array",
+                      "items": { "type": "string" }
+                    },
+                    "error": { "type": "string" }
+                  },
+                  "required": ["href", "workspaceId", "nodes"],
+                  "additionalProperties": false
+                }
+              },
+              "createdAt": { "type": "integer" },
+              "rev": { "type": "integer" }
+            },
+            "required": ["id", "seq", "workspaceId", "author", "to", "text", "createdAt", "rev"],
+            "additionalProperties": false
+          },
+          "rev": { "type": "integer" }
+        },
+        "required": ["message", "rev"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "read_chat",
+      "title": "Read workspace chat messages",
+      "description": "Reads chronological messages from the workspace chat channel. When since is 0 (default), returns the latest limit messages; when since > 0, returns messages with rev > since. Returns messages, rev (pass to read_chat or wait_for_chat next time), and hasMore.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "since": {
+            "description": "Only return messages with rev greater than since (0 returns the latest page).",
+            "default": 0,
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "description": "Maximum number of messages to return (default 50, max 200).",
+            "default": 50,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "to": {
+            "description": "Filter by recipient: \"all\" (default, full conversation), \"agents\" (for any agent or specifically you), or \"people\".",
+            "default": "all",
+            "type": "string",
+            "enum": [
+              "all",
+              "agents",
+              "people"
+            ]
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Target workspace ID (defaults to active workspace; does not switch canvas)."
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "seq": { "type": "integer" },
+                "workspaceId": { "type": "string" },
+                "author": { "type": "string" },
+                "to": { "type": "string" },
+                "text": { "type": "string" },
+                "nodeIds": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "nodes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": { "type": "string" },
+                      "name": { "type": "string" },
+                      "type": { "type": "string" },
+                      "pageId": { "type": "string" },
+                      "missing": { "type": "boolean" }
+                    },
+                    "required": ["id"],
+                    "additionalProperties": false
+                  }
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "href": { "type": "string" },
+                      "workspaceId": { "type": "string" },
+                      "pageId": { "type": "string" },
+                      "pageName": { "type": "string" },
+                      "nodes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": { "type": "string" },
+                            "type": { "type": "string" },
+                            "name": { "type": "string" }
+                          },
+                          "required": ["id", "type"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "missing": {
+                        "type": "array",
+                        "items": { "type": "string" }
+                      },
+                      "error": { "type": "string" }
+                    },
+                    "required": ["href", "workspaceId", "nodes"],
+                    "additionalProperties": false
+                  }
+                },
+                "createdAt": { "type": "integer" },
+                "rev": { "type": "integer" }
+              },
+              "required": ["id", "seq", "workspaceId", "author", "to", "text", "createdAt", "rev"],
+              "additionalProperties": false
+            }
+          },
+          "rev": { "type": "integer" },
+          "hasMore": { "type": "boolean" }
+        },
+        "required": ["messages", "rev", "hasMore"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "wait_for_chat",
+      "title": "Wait for new workspace chat messages",
+      "description": "Blocks until a new chat message addressed to you (any agent or specifically agent:<name>, never your own messages or messages for people) arrives with rev > since, or timeoutMs passes (default 30000, max 60000). Returns the matching messages, the latest rev to pass next time, and timedOut.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "since": {
+            "description": "rev from read_chat or the previous wait_for_chat; 0 returns existing messages addressed to you immediately.",
+            "default": 0,
+            "type": "integer",
+            "minimum": 0
+          },
+          "timeoutMs": {
+            "description": "How long to wait in milliseconds (default 30000, max 60000).",
+            "default": 30000,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60000
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Target workspace ID (defaults to active workspace; does not switch canvas)."
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "seq": { "type": "integer" },
+                "workspaceId": { "type": "string" },
+                "author": { "type": "string" },
+                "to": { "type": "string" },
+                "text": { "type": "string" },
+                "nodeIds": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "nodes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": { "type": "string" },
+                      "name": { "type": "string" },
+                      "type": { "type": "string" },
+                      "pageId": { "type": "string" },
+                      "missing": { "type": "boolean" }
+                    },
+                    "required": ["id"],
+                    "additionalProperties": false
+                  }
+                },
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "href": { "type": "string" },
+                      "workspaceId": { "type": "string" },
+                      "pageId": { "type": "string" },
+                      "pageName": { "type": "string" },
+                      "nodes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": { "type": "string" },
+                            "type": { "type": "string" },
+                            "name": { "type": "string" }
+                          },
+                          "required": ["id", "type"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "missing": {
+                        "type": "array",
+                        "items": { "type": "string" }
+                      },
+                      "error": { "type": "string" }
+                    },
+                    "required": ["href", "workspaceId", "nodes"],
+                    "additionalProperties": false
+                  }
+                },
+                "createdAt": { "type": "integer" },
+                "rev": { "type": "integer" }
+              },
+              "required": ["id", "seq", "workspaceId", "author", "to", "text", "createdAt", "rev"],
+              "additionalProperties": false
+            }
+          },
+          "rev": { "type": "integer" },
+          "timedOut": { "type": "boolean" }
+        },
+        "required": ["messages", "rev", "timedOut"],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "create_sprite",
       "title": "Create sprite",
       "description": "Creates an editable pixel-art sprite container and its sprite_layer children in one undo step (gridWidth × gridHeight up to 1024, indexed or rgba colorMode, palette, frames, durations, tags, pixelScale).\n\nFor indexed sprites, index 0 is kept transparent unless palette[0] is already transparent. Follow with paint_pixels, get_pixels, set_palette, edit_frames, and export_sprite. Use import_sprite to bring in existing Aseprite files or PNG sprite sheets.",

@@ -583,6 +583,20 @@
       },
       {
         "title": [
+          "ADR 0025: Chat on the canvas",
+          "ADR 0025: Chat no canvas"
+        ],
+        "src": [
+          "docs/en-US/adr/0025-canvas-chat.md",
+          "docs/pt-BR/adr/0025-chat-no-canvas.md"
+        ],
+        "out": [
+          "adr/0025-canvas-chat.html",
+          "adr/0025-chat-no-canvas.html"
+        ]
+      },
+      {
+        "title": [
           "Research: Paper MCP 0.5.19",
           "Pesquisa: MCP do Paper 0.5.19"
         ],

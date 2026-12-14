@@ -331,7 +331,7 @@ func (l *login) handleRevokeAgent(c *gin.Context) {
 	send(c.Writer, http.StatusOK, jsonv.NewObject("agent", a.json(l.now())), "")
 }
 
-var commenterTools = map[string]bool{"act_on_pin": true}
+var commenterTools = map[string]bool{"act_on_pin": true, "post_chat": true}
 
 var conditionalViewerTools = map[string][]string{
 	"render_screenshot": {"path"},

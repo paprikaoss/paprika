@@ -107,6 +107,8 @@ export type ErrorMessage = { type: "error"; reqId?: string; message: string };
 export type PresenceMessage = { type: "presence"; agent: string; actor: string; tool: string; nodes: string[]; pages?: string[]; idle: number; released?: boolean };
 export type TeamMessage = { type: "team"; status: RawTeamStatus };
 export type PinsMessage = { type: "pins"; rev: number };
+export type ChatEventMessage = { type: "chat"; workspaceId: string; rev: number };
+export type ChatActivityMessage = { type: "chat_activity"; workspaceId: string; actor: string; state: "typing" | "idle" };
 export type WorkspaceOpMessage = { type: "workspaceOp"; op: WorkspaceOp };
 export type HelloMessage = { type: "hello"; renderer: RendererMode; pages?: boolean; reqId?: string };
 
@@ -119,6 +121,8 @@ export type ServerMessage =
   | PresenceMessage
   | TeamMessage
   | PinsMessage
+  | ChatEventMessage
+  | ChatActivityMessage
   | WorkspaceOpMessage
   | HelloMessage;
 
@@ -128,7 +132,8 @@ export type ClientMessage =
   /** `since`, `epoch` and `cachedPages`: the version of this workspace the tab already holds, so the server sends only what changed since (PAP-A-073). */
   | { type: "view"; workspaceId?: string; pageId?: string; since?: number; epoch?: number; cachedPages?: string[]; reqId?: string }
   | { type: "page"; pageId?: string; nodeId?: string; reqId?: string }
-  | { type: "hello"; renderer?: RendererMode; pages?: boolean; reqId?: string };
+  | { type: "hello"; renderer?: RendererMode; pages?: boolean; reqId?: string }
+  | { type: "chat_typing"; typing: boolean; workspaceId?: string; reqId?: string };
 
 /** A frame that carries (part of) the document: handled in the batched path, never parsed twice. */
 export const isDocFrame = (raw: string) => raw.startsWith('{"type":"doc"') || raw.startsWith('{"type":"delta"') || raw.startsWith('{"type":"nodes"');

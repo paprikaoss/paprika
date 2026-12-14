@@ -62,13 +62,19 @@ export type LiveState = {
   workspaceNotice: WorkspaceNotice | null;
   /** Last `pins` revision announced by the server (only a notice: pins themselves come from `/api/pins`). */
   pinsRev: number;
+  /** Last `chat` revision announced by the server (only a notice: messages come from `/api/chat`). */
+  chatRev: number;
   /** Pages whose content the document holds (ADR 0008); `null`: the whole document is here. The other pages are stubs until asked for. */
   loadedPages: readonly string[] | null;
   /** Pages asked for with `page` that have not arrived yet. */
   loadingPages: readonly string[];
 };
 
-export type LiveEvent = { type: "workspaceOp"; op: WorkspaceOp } | { type: "pins"; rev: number };
+export type LiveEvent =
+  | { type: "workspaceOp"; op: WorkspaceOp }
+  | { type: "pins"; rev: number }
+  | { type: "chat"; workspaceId: string; rev: number }
+  | { type: "chat_activity"; workspaceId: string; actor: string; state: "typing" | "idle" };
 
 export type LiveActions = {
   /** Resolves with the version when the server acks the ops, rejects with the server's message or `LiveOfflineError`. */
@@ -81,6 +87,8 @@ export type LiveActions = {
   redoStep: (step: number) => Promise<StepResult | undefined>;
   /** Reports which renderer the page uses (`hello`); sent again after every reconnection. */
   setRenderer: (renderer: RendererMode) => void;
+  /** Broadcasts ephemeral typing state to other viewers of the workspace chat. */
+  sendChatTyping: (typing: boolean, workspaceId?: string) => void;
   dismissWorkspaceNotice: () => void;
   clearError: () => void;
   showError: (message: string) => void;
@@ -190,6 +198,7 @@ export function initialLiveState(): LiveState {
     team: undefined,
     workspaceNotice: null,
     pinsRev: 0,
+    chatRev: 0,
     loadedPages: null,
     loadingPages: [],
   };
@@ -515,6 +524,13 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
         set((s) => ({ ...s, pinsRev: message.rev }));
         emit({ type: "pins", rev: message.rev });
         break;
+      case "chat":
+        set((s) => ({ ...s, chatRev: message.rev }));
+        emit({ type: "chat", workspaceId: message.workspaceId, rev: message.rev });
+        break;
+      case "chat_activity":
+        emit({ type: "chat_activity", workspaceId: message.workspaceId, actor: message.actor, state: message.state });
+        break;
       case "presence":
         // Not applied here: a hundred reports in one frame (an agent reading node after node) would be a hundred updates of the store.
         pendingPresence.push({ message, at: now() });
@@ -576,6 +592,10 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
       if (renderer === mode) return;
       renderer = mode;
       reportRenderer();
+    },
+    sendChatTyping: (typing, workspaceId) => {
+      if (!socket.isOpen) return;
+      socket.send({ type: "chat_typing", typing, ...(workspaceId ? { workspaceId } : {}) });
     },
     dismissWorkspaceNotice: () => set((s) => (s.workspaceNotice === null ? s : { ...s, workspaceNotice: null })),
     clearError: () => set((s) => (s.error === null ? s : { ...s, error: null })),

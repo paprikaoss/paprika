@@ -6,14 +6,14 @@ Where Paprika is going, in three horizons. This page is the short version: every
 
 ## Now: 1.x collaboration and verification (non-breaking)
 
-`v1.2.0` shipped on 2026-12-13, and motion/micro-interactions (PAP-A-162..164) and chat on the canvas (PAP-A-157..159) landed on `main` (see the [changelog](CHANGELOG.md)). Work continues on 1.x-compatible (non-breaking) slices in the [post-1.0 priority order](docs/en-US/backlog.md#priority-order-post-10-2026-12-11):
+`v1.2.0` shipped on 2026-12-13, and motion/micro-interactions (PAP-A-162..164), chat on the canvas (PAP-A-157..159), and visual verification rounds + canvas report (PAP-A-153) landed on `main` (see the [changelog](CHANGELOG.md)). Work continues on 1.x-compatible (non-breaking) slices in the [post-1.0 priority order](docs/en-US/backlog.md#priority-order-post-10-2026-12-11):
 
-- **Visual verification rounds and canvas report:** track rounds and inspect pass/fail diffs directly in the workspace (PAP-A-153).
+- **Team mode for the new features:** chat over team sync (PAP-A-160; libraries shipped in PAP-A-149).
+- **Write cost:** what is left of the server write cost that fits within 1.x compatibility (PAP-A-060).
 
 ## Next (1.x)
 
-- **Write cost:** what is left of the server write cost that fits within 1.x compatibility (PAP-A-060).
-- **Team mode for the new features:** chat over team sync (PAP-A-160; libraries shipped in PAP-A-149).
+- **Desktop app and updates:** the Tauri app (ADR 0017, accepted) with bundled sidecars, a signed updater and rollback ([section AH](docs/en-US/backlog.md#ah-desktop-app-with-tauri-2026-12-03), PAP-A-161).
 
 ## Later
 

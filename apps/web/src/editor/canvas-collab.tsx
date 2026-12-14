@@ -7,6 +7,7 @@ import { useLive, useLiveClient, type LiveState } from "@/data/live";
 import { usePins, type ServerPin } from "@/data/queries/pins";
 import type { AppT } from "@/i18n/resources";
 import { useEditor, useEditorStore, type EditorActions, type EditorState } from "./editor-store";
+import { VerifyCanvasSource } from "./regions/verify";
 
 type EditorStore = Store<EditorState, EditorActions>;
 type CollabStore = ReturnType<typeof createCollabStore>;
@@ -142,6 +143,14 @@ export function useCanvasCollab(): { collab: CanvasCollabFeed; source: React.Rea
     store.set({ working: t("app.canvas.collab.working") });
     return startCollab(store, client.store, editor, t);
   }, [store, client, editor, t]);
-  const source = useMemo(() => <PinsSource collab={store} />, [store]);
+  const source = useMemo(
+    () => (
+      <>
+        <PinsSource collab={store} />
+        <VerifyCanvasSource collab={store} />
+      </>
+    ),
+    [store],
+  );
   return { collab: store, source };
 }

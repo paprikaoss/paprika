@@ -45,6 +45,7 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(14, &goose.GoFunc{RunTx: pinReferencesMigration}, nil),
 	goose.NewGoMigration(15, &goose.GoFunc{RunTx: workspaceFontsTable}, nil),
 	goose.NewGoMigration(16, &goose.GoFunc{RunTx: chatMessagesTable}, nil),
+	goose.NewGoMigration(17, &goose.GoFunc{RunTx: verifyReportsTables}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }
@@ -232,6 +233,26 @@ func libraryLoadConflict(ctx context.Context, tx *sql.Tx) error {
 	return addColumns(ctx, tx, []columnAdd{
 		{"library_loads", "on_conflict", `ALTER TABLE library_loads ADD COLUMN on_conflict TEXT NOT NULL DEFAULT ''`},
 	})
+}
+
+func verifyReportsTables(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS verify_reports (
+  doc_id      TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+  report_json TEXT NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  rev         INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS verify_reports_rev ON verify_reports(rev);
+CREATE TABLE IF NOT EXISTS verify_blobs (
+  id         TEXT PRIMARY KEY,
+  doc_id     TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  mime       TEXT NOT NULL,
+  data       BLOB NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS verify_blobs_doc ON verify_blobs(doc_id)`)
+	return err
 }
 
 func addColumns(ctx context.Context, tx *sql.Tx, cols []columnAdd) error {

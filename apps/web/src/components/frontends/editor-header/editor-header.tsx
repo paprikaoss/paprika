@@ -1,4 +1,4 @@
-import { Keyboard, Languages, Library, MapPin, Plug } from "lucide-react";
+import { Keyboard, Languages, Library, MapPin, Plug, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentStack } from "@/components/ui/agent-stack";
@@ -99,6 +99,7 @@ export function EditorHeader({
   pins = 0,
   pinsForYou = 0,
   onPinsClick,
+  verify,
   agents = 0,
   agentsOpen,
   onAgentsClick,
@@ -159,6 +160,33 @@ export function EditorHeader({
         <Chip label={t("frontends.editorHeader.pinsShow", { count: pins })} onClick={onPinsClick}>
           <Pill tone="red" icon={<MapPin />}>
             <Compact full={t("frontends.editorHeader.pinsOpen", { count: pins })} short={pins} />
+          </Pill>
+        </Chip>
+      ) : null}
+      {verify ? (
+        <Chip
+          label={t("frontends.editorHeader.verifyShow", {
+            round: verify.round,
+            max: verify.maxRounds,
+            passed: verify.passed,
+            total: verify.total,
+          })}
+          onClick={verify.onClick}
+        >
+          <Pill
+            tone={verify.ok ? "green" : "red"}
+            icon={verify.ok ? <ShieldCheck /> : <ShieldAlert />}
+            data-verify-header-pill
+          >
+            <Compact
+              full={t("frontends.editorHeader.verify", {
+                round: verify.round,
+                max: verify.maxRounds,
+                passed: verify.passed,
+                total: verify.total,
+              })}
+              short={`${verify.passed}/${verify.total}`}
+            />
           </Pill>
         </Chip>
       ) : null}

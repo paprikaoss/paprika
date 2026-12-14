@@ -99,6 +99,6 @@ export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: Edit
 }
 
 /** Names of the regions (the profiler ids). `agents` (the roster, inside the header) and `team` (the team tab of the right panel) mount only when there are agents or a team; `return` (the "Back to" bar) only when the editor was opened from another workspace. */
-export const editorRegionIds = ["header", "pages", "layers", "stage", "properties", "activity", "history", "pins", "chat", "agents", "team", "notice", "export", "import", "fonts", "return"] as const;
+export const editorRegionIds = ["header", "pages", "layers", "stage", "properties", "activity", "history", "pins", "chat", "verify", "agents", "team", "notice", "export", "import", "fonts", "return"] as const;
 /** The regions that are always mounted once the editor is open. */
 export const alwaysMountedRegionIds = editorRegionIds.filter((id) => id !== "agents" && id !== "team" && id !== "return");

@@ -20,10 +20,19 @@ export type EditorPixelTab = (typeof editorPixelTabs)[number];
 /** `cpu` and `gpu` are the WASM renderer with that backend forced; the old single `wasm` value is read by `renderer-preference`. */
 export type EditorRenderer = "dom" | "cpu" | "gpu";
 
+import type { VerifyOverlayMode } from "@/components/frontends/verify-report";
+
 /** Panels and dialogs that open over the editor. `agents` is the roster popover; the team is a tab of the right panel (`rightTab`), not a dialog. */
-export const editorDialogs = ["history", "pins", "export", "import", "agents", "fonts", "chat", "connectAgent"] as const;
+export const editorDialogs = ["history", "pins", "export", "import", "agents", "fonts", "chat", "connectAgent", "verify"] as const;
 export type EditorDialog = (typeof editorDialogs)[number];
 export type EditorToolbarDock = "top" | "bottom" | "left" | "right";
+export type EditorVerifyView = {
+  round: number | null;
+  layer: VerifyOverlayMode;
+  opacity: number;
+  activeFrameId: string | null;
+  toggledFrames: readonly string[];
+};
 
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 8;
@@ -83,6 +92,8 @@ export type EditorState = {
   leftSearchFocusSeq: number;
   /** Current stage toolbar edge so bottom-center overlays (chat) stay clear when the toolbar is docked at bottom. */
   toolbarDock: EditorToolbarDock;
+  /** Visual verification overlay controls (PAP-A-153). */
+  verifyView: EditorVerifyView;
 };
 
 export type PixelUnlinkAsk = { frame: number; link: number; answer: (ok: boolean) => void };
@@ -148,6 +159,11 @@ export type EditorActions = {
   setLeftSearchQuery: (query: string) => void;
   focusLeftSearch: () => void;
   setToolbarDock: (dock: EditorToolbarDock) => void;
+  setVerifyRound: (round: number | null) => void;
+  setVerifyLayer: (layer: VerifyOverlayMode) => void;
+  setVerifyOpacity: (opacity: number) => void;
+  setVerifyActiveFrame: (frameId: string | null) => void;
+  toggleVerifyFrame: (frameId: string) => void;
 };
 
 type AgentColor = AgentEntry["tone"];
@@ -175,7 +191,7 @@ export function initialEditorState(overrides: EditorStateOverrides = {}): Editor
     rendererStatus: { backend: "idle", detail: "" },
     rightTab: "properties",
     rightExpandSeq: 0,
-    dialogs: { history: false, pins: false, export: false, import: false, agents: false, fonts: false, chat: false, connectAgent: false, ...dialogs },
+    dialogs: { history: false, pins: false, export: false, import: false, agents: false, fonts: false, chat: false, connectAgent: false, verify: false, ...dialogs },
     hoveredId: null,
     pinId: null,
     agentTones: {},
@@ -198,6 +214,7 @@ export function initialEditorState(overrides: EditorStateOverrides = {}): Editor
     leftSearchQuery: "",
     leftSearchFocusSeq: 0,
     toolbarDock: "top",
+    verifyView: { round: null, layer: "diff", opacity: 0.8, activeFrameId: null, toggledFrames: [] },
     ...rest,
   };
 }
@@ -290,6 +307,21 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
   setLeftSearchQuery: (leftSearchQuery) => setState((s) => (s.leftSearchQuery === leftSearchQuery ? s : { ...s, leftSearchQuery })),
   focusLeftSearch: () => setState((s) => ({ ...s, leftSearchFocusSeq: s.leftSearchFocusSeq + 1 })),
   setToolbarDock: (toolbarDock) => setState((s) => (s.toolbarDock === toolbarDock ? s : { ...s, toolbarDock })),
+  setVerifyRound: (round) => setState((s) => (s.verifyView.round === round ? s : { ...s, verifyView: { ...s.verifyView, round, toggledFrames: [] } })),
+  setVerifyLayer: (layer) => setState((s) => (s.verifyView.layer === layer ? s : { ...s, verifyView: { ...s.verifyView, layer, toggledFrames: [] } })),
+  setVerifyOpacity: (opacity) =>
+    setState((s) => {
+      const clamped = Math.min(1, Math.max(0, opacity));
+      return s.verifyView.opacity === clamped ? s : { ...s, verifyView: { ...s.verifyView, opacity: clamped } };
+    }),
+  setVerifyActiveFrame: (activeFrameId) =>
+    setState((s) => (s.verifyView.activeFrameId === activeFrameId ? s : { ...s, verifyView: { ...s.verifyView, activeFrameId } })),
+  toggleVerifyFrame: (frameId) =>
+    setState((s) => {
+      const has = s.verifyView.toggledFrames.includes(frameId);
+      const toggledFrames = has ? s.verifyView.toggledFrames.filter((id) => id !== frameId) : [...s.verifyView.toggledFrames, frameId];
+      return { ...s, verifyView: { ...s.verifyView, activeFrameId: frameId, toggledFrames } };
+    }),
   assignAgentTones: (actors) =>
     setState((s) => {
       const fresh = actors.filter((actor, i) => !(actor in s.agentTones) && actors.indexOf(actor) === i);

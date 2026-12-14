@@ -1,0 +1,20 @@
+Orquestra até 3 rodadas de verificação visual, encadeando o relatório anterior entre rodadas
+e acionando --generator-cmd entre falhas. Após 3 rodadas sem aprovação, encerra com status
+needs_human para decisão de uma pessoa. Aceita --session para continuar uma sessão incremental.
+
+Uso:
+  paprika verify loop MANIFESTO_OU_PASTA [flags]
+
+Opções:
+      --comparator-hash string   Hash sha256 esperado do pacote server/internal/visualdiff
+      --generator-cmd string     Comando shell executado entre rodadas reprovadas (recebe PAPRIKA_VERIFY_ROUND e PAPRIKA_VERIFY_REPORT)
+  -h, --help                     Mostra a ajuda
+      --json                     Imprime a sessão JSON completa em stdout
+      --max-rounds int           Limite de rodadas (1 a 3) (default 3)
+  -o, --out string               Pasta de saída para session.json e round-1..3 (padrão: pasta temporária)
+      --publish string           Publica a sessão e os PNGs de diff no servidor Paprika indicado para exibir no canvas
+      --seed string              Arquivo .paprika.json para semear o servidor efêmero durante a captura
+      --session string           Sessão JSON anterior para continuar na próxima rodada (até 3)
+      --token string             Token bearer opcional para --publish (padrão: PAPRIKA_TOKEN)
+      --url string               URL de um servidor Paprika já em execução para as capturas Playwright
+      --workspace string         Id do workspace a abrir nas capturas e ao publicar

@@ -33,6 +33,22 @@ export type CanvasPin = {
 /** A node an agent is building right now (the replay of what it created, one node at a time). */
 export type CanvasBuildStep = { id: string; tone: AgentColor };
 
+/** One verified board frame drawn over the canvas (PAP-A-153). */
+export type CanvasVerifyOverlay = {
+  frameId: string;
+  pageId: string | null;
+  screen: string;
+  mode: "light" | "dark";
+  ok: boolean;
+  similarity: number;
+  imageUrl: string | null;
+  opacity: number;
+  overlayActive: boolean;
+  layerLabel: string;
+  modeLabel: string;
+  toggleLabel: string;
+};
+
 export type CanvasCollab = {
   agents: readonly CanvasAgent[];
   pins: readonly CanvasPin[];
@@ -43,6 +59,10 @@ export type CanvasCollab = {
   build: readonly CanvasBuildStep[];
   /** The tag of a frame an agent is writing in ("working"). */
   working: string;
+  /** Visual verification overlays anchored to verified board frames (empty when no report is published). */
+  verify: readonly CanvasVerifyOverlay[];
+  /** Called when the person toggles a frame's diff overlay from its canvas badge. */
+  onVerifyToggle?: (frameId: string) => void;
 };
 
 export type CanvasCollabFeed = {
@@ -50,7 +70,7 @@ export type CanvasCollabFeed = {
   subscribe: (listener: () => void) => () => void;
 };
 
-export const emptyCollab = (): CanvasCollab => ({ agents: [], pins: [], pinId: null, pinDraft: null, build: [], working: "" });
+export const emptyCollab = (): CanvasCollab => ({ agents: [], pins: [], pinId: null, pinDraft: null, build: [], working: "", verify: [] });
 
 /** A collab feed that holds its own state: `set` merges a patch and tells the canvas (keep the identity of a part that did not change). */
 export function createCollabStore(initial: Partial<CanvasCollab> = {}): CanvasCollabFeed & { set: (patch: Partial<CanvasCollab>) => void } {

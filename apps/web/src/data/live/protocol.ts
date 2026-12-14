@@ -109,6 +109,7 @@ export type TeamMessage = { type: "team"; status: RawTeamStatus };
 export type PinsMessage = { type: "pins"; rev: number };
 export type ChatEventMessage = { type: "chat"; workspaceId: string; rev: number };
 export type ChatActivityMessage = { type: "chat_activity"; workspaceId: string; actor: string; state: "typing" | "idle" };
+export type VerifyEventMessage = { type: "verify"; workspaceId: string; rev: number };
 export type WorkspaceOpMessage = { type: "workspaceOp"; op: WorkspaceOp };
 export type HelloMessage = { type: "hello"; renderer: RendererMode; pages?: boolean; reqId?: string };
 
@@ -123,6 +124,7 @@ export type ServerMessage =
   | PinsMessage
   | ChatEventMessage
   | ChatActivityMessage
+  | VerifyEventMessage
   | WorkspaceOpMessage
   | HelloMessage;
 

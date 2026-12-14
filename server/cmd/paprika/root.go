@@ -47,23 +47,25 @@ func flagUsages(fs *pflag.FlagSet) string {
 }
 
 type handlers struct {
-	serve      func(serveOptions) error
-	mcp        func(mcpOptions) error
-	importFile func(importOptions) error
-	export     func(exportOptions) error
-	list       func(listOptions) error
-	backup     func(backupOptions) error
-	restore    func(restoreOptions) error
-	exportKey  func(exportKeyOptions) error
-	keyFile    func(keyFileOptions) error
-	libExport  func(libExportOptions) error
-	libImport  func(libImportOptions) error
-	libRotate  func(libRotateOptions) error
-	federation func(federationOptions) error
-	explore    func(exploreOptions) error
-	setupLink  func(setupLinkOptions) error
-	verifyRun  func(verifyRunOptions, io.Writer, io.Writer) error
-	verifyRefs func(verifyRefsOptions, io.Writer, io.Writer) error
+	serve         func(serveOptions) error
+	mcp           func(mcpOptions) error
+	importFile    func(importOptions) error
+	export        func(exportOptions) error
+	list          func(listOptions) error
+	backup        func(backupOptions) error
+	restore       func(restoreOptions) error
+	exportKey     func(exportKeyOptions) error
+	keyFile       func(keyFileOptions) error
+	libExport     func(libExportOptions) error
+	libImport     func(libImportOptions) error
+	libRotate     func(libRotateOptions) error
+	federation    func(federationOptions) error
+	explore       func(exploreOptions) error
+	setupLink     func(setupLinkOptions) error
+	verifyRun     func(verifyRunOptions, io.Writer, io.Writer) error
+	verifyRefs    func(verifyRefsOptions, io.Writer, io.Writer) error
+	verifyLoop    func(verifyLoopOptions, io.Writer, io.Writer) error
+	verifyPublish func(verifyPublishOptions, io.Writer, io.Writer) error
 }
 
 func defaultHandlers() handlers {
@@ -92,6 +94,12 @@ func defaultHandlers() handlers {
 		},
 		verifyRefs: func(o verifyRefsOptions, stdout, stderr io.Writer) error {
 			return runVerifyRefs(o, stdout, stderr, nil)
+		},
+		verifyLoop: func(o verifyLoopOptions, stdout, stderr io.Writer) error {
+			return runVerifyLoop(o, stdout, stderr, nil, nil, nil)
+		},
+		verifyPublish: func(o verifyPublishOptions, stdout, stderr io.Writer) error {
+			return runVerifyPublish(o, stdout, stderr)
 		},
 	}
 }

@@ -102,6 +102,7 @@ These workflows run outside PR gating for post-merge checks, deployments, caches
 | [`docker-cache.yml`](../../.github/workflows/docker-cache.yml) | Push changing files packaged in the Docker image | Writes the Docker layer cache read by the PR job (see [Caches](#caches)). |
 | [`release-image.yml`](../../.github/workflows/release-image.yml) | Pushed `v*` tag or manually | Publishes a signed release container image with its SBOM ([docker.md](docker.md#published-images)). |
 | [`release-desktop.yml`](../../.github/workflows/release-desktop.yml) | PR touching root `package.json` (builds only when its version changes, i.e., the release PR), pushed `v*` tag, or manually | Builds Linux, macOS, and Windows desktop bundles and keeps them as artifacts. Does not gate merges ([release](release.md#the-cut)). |
+| [`visual-verify.yml`](../../.github/workflows/visual-verify.yml) | Manually (`workflow_dispatch`, inputs `manifest`, `max_rounds`, `min_similarity`, optional `publish_url`) | Builds Paprika and `paprika-render`, runs `paprika verify loop` (up to 3 rounds), and uploads `session.json`, `report.json`, captures, and annotated diff PNGs as workflow artifacts ([visual-verification.md](visual-verification.md)). Does not gate merges. |
 
 ## Workflow security
 

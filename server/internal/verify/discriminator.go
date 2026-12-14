@@ -135,6 +135,8 @@ type ScreenReport struct {
 	ReferencePath string             `json:"referencePath,omitempty"`
 	CapturePath   string             `json:"capturePath,omitempty"`
 	DiffPath      string             `json:"diffPath,omitempty"`
+	CaptureURL    string             `json:"captureUrl,omitempty"`
+	DiffURL       string             `json:"diffUrl,omitempty"`
 	OK            bool               `json:"ok"`
 	Similarity    float64            `json:"similarity"`
 	Diff          *visualdiff.Result `json:"diff,omitempty"`

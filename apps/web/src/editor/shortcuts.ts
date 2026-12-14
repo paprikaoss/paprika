@@ -189,6 +189,7 @@ export function useEditorShortcuts() {
           if (dialogs.history) actions.closeDialog("history");
           else if (dialogs.pins) actions.closeDialog("pins");
           else if (dialogs.chat) actions.closeDialog("chat");
+          else if (dialogs.verify) actions.closeDialog("verify");
           else if (editor.state.pixel !== null) {
             event.preventDefault();
             pixels.exit();

@@ -2,6 +2,7 @@
 import Head from "../components/Head.astro";
 import { landingFrames, setupPrompt } from "../lib/landing";
 import { rel } from "../lib/paths";
+import { RELEASE_VERSION } from "../lib/releases";
 import { absoluteUrl, organization, siteOrigin, softwareApplication, website } from "../lib/seo";
 
 interface Props {
@@ -16,7 +17,7 @@ const prompt = setupPrompt(lang);
 const copied = lang === "pt-BR" ? "Copiado" : "Copied";
 const pages: [string, string][] = [["en", "index.html"], ["pt-BR", "pt-BR/index.html"]];
 const origin = siteOrigin(Astro.site);
-const jsonLd = [website(origin, lang), organization(origin), softwareApplication(origin, absoluteUrl(origin, page), lang, description)];
+const jsonLd = [website(origin, lang), organization(origin), softwareApplication(origin, absoluteUrl(origin, page), lang, description, { version: RELEASE_VERSION })];
 ---
 <!doctype html>
 <html lang={lang}>

@@ -1,0 +1,91 @@
+# Scheduled continuous fuzzing for the Go server's native `testing.F` fuzz targets
+# (SVG/HTML/document parsers, Aseprite decoder, raster sniffer, and package content checks).
+# Persists the fuzz corpus across runs via actions/cache and uploads failing inputs as artifacts.
+# Does not gate PR merges. See docs/en-US/ci.md.
+name: Fuzz
+
+on:
+  schedule:
+    - cron: "37 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: Duration per fuzz target (e.g. 30s, 2m)
+        required: false
+        type: string
+        default: "30s"
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: "1.27"
+
+jobs:
+  fuzz:
+    name: Fuzz ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pkg: ./internal/core
+            target: FuzzImportSVG
+          - pkg: ./internal/core
+            target: FuzzImportHTML
+          - pkg: ./internal/core
+            target: FuzzParseDocument
+          - pkg: ./internal/aseprite
+            target: FuzzDecodeAseprite
+          - pkg: ./internal/server
+            target: FuzzSniffRaster
+          - pkg: ./internal/server
+            target: FuzzCheckPackageContent
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+          cache-dependency-path: server/go.sum
+
+      - name: Restore fuzz corpus cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fuzz-corpus
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: |
+            fuzz-corpus-${{ matrix.target }}-
+
+      - name: Run Go fuzzer
+        working-directory: server
+        env:
+          PKG: ${{ matrix.pkg }}
+          TARGET: ${{ matrix.target }}
+          FUZZTIME: ${{ github.event.inputs.fuzztime || '30s' }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$FUZZTIME" | grep -Eq '^[1-9][0-9]*(s|m)$'; then
+            echo "::error::invalid fuzztime '$FUZZTIME' (expected e.g. 30s or 2m)"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/fuzz-corpus"
+          go test -tags nodynamic -run=^$ -fuzz="^${TARGET}$" -fuzztime="$FUZZTIME" \
+            -test.fuzzcachedir="$RUNNER_TEMP/fuzz-corpus" "$PKG"
+
+      - name: Upload failing fuzz corpus
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crash-${{ matrix.target }}
+          path: server/**/testdata/fuzz/**
+          retention-days: 14
+          if-no-files-found: ignore

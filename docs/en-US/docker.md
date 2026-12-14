@@ -247,7 +247,7 @@ Each release is published by [`release-image.yml`](../../.github/workflows/relea
 | Registry | Image |
 | --- | --- |
 | GHCR | `ghcr.io/paprikaoss/paprika` |
-| Docker Hub | `paprikaoss/paprika` (set via the repository variable `DOCKERHUB_IMAGE`) |
+| Docker Hub | `paprikaoss/paprika` (set via the repository variable `DOCKERHUB_IMAGE`; part of the [Docker-Sponsored Open Source Program](https://www.docker.com/community/open-source/application/), exempt from anonymous pull rate limits) |
 
 Every release gets its exact version tag (`0.1.0`). The `<major>.<minor>` (`0.1`), `<major>` (from 1.0 on), and `latest` tags move only when the release is stable and the newest one, so a patch on an older line or a pre-release never moves them.
 

@@ -219,6 +219,11 @@ var clientMessage = z.DiscriminatedUnion("type",
 		z.Field{Name: "nodeId", Schema: z.Optional(z.String().Max(64))},
 		z.Field{Name: "reqId", Schema: z.Optional(z.String())},
 	)),
+	z.Option("chat_typing", z.Object(
+		z.Field{Name: "type", Schema: z.Literal("chat_typing")},
+		z.Field{Name: "typing", Schema: z.Bool()},
+		z.Field{Name: "workspaceId", Schema: z.Optional(z.String().Max(64))},
+	)),
 )
 
 var apiOpsBody = z.Object(
@@ -494,6 +499,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 
 	stopOps := broadcastWorkspaceOps(store, hub)
 	stopPins := broadcastPins(store, hub)
+	stopChat := broadcastChat(store, hub)
 
 	unsubscribePresence := store.Presence.OnPresence(func(p Presence) {
 		hub.broadcast(p.Message())
@@ -689,6 +695,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		send(c.Writer, 200, jsonv.Stringify(store.Doc(), "  ")+"\n", "application/json")
 	})
 	registerPinRoutes(engine, store)
+	registerChatRoutes(engine, store)
 	registerLibraryRoutes(engine, store)
 	community := communityEnv{store: store, team: opts.Team}
 	if lg != nil {
@@ -1274,6 +1281,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		canvasRenderers.CompareAndSwap(renderers, nil)
 		stopOps()
 		stopPins()
+		stopChat()
 		unsubscribe()
 		unsubscribeAside()
 		unsubscribePresence()
@@ -1717,6 +1725,35 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 			}
 			if hasReq {
 				reply(jsonv.NewObject("type", "ack", "reqId", reqID, "version", float64(res.version), "pageId", res.pageID))
+			}
+			continue
+		case "chat_typing":
+			hub.mu.Lock()
+			wsID := msg.Str("workspaceId")
+			if wsID == "" {
+				wsID = hub.view[conn]
+			}
+			if wsID == "" {
+				wsID = store.DocID()
+			}
+			state := "idle"
+			if msg.Bool("typing") {
+				state = "typing"
+			}
+			frame := jsonv.Stringify(jsonv.NewObject("type", "chat_activity", "workspaceId", wsID, "actor", "user", "state", state), "")
+			var others []*outbox
+			for c, ob := range hub.conns {
+				if c == conn {
+					continue
+				}
+				v := hub.view[c]
+				if v == "" || v == wsID {
+					others = append(others, ob)
+				}
+			}
+			hub.mu.Unlock()
+			for _, ob := range others {
+				ob.push(frame)
 			}
 			continue
 		case "ops", "undo", "redo":

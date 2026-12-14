@@ -16,6 +16,7 @@ import { useHistoryActions } from "../use-history-actions";
 import { wasmAvailable } from "../wasm-module";
 import { useActivePageReady } from "../use-active-page";
 import { CanvasRegion } from "./canvas";
+import { ChatRegion } from "./chat";
 import { DesignSystemRegion } from "./design-system";
 import { FollowOverlay } from "./follow";
 import { PixelBarRegion, PixelGuard, PixelPreviewRegion, PixelTimelineRegion, PixelUnlinkRegion } from "./pixel";
@@ -127,6 +128,7 @@ const StageToolbar = memo(function StageToolbar() {
       onHistory={onHistory}
       onImport={onImport}
       onExport={onExport}
+      onDockChange={editor.setToolbarDock}
       storageKey="toolbar.dock"
       shortcuts={false}
     />
@@ -193,6 +195,9 @@ const StageChrome = memo(function StageChrome() {
   return (
     <>
       <StageToolbar />
+      <RegionProfiler id="chat">
+        <ChatRegion />
+      </RegionProfiler>
       <StageZoom />
     </>
   );

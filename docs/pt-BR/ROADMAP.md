@@ -2,13 +2,12 @@
 
 # Roadmap
 
-Para onde o Paprika vai, em três horizontes. Esta página é a versão curta: cada linha aponta para o [backlog](backlog.md), que tem o escopo, as fatias e o status. As releases são feitas à mão, só com o ok do mantenedor, por isso não há datas aqui. Revisto em 2026-12-13. Os mesmos itens estão no [projeto Paprika roadmap](https://github.com/users/leonardo-moraes360/projects/1), com uma vista Roadmap.
+Para onde o Paprika vai, em três horizontes. Esta página é a versão curta: cada linha aponta para o [backlog](backlog.md), que tem o escopo, as fatias e o status. As releases são feitas à mão, só com o ok do mantenedor, por isso não há datas aqui. Revisto em 2026-12-14. Os mesmos itens estão no [projeto Paprika roadmap](https://github.com/users/leonardo-moraes360/projects/1), com uma vista Roadmap.
 
 ## Agora: colaboração e verificação na 1.x (sem breaking change)
 
-A `v1.2.0` saiu em 2026-12-13 com pesquisa de páginas e camadas no canvas (PAP-A-213), ergonomia de agentes no MCP (PAP-A-214..217), compositor de comentários com referências externas (PAP-A-218), métricas reais de fonte além da Inter (PAP-A-133), fontes no workspace e embutimento/contornos em código, SVG e PDF (PAP-A-154..156) e verificação visual adversarial (PAP-A-150..152) (veja o [changelog](CHANGELOG.md)). O trabalho segue em fatias compatíveis com 1.x na [ordem de prioridade pós-1.0](backlog.md#ordem-de-prioridade-pós-10-2026-12-11):
+A `v1.2.0` saiu em 2026-12-13, e movimento/micro-interações (PAP-A-162..164) e chat no canvas (PAP-A-157..159) já entraram na `main` (veja o [changelog](CHANGELOG.md)). O trabalho segue em fatias compatíveis com 1.x na [ordem de prioridade pós-1.0](backlog.md#ordem-de-prioridade-pós-10-2026-12-11):
 
-- **Chat no canvas:** um canal do workspace para pessoas e para os agentes conectados pelo MCP; sem modelo nem chave de API dentro do Paprika (PAP-A-157..159).
 - **Rodadas de verificação visual e relatório no canvas:** acompanhar rodadas e inspecionar diffs de aprovação/reprovação direto no workspace (PAP-A-153).
 
 ## Próximo (1.x)

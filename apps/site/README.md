@@ -14,6 +14,7 @@ pnpm --filter @paprika/site site:preview
 | Path | Source |
 |---|---|
 | `/` and `/pt-BR/` | `design/landing.paprika.json`, a Paprika document drawn over MCP by `scripts/draw-landing.mjs`, rendered by `src/lib/landing.ts` |
+| `/downloads/` and `/pt-BR/downloads/` | desktop direct download cards by OS (`src/layouts/Downloads.astro`, data from `src/lib/releases.ts` and root `package.json`, drawn first by `scripts/draw-downloads.mjs`) |
 | `/docs/` and `/docs/pt-BR/` | the docs home in `src/components/DocPage.astro` |
 | `/docs/*.html` and `/docs/pt-BR/*.html` | the Markdown files listed in `src/docs.config.ts` (`docs/en-US`, `docs/pt-BR`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `server/README*.md`) |
 

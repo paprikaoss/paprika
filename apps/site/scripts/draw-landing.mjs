@@ -83,6 +83,7 @@ const box = (name, w, h, extra = {}) => ({ type: "rect", name, width: w, height:
 const dot = (color, size = 10) => box("Ponto", size, size, { fill: color, radius: size * 0.3 });
 const ICONS = {
   book: { viewBox: [0, 0, 24, 24], d: "M12 5v16 M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z" },
+  download: { viewBox: [0, 0, 24, 24], d: "M12 3v12 M7 10l5 5 5-5 M5 20h14" },
   github: {
     viewBox: [0, 0, 16, 16],
     fill: true,
@@ -172,7 +173,12 @@ function page(c, mobile) {
       { type: "image", name: c.home, src: "$lockup", alt: "Paprika", width: mobile ? 104 : 126, height: mobile ? 26 : 32, fit: "contain" },
       row(
         "Links",
-        [navLink(c.nav[0], c.docs, s.nav, "book"), navLink(c.nav[1], `link:${REPO}`, s.nav, "github"), navLink(c.other.label, c.other.href, s.nav, "globe", mobile ? { visible: false } : {})],
+        [
+          navLink(c.downloadsLabel, c.downloads, s.nav, "download"),
+          navLink(c.nav[0], c.docs, s.nav, "book"),
+          navLink(c.nav[1], `link:${REPO}`, s.nav, "github", mobile ? { visible: false } : {}),
+          navLink(c.other.label, c.other.href, s.nav, "globe", mobile ? { visible: false } : {}),
+        ],
         { gap: mobile ? 18 : 28 },
         { width: "hug" },
       ),
@@ -331,7 +337,7 @@ function page(c, mobile) {
     "Rodapé",
     [
       col("Assinatura", [{ type: "image", name: c.home, src: "$lockup", alt: "Paprika", width: 104, height: 26, fit: "contain" }, T(c.footer, s.small, { color: "$muted", width: mobile ? "fill" : "hug" })], { gap: 12, align: "start" }, { width: mobile ? "fill" : "hug" }),
-      row("Links do rodapé", [navLink("GitHub", `link:${REPO}`, s.small), navLink(c.nav[0], c.docs, s.small), navLink(c.other.label, c.other.href, s.small)], { gap: 20 }, { width: "hug" }),
+      row("Links do rodapé", [navLink(c.downloadsLabel, c.downloads, s.small), navLink("GitHub", `link:${REPO}`, s.small), navLink(c.nav[0], c.docs, s.small), navLink(c.other.label, c.other.href, s.small)], { gap: 20 }, { width: "hug" }),
     ],
     { padding: [36, px, 44, px], justify: "between", gap: 20, align: mobile ? "start" : "end" },
     { stroke: { color: "$line", width: 1 } },

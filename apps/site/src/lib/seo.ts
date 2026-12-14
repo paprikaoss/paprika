@@ -31,7 +31,13 @@ export function organization(origin: string): JsonLd {
   };
 }
 
-export function softwareApplication(origin: string, url: string, lang: string, description: string): JsonLd {
+export function softwareApplication(
+  origin: string,
+  url: string,
+  lang: string,
+  description: string,
+  opts?: { version?: string; downloadUrl?: string },
+): JsonLd {
   return {
     "@type": "SoftwareApplication",
     "@id": `${origin}/#software`,
@@ -44,7 +50,8 @@ export function softwareApplication(origin: string, url: string, lang: string, d
     isAccessibleForFree: true,
     license: `${REPO}/blob/main/LICENSE`,
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-    downloadUrl: REPO,
+    ...(opts?.version ? { softwareVersion: opts.version } : {}),
+    downloadUrl: opts?.downloadUrl ?? `${origin}/${lang === "pt-BR" ? "pt-BR/downloads/" : "downloads/"}`,
     softwareHelp: `${origin}/docs/`,
     image: `${origin}/og/${lang === "pt-BR" ? "pt-BR" : "en"}.png`,
     publisher: { "@id": `${origin}/#organization` },

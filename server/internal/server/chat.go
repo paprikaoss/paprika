@@ -202,6 +202,7 @@ func (s *Store) PostChat(workspaceID string, in NewChatMessage, author string) (
 	}
 	list := []ChatMessage{msg}
 	s.decorateChatMessages(docID, list)
+	s.notifyChat(docID)
 	return list[0], nil
 }
 
@@ -351,4 +352,106 @@ func (s *Store) WaitForChat(ctx context.Context, workspaceID, agent string, sinc
 		case <-time.After(chatWaitPoll):
 		}
 	}
+}
+
+// SyncJSON returns the wire payload for a chat message synced over team mode (PAP-A-160).
+func (m ChatMessage) SyncJSON() string {
+	b, _ := json.Marshal(struct {
+		Author    string   `json:"author"`
+		To        string   `json:"to,omitempty"`
+		Text      string   `json:"text"`
+		NodeIDs   []string `json:"nodeIds,omitempty"`
+		CreatedAt int64    `json:"createdAt"`
+	}{
+		Author:    m.Author,
+		To:        m.To,
+		Text:      m.Text,
+		NodeIDs:   m.NodeIDs,
+		CreatedAt: m.CreatedAt,
+	})
+	return string(b)
+}
+
+// ExportChat returns all chat messages for a workspace in deterministic chronological order.
+func (s *Store) ExportChat(docID string) ([]ChatMessage, error) {
+	rows, err := s.db.Query(`SELECT id, doc_id, seq, author, recipient, text, node_ids, created_at, rev
+		FROM chat_messages WHERE doc_id = ? ORDER BY created_at ASC, id ASC`, docID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ChatMessage{}
+	for rows.Next() {
+		m, err := scanChatMessage(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ChatSyncMap builds the id -> JSON payload map used when sharing a workspace with a team.
+func (s *Store) ChatSyncMap(docID string) map[string]json.RawMessage {
+	out := map[string]json.RawMessage{}
+	list, err := s.ExportChat(docID)
+	if err != nil {
+		return out
+	}
+	for _, m := range list {
+		out[m.ID] = json.RawMessage(m.SyncJSON())
+	}
+	return out
+}
+
+// ApplySyncedChat inserts a verified remote team chat message idempotently without re-firing OnChat.
+func (s *Store) ApplySyncedChat(docID string, msg ChatMessage) error {
+	if msg.ID == "" || docID == "" {
+		return fmt.Errorf("%w: missing id", ErrChatInput)
+	}
+	text := cleanText(msg.Text)
+	if text == "" {
+		return fmt.Errorf("%w: text cannot be blank", ErrChatInput)
+	}
+	if len([]rune(text)) > MaxChatText {
+		return fmt.Errorf("%w: text is longer than %d characters", ErrChatInput, MaxChatText)
+	}
+	if err := ValidPinTo(msg.To); err != nil {
+		return fmt.Errorf("%w: %s", ErrChatInput, strings.TrimPrefix(err.Error(), ErrPinInput.Error()+": "))
+	}
+	author := strings.TrimSpace(msg.Author)
+	if author == "" {
+		author = "user"
+	}
+	var nodeIDs []string
+	for _, id := range msg.NodeIDs {
+		id = strings.TrimSpace(id)
+		if id == "" || slices.Contains(nodeIDs, id) {
+			continue
+		}
+		nodeIDs = append(nodeIDs, id)
+		if len(nodeIDs) >= MaxChatNodeIDs {
+			break
+		}
+	}
+	nodesJSON := "[]"
+	if len(nodeIDs) > 0 {
+		if b, err := json.Marshal(nodeIDs); err == nil {
+			nodesJSON = string(b)
+		}
+	}
+	createdAt := msg.CreatedAt
+	if createdAt <= 0 {
+		createdAt = time.Now().UnixMilli()
+	}
+	_, err := s.db.Exec(`INSERT OR IGNORE INTO chat_messages(id, doc_id, seq, author, recipient, text, node_ids, created_at, rev)
+		VALUES(?, ?,
+			(SELECT COALESCE(MAX(seq), 0) + 1 FROM chat_messages WHERE doc_id = ?),
+			?, ?, ?, ?, ?,
+			(SELECT COALESCE(MAX(rev), 0) + 1 FROM chat_messages))`,
+		msg.ID, docID, docID, author, msg.To, text, nodesJSON, createdAt)
+	return err
 }

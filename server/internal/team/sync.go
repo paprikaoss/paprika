@@ -24,11 +24,12 @@ type syncer struct {
 	stop    bool
 	stopped chan struct{}
 
-	shared   map[string]bool
-	pinSnaps map[string]*pinSnap
-	lastID   string
-	last     *core.Document
-	pushes   atomic.Int64
+	shared    map[string]bool
+	pinSnaps  map[string]*pinSnap
+	chatSnaps map[string]*chatSnap
+	lastID    string
+	last      *core.Document
+	pushes    atomic.Int64
 }
 
 func newSyncer(t *Service) *syncer {
@@ -136,6 +137,8 @@ func (s *syncer) start() {
 	for id := range s.shared {
 		s.pullPinsFromSidecar(id)
 		s.pushPins(id)
+		s.pullChatFromSidecar(id)
+		s.pushChat(id)
 	}
 }
 
@@ -230,6 +233,8 @@ func (s *syncer) onRemote(doc string, rawState json.RawMessage, by []string, pus
 	s.adoptVersions(doc, rawState)
 	s.pullPins(doc, rawState)
 	s.pushPins(doc)
+	s.pullChat(doc, rawState)
+	s.pushChat(doc)
 }
 
 func (s *syncer) applyRemote(doc string, state *core.Document, actor, label string) {
@@ -280,7 +285,7 @@ func (s *syncer) share(doc string) error {
 	if err != nil {
 		return err
 	}
-	state := withPinState(s.t.store, doc, stateOf(d))
+	state := withChatState(s.t.store, doc, withPinState(s.t.store, doc, stateOf(d)))
 	if m, err := s.t.store.SyncMeta(doc); err == nil {
 		state.(map[string]any)["meta"] = metaState(m)
 	}
@@ -294,7 +299,14 @@ func (s *syncer) share(doc string) error {
 		}
 		s.pinSnaps[doc] = snapFrom(exported)
 	}
+	if exported, err := s.t.store.ExportChat(doc); err == nil {
+		if s.chatSnaps == nil {
+			s.chatSnaps = map[string]*chatSnap{}
+		}
+		s.chatSnaps[doc] = chatSnapFrom(exported)
+	}
 	s.pushPins(doc)
+	s.pushChat(doc)
 	s.pushVersions(doc, nil)
 	if doc == s.lastID {
 		s.last = d

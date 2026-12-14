@@ -365,6 +365,20 @@
       },
       {
         "title": [
+          "Code signing policy",
+          "Política de assinatura de código"
+        ],
+        "src": [
+          "docs/en-US/code-signing-policy.md",
+          "docs/pt-BR/politica-assinatura-codigo.md"
+        ],
+        "out": [
+          "code-signing-policy.html",
+          "politica-assinatura-codigo.html"
+        ]
+      },
+      {
+        "title": [
           "Accessibility",
           "Acessibilidade"
         ],

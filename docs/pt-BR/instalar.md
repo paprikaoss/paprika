@@ -96,7 +96,7 @@ O app roda o mesmo servidor em uma janela, com login ligado. Ele guarda os dados
 - Ainda não há atualização automática.
 - Screenshots e exportações raster ainda precisam da imagem Docker ou de um build pelo código-fonte.
 
-Detalhes: [`apps/desktop`](../../apps/desktop/README.pt-BR.md).
+Detalhes: [`apps/desktop`](../../apps/desktop/README.pt-BR.md) · [Política de assinatura de código](politica-assinatura-codigo.md).
 
 ## Bom saber
 

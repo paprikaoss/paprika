@@ -134,6 +134,7 @@ A lista completa de ferramentas e atalhos está em [Usando o canvas](canvas.md).
 - O Paprika só escuta na sua própria máquina (`localhost`) e **não tem login por padrão**. Um login do dono com banco criptografado existe como opção experimental ([primeira configuração com login](docker.md#primeira-configuração-com-login)). Em qualquer caso, não o exponha numa rede em que você não confia.
 - Screenshots e exportação de imagem são desenhados pelo renderizador do próprio Paprika, que a imagem Docker já traz; não precisa de navegador.
 - Achou um problema de segurança? Reporte de forma privada, como explica o [docs/pt-BR/SECURITY.md](SECURITY.md), e não numa issue pública.
+- Assinatura dos builds desktop e garantias de privacidade: [Política de assinatura de código](politica-assinatura-codigo.md).
 - O que funciona com teclado, leitor de tela e movimento reduzido, o que ainda falta e como reportar um problema de acessibilidade: [docs/pt-BR/ACCESSIBILITY.md](ACCESSIBILITY.md).
 
 ## Como contribuir

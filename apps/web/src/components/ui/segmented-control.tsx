@@ -34,7 +34,7 @@ export function SegmentedControl({ className, children, size = "md", stretch = f
           <SegmentedControlIndicator
             className={cn(
               state.value == null && "invisible",
-              "absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-sm border border-field bg-surface transition-[top,left,width,height] duration-200 motion-reduce:transition-none data-[activation-direction=none]:transition-none forced-colors:border-2 forced-colors:border-[Highlight]",
+              "absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-sm border border-field bg-surface transition-[top,left,width,height] duration-(--motion-base) ease-(--motion-ease-standard) motion-reduce:transition-none data-[activation-direction=none]:transition-none forced-colors:border-2 forced-colors:border-[Highlight]",
               indicatorClassName,
             )}
           />
@@ -54,7 +54,7 @@ export function SegmentedControlItem({ className, iconOnly = false, ...props }: 
     <SegmentedControlItemPrimitive
       className={slot(
         cn(
-          "inline-flex h-6 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-transparent text-xs font-medium whitespace-nowrap text-muted transition-colors motion-reduce:transition-none hover:text-fg data-checked:font-semibold data-checked:text-fg data-disabled:cursor-not-allowed data-disabled:text-field data-disabled:hover:text-field [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+          "inline-flex h-6 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-transparent text-xs font-medium whitespace-nowrap text-muted transition-colors duration-(--motion-fast) ease-(--motion-ease-out) motion-reduce:transition-none hover:text-fg data-checked:font-semibold data-checked:text-fg data-disabled:cursor-not-allowed data-disabled:text-field data-disabled:hover:text-field [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
           focusRing,
           iconOnly ? "w-7" : "px-3",
         ),

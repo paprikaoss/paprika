@@ -127,7 +127,7 @@ export function HintLabel({
       <SelectionSize
         data-testid={testId}
         aria-hidden="true"
-        className="absolute left-3.5 -translate-y-1/2"
+        className="absolute left-3.5 -translate-y-1/2 [animation:paprika-fade-in_var(--motion-fast)_var(--motion-ease-out)] motion-reduce:animate-none"
       >
         {children}
       </SelectionSize>

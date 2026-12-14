@@ -19,7 +19,6 @@ Where Paprika is going, in three horizons. This page is the short version: every
 ## Later
 
 - **Desktop app and updates:** the Tauri app (ADR 0017, accepted) with bundled sidecars, a signed updater and rollback ([section AH](docs/en-US/backlog.md#ah-desktop-app-with-tauri-2026-12-03), PAP-A-161).
-- **Motion:** motion tokens and animations in the app interface, with reduced motion respected (PAP-A-162..164).
 - **Everything else marked P3** in the [backlog](docs/en-US/backlog.md): overview leftovers, MCP ergonomics, performance, style, typography and pixel art follow-ups.
 
 ## How this page changes

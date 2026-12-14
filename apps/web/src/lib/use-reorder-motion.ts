@@ -5,9 +5,21 @@ type Snapshot = { tops: Map<string, number>; focused: HTMLElement | null };
 const items = (root: HTMLElement) =>
   root.querySelectorAll<HTMLElement>(":scope > [data-motion-key]");
 
+export const MOTION_SLOW_MS = 220;
+export const MOTION_EASE_STANDARD = "cubic-bezier(0.2, 0, 0, 1)";
+
 const reducedMotion = () =>
   typeof matchMedia === "function" &&
   matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function readDurationMs(el: HTMLElement, token: string, fallback: number): number {
+  if (typeof getComputedStyle !== "function") return fallback;
+  const raw = getComputedStyle(el).getPropertyValue(token).trim();
+  if (!raw) return fallback;
+  const parsed = Number.parseFloat(raw);
+  if (!Number.isFinite(parsed)) return fallback;
+  return raw.endsWith("ms") ? parsed : raw.endsWith("s") ? parsed * 1000 : parsed;
+}
 
 export function useReorderMotion(
   root: RefObject<HTMLElement | null>,
@@ -47,6 +59,8 @@ export function useReorderMotion(
     )
       move.focused.focus();
     if (reducedMotion()) return;
+    const duration = readDurationMs(list, "--motion-slow", MOTION_SLOW_MS);
+    if (duration <= 0) return;
     for (const item of items(list)) {
       const before = move.tops.get(item.dataset.motionKey ?? "");
       if (before === undefined) continue;
@@ -54,13 +68,13 @@ export function useReorderMotion(
       if (Math.abs(delta) >= 1)
         item.animate?.(
           [{ transform: `translateY(${delta}px)` }, { transform: "none" }],
-          { duration: 200, easing: "ease-out" },
+          { duration, easing: MOTION_EASE_STANDARD },
         );
     }
   }, [root, order, scope]);
 }
 
-export function usePlacedOpen(open: boolean, closeMs = 200) {
+export function usePlacedOpen(open: boolean, closeMs = MOTION_SLOW_MS) {
   const [placed, setPlaced] = useState(open);
   useLayoutEffect(() => {
     if (open === placed) return;

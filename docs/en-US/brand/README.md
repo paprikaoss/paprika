@@ -65,3 +65,7 @@ node scripts/brand/trio-pixel-svg.mjs
 The script also copies `favicon.svg` to `apps/web/public/icon.svg`.
 
 [`scripts/brand/draw-concepts.mjs`](../../../scripts/brand/draw-concepts.mjs) draws the concept boards in Paprika. The `proposta-*.png` files are the earlier proposals.
+
+## Motion
+
+Motion tokens (`--motion-*`), transition inventory, canvas micro-interactions, and the `prefers-reduced-motion` policy live in [Motion and micro-interactions](motion.md).

@@ -44,7 +44,7 @@ export function Tooltip({ content, children, side = "top", arrow = true, delay =
         sideOffset={arrow ? 10 : 4}
         arrowPadding={arrowPadding}
         className={slot(
-          `${bodyClasses} transition-opacity duration-150 motion-reduce:transition-none data-ending-style:opacity-0 data-starting-style:opacity-0 data-instant:transition-none`,
+          `${bodyClasses} transition-[opacity,translate] duration-(--motion-fast) ease-(--motion-ease-out) motion-reduce:transition-none data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:data-starting-style:-translate-y-0.5 data-[side=top]:data-starting-style:translate-y-0.5 data-[side=left]:data-starting-style:translate-x-0.5 data-[side=right]:data-starting-style:-translate-x-0.5 data-instant:transition-none`,
           className,
         )}
         {...rest}

@@ -48,11 +48,16 @@ export function SelectionOutline() {
             else nodes.current.delete(id);
           }}
           data-selection-box={id}
-          className="pointer-events-none absolute hidden"
+          className="pointer-events-none absolute hidden [animation:paprika-select-in_var(--motion-fast)_var(--motion-ease-out)] motion-reduce:animate-none"
           style={{ ...SOLID, transformOrigin: "center" }}
         />
       ))}
-      <div ref={group} data-selection-group="" className="pointer-events-none absolute hidden" style={DASHED} />
+      <div
+        ref={group}
+        data-selection-group=""
+        className="pointer-events-none absolute hidden [animation:paprika-select-in_var(--motion-fast)_var(--motion-ease-out)] motion-reduce:animate-none"
+        style={DASHED}
+      />
     </div>
   );
 }

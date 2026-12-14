@@ -5,7 +5,7 @@ import { PropertiesPanelRegion } from "./store";
 
 /** The body slides open and shut over the measured height (`--collapsible-panel-height`: auto once open), and just appears under reduced motion. */
 const panelClassName =
-  "flex h-(--collapsible-panel-height) flex-col gap-2 overflow-hidden ps-3.5 pe-5 pb-3.5 transition-[height] duration-200 ease-out motion-reduce:transition-none data-ending-style:h-0 data-starting-style:h-0 group-data-sized/section:min-h-0 group-data-sized/section:flex-auto group-data-sized/section:overflow-y-auto";
+  "flex h-(--collapsible-panel-height) flex-col gap-2 overflow-hidden ps-3.5 pe-5 pb-3.5 transition-[height] duration-(--motion-slow) ease-(--motion-ease-standard) motion-reduce:transition-none data-ending-style:h-0 data-starting-style:h-0 group-data-sized/section:min-h-0 group-data-sized/section:flex-auto group-data-sized/section:overflow-y-auto";
 
 export type PanelSectionProps = {
   id: string;

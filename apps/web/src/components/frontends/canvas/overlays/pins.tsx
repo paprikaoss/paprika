@@ -88,17 +88,19 @@ export function Pins() {
               style={markEdge(!pin.nodeId, pin.tone ? toneVar[pin.tone] : ACTION)}
             />
             <div ref={entry("badge")} className={badgeShell} style={BADGE_SCALE}>
-              <Pin
-                aria-label={pin.label}
-                aria-pressed={selected === pin.id}
-                number={pin.number}
-                status={pin.status}
-                tone={pin.tone}
-                data-testid="pin-badge"
-                className={`pointer-events-auto ${selected === pin.id ? "outline-2 outline-offset-2 outline-select-brand" : ""}`}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => rt.pinSelect(pin.id)}
-              />
+              <span className="inline-flex [animation:paprika-pin-in_var(--motion-base)_var(--motion-ease-out)] motion-reduce:animate-none">
+                <Pin
+                  aria-label={pin.label}
+                  aria-pressed={selected === pin.id}
+                  number={pin.number}
+                  status={pin.status}
+                  tone={pin.tone}
+                  data-testid="pin-badge"
+                  className={`pointer-events-auto ${selected === pin.id ? "outline-2 outline-offset-2 outline-select-brand" : ""}`}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={() => rt.pinSelect(pin.id)}
+                />
+              </span>
             </div>
           </div>
         );
@@ -130,7 +132,9 @@ export function PinDraft() {
         <div data-testid="pin-draft">
           <div ref={outline} aria-hidden="true" className={`pointer-events-none absolute hidden rounded-md ${draft.nodeId ? "" : "bg-action/10"}`} style={markEdge(!draft.nodeId, ACTION)} />
           <div ref={badge} aria-hidden="true" className={badgeShell} style={BADGE_SCALE}>
-            <PinBadge number={draft.number} />
+            <span className="inline-flex [animation:paprika-pin-in_var(--motion-base)_var(--motion-ease-out)] motion-reduce:animate-none">
+              <PinBadge number={draft.number} />
+            </span>
           </div>
         </div>
       ) : null}

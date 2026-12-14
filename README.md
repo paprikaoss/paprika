@@ -132,6 +132,7 @@ The full list of tools and shortcuts is in [Using the canvas](docs/en-US/canvas.
 - Paprika listens only on your own machine (`localhost`) and has **no login by default**. An owner login with an encrypted database is available as an experimental option ([first setup with login](docs/en-US/docker.md#first-setup-with-login)). Either way, don't expose it to a network you don't trust.
 - Screenshots and image exports are drawn by Paprika's own renderer, which the Docker image already includes; no browser is needed.
 - Found a security problem? Please report it privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
+- Desktop build signing and privacy guarantees: [Code signing policy](docs/en-US/code-signing-policy.md).
 - What works with a keyboard, screen readers and reduced motion, what is still missing, and how to report an accessibility problem: [ACCESSIBILITY.md](ACCESSIBILITY.md).
 
 ## Contributing

@@ -14,7 +14,7 @@ use crate::{
     envelope::{Cert, Envelope},
     keys,
     seal::{Disk, is_sealed},
-    team::{PINS_SUFFIX, VERSIONS_SUFFIX, is_subdoc},
+    team::{CHAT_SUFFIX, PINS_SUFFIX, VERSIONS_SUFFIX, is_subdoc},
 };
 
 const DELETED: &str = "$deleted";
@@ -23,12 +23,17 @@ pub fn pins_doc(doc: &str) -> String {
     format!("{doc}{PINS_SUFFIX}")
 }
 
+pub fn chat_doc(doc: &str) -> String {
+    format!("{doc}{CHAT_SUFFIX}")
+}
+
 pub fn versions_doc(doc: &str) -> String {
     format!("{doc}{VERSIONS_SUFFIX}")
 }
 
 pub fn base_doc(doc: &str) -> &str {
     doc.strip_suffix(PINS_SUFFIX)
+        .or_else(|| doc.strip_suffix(CHAT_SUFFIX))
         .or_else(|| doc.strip_suffix(VERSIONS_SUFFIX))
         .unwrap_or(doc)
 }
@@ -37,9 +42,12 @@ fn log_name(doc: &str) -> String {
     doc.replace('/', ".")
 }
 
-fn split_changes(changes: &[Change]) -> (Vec<Change>, Vec<Change>, Vec<Change>) {
+type SplitChanges = (Vec<Change>, Vec<Change>, Vec<Change>, Vec<Change>);
+
+fn split_changes(changes: &[Change]) -> SplitChanges {
     let mut canvas = Vec::new();
     let mut pins = Vec::new();
+    let mut chat = Vec::new();
     let mut versions = Vec::new();
     for c in changes {
         match c {
@@ -51,11 +59,15 @@ fn split_changes(changes: &[Change]) -> (Vec<Change>, Vec<Change>, Vec<Change>) 
                 id: id.clone(),
                 value: tombstone(value),
             }),
+            Change::Chat { id, value } => chat.push(Change::Chat {
+                id: id.clone(),
+                value: tombstone(value),
+            }),
             Change::Version { .. } => versions.push(c.clone()),
             other => canvas.push(other.clone()),
         }
     }
-    (canvas, pins, versions)
+    (canvas, pins, chat, versions)
 }
 
 fn tombstone(value: &Value) -> Value {
@@ -280,6 +292,16 @@ pub fn state_changes(state: &Value) -> Vec<Change> {
             }
         }
     }
+    if let Some(chat) = state["chat"].as_object() {
+        for (id, v) in chat {
+            if !v.is_null() {
+                out.push(Change::Chat {
+                    id: id.clone(),
+                    value: v.clone(),
+                });
+            }
+        }
+    }
     out
 }
 
@@ -305,6 +327,8 @@ impl DocStore {
                 .unwrap_or_default();
             let id = if let Some(base) = stem.strip_suffix(".pins") {
                 pins_doc(base)
+            } else if let Some(base) = stem.strip_suffix(".chat") {
+                chat_doc(base)
             } else if let Some(base) = stem.strip_suffix(".versions") {
                 versions_doc(base)
             } else {
@@ -368,6 +392,9 @@ impl DocStore {
             overlay(&mut state, "pins", pins);
             overlay(&mut state, "replies", replies);
         }
+        if let Some(c) = self.docs.get(&chat_doc(base)) {
+            overlay(&mut state, "chat", c.crdt.chat_map());
+        }
         if let Some(v) = self.docs.get(&versions_doc(base))
             && let Some(map) = state.as_object_mut()
         {
@@ -388,7 +415,7 @@ impl DocStore {
         if !self.docs.contains_key(&base) {
             bail!("workspace {base} is not shared with the team");
         }
-        let (canvas, pins, versions) = split_changes(changes);
+        let (canvas, pins, chat, versions) = split_changes(changes);
         let mut out = Vec::new();
         if !canvas.is_empty()
             && let Some(env) = self.local_one(&base, author, cert.clone(), &canvas)?
@@ -399,6 +426,13 @@ impl DocStore {
             let p = pins_doc(&base);
             self.docs.entry(p.clone()).or_insert_with(SharedDoc::new);
             if let Some(env) = self.local_one(&p, author, cert.clone(), &pins)? {
+                out.push(env);
+            }
+        }
+        if !chat.is_empty() {
+            let c = chat_doc(&base);
+            self.docs.entry(c.clone()).or_insert_with(SharedDoc::new);
+            if let Some(env) = self.local_one(&c, author, cert.clone(), &chat)? {
                 out.push(env);
             }
         }
@@ -462,12 +496,14 @@ impl DocStore {
             Ok(_) => {
                 self.docs.remove(doc);
                 self.docs.remove(&pins_doc(doc));
+                self.docs.remove(&chat_doc(doc));
                 self.docs.remove(&versions_doc(doc));
                 bail!("nothing to share")
             }
             Err(e) => {
                 self.docs.remove(doc);
                 self.docs.remove(&pins_doc(doc));
+                self.docs.remove(&chat_doc(doc));
                 self.docs.remove(&versions_doc(doc));
                 Err(e)
             }
@@ -753,5 +789,68 @@ mod tests {
         )
         .unwrap();
         assert!(s.state("d1").unwrap()["pins"].get("old").is_none());
+    }
+
+    #[test]
+    fn chat_travels_in_its_own_subdoc_and_respects_roles() {
+        let dir = tempfile::tempdir().unwrap();
+        let ana = SecretKey::from_bytes(&[1; 32]);
+        let carla = SecretKey::from_bytes(&[2; 32]);
+        let dani = SecretKey::from_bytes(&[3; 32]);
+        let mut s = DocStore::open(&Disk::plain(dir.path())).unwrap();
+        let state = json!({"name": "D", "rootIds": [], "nodes": {}});
+        s.share("d1", &ana, None, &state).unwrap();
+        let msg = json!({"author": "user", "to": "", "text": "Alinhar o cabeçalho", "nodeIds": ["login"], "createdAt": 1700000000000_i64});
+        let envs = s
+            .local(
+                "d1",
+                &carla,
+                None,
+                &[Change::Chat {
+                    id: "c1".into(),
+                    value: msg.clone(),
+                }],
+            )
+            .unwrap();
+        assert_eq!(envs.len(), 1);
+        assert_eq!(envs[0].doc, "d1/chat");
+        assert_eq!(s.state("d1").unwrap()["chat"]["c1"], msg);
+
+        let s2 = DocStore::open(&Disk::plain(dir.path())).unwrap();
+        assert_eq!(
+            s2.state("d1").unwrap()["chat"]["c1"]["text"],
+            "Alinhar o cabeçalho"
+        );
+        assert!(check_doc_id("d1/chat").is_ok());
+        assert!(s.share("d2/chat", &ana, None, &state).is_err());
+
+        assert!(crate::team::Role::Admin.writes("d1/chat"));
+        assert!(crate::team::Role::Editor.writes("d1/chat"));
+        assert!(crate::team::Role::Commenter.writes("d1/chat"));
+        assert!(!crate::team::Role::Viewer.writes("d1/chat"));
+
+        // Receiving peer enforces role on signed chat envelopes.
+        let rx_dir = tempfile::tempdir().unwrap();
+        let mut rx = DocStore::open(&Disk::plain(rx_dir.path())).unwrap();
+        assert!(
+            rx.accept(&envs[0], |_, e| crate::team::Role::Commenter.writes(&e.doc))
+                .is_ok()
+        );
+        let viewer_envs = s
+            .local(
+                "d1",
+                &dani,
+                None,
+                &[Change::Chat {
+                    id: "c2".into(),
+                    value: json!({"author": "user", "to": "", "text": "bloqueado", "createdAt": 1700000001000_i64}),
+                }],
+            )
+            .unwrap();
+        assert!(
+            rx.accept(&viewer_envs[0], |_, e| crate::team::Role::Viewer
+                .writes(&e.doc))
+                .is_err()
+        );
     }
 }

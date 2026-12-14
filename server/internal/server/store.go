@@ -1037,33 +1037,34 @@ var ErrReadOnly = errors.New("read only")
 type WriteGuard func(docID, actor string, comment bool) error
 
 type Store struct {
-	guardMu      sync.RWMutex
-	guard        WriteGuard
-	mu           sync.Mutex
-	db           *sql.DB
-	path         string
-	docID        string
-	history      *core.History
-	version      int64
-	aside        map[string]*wsLive
-	dataVersion  int64
-	listeners    map[int]func(ChangeEvent)
-	asideLis     map[int]func(AsideEvent)
-	pinListeners map[int]func(string)
-	pubListeners map[int]func(string)
-	nextID       int
-	errHandler   func(error)
-	stop         chan struct{}
-	stopOnce     sync.Once
-	watchDone    chan struct{}
-	deleteMu     sync.Mutex
-	Presence     *PresenceHub
-	deleteGrants map[string]deleteGrant
-	compare      compareMemory
-	invalidMu    sync.Mutex
-	invalid      map[string]string
-	libCache     libraryCache
-	outside      Outside
+	guardMu       sync.RWMutex
+	guard         WriteGuard
+	mu            sync.Mutex
+	db            *sql.DB
+	path          string
+	docID         string
+	history       *core.History
+	version       int64
+	aside         map[string]*wsLive
+	dataVersion   int64
+	listeners     map[int]func(ChangeEvent)
+	asideLis      map[int]func(AsideEvent)
+	pinListeners  map[int]func(string)
+	chatListeners map[int]func(string)
+	pubListeners  map[int]func(string)
+	nextID        int
+	errHandler    func(error)
+	stop          chan struct{}
+	stopOnce      sync.Once
+	watchDone     chan struct{}
+	deleteMu      sync.Mutex
+	Presence      *PresenceHub
+	deleteGrants  map[string]deleteGrant
+	compare       compareMemory
+	invalidMu     sync.Mutex
+	invalid       map[string]string
+	libCache      libraryCache
+	outside       Outside
 }
 
 type OpenOptions struct {
@@ -1079,7 +1080,7 @@ func OpenStore(path string, opts OpenOptions) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: db, path: path, listeners: map[int]func(ChangeEvent){}, pinListeners: map[int]func(string){}, stop: make(chan struct{}), Presence: NewPresenceHub(nil)}
+	s := &Store{db: db, path: path, listeners: map[int]func(ChangeEvent){}, pinListeners: map[int]func(string){}, chatListeners: map[int]func(string){}, stop: make(chan struct{}), Presence: NewPresenceHub(nil)}
 	id := opts.DocID
 	if id != "" {
 		if err := s.load(id); err != nil {
@@ -1227,6 +1228,22 @@ func (s *Store) OnPins(fn func(docID string)) func() {
 	}
 }
 
+func (s *Store) OnChat(fn func(docID string)) func() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.chatListeners == nil {
+		s.chatListeners = map[int]func(string){}
+	}
+	id := s.nextID
+	s.nextID++
+	s.chatListeners[id] = fn
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.chatListeners, id)
+	}
+}
+
 // OnLibraryPublish calls fn with the library's id after each version published here (team sync sends it on).
 func (s *Store) OnLibraryPublish(fn func(libraryID string)) func() {
 	s.mu.Lock()
@@ -1260,6 +1277,18 @@ func (s *Store) notifyPins(docID string) {
 	s.mu.Lock()
 	ls := make([]func(string), 0, len(s.pinListeners))
 	for _, fn := range s.pinListeners {
+		ls = append(ls, fn)
+	}
+	s.mu.Unlock()
+	for _, fn := range ls {
+		fn(docID)
+	}
+}
+
+func (s *Store) notifyChat(docID string) {
+	s.mu.Lock()
+	ls := make([]func(string), 0, len(s.chatListeners))
+	for _, fn := range s.chatListeners {
 		ls = append(ls, fn)
 	}
 	s.mu.Unlock()

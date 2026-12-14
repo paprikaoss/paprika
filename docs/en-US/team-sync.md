@@ -59,7 +59,7 @@ When the server runs with `--team`, the top bar displays a status chip showing t
 
 Every member holds one of four roles ([ADR 0018](adr/0018-team-roles.md)): `admin`, `editor`, `commenter`, or `viewer`. Every peer checks the sender's role when accepting an envelope, so permissions are enforced at the protocol level across the team.
 
-| Role | Writes canvas document | Writes `<doc>/pins` | Invites, removes, changes roles |
+| Role | Writes canvas document | Writes `<doc>/pins` & `<doc>/chat` | Invites, removes, changes roles |
 | --- | --- | --- | --- |
 | `admin` | yes | yes | yes |
 | `editor` | yes | yes | no |
@@ -68,19 +68,19 @@ Every member holds one of four roles ([ADR 0018](adr/0018-team-roles.md)): `admi
 
 ### Enforcement and document splits
 
-The local Go server rejects disallowed writes before they reach the sidecar. A viewer's instance blocks every write to a shared workspace, and a commenter's instance blocks every write except comments. HTTP endpoints (`/api/ops`, workspace rename, and pin routes) respond with `403`, while MCP and WebSocket return an error naming the current role and directing the user to ask an admin. Unshared local workspaces stay writable. Even with this early local check, verification on receiving peers remains the authoritative rule.
+The local Go server rejects disallowed writes before they reach the sidecar. A viewer's instance blocks every write to a shared workspace, and a commenter's instance blocks every write except comments and chat messages. HTTP endpoints (`/api/ops`, workspace rename, pin routes, and `/api/chat`) respond with `403`, while MCP and WebSocket return an error naming the current role and directing the user to ask an admin. Unshared local workspaces stay writable. Even with this early local check, verification on receiving peers remains the authoritative rule.
 
 Publishing a version of a shared library (`publish_library`, `POST /api/libraries/<id>/publish`) runs the same write check as a canvas edit: viewers and commenters receive HTTP `403`, and agents are checked against their cap. A dry run (`dryRun`) performs a read only (`PAP-A-149`).
 
-Pins are stored in a separate Loro document so commenters can write comments without write access to the canvas:
+Pins and workspace chat messages are stored in separate Loro subdocuments so commenters can comment and chat without write access to the canvas (`PAP-A-160`):
 
-- The sidecar splits each incoming change set, routing `pin` and `reply` operations to `<doc>/pins` (log file `<doc>.pins.log`) and all other changes to the canvas document.
-- A deleted pin or reply is written as `{"$deleted": true}` so the deletion wins over older values.
-- The `state` and `remote` payloads overlay `<doc>/pins` onto the canvas document so the Go server still works with one combined state.
+- The sidecar splits each incoming change set, routing `pin` and `reply` operations to `<doc>/pins` (log file `<doc>.pins.log`), `chat` messages to `<doc>/chat` (log file `<doc>.chat.log`), and all other changes to the canvas document.
+- A deleted pin, reply, or chat entry is written as `{"$deleted": true}` so the deletion wins over older values.
+- The `state` and `remote` payloads overlay `<doc>/pins` and `<doc>/chat` onto the canvas document so the Go server still works with one combined state.
 - Pins written before this split remain in the canvas document and stay visible until edited; any new edit lands in `<doc>/pins`, with no separate migration commit.
-- `docs`, `status`, and `share` never list or accept a `/pins` document id.
+- `docs`, `status`, and `share` never list or accept a `/pins` or `/chat` document id.
 
-The canvas document accepts envelopes from `editor` and `admin` members, while `<doc>/pins` also accepts `commenter` members. A peer drops any disallowed envelope and counts it under `rejected` with the reason `may not write <doc>`.
+The canvas document accepts envelopes from `editor` and `admin` members, while `<doc>/pins` and `<doc>/chat` also accept `commenter` members (including agents capped at `commenter` via their member-signed certificate). A peer drops any disallowed envelope and counts it under `rejected` with the reason `may not write <doc>`.
 
 ### Role records in the team file
 

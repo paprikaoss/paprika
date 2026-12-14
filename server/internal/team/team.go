@@ -31,6 +31,7 @@ type Service struct {
 	stopPres  func()
 	stopDocs  func()
 	stopPins  func()
+	stopChat  func()
 	stopPubs  func()
 	sync      *syncer
 	access    access
@@ -102,6 +103,7 @@ func (t *Service) Begin(ctx context.Context) error {
 	t.sync.enqueue(t.sync.start)
 	stopDocs := store.OnChange(func(ev server.ChangeEvent) { t.sync.enqueue(func() { t.sync.onChange(ev) }) })
 	stopPins := store.OnPins(func(docID string) { t.sync.enqueue(func() { t.sync.pushPins(docID) }) })
+	stopChat := store.OnChat(func(docID string) { t.sync.enqueue(func() { t.sync.pushChat(docID) }) })
 	stopPubs := store.OnLibraryPublish(func(id string) { t.sync.enqueue(func() { t.sync.pushVersions(id, nil) }) })
 	stopPres := store.Presence.OnPresence(func(p server.Presence) {
 		if strings.HasPrefix(p.Agent, "peer:") {
@@ -118,6 +120,7 @@ func (t *Service) Begin(ctx context.Context) error {
 	t.mu.Lock()
 	t.stopDocs = stopDocs
 	t.stopPins = stopPins
+	t.stopChat = stopChat
 	t.stopPubs = stopPubs
 	t.stopPres = stopPres
 	t.mu.Unlock()
@@ -188,8 +191,8 @@ func (t *Service) keepNextKey(res json.RawMessage) (json.RawMessage, error) {
 
 func (t *Service) Close() {
 	t.mu.Lock()
-	stopPres, stopDocs, stopPubs, stopPins := t.stopPres, t.stopDocs, t.stopPubs, t.stopPins
-	t.stopPres, t.stopDocs, t.stopPubs, t.stopPins = nil, nil, nil, nil
+	stopPres, stopDocs, stopPubs, stopPins, stopChat := t.stopPres, t.stopDocs, t.stopPubs, t.stopPins, t.stopChat
+	t.stopPres, t.stopDocs, t.stopPubs, t.stopPins, t.stopChat = nil, nil, nil, nil, nil
 	t.mu.Unlock()
 	if stopPres != nil {
 		stopPres()
@@ -202,6 +205,9 @@ func (t *Service) Close() {
 	}
 	if stopPins != nil {
 		stopPins()
+	}
+	if stopChat != nil {
+		stopChat()
 	}
 	t.store.SetWriteGuard(nil)
 	t.sync.flush()

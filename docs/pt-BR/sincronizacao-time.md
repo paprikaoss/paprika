@@ -59,28 +59,28 @@ Quando o servidor roda com `--team`, a barra superior exibe um chip com o pior e
 
 Cada membro tem um de quatro papéis ([ADR 0018](adr/0018-papeis-no-time.md)): `admin`, `editor`, `comentarista` (`commenter`) ou `leitor` (`viewer`). Todo peer verifica o papel do remetente ao aceitar um envelope, então as permissões valem no nível do protocolo em todo o time.
 
-| Papel | Escreve o documento do canvas | Escreve `<doc>/pins` | Convida, remove, muda papéis |
+| Papel | Escreve o documento do canvas | Escreve `<doc>/pins` e `<doc>/chat` | Convida, remove, muda papéis |
 | --- | --- | --- | --- |
 | `admin` | sim | sim | sim |
 | `editor` | sim | sim | não |
 | `comentarista` | não | sim | não |
 | `leitor` | não | não | não |
 
-### Aplicação das regras e separação dos apontamentos
+### Aplicação das regras e separação dos apontamentos e chat
 
-O servidor Go local recusa escritas proibidas antes de qualquer dado chegar ao sidecar. A instância de um leitor bloqueia toda escrita em workspaces compartilhados, e a de um comentarista bloqueia toda escrita fora de comentários. As rotas HTTP (`/api/ops`, renomear workspace e rotas de apontamentos) respondem com `403`, enquanto MCP e WebSocket devolvem um erro que informa o papel atual e orienta a falar com um admin. Workspaces locais não compartilhados continuam editáveis. Mesmo com essa recusa antecipada, a verificação feita pelos peers receptores continua sendo a regra definitiva.
+O servidor Go local recusa escritas proibidas antes de qualquer dado chegar ao sidecar. A instância de um leitor bloqueia toda escrita em workspaces compartilhados, e a de um comentarista bloqueia toda escrita fora de comentários e mensagens de chat. As rotas HTTP (`/api/ops`, renomear workspace, rotas de apontamentos e `/api/chat`) respondem com `403`, enquanto MCP e WebSocket devolvem um erro que informa o papel atual e orienta a falar com um admin. Workspaces locais não compartilhados continuam editáveis. Mesmo com essa recusa antecipada, a verificação feita pelos peers receptores continua sendo a regra definitiva.
 
 Publicar uma versão de biblioteca compartilhada (`publish_library`, `POST /api/libraries/<id>/publish`) passa pela mesma checagem de escrita de uma edição no canvas: leitores e comentaristas recebem HTTP `403`, e agentes são conferidos pelo seu teto. A simulação (`dryRun`) faz apenas leitura (`PAP-A-149`).
 
-Os apontamentos (pins) ficam em um documento Loro separado para que comentaristas possam comentar sem permissão de escrita no canvas:
+Os apontamentos (pins) e as mensagens de chat do workspace ficam em subdocumentos Loro separados para que comentaristas possam comentar e conversar sem permissão de escrita no canvas (`PAP-A-160`):
 
-- O sidecar divide cada conjunto de mudanças, enviando operações `pin` e `reply` para `<doc>/pins` (arquivo de log `<doc>.pins.log`) e o restante para o documento do canvas.
-- Um apontamento ou resposta removido é salvo como `{"$deleted": true}` para vencer valores mais antigos.
-- Os payloads `state` e `remote` sobrepõem `<doc>/pins` ao documento do canvas, então o servidor Go continua enxergando um estado unificado.
+- O sidecar divide cada conjunto de mudanças, enviando operações `pin` e `reply` para `<doc>/pins` (arquivo de log `<doc>.pins.log`), mensagens `chat` para `<doc>/chat` (arquivo de log `<doc>.chat.log`) e o restante para o documento do canvas.
+- Um apontamento, resposta ou entrada de chat removido é salvo como `{"$deleted": true}` para vencer valores mais antigos.
+- Os payloads `state` e `remote` sobrepõem `<doc>/pins` e `<doc>/chat` ao documento do canvas, então o servidor Go continua enxergando um estado unificado.
 - Apontamentos gravados antes dessa divisão continuam no documento do canvas e seguem visíveis até serem alterados; quando isso acontece, a mudança vai para `<doc>/pins`, sem commit de migração separado.
-- `docs`, `status` e `share` nunca listam nem aceitam um id com sufixo `/pins`.
+- `docs`, `status` e `share` nunca listam nem aceitam um id com sufixo `/pins` ou `/chat`.
 
-O documento do canvas aceita envelopes de `editor` e `admin`, enquanto `<doc>/pins` também aceita `comentarista`. Qualquer envelope proibido é descartado pelo peer e contabilizado em `rejected` com o motivo `may not write <doc>`.
+O documento do canvas aceita envelopes de `editor` e `admin`, enquanto `<doc>/pins` e `<doc>/chat` também aceitam `comentarista` (incluindo agentes limitados a `commenter` pelo certificado assinado pelo membro). Qualquer envelope proibido é descartado pelo peer e contabilizado em `rejected` com o motivo `may not write <doc>`.
 
 ### Registros de papéis no arquivo de time
 

@@ -48,6 +48,10 @@ pub enum Change {
         id: String,
         value: Value,
     },
+    Chat {
+        id: String,
+        value: Value,
+    },
     Version {
         key: String,
         value: Value,
@@ -209,6 +213,7 @@ impl Crdt {
                 Change::Reply { id, value } => {
                     write_json_map(&self.doc.get_map("replies"), id, value)?
                 }
+                Change::Chat { id, value } => write_json_map(&self.doc.get_map("chat"), id, value)?,
                 Change::Version { key, value } => {
                     if value.is_null() {
                         bail!("a published version cannot be removed");
@@ -240,6 +245,10 @@ impl Crdt {
         )
     }
 
+    pub fn chat_map(&self) -> Map<String, Value> {
+        json_map(&self.doc.get_map("chat"))
+    }
+
     pub fn version_map(&self) -> Map<String, Value> {
         json_map(&self.doc.get_map("versions"))
     }
@@ -265,8 +274,9 @@ impl Crdt {
         let name = map_raw_str(&self.doc.get_map("doc"), "name").unwrap_or_default();
         let pins = json_map(&self.doc.get_map("pins"));
         let replies = json_map(&self.doc.get_map("replies"));
+        let chat = json_map(&self.doc.get_map("chat"));
         let meta = json_map(&self.doc.get_map("meta"));
-        json!({"name": name, "meta": meta, "rootIds": roots, "nodes": nodes, "tokens": tokens, "modes": modes, "pins": pins, "replies": replies})
+        json!({"name": name, "meta": meta, "rootIds": roots, "nodes": nodes, "tokens": tokens, "modes": modes, "pins": pins, "replies": replies, "chat": chat})
     }
 
     fn walk(

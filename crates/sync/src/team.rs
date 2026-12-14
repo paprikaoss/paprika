@@ -49,7 +49,7 @@ impl Role {
     pub fn writes(self, doc: &str) -> bool {
         match self {
             Role::Admin | Role::Editor => true,
-            Role::Commenter => doc.ends_with(PINS_SUFFIX),
+            Role::Commenter => doc.ends_with(PINS_SUFFIX) || doc.ends_with(CHAT_SUFFIX),
             Role::Viewer => false,
         }
     }
@@ -57,10 +57,12 @@ impl Role {
 
 pub const PINS_SUFFIX: &str = "/pins";
 
+pub const CHAT_SUFFIX: &str = "/chat";
+
 pub const VERSIONS_SUFFIX: &str = "/versions";
 
 pub fn is_subdoc(doc: &str) -> bool {
-    doc.ends_with(PINS_SUFFIX) || doc.ends_with(VERSIONS_SUFFIX)
+    doc.ends_with(PINS_SUFFIX) || doc.ends_with(CHAT_SUFFIX) || doc.ends_with(VERSIONS_SUFFIX)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1307,9 +1309,11 @@ mod tests {
         assert_eq!(r.role(&ana.public()), Some(Role::Admin));
         let at = |k: &SecretKey, doc: &str| r.accepts(&k.public(), doc, &k.public().to_string(), 1);
         assert!(at(&bruno, "d"));
+        assert!(at(&bruno, "d/chat"));
         assert!(!at(&carla, "d"));
         assert!(at(&carla, "d/pins"));
-        assert!(!at(&dani, "d") && !at(&dani, "d/pins"));
+        assert!(at(&carla, "d/chat"));
+        assert!(!at(&dani, "d") && !at(&dani, "d/pins") && !at(&dani, "d/chat"));
         assert!(
             t.set_role(&bruno, &carla.public(), Role::Editor, Upto::new())
                 .is_err(),

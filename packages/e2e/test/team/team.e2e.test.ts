@@ -131,4 +131,33 @@ describe.skipIf(!enabled)("E2E: team mode between two browsers", () => {
     expect(ana.errors).toEqual([]);
     expect(bruno.errors).toEqual([]);
   }, 90_000);
+
+  it("chat messages sync both ways between two browsers in team mode (PAP-A-160)", async () => {
+    // Ana opens chat, cites the login frame, and sends a message.
+    await ana.page.locator("[data-chat-trigger]").click();
+    const anaDock = ana.page.locator("[data-chat-dock]");
+    await anaDock.waitFor({ state: "visible" });
+    await ana.page.locator('[data-layer-id="login"]').click();
+    await ana.page.locator("[data-chat-cite]").click();
+    const anaInput = anaDock.getByRole("textbox");
+    await anaInput.fill("Oi Bruno, revisa o login!");
+    await anaInput.press("Enter");
+    await expect.poll(() => anaDock.getByText("Oi Bruno, revisa o login!").count(), { timeout: 10_000 }).toBe(1);
+
+    // Bruno opens chat and receives Ana's message live with its node citation chip.
+    await bruno.page.locator("[data-chat-trigger]").click();
+    const brunoDock = bruno.page.locator("[data-chat-dock]");
+    await brunoDock.waitFor({ state: "visible" });
+    await expect.poll(() => brunoDock.getByText("Oi Bruno, revisa o login!").count(), { timeout: 30_000 }).toBe(1);
+    await expect.poll(() => brunoDock.locator('[data-chat-node-chip="login"]').count(), { timeout: 10_000 }).toBe(1);
+
+    // Bruno replies and Ana receives it live.
+    const brunoInput = brunoDock.getByRole("textbox");
+    await brunoInput.fill("Feito, Ana! Olhando agora.");
+    await brunoInput.press("Enter");
+    await expect.poll(() => anaDock.getByText("Feito, Ana! Olhando agora.").count(), { timeout: 30_000 }).toBe(1);
+
+    expect(ana.errors).toEqual([]);
+    expect(bruno.errors).toEqual([]);
+  }, 90_000);
 });

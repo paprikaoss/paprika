@@ -11,18 +11,18 @@ require (
 	github.com/go-text/typesetting v0.3.5
 	github.com/johannesboyne/gofakes3 v1.4.0
 	github.com/minio/minio-go/v7 v7.4.1
-	github.com/ncruces/go-sqlite3 v0.38.2
+	github.com/ncruces/go-sqlite3 v0.39.0
 	github.com/phpdave11/gofpdf v1.4.3
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	github.com/srwiley/oksvg v0.0.0-20221011165216-be6e8873101c
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef
-	golang.org/x/crypto v0.60.0
-	golang.org/x/image v0.48.0
-	golang.org/x/term v0.48.0
-	golang.org/x/text v0.44.0
-	google.golang.org/grpc v1.85.0
+	golang.org/x/crypto v0.61.0
+	golang.org/x/image v0.49.0
+	golang.org/x/term v0.49.0
+	golang.org/x/text v0.45.0
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	lukechampine.com/blake3 v1.5.3
 )
@@ -56,7 +56,7 @@ require (
 	github.com/minio/md5-simd v1.1.2 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
 	github.com/modern-go/reflect2 v1.0.2 // indirect
-	github.com/ncruces/go-sqlite3-wasm/v6 v6.7.35401 // indirect
+	github.com/ncruces/go-sqlite3-wasm/v6 v6.8.35500 // indirect
 	github.com/ncruces/julianday v1.0.0 // indirect
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
 	github.com/philhofer/fwd v1.2.0 // indirect
@@ -76,8 +76,8 @@ require (
 	golang.org/x/arch v0.22.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/tools v0.52.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/tools v0.53.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261110000943-09e21b237f2c // indirect
 	gopkg.in/ini.v1 v1.67.3 // indirect
 	lukechampine.com/adiantum v1.1.1 // indirect

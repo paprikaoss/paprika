@@ -165,7 +165,7 @@ RUN . /cargo-target.env \
  && install -D "target/$TRIPLE/release/paprika-render" /out/paprika-render
 
 # ------------------------------------------------------------------ web app (apps/web + packages/core)
-FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS web
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS web
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1 npm_config_update_notifier=false
 # Node 25+ no longer ships corepack, so pnpm is unpacked directly from the checksum-pinned tarball
 # of the `pnpm-tgz` stage (self-contained bundle, no `npm install`), whose version must match
@@ -200,7 +200,7 @@ RUN pnpm --filter @paprika/core build \
 # ------------------------------------------------------------------ server (Go)
 # The SQLite driver (ncruces/go-sqlite3) is pure Go; `nodynamic` keeps gen2brain webp/avif on WASM so purego does not
 # pull libc (the image has none). GOTOOLCHAIN=local: never download a toolchain.
-FROM --platform=$BUILDPLATFORM golang:1.27-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS go-base
+FROM --platform=$BUILDPLATFORM golang:1.27-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS go-base
 ARG TARGETARCH
 ENV CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH GOTOOLCHAIN=local GOFLAGS="-mod=readonly -trimpath -buildvcs=false -tags=nodynamic"
 WORKDIR /src/server

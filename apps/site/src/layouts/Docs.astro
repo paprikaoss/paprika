@@ -25,6 +25,7 @@ const i = ENTRIES.indexOf(entry);
 const prev = ENTRIES[i - 1];
 const next = ENTRIES[i + 1];
 const landing = lang === "en" ? "index.html" : "pt-BR/index.html";
+const downloads = lang === "en" ? "downloads/index.html" : "pt-BR/downloads/index.html";
 const counterpart = entry.out[ui.other];
 const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 const isHome = entry.slug === "index";
@@ -70,6 +71,7 @@ const jsonLd = [techArticle(origin, url, lang, isHome ? ui.homeTitle : title, pa
       </div>
       <div class="top-right">
         <a href={href(page, landing)}>{ui.home}</a>
+        <a href={href(page, downloads)}>{ui.downloads}</a>
         <a href={REPO} rel="noopener">GitHub</a>
         <a href={href(page, counterpart)} hreflang={ui.other}>{ui.otherLabel}</a>
         <button class="icon-btn theme-btn" type="button" aria-label={ui.theme} title={ui.theme}>
@@ -93,7 +95,10 @@ const jsonLd = [techArticle(origin, url, lang, isHome ? ui.homeTitle : title, pa
             </ul>
           </>
         ))}
-        <ul><li><a href={href(page, counterpart)} hreflang={ui.other}>{ui.otherLabel}</a></li></ul>
+        <ul>
+          <li><a href={href(page, downloads)}>{ui.downloads}</a></li>
+          <li><a href={href(page, counterpart)} hreflang={ui.other}>{ui.otherLabel}</a></li>
+        </ul>
       </nav>
       <main id="content" data-pagefind-body>
         {!isHome && group && <p class="eyebrow" data-pagefind-ignore>{group.title[lang]}</p>}

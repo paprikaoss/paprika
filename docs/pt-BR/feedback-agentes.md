@@ -1573,3 +1573,15 @@ Contexto: relato de uma sessão real de agente em múltiplas páginas (~3.000 n�
 | 365 | Filho com largura exata dentro de card com borda em auto-layout sem descontar 2 px na mão | Com `border-box`, um filho `width: 1120` dentro de um card `1120` com borda de 1 px estoura em 2 px quando não se usa `"fill"`, obrigando a descontar 2 px manualmente em todo card com borda | Mostrar explicitamente o desconto de `stroke` na mensagem de `layout-overflow` do `lint_design` (#362 / PAP-A-215) e recomendar `width: "fill"` no aviso/guia | P2 |
 
 - Bom: as pranchas do `PAP-A-213` (`claro.png`, `escuro.png`) passaram no `lint_design` com 0 erros e 0 avisos de `layout-overflow` no servidor vivo.
+
+
+## 2026-12-14 · Prancha da página de Downloads (`Site · Downloads` no workspace `Paprika`, MCP por HTTP)
+
+Tarefa: desenhar a página bilíngue de Downloads (`apps/site/scripts/draw-downloads.mjs`) na página `Site · Downloads` (`9li3j31v99`) do workspace `Paprika` (`ybtt2h84fl`), exportar os PNGs em `docs/en-US/assets/boards/site/downloads-*.png` e redesenhar a navegação da landing (`apps/site/design/landing.paprika.json`).
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 366 | Renderizar rótulos monoespaçados (`JetBrains Mono`) e o lockup SVG inline (`data:image/svg+xml;base64,…`) no `render_screenshot` | O `paprika-render` deixou espaço em branco nos textos com `fontFamily` começando em `JetBrains Mono` (não embutida no sidecar) e não pintou nós `image` com data URI `data:image/svg+xml` | Fazer fallback para a fonte embutida no `paprika-render` quando a família pedida não tiver face carregada, e rasterizar data URIs `image/svg+xml` (ou retornar aviso no resultado do screenshot) | P2 |
+| 367 | Fazer parse do JSON retornado por `create_page` num script de automação | `create_page` anexou `1 open pin(s) for agents in this workspace: call list_pins, then act_on_pin.` logo após o `}` final no mesmo bloco de texto, quebrando `JSON.parse()` | Colocar avisos do workspace num segundo bloco `content` do MCP ou num campo JSON (`notice`) para `content[0].text` permanecer sempre JSON válido | P2 |
+
+- Bom: o `lint_design` pegou estouro de quebra de linha nos metadados dos botões, estouro horizontal no cabeçalho de verificação no mobile e contraste de 2,75:1 na borda destacada do tema claro antes da implementação; os 4 frames (`downloads-dark`, `downloads-light`, `downloads-dark-mobile`, `downloads-light-mobile`) passaram com 0 erros e 0 avisos.

@@ -33,10 +33,12 @@ export type EditorProps = {
 
 function EditorWorkspaceLayout() {
   const expandLeftRequest = useEditor((s) => s.leftSearchFocusSeq);
+  const expandRightRequest = useEditor((s) => s.rightExpandSeq);
   return (
     <EditorLayout
       storageKey="layout"
       expandLeftRequest={expandLeftRequest}
+      expandRightRequest={expandRightRequest}
       left={<LeftPanel />}
       center={
         <RegionProfiler id="stage">

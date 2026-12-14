@@ -12,7 +12,7 @@ export type CheckboxProps = ComponentProps<typeof CheckboxPrimitive> &
 
 export function Checkbox({ label, labelClassName, className, description, error, invalid, validationMessages, fieldClassName, ...props }: CheckboxProps) {
   const control = (
-    <label className={cn("inline-flex min-h-5 cursor-pointer items-center gap-2.5 text-base leading-5 text-fg has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:text-muted", labelClassName)}>
+    <label className={cn("relative inline-flex min-h-5 cursor-pointer items-center gap-2.5 text-base leading-5 text-fg has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:text-muted", labelClassName)}>
       <CheckboxPrimitive
         className={slot(
           `relative inline-flex size-4.5 shrink-0 items-center justify-center rounded-sm border-[1.5px] border-field bg-panel text-on-action transition-colors motion-reduce:transition-none data-checked:border-action data-checked:bg-action data-indeterminate:border-action data-indeterminate:bg-action data-disabled:cursor-not-allowed data-disabled:border-line data-disabled:bg-surface data-disabled:data-checked:border-field data-disabled:data-checked:bg-field data-disabled:data-indeterminate:border-field data-disabled:data-indeterminate:bg-field forced-colors:data-checked:border-[Highlight] forced-colors:data-checked:bg-[Highlight] forced-colors:data-checked:text-[HighlightText] forced-colors:data-indeterminate:border-[Highlight] forced-colors:data-indeterminate:bg-[Highlight] forced-colors:data-indeterminate:text-[HighlightText] forced-colors:data-disabled:border-[GrayText] ${focusRing}`,

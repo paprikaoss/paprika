@@ -20,11 +20,12 @@ export function llmsTxt(origin: string, lang: Lang): string {
     return items.length ? `## ${g.title[lang]}\n\n${items.map((e) => item(origin, e, lang)).join("\n")}` : "";
   }).filter(Boolean);
   const hidden = ENTRIES.filter((e) => !e.index);
+  const downloadsUrl = `${origin}/${lang === "pt-BR" ? "pt-BR/downloads/" : "downloads/"}`;
   return [
     `# Paprika`,
     `> ${ui.description}`,
     ...t.intro,
-    `- ${t.full}: ${origin}/${fullFile(lang)}\n- ${t.other[0]}: ${origin}/${t.other[1]}\n- GitHub: ${REPO}`,
+    `- ${t.full}: ${origin}/${fullFile(lang)}\n- ${ui.downloads}: ${downloadsUrl}\n- ${t.other[0]}: ${origin}/${t.other[1]}\n- GitHub: ${REPO}`,
     ...sections,
     hidden.length ? `## ${t.optional}\n\n${hidden.map((e) => item(origin, e, lang)).join("\n")}` : "",
   ]

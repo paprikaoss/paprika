@@ -45,6 +45,7 @@ export function EditorLayout({
   onValueCommit,
   storageKey,
   expandLeftRequest,
+  expandRightRequest,
   labels,
   className,
 }: EditorLayoutProps) {
@@ -161,6 +162,17 @@ export function EditorLayout({
   }, [expandLeftRequest]);
 
   useEffect(() => {
+    if (!expandRightRequest || (!collapsedRef.current.right && !controller.isCollapsed(ids.right))) return;
+    if (value) {
+      const next = { ...value, rightCollapsed: false };
+      onValueChange?.(next);
+      onValueCommit?.(next);
+      return;
+    }
+    controller.expand(ids.right);
+  }, [expandRightRequest]);
+
+  useEffect(() => {
     const side = focusHandle.current;
     if (!side || !collapsed[side]) return;
     focusHandle.current = null;
@@ -192,7 +204,7 @@ export function EditorLayout({
     `${clamp(remembered[side] ?? defaultValue?.[side] ?? limits[side].initial, limits[side])}px` as const;
 
   return (
-    <div ref={root} className={cn("relative size-full min-w-0 overflow-x-clip", className)}>
+    <div ref={root} className={cn("relative size-full min-w-0 overflow-clip", className)}>
       <Resizable
         controller={controller}
         autoSaveId={value ? undefined : storageKey}

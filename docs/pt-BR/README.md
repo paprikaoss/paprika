@@ -147,6 +147,8 @@ O Paprika é um projeto original. O Paper (paper.design) foi apenas referência 
 
 O Paprika é gratuito e vai continuar sendo. Se ele te ajuda, você pode apoiar o desenvolvimento pelo [GitHub Sponsors](https://github.com/sponsors/leonardo-moraes360) ou pelo botão **Sponsor** no topo deste repositório.
 
+A hospedagem de imagens no Docker Hub é apoiada pelo [Docker-Sponsored Open Source Program](https://www.docker.com/community/open-source/application/) (sem limite de taxa para pulls anônimos em [`paprikaoss/paprika`](https://hub.docker.com/r/paprikaoss/paprika)).
+
 ## Licença
 
 [MIT](../../LICENSE)

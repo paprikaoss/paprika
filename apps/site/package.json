@@ -9,7 +9,8 @@
     "site:build": "astro build && pagefind --site dist",
     "site:preview": "astro preview",
     "site:draw": "node scripts/draw-landing.mjs",
-    "site:draw-docs": "node scripts/draw-docs.mjs"
+    "site:draw-docs": "node scripts/draw-docs.mjs",
+    "site:draw-downloads": "node scripts/draw-downloads.mjs"
   },
   "dependencies": {
     "@paprika/core": "workspace:*"

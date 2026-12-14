@@ -595,6 +595,34 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL,HIGH
+      # Advisory Docker Scout comparison against the latest published Docker Hub image, written to
+      # the job summary only (no PR comments, so permissions stay `contents: read`; Trivy above
+      # remains the blocking CVE gate). Skipped on fork and Dependabot PRs because they do not
+      # receive repository Actions secrets, and when `DOCKERHUB_IMAGE` is unset.
+      - name: Resolve Docker Scout org
+        id: scout
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && vars.DOCKERHUB_IMAGE != ''
+        env:
+          DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+        run: |
+          case "$DOCKERHUB_IMAGE" in
+            */*) echo "org=${DOCKERHUB_IMAGE%%/*}" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Docker Scout compare
+        if: steps.scout.outputs.org != ''
+        continue-on-error: true
+        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
+        with:
+          command: compare
+          image: local://paprika:ci
+          to: registry://docker.io/${{ vars.DOCKERHUB_IMAGE }}:latest
+          organization: ${{ steps.scout.outputs.org }}
+          ignore-unchanged: true
+          only-severities: critical,high
+          summary: true
+          write-comment: false
+          dockerhub-user: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
       # The arm64 image the release publishes too (PAP-A-200): built for one platform so it can be
       # loaded, then the same smoke test under QEMU, with longer waits.
       - name: Build (arm64)

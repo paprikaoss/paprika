@@ -290,6 +290,7 @@ Em ordem, o `release-image.yml`:
 5. Assina o digest em cada registry com cosign (`--recursive`: o índice e a imagem de cada plataforma), sem chave privada armazenada (Sigstore: o certificado identifica este workflow e a tag).
 6. Atesta o SBOM de cada plataforma com a mesma assinatura e verifica assinatura e atestação.
 7. Guarda `sbom-amd64.spdx.json`, `sbom-arm64.spdx.json` (mais `sbom.spdx.json`, o de amd64 sob o nome antigo), `digests.txt` e `SHA256SUMS` como artefato do workflow.
+8. Quando `DOCKERHUB_IMAGE` está definida, gera um resumo informativo de CVEs no Docker Scout para a imagem enviada ao Docker Hub e, em lançamentos estáveis mais recentes (os mesmos que movem `latest`), registra a imagem no ambiente `production` do Docker Scout.
 
 ### Configuração do repositório
 
@@ -329,7 +330,7 @@ Imagens base e downloads são fixados: todo `FROM` usa `nome:tag@sha256:digest`,
 
 ## CI
 
-O job `docker` em `.github/workflows/ci.yml` roda o hadolint no `Dockerfile`, constrói a imagem usando cache de camadas no GitHub Actions e executa `.github/scripts/docker-smoke.sh` contra ela. Em seguida, monta a imagem arm64 e roda o mesmo smoke test sob QEMU com `SLOW=10` (dez vezes as esperas normais).
+O job `docker` em `.github/workflows/ci.yml` roda o hadolint no `Dockerfile`, constrói a imagem usando cache de camadas no GitHub Actions, executa `.github/scripts/docker-smoke.sh` contra ela, barra CVEs `CRITICAL`/`HIGH` com correção via Trivy e grava no resumo do job uma comparação informativa do Docker Scout contra a última imagem publicada no Docker Hub (pulada em PRs de fork e do Dependabot, ou quando `DOCKERHUB_IMAGE` não está definida). Em seguida, monta a imagem arm64 e roda o mesmo smoke test sob QEMU com `SLOW=10` (dez vezes as esperas normais).
 
 O smoke test executa o container endurecido (`--read-only --cap-drop=ALL --security-opt no-new-privileges`, com limites de memória e pids) e confere:
 

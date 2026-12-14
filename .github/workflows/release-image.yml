@@ -130,8 +130,14 @@ jobs:
           for image in $images; do
             for name in $names; do list="$list$image:$name"$'\n'; done
           done
+          dockerhub_org=""
+          case "$DOCKERHUB_IMAGE" in
+            */*) dockerhub_org=${DOCKERHUB_IMAGE%%/*} ;;
+          esac
           {
             echo "images=$images"
+            echo "moving=$moving"
+            echo "dockerhub_org=$dockerhub_org"
             echo "list<<EOF"
             printf '%s' "$list"
             echo "EOF"
@@ -375,6 +381,39 @@ jobs:
           else
             echo "::notice::GitHub Release $TAG does not exist yet; attach the files from the workflow artifact after creating the release."
           fi
+
+      # Advisory Docker Scout CVE summary on the pushed Docker Hub image (Trivy above is the
+      # blocking gate before push). `continue-on-error` keeps a Scout API outage from failing a
+      # release whose image is already pushed and signed.
+      - name: Docker Scout CVE summary
+        if: steps.tag.outputs.push == 'true' && steps.tags.outputs.dockerhub_org != ''
+        continue-on-error: true
+        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
+        with:
+          command: cves
+          image: registry://docker.io/${{ env.DOCKERHUB_IMAGE }}:${{ steps.tag.outputs.version }}
+          organization: ${{ steps.tags.outputs.dockerhub_org }}
+          only-severities: critical,high
+          summary: true
+          write-comment: false
+          dockerhub-user: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Only newest stable releases (`moving == true`, the same rule that moves `latest`) update the
+      # `production` environment in Docker Scout, so pre-releases and older-line patches never take it over.
+      - name: Record image in Docker Scout environment (production)
+        if: steps.tag.outputs.push == 'true' && steps.tags.outputs.moving == 'true' && steps.tags.outputs.dockerhub_org != ''
+        continue-on-error: true
+        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
+        with:
+          command: environment
+          image: registry://docker.io/${{ env.DOCKERHUB_IMAGE }}:${{ steps.tag.outputs.version }}
+          environment: production
+          organization: ${{ steps.tags.outputs.dockerhub_org }}
+          summary: true
+          write-comment: false
+          dockerhub-user: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
 
   # Publishes server.json to the Official MCP Registry (registry.modelcontextprotocol.io) once the
   # OCI image carrying `io.modelcontextprotocol.server.name` is pushed and verified on GHCR.

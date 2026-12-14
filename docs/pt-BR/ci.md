@@ -128,7 +128,7 @@ O **secret scanning** e o **push protection** do próprio GitHub (gratuitos em r
 
 ## Dependabot
 
-O Dependabot roda semanalmente (segunda-feira) para npm (workspace pnpm), módulos Go (`server`), Cargo (`crates/render`), imagens base do `Dockerfile` e GitHub Actions, com bumps minor e patch agrupados por ecossistema. `wasm-bindgen` fica de fora porque está fixado com `=` para casar com o `wasm-bindgen-cli` em `crates/render/build.mjs` e no `setup-rust-wasm`. As PRs do Dependabot passam pelo mesmo CI.
+O Dependabot roda semanalmente (segunda-feira) com `cooldown` de 3 dias para npm (workspace pnpm), módulos Go (`server` e `proto/tools`), Cargo (`crates/render`, `crates/sync` e `apps/desktop/src-tauri`), imagens base do `Dockerfile`, imagens de serviços do `docker-compose` e GitHub Actions (workflows e actions compostas em `.github/actions/*`). Bumps minor e patch ficam agrupados por ecossistema, e famílias acopladas sobem juntas (`@ui-sdk/*`, `@tanstack/*`, `vello_cpu` + `vello_common`, `iroh*`/`n0-*` e `tauri*`). `wasm-bindgen` fica de fora porque está fixado com `=` para casar com o `wasm-bindgen-cli` em `crates/render/build.mjs` e no `setup-rust-wasm`, e `wgpu` ignora bumps semver-major para permanecer alinhado ao `vello`. As PRs do Dependabot passam pelo mesmo CI.
 
 Atualizações de segurança (PRs para dependências vulneráveis fora do calendário) ficam configuradas em **Settings → Code security → Dependabot security updates**.
 

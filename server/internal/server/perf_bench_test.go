@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/paprikaoss/paprika/server/internal/core"
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
@@ -283,6 +284,23 @@ func benchWorstCase(b *testing.B, key []byte) {
 		for i := 0; i < b.N; i++ {
 			op := parseOp(b, fmt.Sprintf(`{"op":"update","id":"%s","props":{"opacity":%v}}`, wc.masterText, 0.1+float64(i%8)/10))
 			if _, err := s.Apply([]any{op}, "agent:bench", "w"); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("apply_remote_one_prop", func(b *testing.B) {
+		s := openWorstKey(b, wc, key)
+		defer s.Close()
+		// Prime history mirror via one local write so subsequent remote writes use writeJournaled.
+		prime := parseOp(b, fmt.Sprintf(`{"op":"update","id":"%s","props":{"opacity":0.9}}`, wc.textID))
+		if _, err := s.Apply([]any{prime}, "agent:bench", "prime"); err != nil {
+			b.Fatal(err)
+		}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			op := parseOp(b, fmt.Sprintf(`{"op":"update","id":"%s","props":{"opacity":%v}}`, wc.textID, 0.1+float64(i%8)/10))
+			if _, err := s.ApplyRemote(s.DocID(), "", "peer:bench", "remote", func(_ *core.Document) []any { return []any{op} }); err != nil {
 				b.Fatal(err)
 			}
 		}

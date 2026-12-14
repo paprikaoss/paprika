@@ -534,40 +534,88 @@ func writeJournaled(tx querier, doc, prev *core.Document, version int64, now int
 			break
 		}
 	}
-	for _, k := range dels {
-		if _, err := tx.Exec(`DELETE FROM nodes WHERE doc_id = ? AND id = ?`, id, k); err != nil {
-			return 0, false, err
-		}
-	}
-	for _, k := range sets {
-		v, _ := nodes.Get(k)
-		n := v.(*core.Node)
-		pid, _ := n.Get("parentId")
-		data := jsonv.Stringify(n, "")
-		if len(data) > nodePatchMin {
-			if paths := nodePatchPaths(pnodes.Obj(k), n); paths != nil {
-				if dd.patches == nil {
-					dd.patches = map[string][]string{}
-				}
-				dd.patches[k] = paths
+	sqlTx, canPrep := tx.(*sql.Tx)
+	if len(dels) > 0 {
+		var delStmt *sql.Stmt
+		if canPrep && len(dels) > 1 {
+			if st, pErr := sqlTx.Prepare(`DELETE FROM nodes WHERE doc_id = ? AND id = ?`); pErr == nil {
+				delStmt = st
+				defer delStmt.Close()
 			}
 		}
-		r, err := tx.Exec(`UPDATE nodes SET parent_id = ?, type = ?, name = ?, data = ? WHERE doc_id = ? AND id = ?`,
-			pid, n.Str("type"), n.Str("name"), data, id, k)
-		if err != nil {
-			return 0, false, err
-		}
-		if c, _ := r.RowsAffected(); c != 1 {
-			return 0, false, fmt.Errorf("node %q has no row in the database", k)
+		for _, k := range dels {
+			var err error
+			if delStmt != nil {
+				_, err = delStmt.Exec(id, k)
+			} else {
+				_, err = tx.Exec(`DELETE FROM nodes WHERE doc_id = ? AND id = ?`, id, k)
+			}
+			if err != nil {
+				return 0, false, err
+			}
 		}
 	}
-	upsert := upsertNode(tx, id)
-	for _, k := range tailKeys {
-		v, _ := nodes.Get(k)
-		if err := upsert(k, v, next); err != nil {
-			return 0, false, err
+	if len(sets) > 0 {
+		var updStmt *sql.Stmt
+		if canPrep && len(sets) > 1 {
+			if st, pErr := sqlTx.Prepare(`UPDATE nodes SET parent_id = ?, type = ?, name = ?, data = ? WHERE doc_id = ? AND id = ?`); pErr == nil {
+				updStmt = st
+				defer updStmt.Close()
+			}
 		}
-		next++
+		for _, k := range sets {
+			v, _ := nodes.Get(k)
+			n := v.(*core.Node)
+			pid, _ := n.Get("parentId")
+			data := jsonv.Stringify(n, "")
+			if len(data) > nodePatchMin {
+				if paths := nodePatchPaths(pnodes.Obj(k), n); paths != nil {
+					if dd.patches == nil {
+						dd.patches = map[string][]string{}
+					}
+					dd.patches[k] = paths
+				}
+			}
+			var r sql.Result
+			var err error
+			if updStmt != nil {
+				r, err = updStmt.Exec(pid, n.Str("type"), n.Str("name"), data, id, k)
+			} else {
+				r, err = tx.Exec(`UPDATE nodes SET parent_id = ?, type = ?, name = ?, data = ? WHERE doc_id = ? AND id = ?`,
+					pid, n.Str("type"), n.Str("name"), data, id, k)
+			}
+			if err != nil {
+				return 0, false, err
+			}
+			if c, _ := r.RowsAffected(); c != 1 {
+				return 0, false, fmt.Errorf("node %q has no row in the database", k)
+			}
+		}
+	}
+	if len(tailKeys) > 0 {
+		var insStmt *sql.Stmt
+		if canPrep && len(tailKeys) > 1 {
+			if st, pErr := sqlTx.Prepare(`INSERT INTO nodes(doc_id, id, ord, parent_id, type, name, data) VALUES (?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT(doc_id, id) DO UPDATE SET ord = excluded.ord, parent_id = excluded.parent_id, type = excluded.type,
+				name = excluded.name, data = excluded.data`); pErr == nil {
+				insStmt = st
+				defer insStmt.Close()
+			}
+		}
+		upsert := upsertNode(tx, id)
+		for _, k := range tailKeys {
+			v, _ := nodes.Get(k)
+			if insStmt != nil {
+				n := v.(*core.Node)
+				pid, _ := n.Get("parentId")
+				if _, err := insStmt.Exec(id, k, next, pid, n.Str("type"), n.Str("name"), jsonv.Stringify(n, "")); err != nil {
+					return 0, false, err
+				}
+			} else if err := upsert(k, v, next); err != nil {
+				return 0, false, err
+			}
+			next++
+		}
 	}
 	dd.nodes.Set = append(sets, adds...)
 	dd.nodes.Del = dels
@@ -1985,9 +2033,9 @@ type RemoteResult struct {
 	Created bool
 }
 
-func applyTolerant(doc *core.Document, ops []any) (*core.Document, []string) {
-	if r, err := core.ApplyOps(doc, ops); err == nil {
-		return r.Doc, nil
+func applyTolerant(doc *core.Document, ops []any, idx *core.ScopeIndex) (*core.Document, *core.Journal, *core.ScopeIndex, []string) {
+	if r, err := core.ApplyOpsCOW(doc, ops, idx); err == nil {
+		return r.Doc, r.Journal, r.Scope, nil
 	}
 	var failed []string
 	cur := doc
@@ -1999,7 +2047,7 @@ func applyTolerant(doc *core.Document, ops []any) (*core.Document, []string) {
 		}
 		cur = r.Doc
 	}
-	return cur, failed
+	return cur, nil, nil, failed
 }
 
 func (s *Store) ApplyRemote(docID, name, actor, label string, opsFor func(cur *core.Document) []any) (RemoteResult, error) {
@@ -2011,17 +2059,22 @@ func (s *Store) ApplyRemote(docID, name, actor, label string, opsFor func(cur *c
 			s.mu.Unlock()
 			return RemoteResult{}, nil
 		}
-		next, failed := applyTolerant(prev, ops)
+		prevScope := s.history.ScopeIndex()
+		next, journal, scope, failed := applyTolerant(prev, ops, prevScope)
 		res := RemoteResult{Ops: len(ops), Failed: failed}
 		if len(failed) == len(ops) {
 			s.mu.Unlock()
 			return res, nil
 		}
-		undo, redo := s.history.Entries(), s.history.RedoEntries()
-		s.history = core.Restore(next, undo, redo)
+		prevUndo, prevRedo := s.history.Entries(), s.history.RedoEntries()
+		if journal != nil {
+			s.history.ReplaceRemote(next, journal, scope)
+		} else {
+			s.history = core.Restore(next, prevUndo, prevRedo)
+		}
 		ls, ev, err := s.commitLocked(prev, actor, label, "remote", nil)
 		if err != nil {
-			s.history = core.Restore(prev, undo, redo)
+			s.history = core.Restore(prev, prevUndo, prevRedo)
 			s.mu.Unlock()
 			return res, fmt.Errorf("falha ao gravar no banco: %w", err)
 		}
@@ -2050,7 +2103,7 @@ func (s *Store) ApplyRemote(docID, name, actor, label string, opsFor func(cur *c
 	res.Ops = len(ops)
 	next := doc
 	if len(ops) > 0 {
-		next, res.Failed = applyTolerant(doc, ops)
+		next, _, _, res.Failed = applyTolerant(doc, ops, nil)
 	}
 	if !res.Created && next == doc {
 		return res, nil

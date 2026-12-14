@@ -75,7 +75,7 @@ func CopyID(instID, srcID string) string {
 	return prefix + "-" + a + b
 }
 
-func jsonEqual(a, b any) bool { return jsonv.Stringify(a, "") == jsonv.Stringify(b, "") }
+func jsonEqual(a, b any) bool { return jsonv.Equal(a, b) }
 
 func sourceValue(n *Node, key string) any {
 	if n == nil {

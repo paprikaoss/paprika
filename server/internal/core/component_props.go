@@ -611,7 +611,17 @@ type builtTree struct {
 	nodes []*jsonv.Object
 }
 
+type syncCache struct {
+	diff   *instanceDiff
+	tpls   map[*Node]*jsonv.Object
+	inComp map[*Node]map[string]bool
+}
+
 func materialize(doc *Document, inst *Node) (*builtTree, error) {
+	return materializeWith(doc, inst, nil)
+}
+
+func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, error) {
 	comp := GetNode(doc, inst.Str("instanceOf"))
 	s := 1.0
 	if v, ok := inst.Get("scale"); ok {
@@ -635,24 +645,51 @@ func materialize(doc *Document, inst *Node) (*builtTree, error) {
 			}
 		}
 	}
-	root := inst.Spread()
-	for _, k := range RootDerived {
-		if v, ok := comp.Get(k); ok {
-			root.Set(k, jsonv.Clone(v))
-		} else {
-			root.Delete(k)
+	var diff *instanceDiff
+	if cache != nil {
+		diff = cache.diff
+	}
+	instUnchanged := diff != nil && diff.same(inst.Str("id")) && diff.same(comp.Str("id"))
+	var parsedRoot *jsonv.Object
+	if instUnchanged {
+		parsedRoot = inst.Spread()
+	} else {
+		root := inst.Spread()
+		for _, k := range RootDerived {
+			if v, ok := comp.Get(k); ok {
+				root.Set(k, jsonv.Clone(v))
+			} else {
+				root.Delete(k)
+			}
+		}
+		scaleGeometry(root, s, false)
+		if ro := overrides.Obj(comp.Str("id")); ro != nil && ro.Has("fill") {
+			f, _ := ro.Get("fill")
+			root.Set("fill", jsonv.Clone(f))
+		}
+		var err error
+		parsedRoot, err = parseNode(root)
+		if err != nil {
+			return nil, instErr(`instance "%s": invalid override on the root: %s`, inst.Str("id"), formatZod(err))
 		}
 	}
-	scaleGeometry(root, s, false)
-	if ro := overrides.Obj(comp.Str("id")); ro != nil && ro.Has("fill") {
-		f, _ := ro.Get("fill")
-		root.Set("fill", jsonv.Clone(f))
+	var inComp map[string]bool
+	getInComp := func() map[string]bool {
+		if inComp != nil {
+			return inComp
+		}
+		if cache != nil {
+			if cached, ok := cache.inComp[comp]; ok {
+				inComp = cached
+				return inComp
+			}
+		}
+		inComp = definitionIDs(doc, comp.Str("id"))
+		if cache != nil {
+			cache.inComp[comp] = inComp
+		}
+		return inComp
 	}
-	parsedRoot, err := parseNode(root)
-	if err != nil {
-		return nil, instErr(`instance "%s": invalid override on the root: %s`, inst.Str("id"), formatZod(err))
-	}
-	inComp := definitionIDs(doc, comp.Str("id"))
 	var want []*jsonv.Object
 	claim := func(id, srcID string) error {
 		ex := GetNode(doc, id)
@@ -687,6 +724,38 @@ func materialize(doc *Document, inst *Node) (*builtTree, error) {
 			nid, err := nest(src, srcID, id, parentID)
 			return nid, err == nil, err
 		}
+		srcType := src.Str("type")
+		isPlainLeaf := !IsContainer(srcType) && srcType != "connector" && src.Str("slot") == ""
+		if instUnchanged && isPlainLeaf && diff.same(srcID) && diff.same(id) {
+			if ex := GetNode(doc, id); ex != nil && ex.Str("sourceId") == srcID && ex.Str("parentId") == parentID {
+				want = append(want, ex)
+				return id, true, nil
+			}
+		}
+		ov := overrides.Obj(srcID)
+		if cache != nil && isPlainLeaf && s == 1 && ov == nil && !src.Has("bind") {
+			tpl := cache.tpls[src]
+			if tpl == nil {
+				n := jsonv.Clone(src).(*jsonv.Object)
+				n.Set("id", id)
+				n.Set("parentId", parentID)
+				n.Set("sourceId", srcID)
+				n.Delete("component")
+				n.Delete("componentProps")
+				parsed, err := parseNode(n)
+				if err != nil {
+					return "", false, instErr(`instance "%s": invalid override on "%s": %s`, inst.Str("id"), srcID, formatZod(err))
+				}
+				cache.tpls[src] = parsed
+				want = append(want, parsed)
+				return id, true, nil
+			}
+			n := tpl.Spread()
+			n.Set("id", id)
+			n.Set("parentId", parentID)
+			want = append(want, n)
+			return id, true, nil
+		}
 		n := jsonv.Clone(src).(*jsonv.Object)
 		n.Set("id", id)
 		n.Set("parentId", parentID)
@@ -694,7 +763,7 @@ func materialize(doc *Document, inst *Node) (*builtTree, error) {
 		n.Delete("component")
 		n.Delete("componentProps")
 		scaleGeometry(n, s, true)
-		if n.Str("type") == "connector" {
+		if srcType == "connector" {
 			if s != 1 {
 				if ctl := n.Obj("control"); ctl != nil {
 					ctl = ctl.Spread()
@@ -707,14 +776,15 @@ func materialize(doc *Document, inst *Node) (*builtTree, error) {
 					n.Set("control", ctl)
 				}
 			}
+			compIDs := getInComp()
 			for _, k := range []string{"from", "to"} {
 				if e := n.Obj(k); e != nil {
-					n.Set(k, copyEnd(e, inst.Str("id"), inComp, s))
+					n.Set(k, copyEnd(e, inst.Str("id"), compIDs, s))
 				}
 			}
 		}
 		applyBind(n, values)
-		if ov := overrides.Obj(srcID); ov != nil {
+		if ov != nil {
 			for _, k := range ov.Keys() {
 				v, _ := ov.Get(k)
 				n.Set(k, jsonv.Clone(v))
@@ -1069,18 +1139,29 @@ func syncInstances(prev, doc *Document, skipValidation bool, check *slotCheck) e
 	if prev != nil {
 		diff = newInstanceDiff(prev, doc)
 	}
+	cache := &syncCache{
+		diff:   diff,
+		tpls:   map[*Node]*jsonv.Object{},
+		inComp: map[*Node]map[string]bool{},
+	}
 	for _, id := range keys {
 		n := GetNode(doc, id)
 		if IsInstance(n) && !n.Has("sourceId") {
 			if diff != nil && diff.unchanged(n) {
 				continue
 			}
-			if err := buildInstance(doc, n); err != nil {
+			touchedIDs, err := buildInstanceWith(doc, n, cache)
+			if err != nil {
 				return err
 			}
-			if diff != nil {
-				diff.eq = map[string]bool{}
-				diff.closures = map[string][]string{}
+			if diff != nil && len(touchedIDs) > 0 {
+				for _, tid := range touchedIDs {
+					delete(diff.eq, tid)
+				}
+				if owningComponent(doc, id) != nil {
+					diff.closures = map[string][]string{}
+					cache.inComp = map[*Node]map[string]bool{}
+				}
 			}
 		}
 	}
@@ -1143,24 +1224,25 @@ func validateInstances(doc *Document, check *slotCheck) error {
 	return checkCycles(doc)
 }
 
-func buildInstance(doc *Document, inst *Node) error {
-	tree, err := materialize(doc, inst)
+func buildInstanceWith(doc *Document, inst *Node, cache *syncCache) ([]string, error) {
+	tree, err := materializeWith(doc, inst, cache)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	instID := inst.Str("id")
 	old := descendants(doc, instID)
 	same := jsonEqual(tree.root, inst) && len(old) == len(tree.nodes)
 	if same {
 		for k, n := range tree.nodes {
-			if old[k] != n.Str("id") || !jsonEqual(GetNode(doc, old[k]), n) {
+			cur := GetNode(doc, old[k])
+			if old[k] != n.Str("id") || (cur != n && !jsonEqual(cur, n)) {
 				same = false
 				break
 			}
 		}
 	}
 	if same {
-		return nil
+		return nil, nil
 	}
 	keep := make(map[string]bool, len(tree.nodes))
 	for _, n := range tree.nodes {
@@ -1172,12 +1254,23 @@ func buildInstance(doc *Document, inst *Node) error {
 			gone = append(gone, id)
 		}
 	}
-	Nodes(doc).DeleteAll(gone)
-	Nodes(doc).Set(instID, tree.root)
-	for _, n := range tree.nodes {
-		Nodes(doc).Set(n.Str("id"), n)
+	var touched []string
+	if len(gone) > 0 {
+		Nodes(doc).DeleteAll(gone)
+		touched = append(touched, gone...)
 	}
-	return nil
+	if !jsonEqual(inst, tree.root) {
+		Nodes(doc).Set(instID, tree.root)
+		touched = append(touched, instID)
+	}
+	for _, n := range tree.nodes {
+		nid := n.Str("id")
+		if cur := GetNode(doc, nid); cur != n && !jsonEqual(cur, n) {
+			Nodes(doc).Set(nid, n)
+			touched = append(touched, nid)
+		}
+	}
+	return touched, nil
 }
 
 func OverrideFields(node *Node) []string {

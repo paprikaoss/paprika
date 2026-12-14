@@ -364,6 +364,25 @@ describe("join dialog", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
+  it("keeps the join dialog mounted and shows confirmation when team status arrives before onJoin resolves", async () => {
+    const user = userEvent.setup();
+    let resolveJoin!: () => void;
+    const handlers = actions();
+    handlers.onJoin = vi.fn(() => new Promise<void>((resolve) => { resolveJoin = resolve; }));
+    const view = render(<Team status={status({ team: null })} now={NOW} {...handlers} />);
+    await open(user);
+    await user.click(screen.getByRole("textbox", { name: "Invite link" }));
+    await user.paste("paprika://join/abc");
+    await screen.findByTestId("invite-preview");
+    await user.click(screen.getByRole("button", { name: "Join" }));
+    // Simulate WebSocket delivering the new team status before the HTTP join promise resolves.
+    view.rerender(<Team status={status()} now={NOW} {...handlers} />);
+    await act(async () => {
+      resolveJoin();
+    });
+    expect(await screen.findByText(i18n.t("frontends.team.joined"))).toBeInTheDocument();
+  });
+
   it("cancels with Escape", async () => {
     const user = userEvent.setup();
     setup({ status: status({ team: null }) });

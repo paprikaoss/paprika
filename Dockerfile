@@ -165,7 +165,7 @@ RUN . /cargo-target.env \
  && install -D "target/$TRIPLE/release/paprika-render" /out/paprika-render
 
 # ------------------------------------------------------------------ web app (apps/web + packages/core)
-FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS web
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS web
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1 npm_config_update_notifier=false
 # Node 25+ no longer ships corepack, so pnpm is unpacked directly from the checksum-pinned tarball
 # of the `pnpm-tgz` stage (self-contained bundle, no `npm install`), whose version must match

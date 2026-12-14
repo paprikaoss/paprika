@@ -27,6 +27,7 @@ import { teamEn } from "./frontends/team";
 import { agentsEn } from "./frontends/agents";
 import { connectAgentEn } from "./frontends/connectAgent";
 import { pinsEn } from "./frontends/pins";
+import { chatEn } from "./frontends/chat";
 import { overviewEn } from "./frontends/overview";
 import { importDialogEn } from "./frontends/importDialog";
 import { exportDialogEn } from "./frontends/exportDialog";
@@ -71,6 +72,7 @@ export const en = {
     connectAgent: connectAgentEn,
     leftPanelSearch: leftPanelSearchEn,
     pins: pinsEn,
+    chat: chatEn,
     team: teamEn,
     historyPanel: historyPanelEn,
     designSystem: designSystemEn,

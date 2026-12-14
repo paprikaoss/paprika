@@ -1585,3 +1585,14 @@ Tarefa: desenhar a página bilíngue de Downloads (`apps/site/scripts/draw-downl
 | 367 | Fazer parse do JSON retornado por `create_page` num script de automação | `create_page` anexou `1 open pin(s) for agents in this workspace: call list_pins, then act_on_pin.` logo após o `}` final no mesmo bloco de texto, quebrando `JSON.parse()` | Colocar avisos do workspace num segundo bloco `content` do MCP ou num campo JSON (`notice`) para `content[0].text` permanecer sempre JSON válido | P2 |
 
 - Bom: o `lint_design` pegou estouro de quebra de linha nos metadados dos botões, estouro horizontal no cabeçalho de verificação no mobile e contraste de 2,75:1 na borda destacada do tema claro antes da implementação; os 4 frames (`downloads-dark`, `downloads-light`, `downloads-dark-mobile`, `downloads-light-mobile`) passaram com 0 erros e 0 avisos.
+
+
+## 2026-12-14 · Prancha de Chat no canvas (PAP-A-159, Paprika local pelo MCP)
+
+Tarefa: desenhar as pranchas clara e escura do Chat no canvas (`docs/en-US/design/draw-canvas-chat.mjs`) no workspace `Paprika` (`ybtt2h84fl`, página `"Chat no canvas (PAP-A-159)"`) e exportar as capturas em `docs/en-US/assets/boards/PAP-A-159/`.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 368 | Coluna `hug` envolvendo colunas `hug` aninhadas com texto quebrado `fill` | Um card com `height: "hug"` contendo colunas `height: "hug"` aninhadas e texto quebrado com `width: "fill"` subestimou a altura total em 36–38 px, gerando `layout-overflow` e recortando os filhos inferiores até receber altura explícita (mesma família do #358 e #360) | Resolver recursivamente a altura de texto quebrado `fill` dentro de contêineres `hug` aninhados durante o passe de `hug` do layout para que cards não precisem de alturas fixas em pixels | P2 |
+
+- Bom: o `lint_design` apontou imediatamente um erro de contraste no modo escuro (`3,05:1` no selo do agente 2) e os deltas exatos em px do `layout-overflow` (`PAP-A-215`), fechando as duas pranchas com 0 erros e 0 avisos de estouro em uma iteração.

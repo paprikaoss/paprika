@@ -331,6 +331,9 @@ All responses from these tools include `untrusted: true`, and `list_libraries`, 
 | `list_pins` | Lists comment pins on the canvas, filtered by status, recipient, or page. |
 | `act_on_pin` | Claims, replies to, resolves, or reanchors a pin. |
 | `wait_for_pins` | Long-polls until an open pin addressed to the caller changes. |
+| `post_chat` | Posts a message in the workspace chat channel, optionally citing nodes or addressing an agent/people. |
+| `read_chat` | Reads workspace chat messages with pagination, `since` revision cursor, and recipient filtering. |
+| `wait_for_chat` | Long-polls until a new workspace chat message addressed to any agent or the caller arrives. |
 
 #### Workspace management
 
@@ -374,6 +377,14 @@ Only pins addressed to agents are tasks. Pins live in their own SQLite table: th
 - `wait_for_pins {timeoutMs <= 60000, since}` blocks until an open pin for the caller changes after `since`.
 - Every document write result carrying `changes` includes `openPins: n` (plus a text line) whenever open agent pins exist for the caller in that workspace; comments for people never count.
 - Any node or page link pasted into a pin (**Copy link**, PAP-A-125) is returned pre-resolved in `links` on `list_pins`, `wait_for_pins`, and `act_on_pin` (`action: "claim"`): `{href, workspaceId, pageId?, pageName?, nodes: [{id, type, name}], missing?, error?}`, where `missing` lists deleted page/node ids and `error` is `"workspace does not exist"` for unknown workspaces.
+
+#### Workspace chat
+
+Workspaces include a floating, collapsible chat channel shared by people and connected MCP agents ([ADR 0025](adr/0025-canvas-chat.md), PAP-A-157..159). Messages live in their own SQLite table (`chat_messages`), outside undo history and document exports, and accept the same `to` values as pins (`""` any agent, `"agent:<name>"`, `"people"`, or `"person:<id>"`).
+
+- `post_chat {text, to?, nodeIds?, workspaceId?}` appends a message up to 4,000 characters (default `to: "people"` for agent callers) with optional `nodeIds` (up to 12 node ids or PAP-A-125 links). Allowed for `admin`, `editor`, and `commenter` roles/tokens; refused for `viewer`.
+- `read_chat {since?, before?, limit?, to?, workspaceId?}` returns chronological messages (`limit` default 50, max 200), `rev`, and `hasMore`, decorating `nodeIds` in `nodes` (`{id, name, type, pageId, missing?}`) and pre-resolving any pasted PAP-A-125 links in `links`.
+- `wait_for_chat {since, timeoutMs <= 60000, workspaceId?}` blocks until a message with `rev > since` addressed to any agent (`""`) or the caller (`"agent:<self>"`) arrives (ignoring the caller's own messages and messages addressed to people).
 
 ### Import, export, and screenshots
 

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectAgentDialog } from "@/components/frontends/connect-agent";
 import { EditorHeader, type EditorHeaderCrumb } from "@/components/frontends/editor-header";
@@ -10,7 +10,7 @@ import { authStateQuery, mcpEndpoint } from "@/data/queries/auth";
 import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 import { useThemePreference } from "@/lib/use-theme-preference";
 import { useAssignPresenceTones } from "../collab";
-import { useEditor } from "../editor-store";
+import { useEditor, useEditorActions } from "../editor-store";
 import { useAgentsHeader } from "./agents";
 import { useLibraryHeader } from "./library";
 import { usePinsHeader } from "./pins";
@@ -37,8 +37,10 @@ export function Header() {
   const name = useLive((s) => s.doc?.name ?? "");
   const connected = useLive((s) => s.connected);
   const pageName = usePageName();
-  const [connectAgentOpen, setConnectAgentOpen] = useState(false);
-  const onOpenConnectAgent = useCallback(() => setConnectAgentOpen(true), []);
+  const connectAgentOpen = useEditor((s) => s.dialogs.connectAgent);
+  const { openDialog, closeDialog } = useEditorActions();
+  const onOpenConnectAgent = useCallback(() => openDialog("connectAgent"), [openDialog]);
+  const onConnectAgentOpenChange = useCallback((open: boolean) => (open ? openDialog("connectAgent") : closeDialog("connectAgent")), [openDialog, closeDialog]);
   const onOpenAgentTokens = useCallback(() => void navigate({ to: "/settings", search: { section: "agents" } }), [navigate]);
   const mcpUrl = useMemo(() => mcpEndpoint(), []);
   const auth = useQuery({ ...authStateQuery(), enabled: connectAgentOpen });
@@ -105,7 +107,7 @@ export function Header() {
       {dialog}
       <ConnectAgentDialog
         open={connectAgentOpen}
-        onOpenChange={setConnectAgentOpen}
+        onOpenChange={onConnectAgentOpenChange}
         mcpUrl={mcpUrl}
         authRequired={authRequired}
         onOpenAgentTokens={ownerSignedIn ? onOpenAgentTokens : undefined}

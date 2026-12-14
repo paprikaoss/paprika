@@ -1583,3 +1583,14 @@ Task: design the bilingual Downloads page (`apps/site/scripts/draw-downloads.mjs
 | 367 | Parse the JSON returned by `create_page` from an automation script | `create_page` appended `1 open pin(s) for agents in this workspace: call list_pins, then act_on_pin.` right after the closing `}` in the same text content block, breaking `JSON.parse()` | Put workspace notices in a second MCP `content` block or a JSON field (`notice`) so `content[0].text` always stays valid JSON | P2 |
 
 - Fine: `lint_design` caught a 3-button metadata wrap overflow, a mobile verify-header overflow, and a 2.75:1 light-mode highlight border contrast before implementation; all 4 frames (`downloads-dark`, `downloads-light`, `downloads-dark-mobile`, `downloads-light-mobile`) passed with 0 errors and 0 warnings.
+
+
+## 2026-12-14 · Board for Chat on the canvas (PAP-A-159, local Paprika over MCP)
+
+Task: draw the light and dark design boards for Chat on the canvas (`docs/en-US/design/draw-canvas-chat.mjs`) in the `Paprika` workspace (`ybtt2h84fl`, page `"Chat no canvas (PAP-A-159)"`) and export screenshots to `docs/en-US/assets/boards/PAP-A-159/`.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 368 | `hug` column wrapping nested `hug` columns with `fill`-width wrapped text | A card with `height: "hug"` containing nested `height: "hug"` columns and `width: "fill"` wrapped text under-measured total height by 36–38 px, causing `layout-overflow` and clipping bottom children until explicit heights were set (same family as #358 and #360) | Resolve wrapped `fill`-width text height recursively inside nested `hug` containers during the layout hug pass so card frames do not need hardcoded pixel heights | P2 |
+
+- Fine: `lint_design` immediately surfaced a dark-mode text contrast error (`3.05:1` on agent-2 badge) and exact px overflow deltas (`PAP-A-215`), allowing both boards to converge to 0 errors and 0 `layout-overflow` warnings in one iteration.

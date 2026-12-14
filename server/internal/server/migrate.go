@@ -44,6 +44,7 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(13, &goose.GoFunc{RunTx: exploreIndex}, nil),
 	goose.NewGoMigration(14, &goose.GoFunc{RunTx: pinReferencesMigration}, nil),
 	goose.NewGoMigration(15, &goose.GoFunc{RunTx: workspaceFontsTable}, nil),
+	goose.NewGoMigration(16, &goose.GoFunc{RunTx: chatMessagesTable}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }
@@ -92,6 +93,24 @@ CREATE TABLE IF NOT EXISTS fonts (
   data   TEXT NOT NULL,
   PRIMARY KEY (doc_id, name)
 )`)
+	return err
+}
+
+func chatMessagesTable(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id         TEXT PRIMARY KEY,
+  doc_id     TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  seq        INTEGER NOT NULL,
+  author     TEXT NOT NULL,
+  recipient  TEXT NOT NULL DEFAULT '',
+  text       TEXT NOT NULL,
+  node_ids   TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL,
+  rev        INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chat_messages_doc_seq ON chat_messages(doc_id, seq);
+CREATE INDEX IF NOT EXISTS chat_messages_rev ON chat_messages(rev)`)
 	return err
 }
 

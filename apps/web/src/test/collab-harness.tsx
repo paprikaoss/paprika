@@ -10,7 +10,7 @@ import { vi } from "vitest";
 import { Notifications } from "@/components/notifications";
 import { LiveProvider } from "@/data/live/hooks";
 import { createQueryClient } from "@/data/query-client";
-import { EditorProvider, initialEditorState, useEditorStore, type EditorState } from "@/editor/editor-store";
+import { EditorProvider, initialEditorState, useEditorStore, type EditorStateOverrides } from "@/editor/editor-store";
 import { createPerfLog, PerfProvider, RegionProfiler } from "@/perf";
 import { createLiveRig, docMessage, makeDocument, type LiveRig } from "./live-harness";
 
@@ -25,7 +25,7 @@ export type RegionRigOptions = {
   rig?: LiveRig;
   nodes?: number;
   workspaceId?: string;
-  initial?: Partial<EditorState>;
+  initial?: EditorStateOverrides;
   /** Regions to render, each as `[profiler id, element]`. */
   regions: readonly (readonly [string, ReactNode])[];
   /** Wrap in a router (the notice navigates). */

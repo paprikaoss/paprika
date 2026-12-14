@@ -21,8 +21,9 @@ export type EditorPixelTab = (typeof editorPixelTabs)[number];
 export type EditorRenderer = "dom" | "cpu" | "gpu";
 
 /** Panels and dialogs that open over the editor. `agents` is the roster popover; the team is a tab of the right panel (`rightTab`), not a dialog. */
-export const editorDialogs = ["history", "pins", "export", "import", "agents", "fonts"] as const;
+export const editorDialogs = ["history", "pins", "export", "import", "agents", "fonts", "chat", "connectAgent"] as const;
 export type EditorDialog = (typeof editorDialogs)[number];
+export type EditorToolbarDock = "top" | "bottom" | "left" | "right";
 
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 8;
@@ -80,6 +81,8 @@ export type EditorState = {
   leftSearchQuery: string;
   /** Counter bumped by Ctrl/Cmd+K or Ctrl/Cmd+F to expand the left panel (if collapsed) and focus the search bar. */
   leftSearchFocusSeq: number;
+  /** Current stage toolbar edge so bottom-center overlays (chat) stay clear when the toolbar is docked at bottom. */
+  toolbarDock: EditorToolbarDock;
 };
 
 export type PixelUnlinkAsk = { frame: number; link: number; answer: (ok: boolean) => void };
@@ -144,6 +147,7 @@ export type EditorActions = {
   setPixelPreviewScale: (scale: 1 | 2 | 4) => void;
   setLeftSearchQuery: (query: string) => void;
   focusLeftSearch: () => void;
+  setToolbarDock: (dock: EditorToolbarDock) => void;
 };
 
 type AgentColor = AgentEntry["tone"];
@@ -153,7 +157,12 @@ export const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM,
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
-export function initialEditorState(overrides: Partial<EditorState> = {}): EditorState {
+export type EditorStateOverrides = Partial<Omit<EditorState, "dialogs">> & {
+  dialogs?: Partial<EditorState["dialogs"]>;
+};
+
+export function initialEditorState(overrides: EditorStateOverrides = {}): EditorState {
+  const { dialogs, ...rest } = overrides;
   return {
     selection: [],
     pageId: null,
@@ -166,7 +175,7 @@ export function initialEditorState(overrides: Partial<EditorState> = {}): Editor
     rendererStatus: { backend: "idle", detail: "" },
     rightTab: "properties",
     rightExpandSeq: 0,
-    dialogs: { history: false, pins: false, export: false, import: false, agents: false, fonts: false },
+    dialogs: { history: false, pins: false, export: false, import: false, agents: false, fonts: false, chat: false, connectAgent: false, ...dialogs },
     hoveredId: null,
     pinId: null,
     agentTones: {},
@@ -188,7 +197,8 @@ export function initialEditorState(overrides: Partial<EditorState> = {}): Editor
     pixelLoop: true,
     leftSearchQuery: "",
     leftSearchFocusSeq: 0,
-    ...overrides,
+    toolbarDock: "top",
+    ...rest,
   };
 }
 
@@ -279,6 +289,7 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
   closeUnlink: () => setState((s) => (s.pixelUnlink === null ? s : { ...s, pixelUnlink: null })),
   setLeftSearchQuery: (leftSearchQuery) => setState((s) => (s.leftSearchQuery === leftSearchQuery ? s : { ...s, leftSearchQuery })),
   focusLeftSearch: () => setState((s) => ({ ...s, leftSearchFocusSeq: s.leftSearchFocusSeq + 1 })),
+  setToolbarDock: (toolbarDock) => setState((s) => (s.toolbarDock === toolbarDock ? s : { ...s, toolbarDock })),
   assignAgentTones: (actors) =>
     setState((s) => {
       const fresh = actors.filter((actor, i) => !(actor in s.agentTones) && actors.indexOf(actor) === i);

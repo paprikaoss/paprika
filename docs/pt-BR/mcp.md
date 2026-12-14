@@ -331,6 +331,9 @@ Todas as respostas dessas ferramentas trazem `untrusted: true`, e `list_librarie
 | `list_pins` | Lista apontamentos (comentários) no canvas, filtrados por status, destinatário ou página. |
 | `act_on_pin` | Assume, responde, resolve ou reaponta um apontamento. |
 | `wait_for_pins` | Aguarda em long-polling até que um apontamento aberto para quem chama mude. |
+| `post_chat` | Publica uma mensagem no canal de chat do workspace, opcionalmente citando nós ou endereçando a um agente/pessoas. |
+| `read_chat` | Lê mensagens do chat do workspace com paginação, cursor `since` e filtro por destinatário. |
+| `wait_for_chat` | Aguarda em long-polling até chegar uma nova mensagem no chat dirigida a qualquer agente ou a quem chama. |
 
 #### Gestão de workspaces
 
@@ -374,6 +377,14 @@ Apenas apontamentos endereçados a agentes são tarefas. Apontamentos vivem em u
 - `wait_for_pins {timeoutMs <= 60000, since}` aguarda até que um apontamento aberto para quem chama mude após `since`.
 - Todo resultado de escrita no documento que traz `changes` inclui `openPins: n` (e uma linha de texto) enquanto houver apontamentos abertos para quem chama naquele workspace; comentários para pessoas nunca entram na conta.
 - Links de nós ou páginas colados no texto do apontamento (**Copiar link**, PAP-A-125) voltam resolvidos em `links` no `list_pins`, `wait_for_pins` e `act_on_pin` (`action: "claim"`): `{href, workspaceId, pageId?, pageName?, nodes: [{id, type, name}], missing?, error?}`, onde `missing` lista ids de página ou nós que não existem mais e `error` é `"workspace does not exist"` para workspaces desconhecidos.
+
+#### Chat do workspace
+
+Workspaces incluem um canal de chat flutuante e recolhível compartilhado entre pessoas e agentes conectados pelo MCP ([ADR 0025](adr/0025-chat-no-canvas.md), PAP-A-157..159). As mensagens ficam em uma tabela própria do SQLite (`chat_messages`), fora do histórico de desfazer e dos exports do documento, e aceitam os mesmos valores de `to` dos apontamentos (`""` qualquer agente, `"agent:<nome>"`, `"people"` ou `"person:<id>"`).
+
+- `post_chat {text, to?, nodeIds?, workspaceId?}` adiciona uma mensagem de até 4.000 caracteres (`to: "people"` por padrão para agentes) com `nodeIds` opcionais (até 12 ids de nós ou links PAP-A-125). Permitido para papéis/tokens `admin`, `editor` e `commenter`; recusado para `viewer`.
+- `read_chat {since?, before?, limit?, to?, workspaceId?}` devolve mensagens em ordem cronológica (`limit` padrão 50, máximo 200), `rev` e `hasMore`, decorando `nodeIds` em `nodes` (`{id, name, type, pageId, missing?}`) e resolvendo links PAP-A-125 colados em `links`.
+- `wait_for_chat {since, timeoutMs <= 60000, workspaceId?}` aguarda até chegar uma mensagem com `rev > since` dirigida a qualquer agente (`""`) ou a quem chama (`"agent:<próprio>"`), ignorando as próprias mensagens do agente e mensagens dirigidas a pessoas.
 
 ### Importação, exportação e capturas
 

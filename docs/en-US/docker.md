@@ -290,6 +290,7 @@ In order, `release-image.yml`:
 5. Signs the digest in each registry with cosign (`--recursive`: the index and each platform's image) using keyless Sigstore signing (the certificate names this workflow and the tag; no key is stored).
 6. Attests each platform's SBOM with the same signature and verifies both signature and attestation.
 7. Saves `sbom-amd64.spdx.json`, `sbom-arm64.spdx.json` (plus `sbom.spdx.json`, the amd64 file under its old name), `digests.txt`, and `SHA256SUMS` as a workflow artifact.
+8. When `DOCKERHUB_IMAGE` is set, runs an advisory Docker Scout CVE summary on the pushed Docker Hub image and, for newest stable releases (the same ones that move `latest`), records the image in Docker Scout's `production` environment.
 
 ### Repository setup
 
@@ -329,7 +330,7 @@ Base images and downloads are pinned: every `FROM` uses `name:tag@sha256:digest`
 
 ## CI
 
-The `docker` job in `.github/workflows/ci.yml` lints the `Dockerfile` with hadolint, builds the image with a layer cache in the GitHub Actions cache, and runs `.github/scripts/docker-smoke.sh` against it. It then builds the arm64 image and runs the same smoke test under QEMU with `SLOW=10` (ten times the usual waits).
+The `docker` job in `.github/workflows/ci.yml` lints the `Dockerfile` with hadolint, builds the image with a layer cache in the GitHub Actions cache, runs `.github/scripts/docker-smoke.sh` against it, gates on fixable `CRITICAL`/`HIGH` CVEs with Trivy, and writes an advisory Docker Scout comparison against the latest published Docker Hub image to the job summary (skipped on fork and Dependabot PRs, or when `DOCKERHUB_IMAGE` is unset). It then builds the arm64 image and runs the same smoke test under QEMU with `SLOW=10` (ten times the usual waits).
 
 The smoke test runs the image hardened (`--read-only --cap-drop=ALL --security-opt no-new-privileges`, memory and pid limits) and checks:
 

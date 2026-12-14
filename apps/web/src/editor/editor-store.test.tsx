@@ -21,6 +21,7 @@ describe("editor store", () => {
       renderer: "dom",
       rendererStatus: { backend: "idle", detail: "" },
       rightTab: "properties",
+      rightExpandSeq: 0,
       pixelRightTab: "palette",
       dialogs: { history: false, pins: false, export: false, import: false, agents: false, fonts: false },
       hoveredId: null,
@@ -190,6 +191,10 @@ describe("editor store", () => {
       hoveredId: "n1",
       pinId: "pin1",
     });
+    act(() => actions.openRightTab("team"));
+    expect(store.state.rightExpandSeq).toBe(1);
+    act(() => actions.openRightTab("properties"));
+    expect(store.state).toMatchObject({ rightTab: "properties", rightExpandSeq: 2 });
   });
 
   it("a component re-renders only for the slice it reads, and each editor has its own state", () => {

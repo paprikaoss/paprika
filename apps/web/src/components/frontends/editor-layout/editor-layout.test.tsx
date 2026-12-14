@@ -281,4 +281,18 @@ describe("EditorLayout", () => {
     fireEvent.pointerMove(sep(0), { clientX: 200, pointerId: 1 });
     expect(sep(0).getAttribute("aria-valuenow")).toBe(before);
   });
+
+  it("expands the right panel when expandRightRequest bumps", async () => {
+    const user = userEvent.setup();
+    const { rerender } = await setup();
+    await user.click(rightHandle());
+    expect(rightHandle()).toHaveAttribute("aria-expanded", "false");
+    expect(panel("right")).toHaveAttribute("inert");
+    rerender(<EditorLayout left={<button>in-left</button>} center={<p>canvas</p>} right={<button>in-right</button>} expandRightRequest={1} />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(rightHandle()).toHaveAttribute("aria-expanded", "true");
+    expect(panel("right")).not.toHaveAttribute("inert");
+  });
 });

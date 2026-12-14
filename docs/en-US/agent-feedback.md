@@ -1571,3 +1571,15 @@ Context: feedback from an active multi-page agent session (~3,000 nodes across 5
 | 365 | Exact-width child inside a bordered auto-layout card without manual `-2px` math | Under `border-box`, a child sized `width: 1120` inside a `1120` card with a 1 px stroke overflows by 2 px unless `"fill"` is used, requiring manual 2 px subtraction on every bordered container | Surface the stroke deduction explicitly in `lint_design` `layout-overflow` (#362 / PAP-A-215) and recommend `width: "fill"` in the warning/guide | P2 |
 
 - Fine: `PAP-A-213` boards (`claro.png`, `escuro.png`) passed `lint_design` with 0 errors and 0 `layout-overflow` warnings on the live server.
+
+
+## 2026-12-14 · Site Downloads page board (`Site · Downloads` in workspace `Paprika`, MCP over HTTP)
+
+Task: design the bilingual Downloads page (`apps/site/scripts/draw-downloads.mjs`) on page `Site · Downloads` (`9li3j31v99`) of workspace `Paprika` (`ybtt2h84fl`), export PNGs to `docs/en-US/assets/boards/site/downloads-*.png`, and redraw the landing page navigation (`apps/site/design/landing.paprika.json`).
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 366 | Render monospace labels (`JetBrains Mono`) and an inline SVG lockup (`data:image/svg+xml;base64,…`) in `render_screenshot` | `paprika-render` left empty space for text nodes whose `fontFamily` started with `JetBrains Mono` (not bundled in the sidecar) and did not paint `image` nodes with `data:image/svg+xml` data URIs | Fall back to the bundled font in `paprika-render` whenever a requested family has no loaded face, and rasterize `image/svg+xml` data URIs (or report a warning in the screenshot result) | P2 |
+| 367 | Parse the JSON returned by `create_page` from an automation script | `create_page` appended `1 open pin(s) for agents in this workspace: call list_pins, then act_on_pin.` right after the closing `}` in the same text content block, breaking `JSON.parse()` | Put workspace notices in a second MCP `content` block or a JSON field (`notice`) so `content[0].text` always stays valid JSON | P2 |
+
+- Fine: `lint_design` caught a 3-button metadata wrap overflow, a mobile verify-header overflow, and a 2.75:1 light-mode highlight border contrast before implementation; all 4 frames (`downloads-dark`, `downloads-light`, `downloads-dark-mobile`, `downloads-light-mobile`) passed with 0 errors and 0 warnings.

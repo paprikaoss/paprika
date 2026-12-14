@@ -8,6 +8,8 @@ Uso:
   paprika verify [comando]
 
 Comandos:
+  loop        Executa até 3 rodadas gerador × discriminador (PAP-A-153)
+  publish     Publica um report.json ou session.json no canvas de um servidor Paprika
   refs        Renderiza ou confere PNGs de referência a partir dos manifestos
 
 Opções:
@@ -16,7 +18,9 @@ Opções:
       --json                     Imprime o relatório JSON completo em stdout
   -o, --out string               Pasta de saída para report.json, referências, capturas e diffs PNG (padrão: pasta temporária)
       --previous string          Relatório JSON da rodada anterior para detectar regressões e alteração no comparador
+      --publish string           Publica o relatório e os PNGs de diff no servidor Paprika indicado para exibir no canvas
       --seed string              Arquivo .paprika.json para semear o servidor efêmero durante a captura
+      --token string             Token bearer opcional para --publish (padrão: PAPRIKA_TOKEN)
       --url string               URL de um servidor Paprika já em execução para as capturas Playwright
       --workspace string         Id do workspace a abrir nas capturas Playwright
 

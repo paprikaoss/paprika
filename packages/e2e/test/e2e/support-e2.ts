@@ -85,7 +85,7 @@ export async function timedChoose(page: Page): Promise<number> {
  * two renderers, and an agent's mark depends on when its last write was. They stay in the layout (`visibility`), so nothing moves.
  */
 export const HIDE_FLOATING =
-  '[role="toolbar"], [data-chat-trigger], [data-chat-dock], [data-testid="agent-layer"], [data-testid="build-outlines"] { visibility: hidden !important; }';
+  '[role="toolbar"], [data-chat-trigger], [data-chat-dock], [data-verify-overlay], [data-verify-panel], [data-verify-legend], [data-testid="agent-layer"], [data-testid="build-outlines"] { visibility: hidden !important; }';
 
 export const viewportShot = (page: Page) => page.getByTestId("viewport").screenshot({ style: HIDE_FLOATING });
 

@@ -20,6 +20,7 @@ import { ChatRegion } from "./chat";
 import { DesignSystemRegion } from "./design-system";
 import { FollowOverlay } from "./follow";
 import { PixelBarRegion, PixelGuard, PixelPreviewRegion, PixelTimelineRegion, PixelUnlinkRegion } from "./pixel";
+import { VerifyRegion } from "./verify";
 import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 
 /** The page in view is on its way from the server (ADR 0008): the strip of the design (`PAP-A-071`), over an empty canvas. */
@@ -195,6 +196,9 @@ const StageChrome = memo(function StageChrome() {
   return (
     <>
       <StageToolbar />
+      <RegionProfiler id="verify">
+        <VerifyRegion />
+      </RegionProfiler>
       <RegionProfiler id="chat">
         <ChatRegion />
       </RegionProfiler>

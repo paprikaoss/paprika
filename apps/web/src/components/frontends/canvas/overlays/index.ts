@@ -20,6 +20,7 @@ import { SelectionOutline } from "./selection-outline";
 import { ShapeTextEditor } from "./shape-text-editor";
 import { SpacingHandles } from "./spacing-handles";
 import { TextEditor } from "./text-editor";
+import { VerifyOverlay } from "./verify-overlay";
 
 /**
  * Every overlay, bottom to top. The overlay layer is in world coordinates and carries the camera as CSS variables
@@ -49,6 +50,8 @@ export const overlays: readonly CanvasOverlay[] = [
   // Pins and the pin being drawn.
   { id: "pins", Component: Pins },
   { id: "pin-draft", Component: PinDraft },
+  // Visual verification diff overlays and score badges (PAP-A-153).
+  { id: "verify-overlay", Component: VerifyOverlay },
   // The editors, over everything.
   { id: "text-editor", Component: TextEditor },
   { id: "shape-text-editor", Component: ShapeTextEditor },

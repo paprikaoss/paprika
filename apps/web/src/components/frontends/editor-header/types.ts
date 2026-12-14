@@ -31,12 +31,23 @@ export type EditorHeaderLibrary = {
   onPublish?: () => void;
 };
 
+/** Visual verification report status pill in the header (PAP-A-153); omitted when no report is published. */
+export type EditorHeaderVerify = {
+  round: number;
+  maxRounds: number;
+  passed: number;
+  total: number;
+  ok: boolean;
+  onClick?: () => void;
+};
+
 export type EditorHeaderProps = {
   path: readonly EditorHeaderCrumb[];
   pins?: number;
   /** Open comments for this person (named to them or to everyone): when there are any, the chip counts these instead of every open one. */
   pinsForYou?: number;
   onPinsClick?: () => void;
+  verify?: EditorHeaderVerify | null;
   agents?: number;
   agentsOpen?: boolean;
   onAgentsClick?: () => void;

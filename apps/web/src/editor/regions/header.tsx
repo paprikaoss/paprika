@@ -15,6 +15,7 @@ import { useAgentsHeader } from "./agents";
 import { useLibraryHeader } from "./library";
 import { usePinsHeader } from "./pins";
 import { useTeamHeader } from "./team";
+import { useVerifyHeader } from "./verify";
 
 /** Name of the page in view (`""` without pages): a leaf of the path, it changes only when that page is renamed or another one is opened. */
 function usePageName() {
@@ -48,6 +49,7 @@ export function Header() {
   const ownerSignedIn = auth.data?.login === true && auth.data.state === "unlocked" && auth.data.authenticated;
   const { agents, renderAgents } = useAgentsHeader(onOpenConnectAgent);
   const { pins, pinsForYou, onPinsClick } = usePinsHeader();
+  const verify = useVerifyHeader();
   const { team, onTeamClick } = useTeamHeader();
   const { library, dialog } = useLibraryHeader();
   const isLibrary = library !== null;
@@ -89,6 +91,7 @@ export function Header() {
         pins={pins}
         pinsForYou={pinsForYou}
         onPinsClick={onPinsClick}
+        verify={verify}
         agents={connected ? agents : 0}
         renderAgents={renderAgents}
         onConnectAgent={onOpenConnectAgent}

@@ -500,6 +500,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 	stopOps := broadcastWorkspaceOps(store, hub)
 	stopPins := broadcastPins(store, hub)
 	stopChat := broadcastChat(store, hub)
+	stopVerify := broadcastVerify(store, hub)
 
 	unsubscribePresence := store.Presence.OnPresence(func(p Presence) {
 		hub.broadcast(p.Message())
@@ -696,6 +697,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 	})
 	registerPinRoutes(engine, store)
 	registerChatRoutes(engine, store)
+	registerVerifyRoutes(engine, store)
 	registerLibraryRoutes(engine, store)
 	community := communityEnv{store: store, team: opts.Team}
 	if lg != nil {
@@ -1282,6 +1284,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		stopOps()
 		stopPins()
 		stopChat()
+		stopVerify()
 		unsubscribe()
 		unsubscribeAside()
 		unsubscribePresence()

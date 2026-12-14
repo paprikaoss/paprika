@@ -1,0 +1,10 @@
+Publica um report.json ou session.json no canvas de um servidor Paprika
+
+Uso:
+  paprika verify publish ARQUIVO_JSON [flags]
+
+Opções:
+  -h, --help               Mostra a ajuda
+      --token string       Token bearer opcional (padrão: PAPRIKA_TOKEN)
+      --url string         URL do servidor Paprika (default "http://127.0.0.1:4777")
+      --workspace string   Id do workspace alvo (padrão: workspace ativo)

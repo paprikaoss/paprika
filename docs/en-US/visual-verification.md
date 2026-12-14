@@ -23,6 +23,7 @@ This work corresponds to the **Assisted adversarial verification in the canvas**
 - **`server/internal/verify` and `paprika verify refs` (PAP-A-150)**: per-screen and per-mode reference manifests (`*.manifest.json`) linking a board (`.paprika.json` or SQLite `db` + `workspace`), `frameId`, `mode` (`light`/`dark`), `width × height`, and reasoned `masks`; renders the reference PNG with `paprika-render` (`--write`), records a canonical `frameHash` (SHA-256 of the frame's transitive node closure, components, tokens, modes, assets, and fonts) and `pngHash` (SHA-256 of the rendered PNG bytes), and checks both (`paprika verify refs <path>` or `--rerender` to re-render from scratch) so any edit to either the board frame or the PNG on disk fails immediately.
 - **`packages/e2e/test/verify/` and `pnpm --filter @paprika/e2e capture:screens` (PAP-A-151)**: Playwright screen capture harness that reads the same `*.manifest.json` files, enforces mask validation (rejecting any mask without a written `reason`), opens every screen in both `light` and `dark` modes at the manifest's exact `width × height` and `scale` (with `reducedMotion: "reduce"` and deterministic locale/theme), verifies PNG IHDR pixel dimensions against the reference size, and writes `<screen>.<mode>.capture.png` + `captures.json`.
 - **`paprika verify <manifest-or-dir>` discriminator and anti-cheat guard (PAP-A-152)**: independent verification runner (`verify.Run`, `verify.CheckComparatorCanary`, `verify.ComparatorSourceHash`, `verify.AuditContrast`) that redoes reference rendering (`paprika-render`), live screen capture (`capture:screens`), and pixel comparison (`visualdiff.Compare`) from scratch; fails on similarity `< 95%`, cheating (edited board frame hash, edited reference PNG on disk, unreasoned mask, silently removed screen, or modified `visualdiff` comparator), regression against `--previous <report.json>`, and WCAG 2.1 contrast failures (both automatic visible text nodes and explicit manifest `contrast` checks); emits `report.json` and annotated `<screen>.<mode>.diff.png` files in `--out`.
+- **Round driver, canvas report overlay, and manual CI job (PAP-A-153)**: `paprika verify loop <manifest-or-dir> [--max-rounds 3] [--generator-cmd <cmd>] [--session <session.json>] [--publish <url>]` (`verify.RunLoop`, `verify.PublishSession`) manages the three-round generator × discriminator budget, chains `--previous` automatically across rounds, stops immediately on pass or cheating, and switches to `needs_human` after 3 failed rounds. `paprika verify publish <session-or-report.json> --url <url>` (or `--publish <url>` on `verify`/`verify loop`) publishes the session and diff/capture PNG blobs to the running Paprika server (`GET`/`POST`/`DELETE /api/verify/report`, `POST /api/verify/decision`, `GET /api/verify/blob/:id`, live `/ws` `verify` frame). In the canvas, each verified frame displays a score badge above the board and a pixel-aligned diff/capture PNG overlay with a bottom legend + opacity control; clicking the header status pill opens the **Visual verification** panel to switch rounds, inspect pixel/contrast diagnostics, and record a human decision (**Approve anyway** / **Request changes**). A manual GitHub Actions workflow ([`.github/workflows/visual-verify.yml`](../../.github/workflows/visual-verify.yml)) runs `paprika verify loop` on demand and uploads `session.json`, `report.json`, and diff images as artifacts.
 
 | Call | Purpose |
 | --- | --- |
@@ -35,14 +36,10 @@ This work corresponds to the **Assisted adversarial verification in the canvas**
 | `verify.RenderReference` / `verify.CheckReference` / `verify.CheckReferenceFresh` | Renders references via `paprika-render` and detects edited board frames or edited PNGs on disk |
 | `captureScreens` (`capture:screens`) | Opens every screen in the manifests in Playwright (`light` and `dark`) and saves exact-size capture PNGs + `captures.json` |
 | `verify.Run` (`paprika verify`) | Redoes reference, capture, `visualdiff`, WCAG contrast, anti-cheat guard, and previous-round regression check from scratch, writing `report.json` and diff PNGs |
+| `verify.RunLoop` (`paprika verify loop`) | Drives up to 3 generator × discriminator rounds (automated via `--generator-cmd` or incremental via `--session`), stopping on pass, cheating, or the 3-round ceiling (`needs_human`) |
+| `verify.PublishSession` (`paprika verify publish`) | Uploads a session and its diff/capture PNGs to `/api/verify/report` for live inspection and human decision on the canvas |
 
-## What does not exist yet
-
-The remaining piece of the backlog item is planned for the next slice:
-
-- A round driver that manages the three-round budget and canvas report overlay (`PAP-A-153`).
-
-`server/internal/visualdiff` only returns the score and pixel counts; the caller decides whether a screen passes.
+`server/internal/visualdiff` only returns the score and pixel counts; the discriminator (`server/internal/verify`) enforces the pass/fail rules and round budget.
 
 ## Comparison rules
 

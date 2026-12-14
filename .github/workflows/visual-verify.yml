@@ -1,0 +1,89 @@
+# Manual visual verification workflow (PAP-A-153).
+# Runs the independent adversarial visual-verification loop (up to 3 rounds) and uploads
+# session.json, report.json, captures, and annotated diff PNGs as workflow artifacts.
+# Never runs automatically on pull requests or pushes.
+name: Visual verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest:
+        description: Path to a *.manifest.json file or directory of manifests
+        required: true
+        type: string
+      max_rounds:
+        description: Maximum generator × discriminator rounds (1..3)
+        required: false
+        default: "3"
+        type: string
+      min_similarity:
+        description: Minimum pixel similarity threshold (0..1)
+        required: false
+        default: "0.95"
+        type: string
+      publish_url:
+        description: Optional Paprika server URL to publish the session for canvas inspection
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  FORCE_COLOR: "1"
+  GO_VERSION: "1.27"
+
+jobs:
+  verify:
+    name: Visual verification loop
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+          cache-dependency-path: server/go.sum
+      - uses: ./.github/actions/setup-rust-wasm
+      - name: Build Paprika (core, web, WASM, Go server, paprika-render)
+        env:
+          PAPRIKA_REQUIRE_WASM: "1"
+        run: |
+          pnpm build
+          cargo build --locked --manifest-path crates/render/Cargo.toml --release --features server --bin paprika-render
+          cp crates/render/target/release/paprika-render server/bin/paprika-render
+          chmod +x server/bin/paprika server/bin/paprika-render
+      - uses: ./.github/actions/setup-playwright
+      - name: Run visual verification loop
+        env:
+          VERIFY_MANIFEST: ${{ inputs.manifest }}
+          VERIFY_MAX_ROUNDS: ${{ inputs.max_rounds }}
+          VERIFY_MIN_SIMILARITY: ${{ inputs.min_similarity }}
+          VERIFY_PUBLISH_URL: ${{ inputs.publish_url }}
+          PAPRIKA_RENDER: ${{ github.workspace }}/server/bin/paprika-render
+          PAPRIKA_SERVER_BIN: ${{ github.workspace }}/server/bin/paprika
+        run: |
+          args=(
+            verify loop "$VERIFY_MANIFEST"
+            --out verify-out
+            --max-rounds "$VERIFY_MAX_ROUNDS"
+            --min-similarity "$VERIFY_MIN_SIMILARITY"
+            --json
+          )
+          if [ -n "$VERIFY_PUBLISH_URL" ]; then
+            args+=(--publish "$VERIFY_PUBLISH_URL")
+          fi
+          ./server/bin/paprika "${args[@]}"
+      - name: Upload visual verification report and diffs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-verification-report
+          retention-days: 14
+          if-no-files-found: warn
+          path: verify-out

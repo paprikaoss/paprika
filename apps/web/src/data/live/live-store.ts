@@ -64,6 +64,8 @@ export type LiveState = {
   pinsRev: number;
   /** Last `chat` revision announced by the server (only a notice: messages come from `/api/chat`). */
   chatRev: number;
+  /** Last `verify` revision announced by the server (only a notice: reports come from `/api/verify/report`). */
+  verifyRev: number;
   /** Pages whose content the document holds (ADR 0008); `null`: the whole document is here. The other pages are stubs until asked for. */
   loadedPages: readonly string[] | null;
   /** Pages asked for with `page` that have not arrived yet. */
@@ -74,7 +76,8 @@ export type LiveEvent =
   | { type: "workspaceOp"; op: WorkspaceOp }
   | { type: "pins"; rev: number }
   | { type: "chat"; workspaceId: string; rev: number }
-  | { type: "chat_activity"; workspaceId: string; actor: string; state: "typing" | "idle" };
+  | { type: "chat_activity"; workspaceId: string; actor: string; state: "typing" | "idle" }
+  | { type: "verify"; workspaceId: string; rev: number };
 
 export type LiveActions = {
   /** Resolves with the version when the server acks the ops, rejects with the server's message or `LiveOfflineError`. */
@@ -199,6 +202,7 @@ export function initialLiveState(): LiveState {
     workspaceNotice: null,
     pinsRev: 0,
     chatRev: 0,
+    verifyRev: 0,
     loadedPages: null,
     loadingPages: [],
   };
@@ -530,6 +534,10 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
         break;
       case "chat_activity":
         emit({ type: "chat_activity", workspaceId: message.workspaceId, actor: message.actor, state: message.state });
+        break;
+      case "verify":
+        set((s) => ({ ...s, verifyRev: message.rev }));
+        emit({ type: "verify", workspaceId: message.workspaceId, rev: message.rev });
         break;
       case "presence":
         // Not applied here: a hundred reports in one frame (an agent reading node after node) would be a hundred updates of the store.

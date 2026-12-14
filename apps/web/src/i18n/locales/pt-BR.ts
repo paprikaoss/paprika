@@ -19,6 +19,7 @@ import { agentsPtBR } from "./frontends/agents";
 import { connectAgentPtBR } from "./frontends/connectAgent";
 import { pinsPtBR } from "./frontends/pins";
 import { chatPtBR } from "./frontends/chat";
+import { verifyReportPtBR } from "./frontends/verifyReport";
 import type { Translation } from "../resources";
 import { zoomBarPtBR } from "./frontends/zoomBar";
 import { toolbarPtBR } from "./frontends/toolbar";
@@ -73,6 +74,7 @@ export const ptBR: Translation = {
     leftPanelSearch: leftPanelSearchPtBR,
     pins: pinsPtBR,
     chat: chatPtBR,
+    verifyReport: verifyReportPtBR,
     team: teamPtBR,
     historyPanel: historyPanelPtBR,
     designSystem: designSystemPtBR,

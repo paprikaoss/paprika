@@ -96,7 +96,7 @@ The app runs the same server in a window, with login turned on. It keeps its dat
 - There is no updater yet.
 - Screenshots and raster exports still require the Docker image or a source build.
 
-Details: [`apps/desktop`](../../apps/desktop/README.md).
+Details: [`apps/desktop`](../../apps/desktop/README.md) · [Code signing policy](code-signing-policy.md).
 
 ## Good to know
 

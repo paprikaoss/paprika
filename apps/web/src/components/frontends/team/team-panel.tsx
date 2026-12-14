@@ -78,23 +78,19 @@ function TeamView(props: TeamProps) {
       </section>
     );
   }
-  if (!team) {
-    return (
-      <section {...rootProps}>
-        <NoTeam onCreateTeam={props.onCreateTeam} />
-        {dialog === "join" ? <JoinDialog device={status.device} onInspectInvite={props.onInspectInvite} onJoin={props.onJoin} onClose={actions.close} now={now} clock={clock} /> : null}
-      </section>
-    );
-  }
 
-  const removing = team.members.find((member) => member.id === memberId);
-  const you = team.members.find((member) => member.you);
+  const removing = team?.members.find((member) => member.id === memberId);
+  const you = team?.members.find((member) => member.you);
   return (
     <section {...rootProps}>
-      <Overview status={status} onShareWorkspace={props.onShareWorkspace} onSetRole={props.onSetRole} onSetAgentCap={props.onSetAgentCap} />
-      {dialog === "invite" ? <InviteDialog team={team} onCreateInvite={props.onCreateInvite} onRevokeInvites={props.onRevokeInvites} onClose={actions.close} now={now} clock={clock} /> : null}
-      {dialog === "join" ? <JoinDialog device={status.device} onInspectInvite={props.onInspectInvite} onJoin={props.onJoin} onClose={actions.close} now={now} clock={clock} /> : null}
-      {dialog === "keys" ? (
+      {team ? (
+        <Overview status={status} onShareWorkspace={props.onShareWorkspace} onSetRole={props.onSetRole} onSetAgentCap={props.onSetAgentCap} />
+      ) : (
+        <NoTeam onCreateTeam={props.onCreateTeam} />
+      )}
+      {dialog === "join" ? <JoinDialog key="join" device={status.device} onInspectInvite={props.onInspectInvite} onJoin={props.onJoin} onClose={actions.close} now={now} clock={clock} /> : null}
+      {team && dialog === "invite" ? <InviteDialog team={team} onCreateInvite={props.onCreateInvite} onRevokeInvites={props.onRevokeInvites} onClose={actions.close} now={now} clock={clock} /> : null}
+      {team && dialog === "keys" ? (
         <KeysDialog
           team={team}
           rejected={status.rejected}
@@ -106,11 +102,11 @@ function TeamView(props: TeamProps) {
           onClose={actions.close}
         />
       ) : null}
-      {dialog === "remove" && removing ? <RemoveMemberDialog member={removing} onRemoveMember={props.onRemoveMember} onClose={actions.close} /> : null}
-      {dialog === "demote" && removing && pendingRole ? <DemoteDialog member={removing} role={pendingRole} onSetRole={props.onSetRole} onClose={actions.close} /> : null}
-      {dialog === "handover" && removing ? <HandoverDialog member={removing} onHandover={props.onHandover} onClose={actions.close} /> : null}
-      {dialog === "leave" ? <LeaveTeamDialog onLeave={props.onLeave} onClose={actions.close} /> : null}
-      {dialog === "rotate" ? <RotateKeyDialog fingerprint={you?.fingerprint ?? status.device.fingerprint} onRotateKey={props.onRotateKey} onClose={actions.close} /> : null}
+      {team && dialog === "remove" && removing ? <RemoveMemberDialog member={removing} onRemoveMember={props.onRemoveMember} onClose={actions.close} /> : null}
+      {team && dialog === "demote" && removing && pendingRole ? <DemoteDialog member={removing} role={pendingRole} onSetRole={props.onSetRole} onClose={actions.close} /> : null}
+      {team && dialog === "handover" && removing ? <HandoverDialog member={removing} onHandover={props.onHandover} onClose={actions.close} /> : null}
+      {team && dialog === "leave" ? <LeaveTeamDialog onLeave={props.onLeave} onClose={actions.close} /> : null}
+      {team && dialog === "rotate" ? <RotateKeyDialog fingerprint={you?.fingerprint ?? status.device.fingerprint} onRotateKey={props.onRotateKey} onClose={actions.close} /> : null}
     </section>
   );
 }

@@ -212,6 +212,20 @@
           "brand.html",
           "marca.html"
         ]
+      },
+      {
+        "title": [
+          "Motion",
+          "Movimento"
+        ],
+        "src": [
+          "docs/en-US/brand/motion.md",
+          "docs/pt-BR/movimento.md"
+        ],
+        "out": [
+          "motion.html",
+          "movimento.html"
+        ]
       }
     ]
   },

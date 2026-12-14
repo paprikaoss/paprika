@@ -47,10 +47,11 @@ describe.skipIf(!built)("canvas fonts", () => {
 
     const loaded = await page.evaluate(async () => {
       await Promise.all([document.fonts.load("400 16px Inter"), document.fonts.load("600 16px Inter")]);
+      await document.fonts.ready;
       return [...document.fonts].filter((f) => f.family.replace(/"/g, "") === "Inter" && f.status === "loaded").map((f) => f.weight);
     });
     expect(loaded.length).toBeGreaterThanOrEqual(2);
-    expect(await page.evaluate(() => document.fonts.check("600 16px Inter"))).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.fonts.check("600 16px Inter"))).toBe(true);
   });
 
   it("loads a workspace-imported font via @font-face when an agent calls import_font", async () => {
@@ -81,11 +82,11 @@ describe.skipIf(!built)("canvas fonts", () => {
     await page.waitForSelector('[data-paprika-id="font-custom"]');
     await page.waitForFunction(() => document.head.querySelector("style[data-paprika-workspace-fonts]")?.textContent?.includes("WorkspaceCustom") ?? false);
 
-    const loaded = await page.evaluate(async () => {
+    await page.evaluate(async () => {
       await document.fonts.load('400 18px "WorkspaceCustom"');
-      return document.fonts.check('400 18px "WorkspaceCustom"');
+      await document.fonts.ready;
     });
-    expect(loaded).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.fonts.check('400 18px "WorkspaceCustom"'))).toBe(true);
   });
 
   it("imports a font through the Workspace fonts UI dialog, shows OS/2 fsType warnings, and loads @font-face", async () => {
@@ -131,10 +132,10 @@ describe.skipIf(!built)("canvas fonts", () => {
     await dialog.waitFor({ state: "hidden" });
     await page.waitForFunction(() => document.head.querySelector("style[data-paprika-workspace-fonts]")?.textContent?.includes("UIBrandFont") ?? false);
 
-    const loaded = await page.evaluate(async () => {
+    await page.evaluate(async () => {
       await document.fonts.load('400 18px "UIBrandFont"');
-      return document.fonts.check('400 18px "UIBrandFont"');
+      await document.fonts.ready;
     });
-    expect(loaded).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.fonts.check('400 18px "UIBrandFont"'))).toBe(true);
   });
 });

@@ -62,7 +62,7 @@ export function BuildReplay() {
         if (!el) {
           el = document.createElement("div");
           el.setAttribute("data-build-outline", step.id);
-          el.className = "pointer-events-none absolute box-content";
+          el.className = "pointer-events-none absolute box-content [animation:paprika-build-ring_var(--motion-slow)_var(--motion-ease-out)] motion-reduce:animate-none";
           el.style.boxShadow = String(ring(WIDTH, toneVar[step.tone]).boxShadow);
           el.style.padding = grow;
           el.style.margin = `calc(-1 * ${grow})`;

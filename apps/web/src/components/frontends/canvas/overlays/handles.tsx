@@ -122,7 +122,12 @@ export function SelectionHandlesOverlay() {
       ) : null}
       {handles ? (
         <div ref={hintBox} className="pointer-events-none absolute hidden size-0 origin-top-left" style={{ transform: "scale(calc(1 / var(--view-zoom)))" }}>
-          <SelectionSize ref={hintLabel as never} data-testid="handle-hint" aria-hidden="true" className="absolute top-0 left-0" />
+          <SelectionSize
+            ref={hintLabel as never}
+            data-testid="handle-hint"
+            aria-hidden="true"
+            className="absolute top-0 left-0 [animation:paprika-hint-in_var(--motion-fast)_var(--motion-ease-out)] motion-reduce:animate-none"
+          />
         </div>
       ) : null}
       <div ref={badge} className="pointer-events-none absolute hidden size-0 origin-top-left" style={{ transform: "scale(calc(1 / var(--view-zoom)))" }}>
@@ -131,7 +136,12 @@ export function SelectionHandlesOverlay() {
             <span ref={text} />
           </SelectionSize>
           {lock ? (
-            <SelectionSize ref={hint as never} data-testid="resize-lock-hint" data-lock={lock}>
+            <SelectionSize
+              ref={hint as never}
+              data-testid="resize-lock-hint"
+              data-lock={lock}
+              className="[animation:paprika-hint-in_var(--motion-fast)_var(--motion-ease-out)] motion-reduce:animate-none"
+            >
               {rt.text(lock === "square" ? "select.ratioLockAlt" : "select.ratioLock")}
             </SelectionSize>
           ) : null}

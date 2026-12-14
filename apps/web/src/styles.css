@@ -103,6 +103,21 @@
   --shadow-popover: 0 12px 32px var(--color-shadow);
   --shadow-dialog: 0 24px 48px var(--color-shadow);
   --shadow-handle: 0 4px 12px var(--color-shadow);
+
+  --motion-instant: 0ms;
+  --motion-fast: 120ms;
+  --motion-base: 160ms;
+  --motion-slow: 220ms;
+  --motion-deliberate: 280ms;
+
+  --motion-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-linear: linear;
+
+  --motion-scale-enter: 0.96;
+  --motion-offset-sm: 4px;
+  --motion-offset-md: 6px;
 }
 
 @layer base {
@@ -178,7 +193,7 @@
  * color and monochrome every 300 ms; `data-view-transition` on <html> picks the view transition in flight.
  */
 .brand-pattern {
-  animation: paprika-pattern-in 300ms ease-out both;
+  animation: paprika-pattern-in var(--motion-deliberate) var(--motion-ease-out) both;
 }
 .brand-pattern-swap {
   opacity: 0;
@@ -204,8 +219,8 @@
 :root[data-view-transition="open-card"]::view-transition-group(*),
 :root[data-view-transition="open-card"]::view-transition-old(*),
 :root[data-view-transition="open-card"]::view-transition-new(*) {
-  animation-duration: 250ms;
-  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  animation-duration: var(--motion-deliberate);
+  animation-timing-function: var(--motion-ease-out);
 }
 :root[data-view-transition="open-card"]::view-transition-group(paprika-open) {
   overflow: clip;
@@ -218,8 +233,8 @@
 }
 :root[data-view-transition="open-reveal"]::view-transition-old(root),
 :root[data-view-transition="open-reveal"]::view-transition-new(root) {
-  animation-duration: 250ms;
-  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  animation-duration: var(--motion-deliberate);
+  animation-timing-function: var(--motion-ease-out);
 }
 :root[data-view-transition="open-reveal"]::view-transition-old(root) {
   animation-name: paprika-fade-out;
@@ -246,7 +261,85 @@
     clip-path: inset(0 0 0 0 round 0);
   }
 }
+
+/*
+ * Motion primitives and canvas micro-interactions (PAP-A-162..164).
+ * Content never waits for an animation (PAP-A-064); coordinates are never transitioned during drag/zoom.
+ */
+@keyframes paprika-panel-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes paprika-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes paprika-select-in {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes paprika-hint-in {
+  from {
+    opacity: 0;
+    translate: 0 2px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes paprika-pin-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes paprika-pin-claimed {
+  0%,
+  100% {
+    box-shadow: var(--shadow-pin), 0 0 0 0 color-mix(in srgb, var(--pin-pulse-color, var(--color-agent-1)) 50%, transparent);
+  }
+  50% {
+    box-shadow: var(--shadow-pin), 0 0 0 5px transparent;
+  }
+}
+@keyframes paprika-build-ring {
+  from {
+    opacity: 0.35;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+    --motion-slow: 0ms;
+    --motion-deliberate: 0ms;
+    --motion-scale-enter: 1;
+    --motion-offset-sm: 0px;
+    --motion-offset-md: 0px;
+  }
   .brand-pattern,
   .brand-pattern-swap {
     animation: none;

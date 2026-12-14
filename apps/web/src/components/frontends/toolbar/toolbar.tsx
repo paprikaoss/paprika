@@ -220,7 +220,7 @@ export function Toolbar({
                 <MenuGroupLabel>{t("frontends.toolbar.position")}</MenuGroupLabel>
                 <MenuRadioGroup value={current} onValueChange={(next) => isDock(next) && changeDock(next)}>
                   {toolbarDocks.map((option) => (
-                    <MenuRadioItem key={option} value={option}>
+                    <MenuRadioItem key={option} value={option} closeOnSelect>
                       {t(`frontends.toolbar.dock.${option}`)}
                     </MenuRadioItem>
                   ))}

@@ -40,7 +40,15 @@ export function SelectionHandles({ className, size, onHandlePointerDown, rotate,
       <span aria-hidden="true" className="absolute -inset-[0.75px] border-[1.5px] border-select-brand forced-colors:border-[Highlight]" />
       {hot && hot !== "rotate"
         ? edges[hot].map((edge) => (
-            <span key={edge} data-handle-edge={hot} aria-hidden="true" className={cn("absolute bg-select-brand forced-colors:bg-[Highlight]", edge)} />
+            <span
+              key={edge}
+              data-handle-edge={hot}
+              aria-hidden="true"
+              className={cn(
+                "absolute bg-select-brand [animation:paprika-fade-in_var(--motion-fast)_var(--motion-ease-out)] motion-reduce:animate-none forced-colors:bg-[Highlight]",
+                edge,
+              )}
+            />
           ))
         : null}
       {(Object.keys(corners) as SelectionCorner[]).map((corner) => (
@@ -55,7 +63,7 @@ export function SelectionHandles({ className, size, onHandlePointerDown, rotate,
             onHandlePointerDown?.(corner, event);
           }}
           className={cn(
-            "pointer-events-auto absolute size-2 rounded-xs border-[1.5px] border-select-brand bg-panel data-hot:bg-select-brand forced-colors:border-[Highlight] forced-colors:bg-[Canvas]",
+            "pointer-events-auto absolute size-2 rounded-xs border-[1.5px] border-select-brand bg-panel transition-[transform,background-color] duration-(--motion-fast) ease-(--motion-ease-out) hover:scale-125 data-hot:scale-125 data-hot:bg-select-brand motion-reduce:transition-none motion-reduce:hover:scale-100 motion-reduce:data-hot:scale-100 forced-colors:border-[Highlight] forced-colors:bg-[Canvas]",
             corners[corner],
           )}
         />
@@ -64,7 +72,12 @@ export function SelectionHandles({ className, size, onHandlePointerDown, rotate,
         <>
           <span aria-hidden="true" className="absolute -top-[22px] left-1/2 h-[22px] w-[1.5px] -translate-x-1/2 bg-select-brand forced-colors:bg-[Highlight]" />
           {hot === "rotate" ? (
-            <svg data-rotate-arc="" aria-hidden="true" viewBox="0 0 60 22" className="absolute -top-[46px] left-1/2 h-[22px] w-[60px] -translate-x-1/2 overflow-visible fill-none stroke-select-brand forced-colors:stroke-[Highlight]">
+            <svg
+              data-rotate-arc=""
+              aria-hidden="true"
+              viewBox="0 0 60 22"
+              className="absolute -top-[46px] left-1/2 h-[22px] w-[60px] -translate-x-1/2 overflow-visible fill-none stroke-select-brand [animation:paprika-fade-in_var(--motion-fast)_var(--motion-ease-out)] motion-reduce:animate-none forced-colors:stroke-[Highlight]"
+            >
               <path d="M2 20A32 32 0 0 1 58 20" strokeWidth={2} strokeLinecap="round" />
             </svg>
           ) : null}
@@ -79,7 +92,7 @@ export function SelectionHandles({ className, size, onHandlePointerDown, rotate,
               rotate.onPointerDown?.(event);
             }}
             style={{ cursor: ROTATE_CURSOR }}
-            className="group pointer-events-auto absolute -top-[29px] left-1/2 flex size-3.5 -translate-x-1/2 items-center justify-center rounded-full border-[1.5px] border-select-brand bg-panel data-hot:bg-select-brand forced-colors:border-[Highlight] forced-colors:bg-[Canvas]"
+            className="group pointer-events-auto absolute -top-[29px] left-1/2 flex size-3.5 -translate-x-1/2 items-center justify-center rounded-full border-[1.5px] border-select-brand bg-panel transition-[transform,background-color] duration-(--motion-fast) ease-(--motion-ease-out) hover:scale-115 data-hot:scale-115 data-hot:bg-select-brand motion-reduce:transition-none motion-reduce:hover:scale-100 motion-reduce:data-hot:scale-100 forced-colors:border-[Highlight] forced-colors:bg-[Canvas]"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true" className="size-2.5 fill-none stroke-select-brand group-data-hot:stroke-on-select-brand forced-colors:stroke-[Highlight]">
               <path d={ROTATE_PATH} strokeWidth={3} strokeLinecap="round" />

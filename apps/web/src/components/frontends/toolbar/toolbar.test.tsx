@@ -232,13 +232,14 @@ describe("Toolbar", () => {
     expect(onRedo).not.toHaveBeenCalled();
   });
 
-  it("docks from the menu, persists the choice and turns vertical", async () => {
+  it("docks from the menu, closes it, persists the choice and turns vertical", async () => {
     const user = userEvent.setup();
     const { onDockChange } = setup({ storageKey: "test.toolbar.dock" });
     expect(root()).toHaveAttribute("data-dock", "top");
     await user.click(tool("More actions"));
     await user.click(await screen.findByRole("menuitemradio", { name: "Left" }));
     expect(onDockChange).toHaveBeenCalledWith("left");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(root()).toHaveAttribute("data-dock", "left");
     expect(screen.getByRole("toolbar", { name: "Tools" })).toHaveAttribute("aria-orientation", "vertical");
     expect(readPersisted("test.toolbar.dock")).toBe("left");

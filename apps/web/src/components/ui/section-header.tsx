@@ -1,5 +1,5 @@
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { ComponentProps, ElementType, ReactNode } from "react";
 import { cn, focusRing } from "@/lib/utils";
 
@@ -48,8 +48,10 @@ export function SectionHeader({ className, title, badge, variant = "panel", head
               focusRing,
             )}
           >
-            <ChevronDown aria-hidden="true" className="hidden size-3.5 shrink-0 stroke-[1.75] text-muted group-data-open/section:block" />
-            <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 stroke-[1.75] text-muted group-data-open/section:hidden" />
+            <ChevronRight
+              aria-hidden="true"
+              className="size-3.5 shrink-0 stroke-[1.75] text-muted transition-transform duration-(--motion-fast) ease-(--motion-ease-out) motion-reduce:transition-none group-data-open/section:rotate-90"
+            />
             <span className={cn("truncate text-left", titles[variant])}>{title}</span>
           </CollapsibleTrigger>
         </Heading>

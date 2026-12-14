@@ -15,6 +15,14 @@ updates:
     commit-message:
       prefix: "build(deps)"
     groups:
+      # @ui-sdk/core and @ui-sdk/react move in lockstep; update the vendored ui-sdk skill together (AGENTS.md).
+      ui-sdk:
+        patterns:
+          - "@ui-sdk/*"
+      # TanStack Start, Router, Query, DB, Store, Virtual, and Hotkeys share types and release cycles.
+      tanstack:
+        patterns:
+          - "@tanstack/*"
       npm-minor-patch:
         update-types: [minor, patch]
 
@@ -79,6 +87,12 @@ updates:
     commit-message:
       prefix: "build(deps)"
     groups:
+      # iroh, iroh-gossip, iroh-blobs, and n0-* share wire/API versions and must upgrade together.
+      iroh:
+        patterns:
+          - iroh
+          - "iroh-*"
+          - "n0-*"
       sync-minor-patch:
         update-types: [minor, patch]
 
@@ -93,6 +107,12 @@ updates:
     commit-message:
       prefix: "build(deps)"
     groups:
+      # tauri and tauri-build must stay on matching versions.
+      tauri:
+        patterns:
+          - tauri
+          - tauri-build
+          - "tauri-*"
       desktop-minor-patch:
         update-types: [minor, patch]
 

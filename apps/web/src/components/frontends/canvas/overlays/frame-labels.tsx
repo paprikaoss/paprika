@@ -1,4 +1,4 @@
-import type { Node } from "@paprika/core";
+import { resolveDeviceBezel, type Node } from "@paprika/core";
 import { memo, useCallback, useSyncExternalStore } from "react";
 import { useCanvasState } from "../region";
 import { useCanvasRuntime } from "../runtime";
@@ -6,13 +6,14 @@ import { FrameRename } from "./frame-rename";
 
 type FrameNode = Extract<Node, { type: "frame" }>;
 
-/** Where the label goes: the top-left of the frame, or of its bounding box when it is turned. */
+/** Where the label goes: the top-left of the frame (or above its device bezel), or of its bounding box when it is turned. */
 function anchorOf(node: FrameNode, x: number, y: number, width: unknown, height: unknown) {
-  if (!node.rotation || typeof width !== "number" || typeof height !== "number") return { x, y };
+  const bezelTop = node.deviceFrame ? resolveDeviceBezel(node.deviceFrame).inset.top : 0;
+  if (!node.rotation || typeof width !== "number" || typeof height !== "number") return { x, y: y - bezelTop };
   const a = (node.rotation * Math.PI) / 180;
   const w = Math.abs(width * Math.cos(a)) + Math.abs(height * Math.sin(a));
   const h = Math.abs(width * Math.sin(a)) + Math.abs(height * Math.cos(a));
-  return { x: x + width / 2 - w / 2, y: y + height / 2 - h / 2 };
+  return { x: x + width / 2 - w / 2, y: y + height / 2 - h / 2 - bezelTop };
 }
 
 const FrameLabel = memo(function FrameLabel({ id }: { id: string }) {

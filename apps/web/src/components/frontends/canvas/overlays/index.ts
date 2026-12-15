@@ -4,6 +4,7 @@ import { BuildReplay } from "./build-replay";
 import { ConnectorHandles, LinkDraft } from "./connector-handles";
 import { ConnectorLabelEditor } from "./connector-label-editor";
 import { CreateGhost } from "./create-ghost";
+import { DeviceFramesOverlay } from "./device-frames";
 import { DropMarker } from "./drop-marker";
 import { FrameLabels } from "./frame-labels";
 import { GradientHandles } from "./gradient-handles";
@@ -18,6 +19,7 @@ import { PenDraftOverlay } from "./pen-draft";
 import { PinDraft, Pins } from "./pins";
 import { SelectionOutline } from "./selection-outline";
 import { ShapeTextEditor } from "./shape-text-editor";
+import { SmartGuidesOverlay } from "./smart-guides";
 import { SpacingHandles } from "./spacing-handles";
 import { TextEditor } from "./text-editor";
 import { VerifyOverlay } from "./verify-overlay";
@@ -28,6 +30,7 @@ import { VerifyOverlay } from "./verify-overlay";
  * Each batch adds its own lines here and nothing else is shared, so a merge is the union of the lists.
  */
 export const overlays: readonly CanvasOverlay[] = [
+  { id: "device-frames", Component: DeviceFramesOverlay },
   { id: "frame-labels", Component: FrameLabels },
   { id: "hover-outline", Component: HoverOutline },
   { id: "selection-outline", Component: SelectionOutline },
@@ -36,6 +39,7 @@ export const overlays: readonly CanvasOverlay[] = [
   { id: "measure", Component: MeasureOverlay },
   // What a gesture draws while it runs (never interactive).
   { id: "drop-marker", Component: DropMarker },
+  { id: "smart-guides", Component: SmartGuidesOverlay },
   { id: "marquee-box", Component: MarqueeBox },
   { id: "create-ghost", Component: CreateGhost },
   { id: "pen-draft", Component: PenDraftOverlay },

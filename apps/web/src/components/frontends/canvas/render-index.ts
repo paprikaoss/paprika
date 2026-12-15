@@ -23,7 +23,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
  * only the mode, the parent's layout, the fill a connector's label halo is drawn over and the component a variant belongs to:
  * a change in any other key (a move, a resize, a rename, a stroke) leaves the descendants as they are.
  */
-const OWN_ONLY = new Set(["x", "y", "width", "height", "name", "rotation", "opacity", "visible", "locked", "stroke", "shadow", "radius", "clip", "filter", "backdropFilter", "outline", "children", "href", "text", "runs"]);
+const OWN_ONLY = new Set(["x", "y", "width", "height", "name", "rotation", "opacity", "visible", "locked", "stroke", "shadow", "radius", "clip", "filter", "backdropFilter", "outline", "children", "href", "text", "runs", "deviceFrame"]);
 
 /** The document keys outside `nodes` that change how any node is painted. */
 const ENV_KEYS = ["tokens", "modes", "tokenMeta", "assets", "fonts"] as const;

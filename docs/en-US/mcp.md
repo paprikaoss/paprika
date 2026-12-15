@@ -152,6 +152,7 @@ Placement and normalization rules:
 - On connectors, `x`, `y`, `width`, `height`, and `d` follow `from` and `to`. A copied connector carrying those fields triggers a warning instead of a refusal.
 - A path without `width`, `height`, or `viewBox` automatically gets a box that hugs its ink: `d` shifts to `(0, 0)` and `x`/`y` absorb the offset, so a `d` in frame coordinates under `x: 0, y: 0` (such as output from `trace_image {dryRun}`) selects and lays out where it is drawn. Pass `normalize: false` to keep `d` as written (box runs from node origin to far edge), or `normalize: true` to normalize even when a size is provided.
 - Passing `children` on a `rect`, `ellipse`, or `path` creates a `frame` with the matching contour (converted the same way as `convert_to_frame`). Each conversion appears under `converted` (`{id, from, contour}`) with a line in `warnings`, avoiding a separate conversion call.
+- A `frame` may also pass a transient `preset` (`ios-phone`, `android-phone`, `ios-tablet`, `android-tablet`, `notebook-13`, `notebook-15`, `desktop-mac`, `desktop-pc`) to fill omitted `width`/`height` dimensions, and an optional `deviceFrame` (`{kind: ios-phone|android-phone|ios-tablet|android-tablet|notebook|desktop-mac|desktop-pc|custom, safeArea?: bool, assetId?: string, inset?: {top, right, bottom, left}}`) to render a decorative canvas bezel (omitted from code exports; `kind: "custom"` reserves `assetId` + `inset` for user-supplied bezels).
 
 In-place updates with `upsert` and `prune`:
 

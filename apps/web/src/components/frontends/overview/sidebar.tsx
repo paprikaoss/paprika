@@ -112,7 +112,16 @@ export function Sidebar({
   const showLanguage = language !== undefined && onLanguageChange !== undefined;
   const showTheme = theme !== undefined && onThemeChange !== undefined;
   const showVersion = version !== undefined && onOpenAbout !== undefined;
-  const showSettings = onOpenSettings !== undefined;
+  const settingsAction = onOpenSettings ?? onOpenProfile;
+  const showSettings = settingsAction !== undefined;
+  const showUtilitySettings = !profile && showSettings;
+  const settingsButton = settingsAction ? (
+    <Tooltip content={t("frontends.overview.sidebar.settingsShortcut")} side="top">
+      <IconButton size="xs" aria-label={t("frontends.overview.sidebar.settings")} aria-keyshortcuts="Control+Comma" onClick={settingsAction}>
+        <Settings aria-hidden="true" />
+      </IconButton>
+    </Tooltip>
+  ) : null;
   const live = workspaces.filter((workspace) => workspace.archived !== true);
   const archivedCount = workspaces.length - live.length + archivedLibraryCount;
   const toggle = (id: string) =>
@@ -261,14 +270,13 @@ export function Sidebar({
           ) : null}
           {profile ? (
             <Profile
-              aria-label={t("frontends.overview.sidebar.profile")}
               name={profile.name}
               detail={profile.detail}
               avatar={<Avatar initials={profile.initials} tone="select-pill" />}
-              onClick={onOpenProfile}
+              action={settingsButton}
             />
           ) : null}
-          {showLanguage || showTheme || showVersion || showSettings ? (
+          {showLanguage || showTheme || showVersion || showUtilitySettings ? (
             <div className="flex items-center justify-between gap-2 px-1">
               {showLanguage ? (
                 <Menu pendingAnnouncement={t("common.working")}>
@@ -310,13 +318,7 @@ export function Sidebar({
                   labels={{ label: t("theme.label"), system: t("theme.system"), light: t("theme.light"), dark: t("theme.dark") }}
                 />
               ) : null}
-              {showSettings ? (
-                <Tooltip content={t("frontends.overview.sidebar.settingsShortcut")} side="top">
-                  <IconButton size="xs" aria-label={t("frontends.overview.sidebar.settings")} aria-keyshortcuts="Control+Comma" onClick={onOpenSettings}>
-                    <Settings aria-hidden="true" />
-                  </IconButton>
-                </Tooltip>
-              ) : null}
+              {showUtilitySettings ? settingsButton : null}
             </div>
           ) : null}
         </div>

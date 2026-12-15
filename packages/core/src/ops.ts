@@ -41,6 +41,7 @@ import {
 } from "./schema.js";
 import { spriteError, spriteHasPixels } from "./sprite.js";
 import { applyPaint, applySpriteFrames } from "./spriteOps.js";
+import { DEVICE_PRESET_IDS, getDevicePreset } from "./deviceFrames.js";
 import { newId } from "./id.js";
 import { defaultUntitledName } from "./names.js";
 import { normalizePath as shiftPathToOrigin, parsePath, pathBounds, serializePath } from "./path.js";
@@ -488,6 +489,18 @@ function createNode(
       doNormalize = rest.normalize === true;
       delete rest.normalize;
     }
+  }
+  if ("preset" in rest && input.type === "frame") {
+    if (typeof rest.preset !== "string") {
+      throw new OpError(`preset must be one of: ${DEVICE_PRESET_IDS.join(", ")}`, i);
+    }
+    const preset = getDevicePreset(rest.preset);
+    if (!preset) {
+      throw new OpError(`unknown frame preset "${rest.preset}" (valid: ${DEVICE_PRESET_IDS.join(", ")})`, i);
+    }
+    if (rest.width === undefined) rest.width = preset.width;
+    if (rest.height === undefined) rest.height = preset.height;
+    delete rest.preset;
   }
   const id = input.id ?? newId();
   if (id === "__proto__") throw new OpError(`id "__proto__" is reserved`, i);

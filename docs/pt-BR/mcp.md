@@ -152,6 +152,7 @@ Regras de posicionamento e normalização:
 - Em conectores, `x`, `y`, `width`, `height` e `d` acompanham `from` e `to`. Um nó copiado que traz esses campos gera aviso em vez de recusa.
 - Um path sem `width`, `height` nem `viewBox` ganha automaticamente uma caixa que abraça a tinta: `d` vai para `(0, 0)` e `x`/`y` absorvem o deslocamento, para que um `d` em coordenadas do frame sob `x: 0, y: 0` (como o retorno de `trace_image {dryRun}`) selecione e se posicione onde foi desenhado. Passe `normalize: false` para manter `d` como escrito (caixa da origem do nó até a borda distante), ou `normalize: true` para mover mesmo com tamanho explícito.
 - Passar `children` em um `rect`, `ellipse` ou `path` cria um `frame` com o contorno correspondente (convertido como em `convert_to_frame`). Cada caso aparece em `converted` (`{id, from, contour}`) com uma linha em `warnings`, sem exigir um passo separado de conversão.
+- Um `frame` também aceita o campo transitório `preset` (`ios-phone`, `android-phone`, `ios-tablet`, `android-tablet`, `notebook-13`, `notebook-15`, `desktop-mac`, `desktop-pc`) para preencher `width`/`height` omitidos, além de `deviceFrame` opcional (`{kind: ios-phone|android-phone|ios-tablet|android-tablet|notebook|desktop-mac|desktop-pc|custom, safeArea?: bool, assetId?: string, inset?: {top, right, bottom, left}}`) para desenhar uma moldura decorativa no canvas (omitida dos exports de código; `kind: "custom"` reserva `assetId` + `inset` para aros próprios do usuário).
 
 Atualizações no lugar com `upsert` e `prune`:
 

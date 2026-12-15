@@ -455,19 +455,24 @@ describe("Overview", () => {
       expect(screen.getByRole("heading", { level: 1, name: "Workspaces" })).toBeInTheDocument();
     });
 
-    it("shows community as coming soon and fires import, profile and new project", async () => {
+    it("shows community as coming soon and fires import, settings icon on profile, and new project", async () => {
       const user = userEvent.setup();
       const onOpenImport = vi.fn();
-      const onOpenProfile = vi.fn();
+      const onOpenSettings = vi.fn();
       const onCreateProject = vi.fn();
-      setup({ onOpenImport, onOpenProfile, onCreateProject, profile: { name: "Leo", detail: "North studio", initials: "LM" } });
+      setup({ onOpenImport, onOpenSettings, onCreateProject, profile: { name: "Leo", detail: "North studio", initials: "LM" } });
       expect(screen.getByRole("button", { name: /Explore/ })).toBeDisabled();
       expect(screen.getByRole("button", { name: /Federations/ })).toBeDisabled();
       await user.click(screen.getByRole("button", { name: "Import…" }));
-      await user.click(screen.getByRole("button", { name: "Open profile menu" }));
+      // Clicking the profile name itself does not open settings; only the single settings icon button does.
+      await user.click(screen.getByText("Leo"));
+      expect(onOpenSettings).not.toHaveBeenCalled();
+      const settingsButtons = screen.getAllByRole("button", { name: "Settings" });
+      expect(settingsButtons).toHaveLength(1);
+      await user.click(settingsButtons[0]!);
       await user.click(screen.getByRole("button", { name: "New project" }));
       expect(onOpenImport).toHaveBeenCalledOnce();
-      expect(onOpenProfile).toHaveBeenCalledOnce();
+      expect(onOpenSettings).toHaveBeenCalledOnce();
       expect(onCreateProject).toHaveBeenCalledOnce();
       expect(screen.getByText("Leo")).toBeInTheDocument();
     });

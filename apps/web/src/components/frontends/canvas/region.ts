@@ -23,6 +23,7 @@ export type CanvasState = {
   /** The nodes the WASM layer paints (a node drops its fill, border and shadow in the DOM); empty while the DOM paints everything. */
   painted: ReadonlySet<string>;
   pixel: CanvasPixelEdit | null;
+  showFlows: boolean;
 };
 
 export type CanvasActions = {
@@ -38,6 +39,7 @@ export type CanvasActions = {
   /** Takes the set as it is: the layer hands over a new set only when the nodes it paints changed. */
   setPainted: (ids: ReadonlySet<string>) => void;
   setPixel: (pixel: CanvasPixelEdit | null) => void;
+  setShowFlows: (showFlows: boolean) => void;
 };
 
 /** The set while the DOM paints everything (one object, so a node's selector answers `false` without a lookup that differs). */
@@ -82,13 +84,14 @@ export const canvasActions: StoreActionsFactory<CanvasState, CanvasActions> = ({
   setRenderer: (renderer) => setState((s) => (s.renderer === renderer ? s : { ...s, renderer })),
   setPainted: (painted) => setState((s) => (s.painted === painted ? s : { ...s, painted })),
   setPixel: (pixel) => setState((s) => (s.pixel === pixel ? s : { ...s, pixel })),
+  setShowFlows: (showFlows) => setState((s) => (s.showFlows === showFlows ? s : { ...s, showFlows })),
 });
 
 export const CanvasStateRegion = createRegion<CanvasState, CanvasActions>("Canvas", canvasActions);
 
-export const initialCanvasState = (overrides: Partial<Pick<CanvasState, "selection" | "hoveredId" | "tool" | "renderer" | "pixel">> = {}): CanvasState => {
+export const initialCanvasState = (overrides: Partial<Pick<CanvasState, "selection" | "hoveredId" | "tool" | "renderer" | "pixel" | "showFlows">> = {}): CanvasState => {
   const selection = overrides.selection ?? [];
-  return { selection, selected: new Set(selection), hoveredId: overrides.hoveredId ?? null, tool: overrides.tool ?? "select", preview: {}, editingId: null, renderer: overrides.renderer ?? "dom", painted: NO_PAINTED, pixel: overrides.pixel ?? null };
+  return { selection, selected: new Set(selection), hoveredId: overrides.hoveredId ?? null, tool: overrides.tool ?? "select", preview: {}, editingId: null, renderer: overrides.renderer ?? "dom", painted: NO_PAINTED, pixel: overrides.pixel ?? null, showFlows: overrides.showFlows ?? true };
 };
 
 export const CanvasProvider = CanvasStateRegion.Provider;

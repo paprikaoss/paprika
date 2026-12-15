@@ -1,4 +1,4 @@
-import { Keyboard, Languages, Library, MapPin, Plug, ShieldAlert, ShieldCheck } from "lucide-react";
+import { GitBranch, Keyboard, Languages, Library, MapPin, Play, Plug, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentStack } from "@/components/ui/agent-stack";
@@ -100,6 +100,8 @@ export function EditorHeader({
   pinsForYou = 0,
   onPinsClick,
   verify,
+  flows,
+  onPresent,
   agents = 0,
   agentsOpen,
   onAgentsClick,
@@ -191,6 +193,33 @@ export function EditorHeader({
         </Chip>
       ) : null}
       {library ? <LibraryStatus library={library} /> : null}
+      {flows && flows.count > 0 ? (
+        <Chip
+          label={t(flows.visible ? "frontends.editorHeader.flowsHide" : "frontends.editorHeader.flowsShow")}
+          onClick={flows.onToggle}
+        >
+          <Pill
+            icon={<GitBranch />}
+            data-flows-toggle=""
+            data-active={flows.visible ? "" : undefined}
+            className={cn(flows.visible && "border border-select bg-select-soft text-select-soft-ink")}
+          >
+            <Compact full={t("frontends.editorHeader.flows", { count: flows.count })} short={flows.count} />
+          </Pill>
+        </Chip>
+      ) : null}
+      {onPresent ? (
+        <Button
+          size="sm"
+          data-testid="present-button"
+          aria-label={t("frontends.editorHeader.presentLabel")}
+          onClick={onPresent}
+          className="inline-flex h-7 items-center justify-center gap-1.5 px-2.5 text-xs"
+        >
+          <Play aria-hidden="true" className="size-3.5 fill-current" />
+          <Compact full={t("frontends.editorHeader.present")} />
+        </Button>
+      ) : null}
       {agents > 0 ? (
         renderAgents ? renderAgents(agentsTrigger) : agentsTrigger
       ) : onConnectAgent ? (

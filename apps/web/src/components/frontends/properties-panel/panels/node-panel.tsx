@@ -8,6 +8,7 @@ import { ComponentSection } from "../sections/component-section";
 import { ConstraintsSection } from "../sections/constraints-section";
 import { ContentSection } from "../sections/content-section";
 import { EffectsSection } from "../sections/effects-section";
+import { InteractionsSection } from "../sections/interactions-section";
 import { LayoutSection } from "../sections/layout-section";
 import { NotesSection } from "../sections/notes-section";
 import { ImageSection } from "../sections/image-section";
@@ -47,6 +48,7 @@ export function NodePanel({ doc, node, set, onApply, onSelect, onError, renderFo
       ) : null}
       <TokenUsesSection node={node} onApply={onApply} />
       <BindSection doc={doc} node={node} set={set} />
+      <InteractionsSection doc={doc} node={node} set={set} />
       <ArrangeSection ids={[node.id]} onApply={onApply} />
       <NotesSection notes={node.notes} set={set} />
     </SectionList>

@@ -4961,6 +4961,81 @@ describe("API: HTTP + WebSocket", () => {
     expect((await srv.doc()).id).toBe(active.id);
     ws.close();
   });
+
+  it("interactive flows and flowStart (PAP-A-221): persists triggers/actions/transitions and rejects invalid triggers", async () => {
+    const created = await call(client, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "flow-start",
+          name: "Onboarding",
+          width: 390,
+          height: 844,
+          flowStart: { name: "Main Flow" },
+          children: [
+            {
+              type: "rect",
+              id: "flow-cta",
+              name: "CTA",
+              width: 320,
+              height: 48,
+              interactions: [
+                {
+                  id: "go-home",
+                  trigger: "click",
+                  action: "navigate",
+                  targetId: "flow-home",
+                  transition: { kind: "slide-left", durationMs: 220 },
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "frame",
+          id: "flow-home",
+          name: "Home",
+          width: 390,
+          height: 844,
+        },
+      ],
+    });
+    expect(created.isError).toBeFalsy();
+
+    const doc = await srv.doc();
+    expect((doc.nodes["flow-start"] as Record<string, unknown>).flowStart).toEqual({ name: "Main Flow" });
+    expect((doc.nodes["flow-cta"] as Record<string, unknown>).interactions).toEqual([
+      {
+        id: "go-home",
+        trigger: "click",
+        action: "navigate",
+        targetId: "flow-home",
+        transition: { kind: "slide-left", durationMs: 220 },
+      },
+    ]);
+
+    const cleared = await call(client, "update_nodes", {
+      updates: [
+        { id: "flow-start", props: { flowStart: null } },
+        { id: "flow-cta", props: { interactions: null } },
+      ],
+    });
+    expect(cleared.isError).toBeFalsy();
+    const afterClear = await srv.doc();
+    expect((afterClear.nodes["flow-start"] as Record<string, unknown>).flowStart).toBeUndefined();
+    expect((afterClear.nodes["flow-cta"] as Record<string, unknown>).interactions).toBeUndefined();
+
+    const bad = await call(client, "create_nodes", {
+      nodes: [
+        {
+          type: "rect",
+          id: "bad-int",
+          interactions: [{ id: "x", trigger: "shake", action: "back" }],
+        },
+      ],
+    });
+    expect(bad.isError).toBe(true);
+  });
 });
 
 function status(port: number, headers: Record<string, string>): Promise<number> {

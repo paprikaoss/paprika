@@ -152,6 +152,7 @@ Regras de posicionamento e normalização:
 - Em conectores, `x`, `y`, `width`, `height` e `d` acompanham `from` e `to`. Um nó copiado que traz esses campos gera aviso em vez de recusa.
 - Um path sem `width`, `height` nem `viewBox` ganha automaticamente uma caixa que abraça a tinta: `d` vai para `(0, 0)` e `x`/`y` absorvem o deslocamento, para que um `d` em coordenadas do frame sob `x: 0, y: 0` (como o retorno de `trace_image {dryRun}`) selecione e se posicione onde foi desenhado. Passe `normalize: false` para manter `d` como escrito (caixa da origem do nó até a borda distante), ou `normalize: true` para mover mesmo com tamanho explícito.
 - Passar `children` em um `rect`, `ellipse` ou `path` cria um `frame` com o contorno correspondente (convertido como em `convert_to_frame`). Cada caso aparece em `converted` (`{id, from, contour}`) com uma linha em `warnings`, sem exigir um passo separado de conversão.
+- Fluxos interativos (PAP-A-221): qualquer nó de cena aceita `interactions` (até 16 itens: `{id, trigger: click|hover|press|key, key?, action: navigate|back|open-overlay|close-overlay|swap-variant|scroll-to, targetId?, overlayPosition?, closeOnOutsideClick?, variantProps?, transition?: {kind, durationMs?}}`), e frames raiz aceitam `flowStart: {name?}` para marcar telas iniciais no overlay de fluxos do canvas e no modo **Apresentar / Demo**.
 
 Atualizações no lugar com `upsert` e `prune`:
 

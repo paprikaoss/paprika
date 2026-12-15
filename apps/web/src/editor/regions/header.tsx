@@ -1,3 +1,4 @@
+import { collectPageFlowLinks, collectPageRootFrames } from "@paprika/core";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
@@ -38,8 +39,23 @@ export function Header() {
   const name = useLive((s) => s.doc?.name ?? "");
   const connected = useLive((s) => s.connected);
   const pageName = usePageName();
+  const chosenPage = useEditor((s) => s.pageId);
+  const showFlows = useEditor((s) => s.showFlows);
+  const hasFrames = useLive((s) => {
+    if (!s.doc) return false;
+    return collectPageRootFrames(s.doc, resolvePageId(s.doc, chosenPage)).length > 0;
+  });
+  const flowCount = useLive((s) => {
+    if (!s.doc) return 0;
+    return collectPageFlowLinks(s.doc, resolvePageId(s.doc, chosenPage)).length;
+  });
   const connectAgentOpen = useEditor((s) => s.dialogs.connectAgent);
-  const { openDialog, closeDialog } = useEditorActions();
+  const { openDialog, closeDialog, toggleFlows, openPresent } = useEditorActions();
+  const onOpenPresent = useCallback(() => openPresent(), [openPresent]);
+  const flows = useMemo(
+    () => (flowCount > 0 ? { count: flowCount, visible: showFlows, onToggle: toggleFlows } : null),
+    [flowCount, showFlows, toggleFlows],
+  );
   const onOpenConnectAgent = useCallback(() => openDialog("connectAgent"), [openDialog]);
   const onConnectAgentOpenChange = useCallback((open: boolean) => (open ? openDialog("connectAgent") : closeDialog("connectAgent")), [openDialog, closeDialog]);
   const onOpenAgentTokens = useCallback(() => void navigate({ to: "/settings", search: { section: "agents" } }), [navigate]);
@@ -92,6 +108,8 @@ export function Header() {
         pinsForYou={pinsForYou}
         onPinsClick={onPinsClick}
         verify={verify}
+        flows={flows}
+        onPresent={!isLibrary && hasFrames ? onOpenPresent : undefined}
         agents={connected ? agents : 0}
         renderAgents={renderAgents}
         onConnectAgent={onOpenConnectAgent}

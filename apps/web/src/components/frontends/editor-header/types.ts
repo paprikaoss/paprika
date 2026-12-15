@@ -41,6 +41,13 @@ export type EditorHeaderVerify = {
   onClick?: () => void;
 };
 
+/** Interactive flow overlay toggle shown when the active page has flow links (PAP-A-221). */
+export type EditorHeaderFlows = {
+  count: number;
+  visible: boolean;
+  onToggle: () => void;
+};
+
 export type EditorHeaderProps = {
   path: readonly EditorHeaderCrumb[];
   pins?: number;
@@ -48,6 +55,8 @@ export type EditorHeaderProps = {
   pinsForYou?: number;
   onPinsClick?: () => void;
   verify?: EditorHeaderVerify | null;
+  flows?: EditorHeaderFlows | null;
+  onPresent?: () => void;
   agents?: number;
   agentsOpen?: boolean;
   onAgentsClick?: () => void;

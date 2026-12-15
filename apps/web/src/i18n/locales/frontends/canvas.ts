@@ -10,6 +10,7 @@
  */
 export const canvasEn = {
   labels: { libraryShared: "Shared", libraryHidden: "Hidden (draft)" },
+  flows: { startLabel: "Start demo from {{name}}" },
   history: {
     move: "move",
     moveMany: "move {{count}} nodes",
@@ -152,6 +153,7 @@ export const canvasEn = {
 
 export const canvasPtBR: typeof canvasEn = {
   labels: { libraryShared: "Compartilhado", libraryHidden: "Oculto (rascunho)" },
+  flows: { startLabel: "Iniciar demo em {{name}}" },
   history: {
     move: "mover",
     moveMany: "mover {{count}} nós",

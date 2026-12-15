@@ -254,7 +254,37 @@ func baseFields() []z.Field {
 		{Name: "sourceId", Schema: z.Optional(z.String())},
 		{Name: "lintIgnore", Schema: z.Optional(z.Array(z.String().Regex(`^[a-z0-9-]{1,40}$`, `/^[a-z0-9-]{1,40}$/`, "lint rule must be [a-z0-9-]{1,40}")).Max(20))},
 		{Name: "bind", Schema: z.Optional(bindSchema())},
+		{Name: "interactions", Schema: z.Optional(z.Array(interactionSchema()).Max(16))},
 	}
+}
+
+func flowTransitionSchema() z.Schema {
+	return z.Object(
+		z.Field{Name: "kind", Schema: z.Enum("instant", "dissolve", "slide-left", "slide-right", "push-left", "push-right")},
+		z.Field{Name: "durationMs", Schema: z.Optional(z.Number().Min(0).Max(5000))},
+	)
+}
+
+func interactionSchema() z.Schema {
+	idSchema := z.String().Regex(`^[A-Za-z0-9_-]{1,64}$`, `/^[A-Za-z0-9_-]{1,64}$/`, "interaction id must be [A-Za-z0-9_-]{1,64}")
+	targetSchema := z.String().Regex(`^[A-Za-z0-9_-]{1,64}$`, `/^[A-Za-z0-9_-]{1,64}$/`, "targetId must be [A-Za-z0-9_-]{1,64}")
+	return z.Object(
+		z.Field{Name: "id", Schema: idSchema},
+		z.Field{Name: "trigger", Schema: z.Enum("click", "hover", "press", "key")},
+		z.Field{Name: "key", Schema: z.Optional(z.String().Min(1).Max(32))},
+		z.Field{Name: "action", Schema: z.Enum("navigate", "back", "open-overlay", "close-overlay", "swap-variant", "scroll-to")},
+		z.Field{Name: "targetId", Schema: z.Optional(targetSchema)},
+		z.Field{Name: "overlayPosition", Schema: z.Optional(z.Enum("center", "top", "bottom", "top-left", "top-right"))},
+		z.Field{Name: "closeOnOutsideClick", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "variantProps", Schema: z.Optional(z.Record(z.String().Min(1).Max(64), z.String().Max(120)))},
+		z.Field{Name: "transition", Schema: z.Optional(flowTransitionSchema())},
+	)
+}
+
+func flowStartSchema() z.Schema {
+	return z.Object(
+		z.Field{Name: "name", Schema: z.Optional(z.String().Max(120))},
+	)
 }
 
 func propNameSchema() z.Schema {
@@ -322,6 +352,7 @@ func groupSchema() *z.ObjectSchema {
 		baseField("constraints"),
 		z.Field{Name: "children", Schema: z.Default(z.Array(z.String()), []any{})},
 		z.Field{Name: "bind", Schema: z.Optional(bindSchema())},
+		baseField("interactions"),
 		z.Field{Name: "slot", Schema: z.Optional(propNameSchema())},
 	)
 }
@@ -595,6 +626,7 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "clip", Schema: z.Default(z.Bool(), true)},
 		z.Field{Name: "contour", Schema: z.Optional(z.Enum("rect", "ellipse", "path"))},
 		z.Field{Name: "contourPath", Schema: z.Optional(contourPathSchema())},
+		z.Field{Name: "flowStart", Schema: z.Optional(flowStartSchema())},
 		z.Field{Name: "layout", Schema: z.Optional(layoutSchema)},
 		z.Field{Name: "component", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "instanceOf", Schema: z.Optional(z.String())},

@@ -69,6 +69,7 @@ export type CanvasRuntime = {
   pixelSample: (index: number | null, secondary: boolean) => void;
   pixelLocked: (layerId: string, name: string) => boolean;
   confirmUnlink: (frame: number, link: number) => Promise<boolean> | null;
+  startPresent: (frameId: string) => void;
 };
 
 export type RuntimeParts = {
@@ -100,6 +101,7 @@ export type RuntimeParts = {
     pixelSample?: (index: number | null, secondary: boolean) => void;
     pixelLocked?: (layerId: string, name: string) => void;
     pixelLinked?: (frame: number, link: number) => Promise<boolean>;
+    startPresent?: (frameId: string) => void;
   };
 };
 
@@ -181,6 +183,7 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
       return warn !== undefined;
     },
     confirmUnlink: (frame, link) => callbacks().pixelLinked?.(frame, link) ?? null,
+    startPresent: (frameId) => callbacks().startPresent?.(frameId),
   };
 }
 

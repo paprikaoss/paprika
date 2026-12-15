@@ -75,6 +75,8 @@ export type CanvasInput = {
   focusRequest?: CanvasFocusRequest | null;
   /** The document is a library (ADR 0007): component labels say Shared, or Hidden for `libraryHidden`. */
   library?: boolean;
+  /** Whether interactive flow links and Start pills are drawn on the canvas (PAP-A-221). */
+  showFlows?: boolean;
 };
 
 /**
@@ -130,6 +132,8 @@ export type CanvasProps = {
   onPixelSample?: (index: number | null, secondary: boolean) => void;
   onPixelLocked?: (layerId: string, name: string) => void;
   onPixelLinked?: (frame: number, link: number) => Promise<boolean>;
+  /** Launches Present / Demo mode starting at the given root frame (PAP-A-221). */
+  onStartPresent?: (frameId: string) => void;
   /** Selection chosen by a gesture. The owner stores it; the canvas sees it back through the feed. */
   onSelect: (ids: readonly string[]) => void;
   onHover?: (id: string | null) => void;

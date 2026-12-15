@@ -23,7 +23,7 @@ export type EditorRenderer = "dom" | "cpu" | "gpu";
 import type { VerifyOverlayMode } from "@/components/frontends/verify-report";
 
 /** Panels and dialogs that open over the editor. `agents` is the roster popover; the team is a tab of the right panel (`rightTab`), not a dialog. */
-export const editorDialogs = ["history", "pins", "export", "import", "agents", "fonts", "chat", "connectAgent", "verify"] as const;
+export const editorDialogs = ["history", "pins", "export", "import", "agents", "fonts", "chat", "connectAgent", "verify", "present"] as const;
 export type EditorDialog = (typeof editorDialogs)[number];
 export type EditorToolbarDock = "top" | "bottom" | "left" | "right";
 export type EditorVerifyView = {
@@ -94,6 +94,10 @@ export type EditorState = {
   toolbarDock: EditorToolbarDock;
   /** Visual verification overlay controls (PAP-A-153). */
   verifyView: EditorVerifyView;
+  /** Whether interactive flow noodles & Start pills are shown on the canvas (PAP-A-221). */
+  showFlows: boolean;
+  /** Preferred starting root frame id when launching Present / Demo mode (PAP-A-221). */
+  presentStartFrameId: string | null;
 };
 
 export type PixelUnlinkAsk = { frame: number; link: number; answer: (ok: boolean) => void };
@@ -164,6 +168,9 @@ export type EditorActions = {
   setVerifyOpacity: (opacity: number) => void;
   setVerifyActiveFrame: (frameId: string | null) => void;
   toggleVerifyFrame: (frameId: string) => void;
+  toggleFlows: () => void;
+  openPresent: (startFrameId?: string | null) => void;
+  closePresent: () => void;
 };
 
 type AgentColor = AgentEntry["tone"];
@@ -191,7 +198,7 @@ export function initialEditorState(overrides: EditorStateOverrides = {}): Editor
     rendererStatus: { backend: "idle", detail: "" },
     rightTab: "properties",
     rightExpandSeq: 0,
-    dialogs: { history: false, pins: false, export: false, import: false, agents: false, fonts: false, chat: false, connectAgent: false, verify: false, ...dialogs },
+    dialogs: { history: false, pins: false, export: false, import: false, agents: false, fonts: false, chat: false, connectAgent: false, verify: false, present: false, ...dialogs },
     hoveredId: null,
     pinId: null,
     agentTones: {},
@@ -215,6 +222,8 @@ export function initialEditorState(overrides: EditorStateOverrides = {}): Editor
     leftSearchFocusSeq: 0,
     toolbarDock: "top",
     verifyView: { round: null, layer: "diff", opacity: 0.8, activeFrameId: null, toggledFrames: [] },
+    showFlows: true,
+    presentStartFrameId: null,
     ...rest,
   };
 }
@@ -322,6 +331,19 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
       const toggledFrames = has ? s.verifyView.toggledFrames.filter((id) => id !== frameId) : [...s.verifyView.toggledFrames, frameId];
       return { ...s, verifyView: { ...s.verifyView, activeFrameId: frameId, toggledFrames } };
     }),
+  toggleFlows: () => setState((s) => ({ ...s, showFlows: !s.showFlows })),
+  openPresent: (startFrameId = null) =>
+    setState((s) => ({
+      ...s,
+      presentStartFrameId: startFrameId ?? null,
+      dialogs: s.dialogs.present ? s.dialogs : { ...s.dialogs, present: true },
+    })),
+  closePresent: () =>
+    setState((s) =>
+      !s.dialogs.present && s.presentStartFrameId === null
+        ? s
+        : { ...s, presentStartFrameId: null, dialogs: s.dialogs.present ? { ...s.dialogs, present: false } : s.dialogs },
+    ),
   assignAgentTones: (actors) =>
     setState((s) => {
       const fresh = actors.filter((actor, i) => !(actor in s.agentTones) && actors.indexOf(actor) === i);

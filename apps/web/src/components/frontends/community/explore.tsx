@@ -1,5 +1,5 @@
-import { Globe, Library, Network, X } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { Globe, Library, Search, X } from "lucide-react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -55,14 +55,42 @@ function useAgo(now: number) {
   };
 }
 
+function IconBadge({ tone = "neutral", children }: { tone?: "green" | "select" | "neutral"; children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex size-8.5 shrink-0 items-center justify-center rounded-lg border border-line [&_svg]:size-4",
+        tone === "green"
+          ? "bg-green-soft text-green-soft-ink"
+          : tone === "select"
+            ? "bg-select-soft text-select-soft-ink"
+            : "bg-surface text-muted",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+function EmptyCard({ icon, text }: { icon: ReactNode; text: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-panel/40 px-4 py-8 text-center">
+      <IconBadge tone="neutral">{icon}</IconBadge>
+      <p className="max-w-lg text-sm text-muted">{text}</p>
+    </div>
+  );
+}
+
 /**
- * The Explore page of the overview (PAP-A-174, board "ADR 0020 · Explorar e Federações", scenes 8 and 9): search the
+ * The Explore page of the overview (PAP-A-174, redesigned in board "Hierarquia visual · 4 telas"): search the
  * libraries other people announce, filter by tag, open one, install it read only or block its publisher.
  */
 export function ExplorePage(props: ExplorePageProps) {
   const { t } = useTranslation();
   const { info, entries, query, onQueryChange } = props;
   const headingId = useId();
+  const turnOffButton = useRef<HTMLButtonElement>(null);
   const [tag, setTag] = useState("");
   const [open, setOpen] = useState<ExploreCard | null>(null);
   const [installed, setInstalled] = useState<{ name: string; version: number } | null>(null);
@@ -75,33 +103,52 @@ export function ExplorePage(props: ExplorePageProps) {
 
   return (
     <section aria-labelledby={headingId} className="flex max-w-5xl flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-2">
-          <h1 id={headingId} className="flex items-center gap-3 text-[28px] leading-tight font-bold tracking-tight">
-            {t("frontends.community.explore.name")}
-            <Tag tone={info.on ? "green" : "neutral"}>{info.on ? t("frontends.community.explore.on") : t("frontends.community.explore.off")}</Tag>
-          </h1>
-          {info.on ? (
-            <StatusLine
-              on={info.running}
-              text={info.running ? t("frontends.community.explore.peers", { count: info.neighbors }) : t("frontends.community.explore.notRunning")}
-            />
-          ) : null}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <IconBadge tone={info.on ? "green" : "neutral"}>
+            <Globe />
+          </IconBadge>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <h1 id={headingId} className="flex flex-wrap items-center gap-2.5 text-[26px] leading-tight font-bold tracking-tight">
+              {t("frontends.community.explore.name")}
+              <Tag tone={info.on ? "green" : "neutral"}>{info.on ? t("frontends.community.explore.on") : t("frontends.community.explore.off")}</Tag>
+            </h1>
+            <p className="max-w-2xl text-sm leading-[1.45] text-muted">{t("frontends.community.explore.lead")}</p>
+          </div>
         </div>
         {info.on && info.canChange ? (
-          <Button variant="secondary" onClick={() => setConfirmOff(true)}>
+          <Button ref={turnOffButton} size="sm" variant="destructive" onClick={() => setConfirmOff(true)}>
             {t("frontends.community.turnOff")}
           </Button>
         ) : null}
       </div>
       {!info.on ? (
-        <div className="flex flex-col items-start gap-3 rounded-xl border border-line bg-panel p-5">
-          <StatusLine on={false} text={info.locked ? t("frontends.community.explore.lockedStatus") : t("frontends.community.explore.offStatus")} />
+        <div className="flex flex-col gap-3.5 rounded-xl border border-line bg-panel p-5">
+          {info.locked ? (
+            <InlineNotice tone="warning">{t("frontends.community.explore.lockedStatus")}</InlineNotice>
+          ) : (
+            <div className="rounded-lg border border-line bg-bg px-3.5 py-2.5">
+              <StatusLine on={false} text={t("frontends.community.explore.offStatus")} className="font-medium" />
+            </div>
+          )}
           <p className="text-sm leading-[1.45] text-muted">{t("frontends.community.explore.offText")}</p>
-          {!info.locked ? <Button onClick={props.onTurnOn}>{t("frontends.community.seeRisks")}</Button> : null}
+          {!info.locked ? (
+            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3.5">
+              <Button size="sm" onClick={props.onTurnOn}>
+                {t("frontends.community.seeRisks")}
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : (
         <>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel px-4 py-3">
+            <StatusLine
+              on={info.running}
+              text={info.running ? t("frontends.community.explore.peers", { count: info.neighbors }) : t("frontends.community.explore.notRunning")}
+              className="font-medium"
+            />
+          </div>
           {props.libraries ? (
             <SegmentedControl stretch aria-label={t("frontends.community.explore.tabs")} value={view} onValueChange={(value) => value && setView(value as View)}>
               <SegmentedControlItem value="gallery">{t("frontends.community.explore.gallery")}</SegmentedControlItem>
@@ -110,83 +157,89 @@ export function ExplorePage(props: ExplorePageProps) {
           ) : null}
           {view === "yours" && props.libraries ? <YoursTab {...props} libraries={props.libraries} /> : null}
           {view === "gallery" ? (
-          <>
-          <SearchField
-            aria-label={t("frontends.community.explore.search")}
-            placeholder={t("frontends.community.explore.searchPlaceholder")}
-            clearLabel={t("frontends.community.explore.clear")}
-            value={query}
-            onValueChange={onQueryChange}
-            className="max-w-2xl"
-          />
-          {tags.length > 0 ? (
-            <div role="group" aria-label={t("frontends.community.explore.tags")} className="flex flex-wrap gap-2">
-              {["", ...tags].map((value) => (
-                <button
-                  key={value || "all"}
-                  type="button"
-                  aria-pressed={tag === value}
-                  onClick={() => setTag(value)}
-                  className={cn(
-                    "inline-flex h-7 cursor-pointer items-center rounded-full px-3 text-xs font-semibold",
-                    tag === value ? "bg-select-soft text-select-soft-ink" : "bg-surface text-muted hover:text-fg",
-                    focusRing,
-                  )}
-                >
-                  {value || t("frontends.community.explore.allTags")}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          <p className="text-sm text-muted">{t("frontends.community.explore.lead")}</p>
-          {installed ? (
-            <InlineNotice tone="info">{t("frontends.community.explore.installed", { name: installed.name, version: installed.version })}</InlineNotice>
-          ) : null}
-          {props.error ? (
-            <p role="alert" className="text-sm text-red-ink">
-              {t("frontends.community.failed", { error: props.error })}
-            </p>
-          ) : entries === undefined ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4" aria-busy="true">
-              {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-52 rounded-xl" />
-              ))}
-            </div>
-          ) : shown.length === 0 ? (
-            <p className="rounded-lg bg-surface px-3.5 py-2.5 text-sm text-muted">
-              {query.trim() || tag ? t("frontends.community.explore.noMatch") : t("frontends.community.explore.empty")}
-            </p>
-          ) : (
-            <ul aria-label={t("frontends.community.explore.results")} className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
-              {shown.map((entry) => (
-                <li key={entry.id}>
-                  <button
-                    type="button"
-                    onClick={() => setOpen(entry)}
-                    className={cn("flex w-full cursor-pointer flex-col gap-2 rounded-xl border border-line bg-panel p-3 text-start hover:border-select", focusRing)}
-                  >
-                    <span aria-hidden="true" className="flex h-20 items-center gap-3 rounded-lg bg-surface px-4 text-fg [&_svg]:size-5">
-                      <Globe />
-                      <Library />
-                      <Network />
-                    </span>
-                    <span className="truncate text-sm font-bold text-fg">{entry.name}</span>
-                    <span className="text-xs text-muted">{t("frontends.community.explore.key", { key: entry.publisherShort })}</span>
-                    <span className="text-xs text-muted">
-                      {[t("frontends.community.explore.components", { count: entry.components }), entry.license].filter(Boolean).join(" · ")}
-                    </span>
-                    <span className="flex flex-wrap gap-1.5">
-                      {entry.tags.slice(0, 2).map((value) => (
-                        <Tag key={value}>{value}</Tag>
-                      ))}
-                      <Tag tone={entry.installed ? "green" : "select"}>{entry.installed ? t("frontends.community.explore.installedTag") : t("frontends.community.explore.fromOutside")}</Tag>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          </>
+            <>
+              <div className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
+                <SearchField
+                  aria-label={t("frontends.community.explore.search")}
+                  placeholder={t("frontends.community.explore.searchPlaceholder")}
+                  clearLabel={t("frontends.community.explore.clear")}
+                  value={query}
+                  onValueChange={onQueryChange}
+                />
+                {tags.length > 0 ? (
+                  <div role="group" aria-label={t("frontends.community.explore.tags")} className="flex flex-wrap gap-2 border-t border-line pt-3">
+                    {["", ...tags].map((value) => (
+                      <button
+                        key={value || "all"}
+                        type="button"
+                        aria-pressed={tag === value}
+                        onClick={() => setTag(value)}
+                        className={cn(
+                          "inline-flex h-7 cursor-pointer items-center rounded-full px-3 text-xs font-semibold",
+                          tag === value ? "bg-select-soft text-select-soft-ink" : "bg-surface text-muted hover:text-fg",
+                          focusRing,
+                        )}
+                      >
+                        {value || t("frontends.community.explore.allTags")}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+              {installed ? (
+                <InlineNotice tone="info">{t("frontends.community.explore.installed", { name: installed.name, version: installed.version })}</InlineNotice>
+              ) : null}
+              {props.error ? (
+                <InlineNotice tone="error">{t("frontends.community.failed", { error: props.error })}</InlineNotice>
+              ) : entries === undefined ? (
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4" aria-busy="true">
+                  {[0, 1, 2].map((i) => (
+                    <Skeleton key={i} className="h-44 rounded-xl" />
+                  ))}
+                </div>
+              ) : shown.length === 0 ? (
+                <EmptyCard
+                  icon={query.trim() || tag ? <Search /> : <Globe />}
+                  text={query.trim() || tag ? t("frontends.community.explore.noMatch") : t("frontends.community.explore.empty")}
+                />
+              ) : (
+                <ul aria-label={t("frontends.community.explore.results")} className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
+                  {shown.map((entry) => (
+                    <li key={entry.id}>
+                      <button
+                        type="button"
+                        onClick={() => setOpen(entry)}
+                        className={cn(
+                          "flex h-full w-full cursor-pointer flex-col gap-3 rounded-xl border border-line bg-panel p-4 text-start transition-colors hover:border-select",
+                          focusRing,
+                        )}
+                      >
+                        <span className="flex items-start gap-3">
+                          <IconBadge tone={entry.installed ? "green" : "select"}>
+                            <Library />
+                          </IconBadge>
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span className="truncate text-sm font-bold text-fg">{entry.name}</span>
+                            <span className="truncate text-xs text-muted">{t("frontends.community.explore.key", { key: entry.publisherShort })}</span>
+                          </span>
+                        </span>
+                        <span className="text-xs text-muted">
+                          {[t("frontends.community.explore.components", { count: entry.components }), entry.license].filter(Boolean).join(" · ")}
+                        </span>
+                        <span className="mt-auto flex flex-wrap gap-1.5 border-t border-line pt-2.5">
+                          {entry.tags.slice(0, 2).map((value) => (
+                            <Tag key={value}>{value}</Tag>
+                          ))}
+                          <Tag tone={entry.installed ? "green" : "select"}>
+                            {entry.installed ? t("frontends.community.explore.installedTag") : t("frontends.community.explore.fromOutside")}
+                          </Tag>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           ) : null}
         </>
       )}
@@ -216,6 +269,7 @@ export function ExplorePage(props: ExplorePageProps) {
         cancelLabel={t("frontends.community.cancel")}
         confirmLabel={t("frontends.community.turnOff")}
         confirmDisabled={off.pending}
+        contentProps={{ finalFocus: () => turnOffButton.current }}
         onConfirm={() =>
           void off.run(async () => {
             await props.onTurnOff();
@@ -224,7 +278,7 @@ export function ExplorePage(props: ExplorePageProps) {
         }
       >
         <p className="text-sm text-muted">{t("frontends.community.againRisks")}</p>
-        {off.error ? <p role="alert" className="text-sm text-red-ink">{t("frontends.community.failed", { error: off.error })}</p> : null}
+        {off.error ? <InlineNotice tone="error">{t("frontends.community.failed", { error: off.error })}</InlineNotice> : null}
       </AlertDialog>
     </section>
   );
@@ -290,53 +344,77 @@ function DetailDialog({ entry, canBlock, now, onClose, onInstall, onBlock }: { e
         </div>
       ) : null}
       {install.error || block.error ? (
-        <p role="alert" className="text-sm text-red-ink">
-          {t("frontends.community.failed", { error: install.error || block.error })}
-        </p>
+        <InlineNotice tone="error">{t("frontends.community.failed", { error: install.error || block.error })}</InlineNotice>
       ) : null}
     </Dialog>
   );
 }
 
-/** "Your libraries" (board "ADR 0020 · Anunciar no Explorar", scenes 1, 3 and 4): announce a local library or withdraw it. */
+/** "Your libraries" (board "ADR 0020 · Anunciar no Explorar", redesigned in "Hierarquia visual · 4 telas"): announce a local library or withdraw it. */
 function YoursTab({ info, libraries, announced = [], onAnnounce, onWithdraw }: ExplorePageProps & { libraries: readonly PublishableLibrary[] }) {
   const { t, i18n } = useTranslation();
   const [announcing, setAnnouncing] = useState<PublishableLibrary | null>(null);
   const [withdrawing, setWithdrawing] = useState<PublishableLibrary | null>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const withdraw = useAsyncAction();
   const byId = new Map(announced.map((entry) => [entry.libraryId, entry]));
   const date = (ms?: number) => (ms ? new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" }).format(ms) : "");
   const can = info.canChange;
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted">{t("frontends.community.explore.announceLead")}</p>
+    <div className="flex flex-col gap-3.5">
+      <p className="text-sm leading-[1.45] text-muted">{t("frontends.community.explore.announceLead")}</p>
       {!can ? <InlineNotice tone="info">{t("frontends.community.explore.adminOnly")}</InlineNotice> : null}
       {libraries.length === 0 ? (
-        <p className="rounded-lg bg-surface px-3.5 py-2.5 text-sm text-muted">{t("frontends.community.federation.noLibraries")}</p>
+        <EmptyCard icon={<Library />} text={t("frontends.community.federation.noLibraries")} />
       ) : (
-        <ul aria-label={t("frontends.community.explore.yoursList")} className="flex flex-col gap-2">
+        <ul aria-label={t("frontends.community.explore.yoursList")} className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel">
           {libraries.map((library) => {
             const entry = byId.get(library.id);
             const detail = entry
-              ? [t("frontends.community.explore.announcedTag"), entry.tags.join(", "), entry.license, entry.announcedAt ? t("frontends.community.explore.lastAnnounce", { when: date(entry.announcedAt) }) : t("frontends.community.explore.waiting")]
+              ? [
+                  t("frontends.community.explore.announcedTag"),
+                  entry.tags.join(", "),
+                  entry.license,
+                  entry.announcedAt ? t("frontends.community.explore.lastAnnounce", { when: date(entry.announcedAt) }) : t("frontends.community.explore.waiting"),
+                ]
                   .filter(Boolean)
                   .join(" · ")
               : library.version > 0
                 ? t("frontends.community.federation.onlyHere")
                 : t("frontends.community.explore.noVersion");
             return (
-              <li key={library.id} className="flex items-center gap-3 rounded-lg border border-line bg-panel px-3 py-2.5">
-                <Library aria-hidden="true" className="size-4.5 shrink-0 text-select-ink" />
+              <li key={library.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <IconBadge tone={entry ? "green" : "neutral"}>
+                  <Library />
+                </IconBadge>
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-sm font-bold text-fg">{library.version > 0 ? `${library.name} · v${library.version}` : library.name}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-sm font-bold text-fg">{library.name}</span>
+                    {library.version > 0 ? <Tag>{`v${library.version}`}</Tag> : null}
+                  </div>
                   <span className="text-xs text-muted">{detail}</span>
                 </div>
                 {entry ? (
-                  <Button size="sm" variant="secondary" disabled={!can || !onWithdraw} onClick={() => setWithdrawing(library)}>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={!can || !onWithdraw}
+                    onClick={(event) => {
+                      returnFocus.current = event.currentTarget;
+                      setWithdrawing(library);
+                    }}
+                  >
                     {t("frontends.community.explore.withdraw")}
                   </Button>
                 ) : (
-                  <Button size="sm" disabled={!can || library.version === 0 || !onAnnounce} onClick={() => setAnnouncing(library)}>
+                  <Button
+                    size="sm"
+                    disabled={!can || library.version === 0 || !onAnnounce}
+                    onClick={(event) => {
+                      returnFocus.current = event.currentTarget;
+                      setAnnouncing(library);
+                    }}
+                  >
                     {t("frontends.community.explore.announce")}
                   </Button>
                 )}
@@ -345,7 +423,14 @@ function YoursTab({ info, libraries, announced = [], onAnnounce, onWithdraw }: E
           })}
         </ul>
       )}
-      {announcing && onAnnounce ? <AnnounceDialog library={announcing} onClose={() => setAnnouncing(null)} onAnnounce={onAnnounce} /> : null}
+      {announcing && onAnnounce ? (
+        <AnnounceDialog
+          library={announcing}
+          onClose={() => setAnnouncing(null)}
+          onAnnounce={onAnnounce}
+          finalFocus={() => returnFocus.current}
+        />
+      ) : null}
       <AlertDialog
         open={withdrawing !== null}
         onOpenChange={(next) => !next && setWithdrawing(null)}
@@ -355,6 +440,7 @@ function YoursTab({ info, libraries, announced = [], onAnnounce, onWithdraw }: E
         cancelLabel={t("frontends.community.cancel")}
         confirmLabel={t("frontends.community.explore.withdraw")}
         confirmDisabled={withdraw.pending}
+        contentProps={{ finalFocus: () => returnFocus.current }}
         onConfirm={() =>
           void withdraw.run(async () => {
             if (withdrawing && onWithdraw) await onWithdraw(withdrawing.id);
@@ -362,7 +448,7 @@ function YoursTab({ info, libraries, announced = [], onAnnounce, onWithdraw }: E
           })
         }
       >
-        {withdraw.error ? <p role="alert" className="text-sm text-red-ink">{t("frontends.community.failed", { error: withdraw.error })}</p> : null}
+        {withdraw.error ? <InlineNotice tone="error">{t("frontends.community.failed", { error: withdraw.error })}</InlineNotice> : null}
       </AlertDialog>
     </div>
   );
@@ -379,7 +465,17 @@ export const toTag = (text: string) =>
     .replace(/^-+|-+$/g, "")
     .slice(0, 32);
 
-function AnnounceDialog({ library, onClose, onAnnounce }: { library: PublishableLibrary; onClose: () => void; onAnnounce: NonNullable<ExplorePageProps["onAnnounce"]> }) {
+function AnnounceDialog({
+  library,
+  onClose,
+  onAnnounce,
+  finalFocus,
+}: {
+  library: PublishableLibrary;
+  onClose: () => void;
+  onAnnounce: NonNullable<ExplorePageProps["onAnnounce"]>;
+  finalFocus?: () => HTMLElement | null;
+}) {
   const { t } = useTranslation();
   const [tags, setTags] = useState<string[]>([]);
   const [text, setText] = useState("");
@@ -397,6 +493,7 @@ function AnnounceDialog({ library, onClose, onAnnounce }: { library: Publishable
       pendingAnnouncement={t("common.working")}
       title={t("frontends.community.explore.announceTitle", { name: library.name })}
       closeLabel={t("frontends.community.close")}
+      contentProps={finalFocus ? { finalFocus } : undefined}
       className="w-110 max-w-[calc(100vw-2rem)]"
       footer={
         <>
@@ -456,7 +553,7 @@ function AnnounceDialog({ library, onClose, onAnnounce }: { library: Publishable
       </div>
       <Select label={t("frontends.community.explore.license")} options={licenses.map((value) => ({ value, label: value }))} value={license} onValueChange={(value) => value && setLicense(value)} />
       <InlineNotice tone="warning">{t("frontends.community.explore.withdrawNote")}</InlineNotice>
-      {announce.error ? <p role="alert" className="text-sm text-red-ink">{t("frontends.community.failed", { error: announce.error })}</p> : null}
+      {announce.error ? <InlineNotice tone="error">{t("frontends.community.failed", { error: announce.error })}</InlineNotice> : null}
     </Dialog>
   );
 }

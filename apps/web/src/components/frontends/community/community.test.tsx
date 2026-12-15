@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
 import { ConsentDialog } from "./consent-dialog";
 import { ExplorePage, toTag, topTags } from "./explore";
 import { FederationsPage, handleFor } from "./federations";
@@ -276,6 +277,20 @@ describe("ExplorePage", () => {
 
   it("orders tags by how often they appear", () => {
     expect(topTags([card("a", "A", ["x", "y"]), card("b", "B", ["y"])])).toEqual(["y", "x"]);
+  });
+
+  it("uses plural '0 pares' in pt-BR and shows locked warning when locked by environment", async () => {
+    await i18n.changeLanguage("pt-BR");
+    try {
+      explore({ info: { ...off, version: 1, on: true, running: true, neighbors: 0, heard: 0 }, entries: [] });
+      expect(screen.getByText("0 pares")).toBeInTheDocument();
+      cleanup();
+      explore({ info: { ...off, version: 1, on: false, locked: true, running: false, neighbors: 0, heard: 0 } });
+      expect(screen.getByText("Desligado pelo ambiente")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Ver os riscos e ligar…" })).not.toBeInTheDocument();
+    } finally {
+      await i18n.changeLanguage("en");
+    }
   });
 });
 

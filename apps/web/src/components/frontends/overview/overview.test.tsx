@@ -370,11 +370,24 @@ describe("Overview", () => {
       setup({ workspaces: workspaces.slice(0, 2) });
       await user.click(screen.getByRole("button", { name: /^Archived/ }));
       expect(screen.getByRole("heading", { level: 1, name: "Archived" })).toBeInTheDocument();
-      // The in-line strip of the design, not the first-use illustration.
+      // Dashed empty card with hint, no misplaced "New workspace" button and no first-use illustration.
       expect(screen.getByRole("status")).toHaveTextContent("No archived workspaces.");
+      expect(screen.getByRole("status")).toHaveTextContent("Workspaces and libraries you archive appear here");
+      expect(screen.queryByRole("button", { name: "New workspace" })).not.toBeInTheDocument();
       expect(document.querySelector("svg[data-kind=first-use]")).not.toBeInTheDocument();
       expect(screen.queryByText(/F2 renames/)).not.toBeInTheDocument();
       expect(screen.queryByText(/^0 /)).not.toBeInTheDocument();
+    });
+
+    it("separates archived workspaces and archived libraries with section headings", () => {
+      setup({
+        view: { kind: "archived" },
+        libraries: [{ id: "lib-arch", name: "Old icons", version: 2, components: 12, loadedBy: 0, updatedAt: NOW, archived: true }],
+      });
+      expect(screen.getByRole("heading", { level: 2, name: "Workspaces" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 2, name: "Libraries" })).toBeInTheDocument();
+      expect(screen.getByRole("list", { name: "Workspaces" })).toBeInTheDocument();
+      expect(screen.getByRole("list", { name: "Archived libraries" })).toBeInTheDocument();
     });
 
     it("offers no support line (no count, no click/F2 hint) when the list is empty or has no results", async () => {

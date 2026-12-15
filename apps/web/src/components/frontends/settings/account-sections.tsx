@@ -1,5 +1,5 @@
-import { Check, Copy, Download } from "lucide-react";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { Check, Copy, Download, KeyRound, Laptop, Monitor, ShieldCheck, Smartphone, Ticket, User } from "lucide-react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Avatar } from "@/components/ui/avatar";
@@ -10,10 +10,31 @@ import { SecretField } from "@/components/ui/secret-field";
 import { Tag } from "@/components/ui/tag";
 import { TextField } from "@/components/ui/text-field";
 import { copyText } from "@/lib/copy-text";
+import { cn } from "@/lib/utils";
 import { TwoFactorPairing } from "../_shared";
 import { deviceLabel, initialsOf } from "./model";
 import { Card, useFailureText, useWhen } from "./parts";
 import type { ComputerSummary, EncryptionSummary, Outcome, SettingsFailure, SettingsProps } from "./types";
+
+function SectionIcon({ tone = "neutral", children }: { tone?: "green" | "yellow" | "red" | "neutral"; children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex size-8.5 shrink-0 items-center justify-center rounded-lg border border-line [&_svg]:size-4",
+        tone === "green"
+          ? "bg-green-soft text-green-soft-ink"
+          : tone === "yellow"
+            ? "bg-yellow-soft text-yellow-soft-ink"
+            : tone === "red"
+              ? "bg-red-soft text-red-soft-ink"
+              : "bg-surface text-muted",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
 
 type ProfileProps = Pick<SettingsProps, "profileName" | "onRenameProfile" | "deviceFingerprint">;
 
@@ -40,11 +61,20 @@ export function ProfileSection({ profileName, onRenameProfile, deviceFingerprint
   };
   return (
     <div className="flex flex-col gap-4">
-      <Card labelledBy={`${id}-data`} title={t("frontends.settings.profile.card")}>
-        <form className="flex items-start gap-4" onSubmit={submit} noValidate>
-          <Avatar initials={initialsOf(trimmed || profileName)} tone="select-pill" size="lg" />
-          <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <Card
+        labelledBy={`${id}-data`}
+        leading={
+          <SectionIcon>
+            <User />
+          </SectionIcon>
+        }
+        title={t("frontends.settings.profile.card")}
+      >
+        <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
+          <div className="flex items-center gap-4">
+            <Avatar initials={initialsOf(trimmed || profileName)} tone="select-pill" size="lg" />
             <TextField
+              fieldClassName="min-w-0 flex-1"
               label={t("frontends.settings.profile.name")}
               value={name}
               onValueChange={(next) => {
@@ -55,6 +85,8 @@ export function ProfileSection({ profileName, onRenameProfile, deviceFingerprint
               autoComplete="name"
               error={failureText(failure)}
             />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3.5">
             <div className="flex items-center gap-2">
               <Button type="submit" size="sm" disabled={!changed || !trimmed || pending} data-pending={pending ? "" : undefined} pendingAnnouncement={t("frontends.settings.working")}>
                 {t("frontends.settings.profile.save")}
@@ -62,18 +94,27 @@ export function ProfileSection({ profileName, onRenameProfile, deviceFingerprint
               <Button size="sm" variant="secondary" disabled={!changed || pending} onClick={() => setName(profileName)}>
                 {t("frontends.settings.cancel")}
               </Button>
-              <span role="status" className="text-xs text-muted">
-                {saved ? t("frontends.settings.profile.saved") : ""}
-              </span>
             </div>
+            <span role="status" className="text-xs text-muted">
+              {saved ? t("frontends.settings.profile.saved") : ""}
+            </span>
           </div>
         </form>
       </Card>
       {deviceFingerprint ? (
-        <Card labelledBy={`${id}-key`} title={t("frontends.settings.profile.keyCard")} description={t("frontends.settings.profile.keyText")}>
+        <Card
+          labelledBy={`${id}-key`}
+          leading={
+            <SectionIcon>
+              <KeyRound />
+            </SectionIcon>
+          }
+          title={t("frontends.settings.profile.keyCard")}
+          description={t("frontends.settings.profile.keyText")}
+        >
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold text-fg">{t("frontends.settings.profile.key")}</span>
-            <div className="flex h-9 items-center gap-2 rounded-lg border border-line bg-bg ps-3 pe-1">
+            <span className="text-xs font-bold tracking-wide text-muted uppercase">{t("frontends.settings.profile.key")}</span>
+            <div className="flex h-10 items-center gap-2 rounded-lg border border-line bg-bg ps-3.5 pe-1.5">
               <code className="min-w-0 flex-1 truncate font-mono text-xs text-fg">{deviceFingerprint}</code>
               <Button size="sm" variant="ghost" className="px-2 text-select-ink" onClick={async () => setCopied(await copyText(deviceFingerprint))}>
                 {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
@@ -165,8 +206,17 @@ function PasswordCard({ id, minPassword, onChangePassword }: { id: string } & Pi
   const show = t("frontends.settings.security.show");
   const wrong = failure?.kind === "wrong-password";
   return (
-    <Card labelledBy={id} title={t("frontends.settings.security.password")}>
-      <form className="flex flex-col gap-3.5" onSubmit={submit} noValidate>
+    <Card
+      labelledBy={id}
+      className="h-full"
+      leading={
+        <SectionIcon>
+          <KeyRound />
+        </SectionIcon>
+      }
+      title={t("frontends.settings.security.password")}
+    >
+      <form className="flex flex-1 flex-col gap-3.5" onSubmit={submit} noValidate>
         <SecretField
           label={t("frontends.settings.security.current")}
           toggleLabel={show}
@@ -199,8 +249,8 @@ function PasswordCard({ id, minPassword, onChangePassword }: { id: string } & Pi
             {t("frontends.settings.security.changed")}
           </InlineNotice>
         ) : null}
-        <div>
-          <Button type="submit" disabled={!ready} data-pending={pending ? "" : undefined} pendingAnnouncement={t("frontends.settings.working")}>
+        <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3.5">
+          <Button type="submit" size="sm" disabled={!ready} data-pending={pending ? "" : undefined} pendingAnnouncement={t("frontends.settings.working")}>
             {t("frontends.settings.security.change")}
           </Button>
         </div>
@@ -247,11 +297,18 @@ function CodesCard({ id, left, total, onRegenerate }: { id: string; left: number
     setTimeout(() => URL.revokeObjectURL(url), 0);
   };
   return (
-    <Card labelledBy={id} title={t("frontends.settings.security.codes")} description={t("frontends.settings.security.codesText")}>
-      <div className="flex flex-wrap items-center gap-2">
-        <Tag tone={left <= 2 ? "red" : "yellow"}>{t("frontends.settings.security.codesLeft", { left, total })}</Tag>
-      </div>
-      <div>
+    <Card
+      labelledBy={id}
+      leading={
+        <SectionIcon tone={left <= 2 ? "red" : "neutral"}>
+          <Ticket />
+        </SectionIcon>
+      }
+      title={t("frontends.settings.security.codes")}
+      description={t("frontends.settings.security.codesText")}
+      aside={<Tag tone={left <= 2 ? "red" : "yellow"}>{t("frontends.settings.security.codesLeft", { left, total })}</Tag>}
+    >
+      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3.5">
         <Button ref={trigger} variant="secondary" size="sm" onClick={() => setOpen(true)}>
           {t("frontends.settings.security.regenerate")}
         </Button>
@@ -370,7 +427,15 @@ function TwoFactorCard({
   const busy = { "data-pending": pending ? "" : undefined, pendingAnnouncement: t("frontends.settings.working") };
   if (pairing)
     return (
-      <Card labelledBy={id} title={t("frontends.settings.security.twoFactorSetup")}>
+      <Card
+        labelledBy={id}
+        leading={
+          <SectionIcon>
+            <Smartphone />
+          </SectionIcon>
+        }
+        title={t("frontends.settings.security.twoFactorSetup")}
+      >
         <form className="flex flex-col gap-3.5" onSubmit={enable} noValidate>
           <TwoFactorPairing
             secret={pairing.secret}
@@ -388,7 +453,7 @@ function TwoFactorCard({
               codeHint: t("frontends.settings.security.twoFactorCodeHint"),
             }}
           />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3.5">
             <Button size="sm" variant="secondary" onClick={cancel}>
               {t("frontends.settings.cancel")}
             </Button>
@@ -401,9 +466,19 @@ function TwoFactorCard({
     );
   const state = on ? <Tag tone="green">{t("frontends.settings.security.twoFactorOn")}</Tag> : <Tag>{t("frontends.settings.security.twoFactorOff")}</Tag>;
   return (
-    <Card labelledBy={id} title={t("frontends.settings.security.twoFactor")} description={on ? t("frontends.settings.security.twoFactorOnText") : t("frontends.settings.security.twoFactorText")} aside={on === undefined ? null : state}>
+    <Card
+      labelledBy={id}
+      leading={
+        <SectionIcon tone={on ? "green" : "neutral"}>
+          <Smartphone />
+        </SectionIcon>
+      }
+      title={t("frontends.settings.security.twoFactor")}
+      description={on ? t("frontends.settings.security.twoFactorOnText") : t("frontends.settings.security.twoFactorText")}
+      aside={on === undefined ? null : state}
+    >
       {on ? (
-        <form className="flex flex-col gap-3" onSubmit={disable} noValidate>
+        <form className="flex flex-col gap-3.5" onSubmit={disable} noValidate>
           <SecretField
             label={t("frontends.settings.security.twoFactorPassword")}
             toggleLabel={t("frontends.settings.security.show")}
@@ -412,16 +487,20 @@ function TwoFactorCard({
             autoComplete="current-password"
             error={failureText(failure)}
           />
-          <Button type="submit" variant="destructive" disabled={!password || pending} {...busy}>
-            {t("frontends.settings.security.twoFactorDisable")}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3.5">
+            <Button type="submit" size="sm" variant="destructive" disabled={!password || pending} {...busy}>
+              {t("frontends.settings.security.twoFactorDisable")}
+            </Button>
+          </div>
         </form>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3">
           {failure ? <InlineNotice tone="error">{failureText(failure)}</InlineNotice> : null}
-          <Button variant="secondary" disabled={pending || on === undefined} onClick={() => void start()} {...busy}>
-            {t("frontends.settings.security.twoFactorStart")}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3.5">
+            <Button size="sm" variant="secondary" disabled={pending || on === undefined} onClick={() => void start()} {...busy}>
+              {t("frontends.settings.security.twoFactorStart")}
+            </Button>
+          </div>
         </div>
       )}
     </Card>
@@ -466,12 +545,17 @@ function EncryptionCard({
   return (
     <Card
       labelledBy={id}
+      leading={
+        <SectionIcon tone={plain ? "yellow" : "green"}>
+          <ShieldCheck />
+        </SectionIcon>
+      }
       title={t("frontends.settings.security.crypto")}
       description={text}
       aside={<Tag tone={plain ? "yellow" : "green"}>{plain ? t("frontends.settings.security.cryptoPlainTag") : t("frontends.settings.security.cryptoOkTag")}</Tag>}
     >
       {plain && encryption.canEncrypt ? (
-        <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={encrypt} noValidate>
+        <form className="flex flex-col gap-3 border-t border-line pt-3.5 sm:flex-row sm:items-end" onSubmit={encrypt} noValidate>
           <SecretField
             label={t("frontends.settings.security.cryptoPassword")}
             toggleLabel={t("frontends.settings.security.show")}
@@ -487,11 +571,13 @@ function EncryptionCard({
         </form>
       ) : null}
       {!plain && encryption.plainCopy ? (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3 border-t border-line pt-3.5">
           {failure ? <InlineNotice tone="error">{failureText(failure)}</InlineNotice> : null}
-          <Button variant="destructive" className="self-start" disabled={pending} onClick={() => void run(onDeletePlainCopy)} {...busy}>
-            {t("frontends.settings.security.cryptoDelete")}
-          </Button>
+          <div>
+            <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(onDeletePlainCopy)} {...busy}>
+              {t("frontends.settings.security.cryptoDelete")}
+            </Button>
+          </div>
         </div>
       ) : null}
     </Card>
@@ -539,26 +625,33 @@ function ComputerCard({
     tag = <Tag tone="green">{t("frontends.settings.security.computerOnTag")}</Tag>;
   }
   const busy = { "data-pending": pending ? "" : undefined, pendingAnnouncement: t("frontends.settings.working") };
+  const computerIcon = (
+    <SectionIcon tone={none ? "yellow" : computer.remembered ? "green" : "neutral"}>
+      <Laptop />
+    </SectionIcon>
+  );
   if (none || computer.remembered)
     return (
-      <Card labelledBy={id} title={t("frontends.settings.security.computer")} description={text} aside={tag}>
-        <div className="flex flex-col gap-2">
+      <Card labelledBy={id} leading={computerIcon} title={t("frontends.settings.security.computer")} description={text} aside={tag}>
+        <div className="flex flex-col gap-3">
           {failure ? <InlineNotice tone="error">{failureText(failure)}</InlineNotice> : null}
-          {none ? (
-            <Button variant="secondary" disabled>
-              {t("frontends.settings.security.computerRemember")}
-            </Button>
-          ) : (
-            <Button variant="destructive" disabled={pending} onClick={() => void run(onForget)} {...busy}>
-              {t("frontends.settings.security.computerForget")}
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3.5">
+            {none ? (
+              <Button size="sm" variant="secondary" disabled>
+                {t("frontends.settings.security.computerRemember")}
+              </Button>
+            ) : (
+              <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(onForget)} {...busy}>
+                {t("frontends.settings.security.computerForget")}
+              </Button>
+            )}
+          </div>
         </div>
       </Card>
     );
   return (
-    <Card labelledBy={id} title={t("frontends.settings.security.computer")} description={text} aside={tag}>
-      <form className="flex flex-col gap-3" onSubmit={remember} noValidate>
+    <Card labelledBy={id} leading={computerIcon} title={t("frontends.settings.security.computer")} description={text} aside={tag}>
+      <form className="flex flex-col gap-3.5" onSubmit={remember} noValidate>
         <SecretField
           label={t("frontends.settings.security.computerPassword")}
           toggleLabel={t("frontends.settings.security.show")}
@@ -567,9 +660,11 @@ function ComputerCard({
           autoComplete="current-password"
           error={failureText(failure)}
         />
-        <Button type="submit" variant="secondary" disabled={!password || pending} {...busy}>
-          {t("frontends.settings.security.computerRemember")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3.5">
+          <Button type="submit" size="sm" variant="secondary" disabled={!password || pending} {...busy}>
+            {t("frontends.settings.security.computerRemember")}
+          </Button>
+        </div>
       </form>
     </Card>
   );
@@ -596,57 +691,70 @@ function SessionsCard({ id, sessions, sessionsError, onEndSession, onEndOtherSes
     else if (done) setNotice(done);
     return result.ok;
   };
+  const sessionList = sessions ?? [];
   return (
-    <Card labelledBy={id} title={t("frontends.settings.security.sessions")}>
+    <Card
+      labelledBy={id}
+      leading={
+        <SectionIcon>
+          <Monitor />
+        </SectionIcon>
+      }
+      title={t("frontends.settings.security.sessions")}
+    >
       {sessionsError ? <InlineNotice tone="error">{sessionsError}</InlineNotice> : null}
-      <ul className="flex flex-col divide-y divide-line">
-        {(sessions ?? []).map((session) => (
-          <li key={session.id} className="flex items-center gap-3 py-2.5">
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-sm font-semibold text-fg">{deviceLabel(session.agent) || session.from}</span>
-              <span className="truncate text-xs text-muted">{t("frontends.settings.security.seen", { from: session.from, when: when.ago(session.lastSeenAt) })}</span>
-            </div>
-            {session.current ? (
-              <Tag tone="green">{t("frontends.settings.security.you")}</Tag>
-            ) : (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={busy !== null}
-                data-pending={busy === session.id ? "" : undefined}
-                pendingAnnouncement={t("frontends.settings.working")}
-                onClick={async () => {
-                  if (await run(session.id, () => onEndSession(session.id))) requestAnimationFrame(() => (others > 1 ? endOthersButton : lockButton).current?.focus());
-                }}
-              >
-                {t("frontends.settings.security.end")}
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-      {sessions && others === 0 ? <p className="text-xs text-muted">{t("frontends.settings.security.sessionsEmpty")}</p> : null}
+      {sessionList.length > 0 ? (
+        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-bg">
+          {sessionList.map((session) => (
+            <li key={session.id} className="flex items-center gap-3 px-3.5 py-2.5">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate text-sm font-semibold text-fg">{deviceLabel(session.agent) || session.from}</span>
+                <span className="truncate text-xs text-muted">{t("frontends.settings.security.seen", { from: session.from, when: when.ago(session.lastSeenAt) })}</span>
+              </div>
+              {session.current ? (
+                <Tag tone="green">{t("frontends.settings.security.you")}</Tag>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy !== null}
+                  data-pending={busy === session.id ? "" : undefined}
+                  pendingAnnouncement={t("frontends.settings.working")}
+                  onClick={async () => {
+                    if (await run(session.id, () => onEndSession(session.id))) requestAnimationFrame(() => (others > 1 ? endOthersButton : lockButton).current?.focus());
+                  }}
+                >
+                  {t("frontends.settings.security.end")}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {failure ? <InlineNotice tone="error">{failureText(failure)}</InlineNotice> : null}
       {notice ? (
         <InlineNotice tone="info">
           {notice}
         </InlineNotice>
       ) : null}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          ref={endOthersButton}
-          size="sm"
-          variant="secondary"
-          disabled={others === 0 || busy !== null}
-          data-pending={busy === "others" ? "" : undefined}
-          pendingAnnouncement={t("frontends.settings.working")}
-          onClick={() => void run("others", onEndOtherSessions, t("frontends.settings.security.endedOthers"))}
-        >
-          {t("frontends.settings.security.endOthers")}
-        </Button>
-        <Button ref={lockButton} size="sm" variant="destructive" disabled={busy !== null} onClick={() => setLockOpen(true)}>
-          {t("frontends.settings.security.lock")}
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3.5">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            ref={endOthersButton}
+            size="sm"
+            variant="secondary"
+            disabled={others === 0 || busy !== null}
+            data-pending={busy === "others" ? "" : undefined}
+            pendingAnnouncement={t("frontends.settings.working")}
+            onClick={() => void run("others", onEndOtherSessions, t("frontends.settings.security.endedOthers"))}
+          >
+            {t("frontends.settings.security.endOthers")}
+          </Button>
+          <Button ref={lockButton} size="sm" variant="destructive" disabled={busy !== null} onClick={() => setLockOpen(true)}>
+            {t("frontends.settings.security.lock")}
+          </Button>
+        </div>
+        {sessions && others === 0 ? <p className="text-xs text-muted">{t("frontends.settings.security.sessionsEmpty")}</p> : null}
       </div>
       <AlertDialog
         open={lockOpen}

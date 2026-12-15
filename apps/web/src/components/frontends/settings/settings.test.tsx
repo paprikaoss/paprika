@@ -315,9 +315,20 @@ describe("Settings", () => {
     expect(props.onOpenWorkspaces).toHaveBeenCalled();
   });
 
-  it("tells when there is no team mode", () => {
+  it("tells when there is no team mode and shows the CLI command, plus empty and capped team states", async () => {
+    const user = userEvent.setup();
     setup({ section: "team", team: null });
     expect(screen.getByRole("heading", { name: "This Paprika runs without team mode" })).toBeInTheDocument();
+    expect(screen.getByText("paprika serve --team")).toBeInTheDocument();
+    cleanup();
+    const emptyProps = setup({ section: "team", team: { team: null } });
+    expect(screen.getByRole("heading", { name: "No team yet" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open workspaces" }));
+    expect(emptyProps.onOpenWorkspaces).toHaveBeenCalledOnce();
+    cleanup();
+    setup({ section: "team", team: { team: { name: "Estúdio Leo", founder: false, role: "editor", members: 4, online: 2, agentCap: "commenter" } } });
+    expect(screen.getByText("Editor")).toBeInTheDocument();
+    expect(screen.getByText("Commenter")).toBeInTheDocument();
   });
 
   it("explains how to turn backups on when there is no schedule", () => {

@@ -574,6 +574,33 @@ func contourPathSchema() z.Schema {
 	)
 }
 
+func deviceFrameInsetSchema() z.Schema {
+	return z.Object(
+		z.Field{Name: "top", Schema: z.Number().Min(0).Max(1000)},
+		z.Field{Name: "right", Schema: z.Number().Min(0).Max(1000)},
+		z.Field{Name: "bottom", Schema: z.Number().Min(0).Max(1000)},
+		z.Field{Name: "left", Schema: z.Number().Min(0).Max(1000)},
+	)
+}
+
+func deviceFrameSchema() z.Schema {
+	return z.Object(
+		z.Field{Name: "kind", Schema: z.Enum(
+			"ios-phone",
+			"android-phone",
+			"ios-tablet",
+			"android-tablet",
+			"notebook",
+			"desktop-mac",
+			"desktop-pc",
+			"custom",
+		)},
+		z.Field{Name: "safeArea", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "assetId", Schema: z.Optional(z.String().Min(1).Max(200))},
+		z.Field{Name: "inset", Schema: z.Optional(deviceFrameInsetSchema())},
+	)
+}
+
 func ContourPathOf(n *Node) *jsonv.Object {
 	if n == nil || n.Str("type") != "frame" || n.Str("contour") != "path" {
 		return nil
@@ -626,6 +653,7 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "clip", Schema: z.Default(z.Bool(), true)},
 		z.Field{Name: "contour", Schema: z.Optional(z.Enum("rect", "ellipse", "path"))},
 		z.Field{Name: "contourPath", Schema: z.Optional(contourPathSchema())},
+		z.Field{Name: "deviceFrame", Schema: z.Optional(deviceFrameSchema())},
 		z.Field{Name: "flowStart", Schema: z.Optional(flowStartSchema())},
 		z.Field{Name: "layout", Schema: z.Optional(layoutSchema)},
 		z.Field{Name: "component", Schema: z.Optional(z.Bool())},

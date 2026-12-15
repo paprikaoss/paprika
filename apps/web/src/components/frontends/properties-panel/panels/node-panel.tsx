@@ -7,6 +7,7 @@ import { BindSection } from "../sections/bind-section";
 import { ComponentSection } from "../sections/component-section";
 import { ConstraintsSection } from "../sections/constraints-section";
 import { ContentSection } from "../sections/content-section";
+import { DeviceSection } from "../sections/device-section";
 import { EffectsSection } from "../sections/effects-section";
 import { InteractionsSection } from "../sections/interactions-section";
 import { LayoutSection } from "../sections/layout-section";
@@ -30,6 +31,7 @@ export function NodePanel({ doc, node, set, onApply, onSelect, onError, renderFo
     <SectionList key={node.id} data-testid="node-panel">
       <IdentityHeader kind={node.type} id={node.id} name={node.name} onRename={(name) => set({ name }, t("frontends.propertiesPanel.ops.rename"))} />
       <PositionSection doc={doc} node={node} set={set} />
+      {node.type === "frame" ? <DeviceSection doc={doc} node={node} set={set} /> : null}
       <ConstraintsSection doc={doc} node={node} set={set} />
       <ContentSection doc={doc} node={node} onApply={onApply} shortcut={shortcuts?.center} />
       <AppearanceSection doc={doc} node={node} set={set} onError={onError} />

@@ -598,6 +598,24 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 			}
 		}
 	}
+	if rest.Has("preset") && typ == "frame" {
+		v, _ := rest.Get("preset")
+		ps, ok := v.(string)
+		if !ok {
+			return opErr(i, "preset must be one of: %s", DevicePresetIDList())
+		}
+		preset, found := LookupDevicePreset(ps)
+		if !found {
+			return opErr(i, `unknown frame preset "%s" (valid: %s)`, ps, DevicePresetIDList())
+		}
+		if !rest.Has("width") {
+			rest.Set("width", preset.Width)
+		}
+		if !rest.Has("height") {
+			rest.Set("height", preset.Height)
+		}
+		rest.Delete("preset")
+	}
 	allowed := KnownKeys(typ)
 	var unknown []string
 	for _, k := range rest.Keys() {

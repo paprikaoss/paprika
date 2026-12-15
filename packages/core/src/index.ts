@@ -40,3 +40,4 @@ export * from "./spriteAnim.js";
 export * from "./spriteReframe.js";
 export * from "./designSystem.js";
 export * from "./designLint.js";
+export * from "./deviceFrames.js";

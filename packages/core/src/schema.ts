@@ -389,6 +389,34 @@ export const ContourPath = z.object({
 });
 export type ContourPath = z.infer<typeof ContourPath>;
 
+export const DeviceFrameKind = z.enum([
+  "ios-phone",
+  "android-phone",
+  "ios-tablet",
+  "android-tablet",
+  "notebook",
+  "desktop-mac",
+  "desktop-pc",
+  "custom",
+]);
+export type DeviceFrameKind = z.infer<typeof DeviceFrameKind>;
+
+export const DeviceFrameInset = z.object({
+  top: z.number().min(0).max(1000),
+  right: z.number().min(0).max(1000),
+  bottom: z.number().min(0).max(1000),
+  left: z.number().min(0).max(1000),
+});
+export type DeviceFrameInset = z.infer<typeof DeviceFrameInset>;
+
+export const DeviceFrame = z.object({
+  kind: DeviceFrameKind,
+  safeArea: z.boolean().optional(),
+  assetId: z.string().min(1).max(200).optional(),
+  inset: DeviceFrameInset.optional(),
+});
+export type DeviceFrameSpec = z.infer<typeof DeviceFrame>;
+
 export const FrameNode = z.object({
   ...Base,
   radius: cornerRadius,
@@ -397,6 +425,7 @@ export const FrameNode = z.object({
   clip: z.boolean().default(true),
   contour: z.enum(["rect", "ellipse", "path"]).optional(),
   contourPath: ContourPath.optional(),
+  deviceFrame: DeviceFrame.optional(),
   flowStart: FlowStart.optional(),
   layout: Layout.optional(),
   component: z.boolean().optional(),

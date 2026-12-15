@@ -75,6 +75,11 @@
   --color-thumb-ring: light-dark(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5));
   --color-diff-mask: light-dark(#1E60CC, #5B9CFF);
   --color-diff-size: light-dark(#B83280, #E36BB0);
+  --color-bezel: light-dark(#2B2320, #1B2032);
+  --color-bezel-edge: light-dark(#6C5C52, #465072);
+  --color-bezel-inner: light-dark(#1A1512, #0C0F1A);
+  --color-bezel-hardware: light-dark(#4B403A, #2D3550);
+  --color-bezel-stand: light-dark(#8D7E73, #3A4363);
 
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 

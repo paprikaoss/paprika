@@ -4,6 +4,7 @@ import { BuildReplay } from "./build-replay";
 import { ConnectorHandles, LinkDraft } from "./connector-handles";
 import { ConnectorLabelEditor } from "./connector-label-editor";
 import { CreateGhost } from "./create-ghost";
+import { DeviceFramesOverlay } from "./device-frames";
 import { DropMarker } from "./drop-marker";
 import { FrameLabels } from "./frame-labels";
 import { GradientHandles } from "./gradient-handles";
@@ -28,6 +29,7 @@ import { VerifyOverlay } from "./verify-overlay";
  * Each batch adds its own lines here and nothing else is shared, so a merge is the union of the lists.
  */
 export const overlays: readonly CanvasOverlay[] = [
+  { id: "device-frames", Component: DeviceFramesOverlay },
   { id: "frame-labels", Component: FrameLabels },
   { id: "hover-outline", Component: HoverOutline },
   { id: "selection-outline", Component: SelectionOutline },

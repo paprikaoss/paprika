@@ -4961,6 +4961,62 @@ describe("API: HTTP + WebSocket", () => {
     expect((await srv.doc()).id).toBe(active.id);
     ws.close();
   });
+
+  it("frame presets and deviceFrame bezels (PAP-A-107): built-in presets, custom bezel hook, and unknown preset rejection", async () => {
+    const created = await call(client, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "mobile-screen",
+          name: "Mobile Screen",
+          preset: "ios-phone",
+          deviceFrame: { kind: "ios-phone", safeArea: true },
+        },
+      ],
+    });
+    expect(created.isError).toBeFalsy();
+
+    const doc = await srv.doc();
+    const frame = doc.nodes["mobile-screen"] as Record<string, unknown>;
+    expect(frame.width).toBe(390);
+    expect(frame.height).toBe(844);
+    expect(frame.preset).toBeUndefined();
+    expect(frame.deviceFrame).toEqual({ kind: "ios-phone", safeArea: true });
+
+    const customUpdate = await call(client, "update_nodes", {
+      updates: [
+        {
+          id: "mobile-screen",
+          props: {
+            deviceFrame: {
+              kind: "custom",
+              assetId: "$kiosk-shell",
+              inset: { top: 24, right: 16, bottom: 32, left: 16 },
+            },
+          },
+        },
+      ],
+    });
+    expect(customUpdate.isError).toBeFalsy();
+    const updatedDoc = await srv.doc();
+    expect((updatedDoc.nodes["mobile-screen"] as Record<string, unknown>).deviceFrame).toEqual({
+      kind: "custom",
+      assetId: "$kiosk-shell",
+      inset: { top: 24, right: 16, bottom: 32, left: 16 },
+    });
+
+    const cleared = await call(client, "update_nodes", {
+      updates: [{ id: "mobile-screen", props: { deviceFrame: null } }],
+    });
+    expect(cleared.isError).toBeFalsy();
+    expect(((await srv.doc()).nodes["mobile-screen"] as Record<string, unknown>).deviceFrame).toBeUndefined();
+
+    const badPreset = await call(client, "create_nodes", {
+      nodes: [{ type: "frame", id: "bad-preset", preset: "smartwatch-99" }],
+    });
+    expect(badPreset.isError).toBe(true);
+    expect(textOf(badPreset)).toContain("unknown frame preset");
+  });
 });
 
 function status(port: number, headers: Record<string, string>): Promise<number> {

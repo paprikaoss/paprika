@@ -4,6 +4,7 @@ import { RegionProfiler } from "@/perf";
 import { readPersisted } from "@/lib/persist";
 import { EditorProvider, initialEditorState, useEditor, type EditorToolbarDock } from "./editor-store";
 import { readRendererPreference } from "./renderer-preference";
+import { readSnapPreference } from "./snap-preference";
 import { EditorBoundary } from "./regions/boundary";
 import { Export } from "./regions/export";
 import { Fonts } from "./regions/fonts";
@@ -58,7 +59,7 @@ const readToolbarDock = (): EditorToolbarDock => {
 
 export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: EditorProps = {}) {
   return (
-    <EditorProvider initial={() => initialEditorState({ renderer: readRendererPreference(), toolbarDock: readToolbarDock() })}>
+    <EditorProvider initial={() => initialEditorState({ renderer: readRendererPreference(), toolbarDock: readToolbarDock(), snap: readSnapPreference() })}>
       <WorkspaceFonts />
       {link ? <OpenLink link={link} onOpened={onLinkOpened} /> : null}
       <EditorBoundary>

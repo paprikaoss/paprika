@@ -1,8 +1,10 @@
 import {
+  ANIMATION_EASINGS,
   collectPageRootFrames,
   findOwningRootFrame,
   interactionsOf,
   nextInteractionId,
+  type AnimationEasing,
   type Document,
   type FlowTransitionKind,
   type Interaction,
@@ -32,7 +34,7 @@ export type InteractionsSectionProps = {
 const TRIGGERS: readonly InteractionTrigger[] = ["click", "hover", "press", "key"];
 const ACTIONS: readonly InteractionAction[] = ["navigate", "back", "open-overlay", "close-overlay", "swap-variant", "scroll-to"];
 const POSITIONS: readonly OverlayPosition[] = ["center", "top", "bottom", "top-left", "top-right"];
-const TRANSITIONS: readonly FlowTransitionKind[] = ["instant", "dissolve", "slide-left", "slide-right", "push-left", "push-right"];
+const TRANSITIONS: readonly FlowTransitionKind[] = ["instant", "dissolve", "slide-left", "slide-right", "push-left", "push-right", "smart-animate"];
 
 function pageIdOf(doc: Document, node: Node): string | null {
   let cur: Node | undefined = node;
@@ -94,6 +96,10 @@ export function InteractionsSection({ doc, node, set }: InteractionsSectionProps
   const transitionOptions: SelectOption[] = TRANSITIONS.map((value) => ({
     value,
     label: t(`frontends.propertiesPanel.interactions.transitions.${value}`),
+  }));
+  const easingOptions: SelectOption[] = ANIMATION_EASINGS.map((value) => ({
+    value,
+    label: t(`frontends.propertiesPanel.interactions.easings.${value}`),
   }));
 
   const commitInteractions = (next: readonly Interaction[]) => {
@@ -337,22 +343,80 @@ export function InteractionsSection({ doc, node, set }: InteractionsSectionProps
               ) : null}
 
               {interaction.action === "navigate" || interaction.action === "open-overlay" ? (
-                <PropertyRow title={t("frontends.propertiesPanel.interactions.transition")} columns={1}>
-                  <Select
-                    aria-label={t("frontends.propertiesPanel.interactions.transition")}
-                    value={interaction.transition?.kind ?? "instant"}
-                    items={transitionOptions}
-                    options={transitionOptions}
-                    onValueChange={(next) => {
-                      if (!next) return;
-                      const kind = next as FlowTransitionKind;
-                      patchInteraction(interaction.id, {
-                        transition: kind === "instant" ? { kind: "instant" } : { kind, durationMs: 220 },
-                      });
-                    }}
-                    className="h-7.5 text-sm"
-                  />
-                </PropertyRow>
+                <>
+                  <PropertyRow title={t("frontends.propertiesPanel.interactions.transition")} columns={1}>
+                    <Select
+                      aria-label={t("frontends.propertiesPanel.interactions.transition")}
+                      value={interaction.transition?.kind ?? "instant"}
+                      items={transitionOptions}
+                      options={transitionOptions}
+                      onValueChange={(next) => {
+                        if (!next) return;
+                        const kind = next as FlowTransitionKind;
+                        patchInteraction(interaction.id, {
+                          transition:
+                            kind === "instant"
+                              ? { kind: "instant" }
+                              : {
+                                  kind,
+                                  durationMs: interaction.transition?.durationMs ?? 300,
+                                  easing: interaction.transition?.easing ?? "ease-out",
+                                },
+                        });
+                      }}
+                      className="h-7.5 text-sm"
+                      boxProps={{ "data-interaction-transition": interaction.id }}
+                    />
+                  </PropertyRow>
+                  {(interaction.transition?.kind ?? "instant") !== "instant" ? (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <PropertyRow title={t("frontends.propertiesPanel.interactions.transitionDuration")} columns={1}>
+                        <TextField
+                          type="number"
+                          min={0}
+                          max={5000}
+                          step={20}
+                          aria-label={t("frontends.propertiesPanel.interactions.transitionDuration")}
+                          data-interaction-duration={interaction.id}
+                          value={String(interaction.transition?.durationMs ?? 300)}
+                          onChange={(event) => {
+                            const parsed = Number(event.target.value);
+                            if (!Number.isFinite(parsed)) return;
+                            const durationMs = Math.min(5000, Math.max(0, Math.round(parsed)));
+                            patchInteraction(interaction.id, {
+                              transition: {
+                                kind: interaction.transition?.kind ?? "dissolve",
+                                durationMs,
+                                easing: interaction.transition?.easing ?? "ease-out",
+                              },
+                            });
+                          }}
+                          className="h-7.5 text-xs"
+                        />
+                      </PropertyRow>
+                      <PropertyRow title={t("frontends.propertiesPanel.interactions.transitionEasing")} columns={1}>
+                        <Select
+                          aria-label={t("frontends.propertiesPanel.interactions.transitionEasing")}
+                          value={interaction.transition?.easing ?? "ease-out"}
+                          items={easingOptions}
+                          options={easingOptions}
+                          onValueChange={(next) => {
+                            if (!next) return;
+                            patchInteraction(interaction.id, {
+                              transition: {
+                                kind: interaction.transition?.kind ?? "dissolve",
+                                durationMs: interaction.transition?.durationMs ?? 300,
+                                easing: next as AnimationEasing,
+                              },
+                            });
+                          }}
+                          className="h-7.5 text-xs"
+                          boxProps={{ "data-interaction-easing": interaction.id }}
+                        />
+                      </PropertyRow>
+                    </div>
+                  ) : null}
+                </>
               ) : null}
             </div>
           );

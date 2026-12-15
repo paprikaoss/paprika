@@ -259,14 +259,47 @@ export type InteractionAction = z.infer<typeof InteractionAction>;
 export const OverlayPosition = z.enum(["center", "top", "bottom", "top-left", "top-right"]);
 export type OverlayPosition = z.infer<typeof OverlayPosition>;
 
-export const FlowTransitionKind = z.enum(["instant", "dissolve", "slide-left", "slide-right", "push-left", "push-right"]);
+export const AnimationEasing = z.enum(["linear", "ease-out", "ease-in", "ease-in-out", "spring"]);
+export type AnimationEasing = z.infer<typeof AnimationEasing>;
+
+export const FlowTransitionKind = z.enum(["instant", "dissolve", "slide-left", "slide-right", "push-left", "push-right", "smart-animate"]);
 export type FlowTransitionKind = z.infer<typeof FlowTransitionKind>;
 
 export const FlowTransition = z.object({
   kind: FlowTransitionKind,
   durationMs: z.number().min(0).max(5000).optional(),
+  easing: AnimationEasing.optional(),
 });
 export type FlowTransition = z.infer<typeof FlowTransition>;
+
+const AnimationTrackId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "track id must be [A-Za-z0-9_-]{1,64}");
+
+export const AnimationKeyframe = z.object({
+  atMs: z.number().min(0).max(60_000),
+  x: z.number().optional(),
+  y: z.number().optional(),
+  width: z.number().min(0).max(100_000).optional(),
+  height: z.number().min(0).max(100_000).optional(),
+  rotation: z.number().min(-3600).max(3600).optional(),
+  opacity: z.number().min(0).max(1).optional(),
+  scale: z.number().min(0.01).max(10).optional(),
+  easing: AnimationEasing.optional(),
+});
+export type AnimationKeyframe = z.infer<typeof AnimationKeyframe>;
+
+export const AnimationTrack = z.object({
+  id: AnimationTrackId,
+  nodeId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "nodeId must be [A-Za-z0-9_-]{1,64}"),
+  keyframes: z.array(AnimationKeyframe).min(1).max(32),
+});
+export type AnimationTrack = z.infer<typeof AnimationTrack>;
+
+export const FrameAnimation = z.object({
+  durationMs: z.number().min(100).max(60_000),
+  loop: z.boolean().optional(),
+  tracks: z.array(AnimationTrack).max(64).default([]),
+});
+export type FrameAnimation = z.infer<typeof FrameAnimation>;
 
 const InteractionId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "interaction id must be [A-Za-z0-9_-]{1,64}");
 
@@ -427,6 +460,7 @@ export const FrameNode = z.object({
   contourPath: ContourPath.optional(),
   deviceFrame: DeviceFrame.optional(),
   flowStart: FlowStart.optional(),
+  animation: FrameAnimation.optional(),
   layout: Layout.optional(),
   component: z.boolean().optional(),
   instanceOf: z.string().optional(),

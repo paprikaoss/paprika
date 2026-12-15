@@ -142,7 +142,15 @@ export const NodeView = memo(function NodeViewOf({ id }: { id: string }) {
     if (patch.y !== undefined) css.top = patch.y;
     if (patch.width !== undefined) css.width = patch.width;
     if (patch.height !== undefined) css.height = patch.height;
-    if (patch.rotation !== undefined) css.transform = patch.rotation ? `rotate(${patch.rotation}deg)` : "none";
+    if (patch.opacity !== undefined) css.opacity = patch.opacity;
+    if (patch.rotation !== undefined || patch.scale !== undefined) {
+      const rot = patch.rotation !== undefined ? patch.rotation : "rotation" in node && typeof node.rotation === "number" ? node.rotation : 0;
+      const sc = patch.scale ?? 1;
+      const parts: string[] = [];
+      if (rot) parts.push(`rotate(${rot}deg)`);
+      if (sc !== 1) parts.push(`scale(${sc})`);
+      css.transform = parts.length > 0 ? parts.join(" ") : "none";
+    }
     if (patch.inert) css.pointerEvents = "none";
   }
   const editing = (flags & EDITING) !== 0;

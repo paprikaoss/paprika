@@ -64,6 +64,10 @@ export type PropertiesPanelProps = {
   /** Controlled persistent aspect-ratio lock shared with canvas corner resizes (PAP-A-220). */
   ratioLocked?: boolean;
   onRatioLockedChange?: (locked: boolean) => void;
+  /** Opens the canvas Animation Timeline dock focused on the given root frame (PAP-A-222). */
+  onOpenTimeline?: (frameId: string) => void;
+  /** Non-reactive playhead reader so capturing a keyframe lands on the current timeline cursor without re-rendering the panel. */
+  getAnimationTimeMs?: () => number;
   storageKey?: string;
   shortcuts?: PropertiesPanelShortcuts;
   library?: PropertiesPanelLibrary;

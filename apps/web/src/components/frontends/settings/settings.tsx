@@ -1,16 +1,14 @@
 import { ArrowLeft, Bot, DatabaseBackup, Globe, Shield, User, Users } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
 import { NavItem } from "@/components/ui/nav-item";
-import { Tag } from "@/components/ui/tag";
 import { useNow } from "@/lib/use-now";
 import { cn, focusRing } from "@/lib/utils";
 import { ProfileSection, SecuritySection } from "./account-sections";
 import { AgentsSection } from "./agents-section";
 import { BackupsSection } from "./backups-section";
 import { CommunitySection } from "./community-section";
-import { Card } from "./parts";
+import { TeamSection } from "./team-section";
 import { settingsSections, type SettingsProps, type SettingsSection } from "./types";
 
 const icons: Record<SettingsSection, ReactNode> = {
@@ -89,42 +87,5 @@ function BackupAlert({ label }: { label: string }) {
       <span aria-hidden="true" className="size-2 rounded-full bg-yellow-soft-ink" />
       <span className="sr-only">{label}</span>
     </span>
-  );
-}
-
-function TeamSection({ team, onOpenWorkspaces }: Pick<SettingsProps, "team" | "onOpenWorkspaces">) {
-  const { t } = useTranslation();
-  const id = useId();
-  if (team === undefined) return null;
-  const open = (
-    <div>
-      <Button size="sm" variant="secondary" onClick={onOpenWorkspaces}>
-        {t("frontends.settings.team.open")}
-      </Button>
-    </div>
-  );
-  if (team === null) return <Card labelledBy={id} title={t("frontends.settings.team.none")} description={t("frontends.settings.team.noneText")} />;
-  const info = team.team;
-  if (!info)
-    return (
-      <Card labelledBy={id} title={t("frontends.settings.team.empty")} description={t("frontends.settings.team.emptyText")}>
-        {open}
-      </Card>
-    );
-  return (
-    <Card labelledBy={id} title={info.name}>
-      <div className="flex flex-wrap items-center gap-2">
-        {info.role ? (
-          <Tag tone="green">{info.founder ? `${t(`frontends.settings.team.roles.${info.role}`)} · ${t("frontends.settings.team.founder")}` : t(`frontends.settings.team.roles.${info.role}`)}</Tag>
-        ) : null}
-        <span className="text-sm text-muted">{t("frontends.settings.team.people", { count: info.members, online: info.online })}</span>
-      </div>
-      <div className="flex flex-col gap-1">
-        <span className="text-xs font-semibold text-fg">{t("frontends.settings.team.agentsCap")}</span>
-        <span className="text-sm text-fg">{info.agentCap ? t(`frontends.settings.team.roles.${info.agentCap}`) : t("frontends.settings.team.capSame")}</span>
-        <span className="text-[11px] text-muted">{t("frontends.settings.team.capNote")}</span>
-      </div>
-      {open}
-    </Card>
   );
 }

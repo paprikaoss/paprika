@@ -494,7 +494,7 @@ export const settingsPtBR: typeof settingsEn = {
     emptyText: "Crie ou entre num time pela aba Time de qualquer workspace.",
     founder: "Fundador",
     roles: { admin: "Admin", editor: "Editor", commenter: "Comentarista", viewer: "Leitor" },
-    people_one: "{{count}} pessoa · {{online}} conectadas",
+    people_one: "{{count}} pessoa · {{online}} conectada",
     people_other: "{{count}} pessoas · {{online}} conectadas",
     agentsCap: "Seus agentes sem token podem",
     capSame: "Fazer o que você faz",

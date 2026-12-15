@@ -12,6 +12,7 @@ import { shallow, useLive, useLiveActions, useLiveClient } from "@/data/live";
 import { showStatusToast } from "@/lib/notify";
 import { readPersisted, writePersisted } from "@/lib/persist";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
+import { writeRatioLockPreference } from "../ratio-lock-preference";
 import { createRelativeClock, RelativeClockProvider } from "../relative-time";
 import { useFailureText, useReadOnlyNotice } from "../use-apply";
 import { useOpenInLibrary } from "../use-open-library";
@@ -156,8 +157,16 @@ export function usePanelLibrary(): PropertiesPanelLibrary {
 export function Properties({ header, library }: { header?: ReactNode; library?: PropertiesPanelLibrary } = {}) {
   const { t } = useTranslation();
   const { apply } = useLiveActions();
-  const { select, beginSampling, beginPicking, endPicking, openDesignSystem } = useEditorActions();
+  const { select, beginSampling, beginPicking, endPicking, openDesignSystem, setRatioLocked } = useEditorActions();
   const picking = useEditor((s) => s.picker !== null);
+  const ratioLocked = useEditor((s) => s.ratioLocked);
+  const onRatioLockedChange = useCallback(
+    (locked: boolean) => {
+      writeRatioLockPreference(locked);
+      setRatioLocked(locked);
+    },
+    [setRatioLocked],
+  );
   const pickNode = useMemo(() => ({ begin: beginPicking, cancel: endPicking, active: picking }), [beginPicking, endPicking, picking]);
   useState(migrateSectionsKey);
   const { input, flush } = usePanelInput();
@@ -251,6 +260,8 @@ export function Properties({ header, library }: { header?: ReactNode; library?: 
         onError={onError}
         onSampleColor={beginSampling}
         pickNode={pickNode}
+        ratioLocked={ratioLocked}
+        onRatioLockedChange={onRatioLockedChange}
         storageKey={STORAGE_KEY}
         shortcuts={shortcuts}
         library={library}

@@ -6,6 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **Aspect-ratio lock when creating and resizing elements** (PAP-A-220): holding `Shift` while drawing new frames, rectangles, ellipses, text boxes, or diagram shapes on the canvas now constrains them live to a `1:1` square/circle with a `W × H · 1:1` pill and diagonal guide in `CreateGhost`. The **Lock aspect ratio** toggle next to `W × H` in the inspector now persists across selections and reloads (`paprika.ratioLock`) and automatically keeps proportions locked during canvas corner resizes as well as numeric inspector edits (holding `Shift` temporarily unlocks free resizing, and `Shift+Alt` forces `1:1`).
 - **Smart snap points and alignment/spacing guides on the canvas** (PAP-A-219): dragging and corner-resizing elements on the canvas now snap magnetically to sibling, parent, and page edges, horizontal/vertical centers, and equal-spacing gaps (X and Y), rendering crisp `1px` screen-space guides (`--color-red`), reference anchor `×` markers, subtle equal-gap bands, and `MeasureLabel` pixel-distance pills with zero React commits per `pointermove` (overlay DOM refs subscribed directly to `overlay-bus`). Holding `Ctrl`/`Cmd` bypasses snap and hides guides immediately without leaving the gesture, and a persistent `Magnet` toggle in `ZoomBar` (`paprika.snap`, on by default) turns snapping on or off.
 
 ## 1.3.0 - 2026-12-14

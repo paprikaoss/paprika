@@ -38,7 +38,8 @@ export const resize: Gesture = {
     const ratio0 = w0 / Math.max(h0, 1e-6);
 
     const run = () => {
-      const lock: Lock = held.shift ? (held.alt ? "square" : "ratio") : null;
+      const persistent = rt.ratioLocked();
+      const lock: Lock = held.shift && held.alt ? "square" : persistent ? (held.shift ? null : "ratio") : held.shift ? "ratio" : null;
       rt.overlay.set("lock", lock);
       let next;
       if (rotation) {

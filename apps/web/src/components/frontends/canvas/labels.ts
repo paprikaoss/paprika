@@ -81,9 +81,20 @@ export function ghostNode(tool: DraftTool, width: number, height: number, defaul
 /** A document of one node, to paint the ghost with the tokens and modes of the real one. */
 export const ghostDocument = (doc: Document, node: Node): Document => ({ format: FORMAT, id: "ghost", name: "", tokens: doc.tokens, modes: doc.modes, rootIds: [node.id], nodes: { [node.id]: node } });
 
-/** The box a drag from `a` to `b` draws, or the default size at `a` for a click. `x` and `y` are rounded like the node sent. */
-export function draftBox(tool: DraftTool, a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number; width: number; height: number; clicked: boolean } {
+/** The box a drag from `a` to `b` draws, or the default size at `a` for a click. `lockSquare` constrains the drag to 1:1 from `a`. */
+export function draftBox(tool: DraftTool, a: { x: number; y: number }, b: { x: number; y: number }, lockSquare = false): { x: number; y: number; width: number; height: number; clicked: boolean } {
   const clicked = Math.abs(b.x - a.x) < CLICK_SIZE && Math.abs(b.y - a.y) < CLICK_SIZE;
-  let [width, height] = clicked ? DRAFT_DEFAULTS[tool] : [Math.round(Math.abs(b.x - a.x)), Math.round(Math.abs(b.y - a.y))];
-  return { x: Math.round(Math.min(a.x, b.x)), y: Math.round(Math.min(a.y, b.y)), width: Math.max(1, width), height: Math.max(1, height), clicked };
+  if (clicked) {
+    const [width, height] = DRAFT_DEFAULTS[tool];
+    return { x: Math.round(Math.min(a.x, b.x)), y: Math.round(Math.min(a.y, b.y)), width: Math.max(1, width), height: Math.max(1, height), clicked };
+  }
+  if (lockSquare) {
+    const side = Math.max(1, Math.round(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y))));
+    const x = Math.round(b.x < a.x ? a.x - side : a.x);
+    const y = Math.round(b.y < a.y ? a.y - side : a.y);
+    return { x, y, width: side, height: side, clicked: false };
+  }
+  const width = Math.round(Math.abs(b.x - a.x));
+  const height = Math.round(Math.abs(b.y - a.y));
+  return { x: Math.round(Math.min(a.x, b.x)), y: Math.round(Math.min(a.y, b.y)), width: Math.max(1, width), height: Math.max(1, height), clicked: false };
 }

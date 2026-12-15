@@ -30,17 +30,42 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
-export type PresentBezelMode = "none" | "mobile" | "tablet" | "notebook" | "desktop";
+export type PresentBezelMode = "none" | "mobile" | "tablet" | "notebook" | "desktop" | "custom";
 
-const BEZEL_MODES: readonly PresentBezelMode[] = ["none", "mobile", "tablet", "notebook", "desktop"];
+const BASE_BEZEL_MODES: readonly Exclude<PresentBezelMode, "custom">[] = ["none", "mobile", "tablet", "notebook", "desktop"];
+
+type CustomPresentBezel = {
+  readonly src: string;
+  readonly inset: { top: number; right: number; bottom: number; left: number };
+};
+
+function resolveCustomPresentBezel(doc: Document, frame: FrameNode | undefined): CustomPresentBezel | null {
+  const df = frame?.deviceFrame;
+  if (!df || df.kind !== "custom" || !df.assetId) return null;
+  const id = df.assetId.trim();
+  let src: string | undefined;
+  if (id.startsWith("$")) src = doc.assets?.[id.slice(1)];
+  else if (id.startsWith("data:image/") || id.startsWith("https://")) src = id;
+  if (!src) return null;
+  return {
+    src,
+    inset: {
+      top: df.inset?.top ?? 24,
+      right: df.inset?.right ?? 16,
+      bottom: df.inset?.bottom ?? 24,
+      left: df.inset?.left ?? 16,
+    },
+  };
+}
 
 function inferBezelFromFrame(frame: FrameNode | undefined): PresentBezelMode {
-  const kind = (frame as { deviceFrame?: { kind?: string } } | undefined)?.deviceFrame?.kind;
+  const kind = frame?.deviceFrame?.kind;
   if (!kind) return "none";
   if (kind === "ios-phone" || kind === "android-phone") return "mobile";
   if (kind === "ios-tablet" || kind === "android-tablet") return "tablet";
   if (kind === "notebook") return "notebook";
   if (kind === "desktop-mac" || kind === "desktop-pc") return "desktop";
+  if (kind === "custom") return "custom";
   return "none";
 }
 
@@ -60,8 +85,32 @@ function overlayAlignmentClass(position: OverlayPosition): string {
   }
 }
 
-function BezelFrame({ mode, children }: { mode: PresentBezelMode; children: ReactNode }) {
+function BezelFrame({ mode, customBezel, children }: { mode: PresentBezelMode; customBezel?: CustomPresentBezel | null; children: ReactNode }) {
   if (mode === "none") return <>{children}</>;
+  if (mode === "custom" && customBezel) {
+    return (
+      <div
+        data-present-bezel="custom"
+        className="relative inline-flex"
+        style={{
+          paddingTop: customBezel.inset.top,
+          paddingRight: customBezel.inset.right,
+          paddingBottom: customBezel.inset.bottom,
+          paddingLeft: customBezel.inset.left,
+        }}
+      >
+        <div className="relative z-0 overflow-hidden bg-frame">{children}</div>
+        <img
+          src={customBezel.src}
+          alt=""
+          aria-hidden="true"
+          data-present-custom-bezel-img=""
+          className="pointer-events-none absolute inset-0 z-10 size-full object-fill select-none"
+        />
+      </div>
+    );
+  }
+  if (mode === "custom") return <>{children}</>;
   if (mode === "mobile") {
     return (
       <div
@@ -348,7 +397,9 @@ export function PresentPlayer({ doc, pageId, initialFrameId, onClose }: PresentP
   );
 
   const activeFrame = effectiveDoc.nodes[state.activeFrameId] as FrameNode | undefined;
-  const activeBezel: PresentBezelMode = bezelOverride ?? inferBezelFromFrame(activeFrame);
+  const customBezel = useMemo(() => resolveCustomPresentBezel(effectiveDoc, activeFrame), [effectiveDoc, activeFrame]);
+  const inferredBezel = inferBezelFromFrame(activeFrame);
+  const activeBezel: PresentBezelMode = bezelOverride ?? (inferredBezel === "custom" && !customBezel ? "none" : inferredBezel);
   const currentIdx = rootFrames.findIndex((f) => f.id === state.activeFrameId);
   const canBack = state.overlays.length > 0 || state.history.length > 0;
 
@@ -487,10 +538,10 @@ export function PresentPlayer({ doc, pageId, initialFrameId, onClose }: PresentP
     return opts;
   }, [flowStarts, rootFrames]);
 
-  const bezelOptions: SelectOption[] = useMemo(
-    () => BEZEL_MODES.map((value) => ({ value, label: t(`frontends.presentPlayer.bezels.${value}`) })),
-    [t],
-  );
+  const bezelOptions: SelectOption[] = useMemo(() => {
+    const modes: PresentBezelMode[] = customBezel ? [...BASE_BEZEL_MODES, "custom"] : [...BASE_BEZEL_MODES];
+    return modes.map((value) => ({ value, label: t(`frontends.presentPlayer.bezels.${value}`) }));
+  }, [t, customBezel]);
 
   const highlightHotspots = showHotspots || hotspotFlash;
 
@@ -595,7 +646,7 @@ export function PresentPlayer({ doc, pageId, initialFrameId, onClose }: PresentP
         onClick={flashHotspots}
       >
         {activeFrame ? (
-          <BezelFrame mode={activeBezel}>
+          <BezelFrame mode={activeBezel} customBezel={customBezel}>
             <div
               data-present-active-frame={activeFrame.id}
               data-present-transition={transition?.kind ?? undefined}

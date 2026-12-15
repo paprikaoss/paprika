@@ -3,31 +3,37 @@ import {
   getDevicePreset,
   matchDevicePreset,
   type DeviceCategory,
+  type DeviceFrameInset,
   type DeviceFrameKind,
   type DeviceFrameSpec,
   type Document,
   type FrameNode,
+  type Op,
 } from "@paprika/core";
-import { ArrowLeftRight, Ban, Laptop, Monitor, Smartphone, Tablet } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowLeftRight, Ban, ImagePlus, Laptop, Monitor, Smartphone, Tablet, Upload } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { InlineNotice } from "@/components/ui/inline-notice";
 import { PropertyRow } from "@/components/ui/property-row";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
-import { Select, type SelectOptionGroup } from "@/components/ui/select";
+import { Select, type SelectOption, type SelectOptionGroup } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { TextField } from "@/components/ui/text-field";
 import { Tooltip } from "@/components/ui/tooltip";
 import { PanelSection } from "../panel-section";
-import type { SetProps } from "../types";
+import type { ApplyResult, SetProps } from "../types";
+import { CustomBezelDialog, listWorkspaceBezelAssets, resolveCustomBezelSrc } from "./custom-bezel-dialog";
 
 export type DeviceSectionProps = {
   doc: Document;
   node: FrameNode;
   set: SetProps;
+  onApply?: (ops: Op[], label: string) => ApplyResult;
 };
 
-type BezelCategory = "none" | DeviceCategory;
+type BezelCategory = "none" | DeviceCategory | "custom";
 
 const BEZEL_CATEGORIES: readonly { id: BezelCategory; icon: ReactNode }[] = [
   { id: "none", icon: <Ban aria-hidden="true" /> },
@@ -35,6 +41,7 @@ const BEZEL_CATEGORIES: readonly { id: BezelCategory; icon: ReactNode }[] = [
   { id: "tablet", icon: <Tablet aria-hidden="true" /> },
   { id: "notebook", icon: <Laptop aria-hidden="true" /> },
   { id: "desktop", icon: <Monitor aria-hidden="true" /> },
+  { id: "custom", icon: <ImagePlus aria-hidden="true" /> },
 ];
 
 const DEFAULT_KIND_FOR_CATEGORY: Record<DeviceCategory, Exclude<DeviceFrameKind, "custom">> = {
@@ -52,7 +59,7 @@ const PLATFORM_VARIANTS: Partial<Record<DeviceCategory, readonly [PlatformKind, 
   desktop: ["desktop-mac", "desktop-pc"],
 };
 
-function categoryOfKind(kind: DeviceFrameKind | undefined): BezelCategory | null {
+function categoryOfKind(kind: DeviceFrameKind | undefined): BezelCategory {
   switch (kind) {
     case undefined:
       return "none";
@@ -68,20 +75,36 @@ function categoryOfKind(kind: DeviceFrameKind | undefined): BezelCategory | null
     case "desktop-pc":
       return "desktop";
     case "custom":
-      return null;
+      return "custom";
   }
 }
 
 const PRESET_GROUPS_ORDER: readonly DeviceCategory[] = ["mobile", "tablet", "notebook", "desktop"];
+const DEFAULT_CUSTOM_INSET: DeviceFrameInset = { top: 24, right: 16, bottom: 24, left: 16 };
 
-export function DeviceSection({ doc, node, set }: DeviceSectionProps) {
+export function DeviceSection({ doc, node, set, onApply }: DeviceSectionProps) {
   const { t } = useTranslation();
+  const [calibratorOpen, setCalibratorOpen] = useState(false);
+
   const isRoot = !node.parentId || doc.nodes[node.parentId]?.type === "page";
   const hasNumericSize = typeof node.width === "number" && typeof node.height === "number";
   const matched = hasNumericSize ? matchDevicePreset(node.width as number, node.height as number) : null;
   const spec = node.deviceFrame;
   const currentCategory = categoryOfKind(spec?.kind);
   const canSwap = hasNumericSize && node.width !== node.height;
+
+  const savedBezels = useMemo(() => listWorkspaceBezelAssets(doc), [doc]);
+  const savedBezelOptions: SelectOption[] = useMemo(
+    () => savedBezels.map((a) => ({ value: a.assetId, label: a.key })),
+    [savedBezels],
+  );
+  const resolvedCustomSrc = spec?.kind === "custom" ? resolveCustomBezelSrc(doc, spec.assetId) : null;
+  const currentInset: DeviceFrameInset = {
+    top: spec?.inset?.top ?? DEFAULT_CUSTOM_INSET.top,
+    right: spec?.inset?.right ?? DEFAULT_CUSTOM_INSET.right,
+    bottom: spec?.inset?.bottom ?? DEFAULT_CUSTOM_INSET.bottom,
+    left: spec?.inset?.left ?? DEFAULT_CUSTOM_INSET.left,
+  };
 
   const groups: SelectOptionGroup[] = PRESET_GROUPS_ORDER.map((category) => ({
     label: t(`frontends.propertiesPanel.device.groups.${category}`),
@@ -91,6 +114,12 @@ export function DeviceSection({ doc, node, set }: DeviceSectionProps) {
     })),
   }));
   const presetItems = groups.flatMap((group) => group.options);
+
+  const applyOpsFallback = (ops: Op[], label: string) => {
+    if (onApply) return onApply(ops, label);
+    const updateOp = ops.find((op): op is Extract<Op, { op: "update" }> => op.op === "update" && op.id === node.id);
+    if (updateOp) set(updateOp.props, label);
+  };
 
   const applyPreset = (presetId: string | null) => {
     if (!presetId) return;
@@ -121,6 +150,21 @@ export function DeviceSection({ doc, node, set }: DeviceSectionProps) {
       set({ deviceFrame: null }, t("frontends.propertiesPanel.ops.deviceFrame"));
       return;
     }
+    if (next === "custom") {
+      const firstSaved = savedBezels.find((b) => b.isBezelNamed) ?? savedBezels[0];
+      if (firstSaved) {
+        const nextSpec: DeviceFrameSpec = {
+          kind: "custom",
+          assetId: firstSaved.assetId,
+          inset: DEFAULT_CUSTOM_INSET,
+          ...(spec?.safeArea ? { safeArea: true } : {}),
+        };
+        set({ deviceFrame: nextSpec }, t("frontends.propertiesPanel.ops.deviceFrame"));
+      } else {
+        setCalibratorOpen(true);
+      }
+      return;
+    }
     const category = next as DeviceCategory;
     const matchedInCategory = matched && matched.preset.category === category ? matched.preset.bezel : DEFAULT_KIND_FOR_CATEGORY[category];
     const nextSpec: DeviceFrameSpec = {
@@ -139,6 +183,29 @@ export function DeviceSection({ doc, node, set }: DeviceSectionProps) {
     set({ deviceFrame: nextSpec }, t("frontends.propertiesPanel.ops.deviceFrame"));
   };
 
+  const pickSavedCustomAsset = (assetId: string | null) => {
+    if (!assetId) return;
+    const nextSpec: DeviceFrameSpec = {
+      kind: "custom",
+      assetId,
+      inset: currentInset,
+      ...(spec?.safeArea ? { safeArea: true } : {}),
+    };
+    set({ deviceFrame: nextSpec }, t("frontends.propertiesPanel.ops.deviceFrame"));
+  };
+
+  const updateCustomInsetSide = (side: keyof DeviceFrameInset, raw: string) => {
+    if (!spec || spec.kind !== "custom") return;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return;
+    const value = Math.min(1000, Math.max(0, Math.round(parsed)));
+    const nextSpec: DeviceFrameSpec = {
+      ...spec,
+      inset: { ...currentInset, [side]: value },
+    };
+    set({ deviceFrame: nextSpec }, t("frontends.propertiesPanel.ops.deviceFrame"));
+  };
+
   const toggleSafeArea = (checked: boolean) => {
     if (!spec) return;
     const nextSpec: DeviceFrameSpec = {
@@ -148,7 +215,8 @@ export function DeviceSection({ doc, node, set }: DeviceSectionProps) {
     set({ deviceFrame: nextSpec }, t("frontends.propertiesPanel.ops.deviceFrame"));
   };
 
-  const platformChoices = currentCategory && currentCategory !== "none" ? PLATFORM_VARIANTS[currentCategory] : undefined;
+  const platformChoices =
+    currentCategory !== "none" && currentCategory !== "custom" ? PLATFORM_VARIANTS[currentCategory] : undefined;
 
   return (
     <PanelSection id="device" title={t("frontends.propertiesPanel.device.title")} defaultOpen={isRoot || !!spec}>
@@ -221,11 +289,87 @@ export function DeviceSection({ doc, node, set }: DeviceSectionProps) {
       ) : null}
 
       {spec?.kind === "custom" ? (
-        <InlineNotice data-device-custom-notice="">
-          {spec.assetId
-            ? t("frontends.propertiesPanel.device.customActive", { asset: spec.assetId })
-            : t("frontends.propertiesPanel.device.customNoAsset")}
-        </InlineNotice>
+        <div
+          data-device-custom-panel=""
+          className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-2.5"
+        >
+          <div className="flex items-center gap-2">
+            <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line bg-canvas">
+              {resolvedCustomSrc ? (
+                <img src={resolvedCustomSrc} alt="" className="size-full object-contain" />
+              ) : (
+                <ImagePlus aria-hidden="true" className="size-4 text-muted" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-semibold text-fg" data-device-custom-notice="">
+                {spec.assetId
+                  ? t("frontends.propertiesPanel.device.customActive", { asset: spec.assetId })
+                  : t("frontends.propertiesPanel.device.customNoAsset")}
+              </div>
+              <div className="font-mono text-[11px] text-muted">
+                {t("frontends.propertiesPanel.device.custom.insetSummary", {
+                  top: currentInset.top,
+                  right: currentInset.right,
+                  bottom: currentInset.bottom,
+                  left: currentInset.left,
+                })}
+              </div>
+            </div>
+          </div>
+
+          {savedBezelOptions.length > 0 ? (
+            <PropertyRow title={t("frontends.propertiesPanel.device.custom.savedLabel")} columns={1}>
+              <Select
+                aria-label={t("frontends.propertiesPanel.device.custom.savedLabel")}
+                value={spec.assetId ?? null}
+                placeholder={t("frontends.propertiesPanel.device.custom.savedPlaceholder")}
+                items={savedBezelOptions}
+                options={savedBezelOptions}
+                onValueChange={pickSavedCustomAsset}
+                className="h-7.5 text-sm"
+                boxProps={{ "data-device-custom-saved-select": "" }}
+              />
+            </PropertyRow>
+          ) : null}
+
+          <div className="grid grid-cols-2 gap-1.5">
+            {(
+              [
+                ["top", "insetTop"],
+                ["bottom", "insetBottom"],
+                ["left", "insetLeft"],
+                ["right", "insetRight"],
+              ] as const
+            ).map(([side, labelKey]) => (
+              <PropertyRow key={side} title={t(`frontends.propertiesPanel.device.custom.${labelKey}`)} columns={1}>
+                <TextField
+                  type="number"
+                  min={0}
+                  max={1000}
+                  step={1}
+                  aria-label={t(`frontends.propertiesPanel.device.custom.${labelKey}`)}
+                  data-device-custom-inset={side}
+                  value={String(currentInset[side])}
+                  onChange={(event) => updateCustomInsetSide(side, event.target.value)}
+                  className="h-7 text-xs"
+                />
+              </PropertyRow>
+            ))}
+          </div>
+
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            data-device-custom-open-calibrator=""
+            onClick={() => setCalibratorOpen(true)}
+            className="w-full justify-center"
+          >
+            <Upload aria-hidden="true" className="size-3.5" />
+            {t("frontends.propertiesPanel.device.custom.openCalibrator")}
+          </Button>
+        </div>
       ) : null}
 
       {spec ? (
@@ -242,6 +386,14 @@ export function DeviceSection({ doc, node, set }: DeviceSectionProps) {
       ) : (
         <InlineNotice>{t("frontends.propertiesPanel.device.customHookHint")}</InlineNotice>
       )}
+
+      <CustomBezelDialog
+        open={calibratorOpen}
+        onOpenChange={setCalibratorOpen}
+        doc={doc}
+        node={node}
+        onApply={applyOpsFallback}
+      />
     </PanelSection>
   );
 }

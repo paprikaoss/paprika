@@ -215,4 +215,38 @@ describe("PresentPlayer (PAP-A-221)", () => {
     expect(active).not.toBeNull();
     expect(active?.getAttribute("data-present-transition")).toBe("smart-animate");
   });
+
+  it("renders a user-supplied custom device bezel automatically in Present mode (PAP-A-223)", () => {
+    const doc = applyOps(createDocument("Custom Bezel Demo", "doc-cb"), [
+      { op: "set_assets", assets: { bezel_kiosk: "data:image/svg+xml;base64,PHN2Zy8+" } },
+      { op: "create", node: { type: "page", id: "p1", name: "App" } },
+      {
+        op: "create",
+        parentId: "p1",
+        node: {
+          type: "frame",
+          id: "s1",
+          name: "Kiosk",
+          x: 0,
+          y: 0,
+          width: 390,
+          height: 600,
+          deviceFrame: {
+            kind: "custom",
+            assetId: "$bezel_kiosk",
+            inset: { top: 28, right: 20, bottom: 44, left: 20 },
+          },
+        },
+      },
+    ]).doc;
+
+    const { container } = render(<PresentPlayer doc={doc} pageId="p1" onClose={vi.fn()} />);
+    const bezel = container.querySelector('[data-present-bezel="custom"]') as HTMLElement;
+    expect(bezel).not.toBeNull();
+    expect(bezel.style.paddingTop).toBe("28px");
+    expect(bezel.style.paddingBottom).toBe("44px");
+    const img = container.querySelector("[data-present-custom-bezel-img]") as HTMLImageElement;
+    expect(img).not.toBeNull();
+    expect(img.getAttribute("src")).toBe("data:image/svg+xml;base64,PHN2Zy8+");
+  });
 });

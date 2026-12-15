@@ -29,6 +29,7 @@ import { connectAgentEn } from "./frontends/connectAgent";
 import { pinsEn } from "./frontends/pins";
 import { chatEn } from "./frontends/chat";
 import { verifyReportEn } from "./frontends/verifyReport";
+import { animationTimelineEn } from "./frontends/animationTimeline";
 import { presentPlayerEn } from "./frontends/presentPlayer";
 import { overviewEn } from "./frontends/overview";
 import { importDialogEn } from "./frontends/importDialog";
@@ -76,6 +77,7 @@ export const en = {
     pins: pinsEn,
     chat: chatEn,
     verifyReport: verifyReportEn,
+    animationTimeline: animationTimelineEn,
     presentPlayer: presentPlayerEn,
     team: teamEn,
     historyPanel: historyPanelEn,

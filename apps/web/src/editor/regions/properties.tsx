@@ -157,7 +157,9 @@ export function usePanelLibrary(): PropertiesPanelLibrary {
 export function Properties({ header, library }: { header?: ReactNode; library?: PropertiesPanelLibrary } = {}) {
   const { t } = useTranslation();
   const { apply } = useLiveActions();
-  const { select, beginSampling, beginPicking, endPicking, openDesignSystem, setRatioLocked } = useEditorActions();
+  const { select, beginSampling, beginPicking, endPicking, openDesignSystem, setRatioLocked, openTimeline } = useEditorActions();
+  const editorStore = useEditorStore();
+  const getAnimationTimeMs = useCallback(() => editorStore.state.animationTimeMs, [editorStore]);
   const picking = useEditor((s) => s.picker !== null);
   const ratioLocked = useEditor((s) => s.ratioLocked);
   const onRatioLockedChange = useCallback(
@@ -262,6 +264,8 @@ export function Properties({ header, library }: { header?: ReactNode; library?: 
         pickNode={pickNode}
         ratioLocked={ratioLocked}
         onRatioLockedChange={onRatioLockedChange}
+        onOpenTimeline={openTimeline}
+        getAnimationTimeMs={getAnimationTimeMs}
         storageKey={STORAGE_KEY}
         shortcuts={shortcuts}
         library={library}

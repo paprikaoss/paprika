@@ -81,6 +81,8 @@ export type CanvasInput = {
   snap?: boolean;
   /** Persistent aspect-ratio lock for canvas corner resizes (PAP-A-220; default `false`). */
   ratioLocked?: boolean;
+  /** Live animation preview overrides (PAP-A-222; `null` whenever timeline is closed/idle for zero render cost). */
+  animationPreview?: Readonly<Record<string, PreviewPatch>> | null;
 };
 
 /**
@@ -188,6 +190,10 @@ export type PreviewPatch = {
   width?: number;
   height?: number;
   rotation?: number;
+  /** Ephemeral animation preview opacity (PAP-A-222). */
+  opacity?: number;
+  /** Ephemeral animation preview uniform scale (PAP-A-222). */
+  scale?: number;
   /** Let the pointer through (the node being dragged). */
   inert?: boolean;
   /** A path being edited: its new outline. */

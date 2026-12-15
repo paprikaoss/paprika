@@ -14,7 +14,7 @@ import { createPreviewController } from "./preview";
 import { CanvasProvider, initialCanvasState, useCanvasStore } from "./region";
 import { createRenderStore } from "./render-index";
 import { CanvasRuntimeContext, createRuntime, type CanvasRuntime } from "./runtime";
-import type { Box, CanvasFocusRequest, CanvasInput, CanvasInputRequest, CanvasProps, Gesture } from "./types";
+import type { Box, CanvasFocusRequest, CanvasInput, CanvasInputRequest, CanvasProps, Gesture, PreviewPatch } from "./types";
 import { createViewStore } from "./view-store";
 import { createWasmLayer, WasmCanvas } from "./wasm";
 import { cn } from "@/lib/utils";
@@ -168,6 +168,8 @@ function CanvasBody(props: CanvasProps) {
     let fitSeen = last.fitRequest;
     let zoomSeen = last.zoom;
     let focusSeen = last.focusRequest ?? null;
+    let animSeen = last.animationPreview ?? null;
+    let animIds: string[] = [];
     wasm.setRequested(last.renderer === "dom" ? null : last.renderer);
     const viewport = viewportRef.current;
     if (viewport) viewport.dataset.tool = last.tool;
@@ -224,6 +226,25 @@ function CanvasBody(props: CanvasProps) {
       store.actions.setHovered(next.hoveredId);
       store.actions.setPixel(next.pixel ?? null);
       store.actions.setShowFlows(next.showFlows ?? true);
+      const nextAnim = next.animationPreview ?? null;
+      if (nextAnim !== animSeen) {
+        animSeen = nextAnim;
+        if (!nextAnim) {
+          if (animIds.length > 0) {
+            rt.preview.clear(animIds);
+            animIds = [];
+          }
+        } else {
+          const nextIds = Object.keys(nextAnim);
+          const patches: Record<string, PreviewPatch | null> = {};
+          for (const oldId of animIds) {
+            if (!(oldId in nextAnim)) patches[oldId] = null;
+          }
+          for (const id of nextIds) patches[id] = nextAnim[id]!;
+          rt.preview.set(patches);
+          animIds = nextIds;
+        }
+      }
       if (viewport) {
         if (next.pixel) viewport.dataset.pixel = next.pixel.tool;
         else delete viewport.dataset.pixel;

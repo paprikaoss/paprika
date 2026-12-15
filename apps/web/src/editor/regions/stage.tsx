@@ -16,6 +16,7 @@ import { pixelHotkeys, toolHotkeys, useEditorShortcuts } from "../shortcuts";
 import { useHistoryActions } from "../use-history-actions";
 import { wasmAvailable } from "../wasm-module";
 import { useActivePageReady } from "../use-active-page";
+import { AnimationTimelineRegion } from "./animation-timeline";
 import { CanvasRegion } from "./canvas";
 import { ChatRegion } from "./chat";
 import { DesignSystemRegion } from "./design-system";
@@ -213,6 +214,7 @@ const StageChrome = memo(function StageChrome() {
       <RegionProfiler id="chat">
         <ChatRegion />
       </RegionProfiler>
+      <AnimationTimelineRegion />
       <StageZoom />
     </>
   );

@@ -49,6 +49,8 @@ function PropertiesPanelView({
   pickNode,
   ratioLocked,
   onRatioLockedChange,
+  onOpenTimeline,
+  getAnimationTimeMs,
   storageKey,
   store: ownerStore,
   shortcuts,
@@ -80,7 +82,7 @@ function PropertiesPanelView({
     return () => subscription.unsubscribe();
   }, [store, storageKey]);
 
-  const base = { onApply, onSelect, onError, renderFontPicker, shortcuts, library };
+  const base = { onApply, onSelect, onError, renderFontPicker, shortcuts, library, onOpenTimeline, getAnimationTimeMs };
   const setFor =
     (target: Node): SetProps =>
     (props, label) =>

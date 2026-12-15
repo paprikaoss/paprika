@@ -1,6 +1,6 @@
 import { createRegion, shallow } from "@/components/frontends/_shared";
 import type { AgentEntry } from "@/components/frontends/agents";
-import { DEFAULT_PIXEL_ONION, type CanvasPixelEdit, type CanvasRendererStatus, type PixelOnionSettings } from "@/components/frontends/canvas";
+import { DEFAULT_PIXEL_ONION, type CanvasPixelEdit, type CanvasRendererStatus, type PixelOnionSettings, type PreviewPatch } from "@/components/frontends/canvas";
 
 /**
  * State of ONE open editor (made per instance by `EditorProvider`, never shared, never at module scope).
@@ -23,7 +23,7 @@ export type EditorRenderer = "dom" | "cpu" | "gpu";
 import type { VerifyOverlayMode } from "@/components/frontends/verify-report";
 
 /** Panels and dialogs that open over the editor. `agents` is the roster popover; the team is a tab of the right panel (`rightTab`), not a dialog. */
-export const editorDialogs = ["history", "pins", "export", "import", "agents", "fonts", "chat", "connectAgent", "verify", "present"] as const;
+export const editorDialogs = ["history", "pins", "export", "import", "agents", "fonts", "chat", "connectAgent", "verify", "present", "timeline"] as const;
 export type EditorDialog = (typeof editorDialogs)[number];
 export type EditorToolbarDock = "top" | "bottom" | "left" | "right";
 export type EditorVerifyView = {
@@ -102,6 +102,12 @@ export type EditorState = {
   showFlows: boolean;
   /** Preferred starting root frame id when launching Present / Demo mode (PAP-A-221). */
   presentStartFrameId: string | null;
+  /** Target root frame id for the canvas Animation Timeline dock (PAP-A-222). */
+  timelineFrameId: string | null;
+  /** Current timeline playhead in ms (PAP-A-222). */
+  animationTimeMs: number;
+  /** Ephemeral animation preview patches fed into Canvas (null when closed/idle; PAP-A-222). */
+  animationPreview: Readonly<Record<string, PreviewPatch>> | null;
 };
 
 export type PixelUnlinkAsk = { frame: number; link: number; answer: (ok: boolean) => void };
@@ -177,6 +183,11 @@ export type EditorActions = {
   toggleFlows: () => void;
   openPresent: (startFrameId?: string | null) => void;
   closePresent: () => void;
+  openTimeline: (frameId?: string | null) => void;
+  closeTimeline: () => void;
+  toggleTimeline: () => void;
+  setAnimationTime: (ms: number) => void;
+  setAnimationPreview: (patches: Readonly<Record<string, PreviewPatch>> | null) => void;
 };
 
 type AgentColor = AgentEntry["tone"];
@@ -204,7 +215,7 @@ export function initialEditorState(overrides: EditorStateOverrides = {}): Editor
     rendererStatus: { backend: "idle", detail: "" },
     rightTab: "properties",
     rightExpandSeq: 0,
-    dialogs: { history: false, pins: false, export: false, import: false, agents: false, fonts: false, chat: false, connectAgent: false, verify: false, present: false, ...dialogs },
+    dialogs: { history: false, pins: false, export: false, import: false, agents: false, fonts: false, chat: false, connectAgent: false, verify: false, present: false, timeline: false, ...dialogs },
     hoveredId: null,
     pinId: null,
     agentTones: {},
@@ -232,6 +243,9 @@ export function initialEditorState(overrides: EditorStateOverrides = {}): Editor
     verifyView: { round: null, layer: "diff", opacity: 0.8, activeFrameId: null, toggledFrames: [] },
     showFlows: true,
     presentStartFrameId: null,
+    timelineFrameId: null,
+    animationTimeMs: 0,
+    animationPreview: null,
     ...rest,
   };
 }
@@ -354,6 +368,31 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
         ? s
         : { ...s, presentStartFrameId: null, dialogs: s.dialogs.present ? { ...s.dialogs, present: false } : s.dialogs },
     ),
+  openTimeline: (frameId = null) =>
+    setState((s) => ({
+      ...s,
+      timelineFrameId: frameId ?? s.timelineFrameId,
+      dialogs: s.dialogs.timeline ? s.dialogs : { ...s.dialogs, timeline: true },
+    })),
+  closeTimeline: () =>
+    setState((s) =>
+      !s.dialogs.timeline && s.animationPreview === null
+        ? s
+        : { ...s, animationPreview: null, dialogs: s.dialogs.timeline ? { ...s.dialogs, timeline: false } : s.dialogs },
+    ),
+  toggleTimeline: () =>
+    setState((s) =>
+      s.dialogs.timeline
+        ? { ...s, animationPreview: null, dialogs: { ...s.dialogs, timeline: false } }
+        : { ...s, dialogs: { ...s.dialogs, timeline: true } },
+    ),
+  setAnimationTime: (animationTimeMs) =>
+    setState((s) => {
+      const clamped = Math.max(0, Math.round(animationTimeMs));
+      return s.animationTimeMs === clamped ? s : { ...s, animationTimeMs: clamped };
+    }),
+  setAnimationPreview: (animationPreview) =>
+    setState((s) => (s.animationPreview === animationPreview ? s : { ...s, animationPreview })),
   assignAgentTones: (actors) =>
     setState((s) => {
       const fresh = actors.filter((actor, i) => !(actor in s.agentTones) && actors.indexOf(actor) === i);

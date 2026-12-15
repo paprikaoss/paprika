@@ -1,0 +1,43 @@
+export const animationTimelineEn = {
+  region: "Animation timeline",
+  title: "Timeline",
+  play: "Play animation",
+  pause: "Pause animation",
+  rewind: "Rewind to start",
+  loop: "Toggle loop",
+  speed: "Playback speed",
+  capture: "Capture keyframe",
+  captureFirst: "Capture first keyframe",
+  close: "Close timeline",
+  scrubber: "Animation playhead",
+  tracksEmpty: "No animated layers yet. Select any layer in this frame and capture a keyframe.",
+  selectLayer: "Select layer {{name}}",
+  jumpKeyframe: "Jump to {{ms}} ms",
+  removeKeyframe: "Remove keyframe at {{ms}} ms",
+  reducedMotionNote: "Reduced motion is enabled: scrubbing previews exact frames without continuous motion.",
+  ops: {
+    update: "animation timeline",
+  },
+} as const;
+
+export const animationTimelinePtBR = {
+  region: "Timeline de animação",
+  title: "Timeline",
+  play: "Reproduzir animação",
+  pause: "Pausar animação",
+  rewind: "Voltar ao início",
+  loop: "Alternar loop",
+  speed: "Velocidade de reprodução",
+  capture: "Capturar keyframe",
+  captureFirst: "Capturar primeiro keyframe",
+  close: "Fechar timeline",
+  scrubber: "Cursor da animação",
+  tracksEmpty: "Nenhuma camada animada ainda. Selecione uma camada neste frame e capture um keyframe.",
+  selectLayer: "Selecionar camada {{name}}",
+  jumpKeyframe: "Ir para {{ms}} ms",
+  removeKeyframe: "Remover keyframe em {{ms}} ms",
+  reducedMotionNote: "Movimento reduzido ativo: arraste o cursor para inspecionar os quadros exatos.",
+  ops: {
+    update: "timeline de animação",
+  },
+} as const;

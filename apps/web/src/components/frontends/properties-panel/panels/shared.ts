@@ -10,6 +10,8 @@ export type PanelBase = {
   renderFontPicker?: FontPickerSlot;
   shortcuts?: PropertiesPanelShortcuts;
   library?: PropertiesPanelLibrary;
+  onOpenTimeline?: (frameId: string) => void;
+  getAnimationTimeMs?: () => number;
 };
 
 export type NodePanelBase<N extends Node> = PanelBase & {

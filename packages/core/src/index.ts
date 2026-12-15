@@ -1,5 +1,6 @@
 export * from "./schema.js";
 export * from "./flows.js";
+export * from "./animation.js";
 export * from "./color.js";
 export * from "./ops.js";
 export * from "./history.js";

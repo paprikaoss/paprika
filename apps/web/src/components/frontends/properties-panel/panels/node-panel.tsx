@@ -1,6 +1,7 @@
 import type { Node } from "@paprika/core";
 import { useTranslation } from "react-i18next";
 import { IdentityHeader } from "../identity-header";
+import { AnimationSection } from "../sections/animation-section";
 import { AppearanceSection } from "../sections/appearance-section";
 import { ArrangeSection } from "../sections/arrange-section";
 import { BindSection } from "../sections/bind-section";
@@ -25,7 +26,7 @@ import { SectionList } from "../section-list";
 
 type Plain = Exclude<Node, { type: "page" | "group" | "connector" | "sprite_layer" }>;
 
-export function NodePanel({ doc, node, set, onApply, onSelect, onError, renderFontPicker, shortcuts }: NodePanelBase<Plain>) {
+export function NodePanel({ doc, node, set, onApply, onSelect, onError, renderFontPicker, shortcuts, onOpenTimeline, getAnimationTimeMs }: NodePanelBase<Plain>) {
   const { t } = useTranslation();
   return (
     <SectionList key={node.id} data-testid="node-panel">
@@ -51,6 +52,7 @@ export function NodePanel({ doc, node, set, onApply, onSelect, onError, renderFo
       <TokenUsesSection node={node} onApply={onApply} />
       <BindSection doc={doc} node={node} set={set} />
       <InteractionsSection doc={doc} node={node} set={set} />
+      <AnimationSection doc={doc} node={node} onApply={onApply} onOpenTimeline={onOpenTimeline} getAnimationTimeMs={getAnimationTimeMs} />
       <ArrangeSection ids={[node.id]} onApply={onApply} />
       <NotesSection notes={node.notes} set={set} />
     </SectionList>

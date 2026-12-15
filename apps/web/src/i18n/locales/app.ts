@@ -55,7 +55,7 @@ export const appEn = {
   },
   overview: {
     loadFailed: "Could not load the workspaces.",
-    owner: "Owner · Settings",
+    owner: "Owner",
     openFailed: "Could not open the workspace.",
     coverConvertFailed: "The image could not be converted.",
   },
@@ -462,7 +462,7 @@ export const appPtBR: typeof appEn = {
   },
   overview: {
     loadFailed: "Não foi possível carregar os workspaces.",
-    owner: "Dono · Configurações",
+    owner: "Dono",
     openFailed: "Não foi possível abrir o workspace.",
     coverConvertFailed: "Não foi possível converter a imagem.",
   },

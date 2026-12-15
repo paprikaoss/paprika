@@ -4,6 +4,8 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## Unreleased
+
 ## 1.3.0 - 2026-12-14
 
 - **Custo de escrita no servidor proporcional à mudança em componentes-mestre, conectores/grupos e sync remoto** (PAP-A-060): reduziu escritas de 1 propriedade em componente-mestre com 1.000 instâncias de 116–131 ms (73 MB / 1,28M alocações) para **27–33 ms** (10 MB / 161K alocações), sem cópias preguiçosas nem breaking changes, trocando `jsonEqual` via `Stringify` por `jsonv.Equal` estrutural, reaproveitando raízes e cópias-folha intactas, cacheando o template validado de cópias-folha por edição do mestre, registrando no journal apenas as cópias alteradas, preservando o `ScopeIndex` em edições não estruturais do mestre e usando statements preparados do SQLite em `writeJournaled` (também reduzindo `create_200` de 9,0 ms para 4,1 ms). Edições de nós comuns continuam escopadas mesmo em documentos com grupos ou conectores dentro de componentes ou referências de slot, `RouteConnectors` percorre conectores indexados e pula edições só de pintura, e `ApplyRemote` passou a usar COW + `writeJournaled` em vez de regravar todas as linhas. Os orçamentos `serverWriteMasterMs` e `serverCreate200Ms` passaram para `enforce: true` (`<= 50 ms`).

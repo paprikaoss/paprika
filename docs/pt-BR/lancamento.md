@@ -58,7 +58,7 @@ Crie a release no GitHub a partir dessa tag, usando a seção da versão do `CHA
 
 Enviar a tag dispara o [`release-image.yml`](../../.github/workflows/release-image.yml), que monta a imagem a partir da tag, roda o smoke test, analisa com Trivy e publica no GHCR e no Docker Hub, assinada e com SBOM ([imagens publicadas](docker.md#imagens-publicadas)). Assim que a imagem é publicada e verificada, o job `publish-mcp-registry` valida o [`server.json`](../../server.json) e publica `io.github.paprikaoss/paprika` no [Official MCP Registry](https://registry.modelcontextprotocol.io) via GitHub Actions OIDC (verificado pelo rótulo OCI `io.modelcontextprotocol.server.name` no `Dockerfile`). Confira que a execução terminou verde e que todas as tags listadas no resumo existem antes de anunciar o lançamento.
 
-Se a release do GitHub para a tag já existir quando o workflow terminar, ele anexa automaticamente `sbom*.spdx.json`, `digests.txt` e `SHA256SUMS` à release; caso contrário, baixe-os do artefato `paprika-<versão>-image` e anexe-os ao criar a release.
+Se a release do GitHub para a tag já existir quando o workflow terminar, ele anexa automaticamente `sbom*.spdx.json`, `digests.txt` e `SHA256SUMS-image` à release; caso contrário, baixe-os do artefato `paprika-<versão>-image` e anexe-os ao criar a release.
 
 Para publicar uma tag cortada antes de o workflow existir (v0.1.0), rode manualmente no GitHub em **Actions → Release image → Run workflow**, informe a tag e deixe **dry run** desligado.
 
@@ -74,7 +74,7 @@ Ele gera pacotes com a versão do lançamento para três plataformas:
 
 Cada pacote passa por um smoke test no próprio sistema (no Linux, sob Xvfb): uma instalação nova aguarda a primeira configuração, o servidor empacotado informa a versão do lançamento e matar o app não deixa servidor para trás. Em um push de tag, o job `finalize` gera `SHA256SUMS` unificado + SBOM SPDX (`sbom-desktop.spdx.json`), assina ambos sem chave com Sigstore (`SHA256SUMS.sigstore.json` e `sbom-desktop.spdx.json.sigstore.json`) e cria um attestation SLSA de proveniência de build no GitHub exportado junto aos pacotes como `paprika-desktop-<versão>.intoto.jsonl`.
 
-O workflow não publica nada sozinho. Baixe os artefatos finalizados da execução da tag e anexe os pacotes, `SHA256SUMS`, `SHA256SUMS.sigstore.json`, `sbom-desktop.spdx.json`, `sbom-desktop.spdx.json.sigstore.json` e `paprika-desktop-<versão>.intoto.jsonl` à release do GitHub. Quem baixar os pacotes pode verificá-los antes de abrir:
+Se a release do GitHub para a tag já existir quando o job `finalize` terminar, o job `attach` anexa automaticamente os pacotes, `SHA256SUMS`, `SHA256SUMS.sigstore.json`, `sbom-desktop.spdx.json`, `sbom-desktop.spdx.json.sigstore.json` e `paprika-desktop-<versão>.intoto.jsonl` à release; caso contrário, baixe-os do artefato `paprika-desktop-<versão>-release` e anexe-os ao criar a release. Quem baixar os pacotes pode verificá-los antes de abrir:
 
 ```bash
 cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \

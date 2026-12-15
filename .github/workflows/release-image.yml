@@ -370,14 +370,15 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           if gh release view "$TAG" > /dev/null 2>&1; then
+            cp release-image/SHA256SUMS release-image/SHA256SUMS-image
             gh release upload "$TAG" \
               release-image/sbom.spdx.json \
               release-image/sbom-amd64.spdx.json \
               release-image/sbom-arm64.spdx.json \
               release-image/digests.txt \
-              release-image/SHA256SUMS \
+              release-image/SHA256SUMS-image \
               --clobber
-            echo "Uploaded image SBOMs, digests and SHA256SUMS to GitHub Release $TAG"
+            echo "Uploaded image SBOMs, digests and SHA256SUMS-image to GitHub Release $TAG"
           else
             echo "::notice::GitHub Release $TAG does not exist yet; attach the files from the workflow artifact after creating the release."
           fi

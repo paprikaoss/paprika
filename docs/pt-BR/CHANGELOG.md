@@ -6,6 +6,7 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Trava de proporção ao criar e redimensionar elementos** (PAP-A-220): segurar `Shift` ao desenhar novos frames, retângulos, elipses, caixas de texto ou formas de diagrama no canvas agora trava a criação em `1:1` (quadrado/círculo perfeito) ao vivo com pílula `L × A · 1:1` e guia diagonal no `CreateGhost`. O botão **Travar proporção** ao lado de `L × A` no inspetor agora persiste entre seleções e recargas (`paprika.ratioLock`) e mantém a proporção travada automaticamente tanto nas edições numéricas quanto no redimensionamento pelas alças de canto no canvas (segurar `Shift` solta temporariamente para redimensionamento livre, e `Shift+Alt` força `1:1`).
 - **Snap inteligente e guias de alinhamento/espaçamento no canvas** (PAP-A-219): arrastar e redimensionar elementos pelos cantos no canvas agora encaixa magneticamente em bordas, centros horizontais/verticais e vãos iguais (X e Y) contra irmãos, contêiner pai e elementos da página, exibindo guias nítidas de `1px` em screen-space (`--color-red`), marcadores `×` nas âncoras de referência, faixa sutil de vão igual e pílulas `MeasureLabel` em pixels com zero commits React por `pointermove` (refs DOM do overlay inscritos diretamente no `overlay-bus`). Segurar `Ctrl`/`Cmd` solta o snap e oculta as guias na hora sem sair do gesto, e um botão `Magnet` persistente no `ZoomBar` (`paprika.snap`, ligado por padrão) liga ou desliga o recurso.
 
 ## 1.3.0 - 2026-12-14

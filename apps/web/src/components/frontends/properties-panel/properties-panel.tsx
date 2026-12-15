@@ -1,5 +1,5 @@
 import { copyOwner, isInstance, type FrameNode, type Node, type SceneNode } from "@paprika/core";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { readPersistedJson, writePersistedJson } from "@/lib/persist";
@@ -15,6 +15,7 @@ import { MultiPanel } from "./panels/multi-panel";
 import { NodePanel } from "./panels/node-panel";
 import { PagePanel } from "./panels/page-panel";
 import { PickNodeContext } from "./pick-context";
+import { RatioLockContext } from "./ratio-lock-context";
 import { SampleColorContext } from "./sample-context";
 import { initialPropertiesPanelState, isOpenMap, isSizeMap, PropertiesPanelRegion } from "./store";
 import type { PropertiesPanelProps, SetProps } from "./types";
@@ -46,6 +47,8 @@ function PropertiesPanelView({
   onError,
   onSampleColor,
   pickNode,
+  ratioLocked,
+  onRatioLockedChange,
   storageKey,
   store: ownerStore,
   shortcuts,
@@ -107,12 +110,19 @@ function PropertiesPanelView({
     body = <NodePanel {...base} doc={doc} node={node} set={setFor(node)} />;
   }
 
+  const ratioLockControl = useMemo(
+    () => (onRatioLockedChange ? { locked: ratioLocked === true, onChange: onRatioLockedChange } : undefined),
+    [ratioLocked, onRatioLockedChange],
+  );
+
   return (
     <aside aria-label={t("frontends.propertiesPanel.region")} data-properties-panel="" tabIndex={-1} className={cn("flex h-full outline-none min-h-0 w-full flex-col bg-panel text-fg", className)}>
       {header ? <div className="shrink-0">{header}</div> : null}
       <ScrollArea className="min-h-0 flex-1" viewportClassName="pb-2">
         <SampleColorContext value={onSampleColor}>
-          <PickNodeContext value={pickNode}>{body}</PickNodeContext>
+          <PickNodeContext value={pickNode}>
+            <RatioLockContext value={ratioLockControl}>{body}</RatioLockContext>
+          </PickNodeContext>
         </SampleColorContext>
       </ScrollArea>
     </aside>

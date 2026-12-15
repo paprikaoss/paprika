@@ -77,6 +77,8 @@ export type CanvasInput = {
   library?: boolean;
   /** Smart snap to edges, centers and equal spacing during drag and resize (default `true`). */
   snap?: boolean;
+  /** Persistent aspect-ratio lock for canvas corner resizes (PAP-A-220; default `false`). */
+  ratioLocked?: boolean;
 };
 
 /**

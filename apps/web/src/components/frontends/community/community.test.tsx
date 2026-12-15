@@ -155,6 +155,19 @@ describe("FederationsPage", () => {
     expect(handleFor("Ícones Paprika v2!")).toBe("icones_paprika_v2");
     expect(handleFor("  ")).toBe("");
   });
+
+  it("shows empty states for following and blocks and locked warning when locked by environment", async () => {
+    const user = userEvent.setup();
+    page({ info: { ...on, listening: "", following: [], blocks: [], queued: 0 }, libraries: [] });
+    expect(screen.getByText("You do not follow any library from outside yet.")).toBeInTheDocument();
+    expect(screen.getByText("0 in the queue")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Blocks (0)" }));
+    expect(screen.getByText("Nothing blocked.")).toBeInTheDocument();
+    cleanup();
+    page({ info: { ...on, on: false, locked: true } });
+    expect(screen.getByText("Off by the environment")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "See the risks and turn on…" })).not.toBeInTheDocument();
+  });
 });
 
 const card = (id: string, name: string, tags: string[], extra: Partial<ExploreCard> = {}): ExploreCard => ({

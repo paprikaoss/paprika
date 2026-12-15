@@ -311,7 +311,6 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
           onOpenSuggestion={onOpenSuggestion}
           onOpenConnectAgent={onOpenConnectAgent}
           profile={profile}
-          onOpenProfile={owner ? onOpenSettings : undefined}
           onOpenSettings={owner ? onOpenSettings : undefined}
           community={community}
           onOpenCommunity={setConsenting}

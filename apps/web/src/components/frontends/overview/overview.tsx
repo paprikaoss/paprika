@@ -171,7 +171,7 @@ function OverviewView({
     if (!pending || deletingId !== null || workspaces.some((workspace) => workspace.id === pending.removedId) || libraries?.some((library) => library.id === pending.removedId)) return;
     pendingFocus.current = null;
     const neighbour = pending.targetId === null ? undefined : buttons.current.get(pending.targetId);
-    (neighbour ?? createButton.current)?.focus();
+    (neighbour ?? createButton.current ?? searchRef.current)?.focus();
   }, [workspaces, libraries, deletingId]);
 
   useEffect(() => {
@@ -262,7 +262,7 @@ function OverviewView({
         ? t("frontends.overview.states.emptyProject")
         : t("frontends.overview.states.empty");
 
-  const canCreate = !libraryView || onCreateLibrary !== undefined;
+  const canCreate = !archivedView && (!libraryView || onCreateLibrary !== undefined);
   const newLabel = libraryView ? t("frontends.overview.libraries.new") : t("frontends.overview.newWorkspace");
   const newButton = canCreate ? (
     <Button ref={createButton} onClick={actions.openCreate} className="h-9">
@@ -316,11 +316,18 @@ function OverviewView({
             />
           ) : null}
           <div className="flex flex-wrap items-end justify-between gap-6">
-            <div className="flex min-w-0 flex-col gap-2">
-              <h1 id={headingId} className="truncate text-[28px] leading-tight font-bold tracking-tight">
-                {heading}
-              </h1>
-              {supportText ? <p className="max-w-xl text-base leading-[1.5] text-muted">{supportText}</p> : null}
+            <div className={cn("flex min-w-0 gap-3", archivedView ? (supportText ? "items-start" : "items-center") : "flex-col gap-2")}>
+              {archivedView ? (
+                <span aria-hidden="true" className="flex size-8.5 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-muted">
+                  <Archive className="size-4" />
+                </span>
+              ) : null}
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <h1 id={headingId} className="truncate text-[28px] leading-tight font-bold tracking-tight">
+                  {heading}
+                </h1>
+                {supportText ? <p className="max-w-xl text-base leading-[1.5] text-muted">{supportText}</p> : null}
+              </div>
             </div>
             {creating ? (
               <CreateForm
@@ -372,39 +379,55 @@ function OverviewView({
             {visibleLibraries.map(libraryCard)}
           </ul>
         ) : null}
-        {showList && !libraryView ? (
-          <ul aria-label={t("frontends.overview.list")} className={gridClasses}>
-            {visible.map((workspace) => (
-              <WorkspaceItem
-                key={workspace.id}
-                workspace={workspace}
-                projects={projects}
-                preview={renderPreview?.(workspace)}
-                now={nowProp}
-                buttons={buttons}
-                onOpen={onOpen}
-                onRename={renameCard}
-                onRequestDelete={requestDelete}
-                onArchive={archiveCard}
-                onRestore={restoreCard}
-                onPickCover={pickCover}
-                onDropCover={dropCover}
-                onRemoveCover={removeCover}
-                onMove={moveCard}
-              />
-            ))}
-          </ul>
+        {showList && !libraryView && (!archivedView || visible.length > 0) ? (
+          <div className="flex flex-col gap-3">
+            {archivedView && archivedLibraries.length > 0 ? (
+              <h2 className="text-xs font-bold tracking-wide text-muted uppercase">{t("frontends.overview.title")}</h2>
+            ) : null}
+            <ul aria-label={t("frontends.overview.list")} className={gridClasses}>
+              {visible.map((workspace) => (
+                <WorkspaceItem
+                  key={workspace.id}
+                  workspace={workspace}
+                  projects={projects}
+                  preview={renderPreview?.(workspace)}
+                  now={nowProp}
+                  buttons={buttons}
+                  onOpen={onOpen}
+                  onRename={renameCard}
+                  onRequestDelete={requestDelete}
+                  onArchive={archiveCard}
+                  onRestore={restoreCard}
+                  onPickCover={pickCover}
+                  onDropCover={dropCover}
+                  onRemoveCover={removeCover}
+                  onMove={moveCard}
+                />
+              ))}
+            </ul>
+          </div>
         ) : null}
         {showList && archivedLibraries.length > 0 ? (
-          <ul aria-label={t("frontends.overview.libraries.archivedList")} className={gridClasses}>
-            {archivedLibraries.map(libraryCard)}
-          </ul>
+          <div className="flex flex-col gap-3">
+            {archivedView && visible.length > 0 ? (
+              <h2 className="text-xs font-bold tracking-wide text-muted uppercase">{t("frontends.overview.libraries.title")}</h2>
+            ) : null}
+            <ul aria-label={t("frontends.overview.libraries.archivedList")} className={gridClasses}>
+              {archivedLibraries.map(libraryCard)}
+            </ul>
+          </div>
         ) : null}
         {!loading && count === 0 && error === null && archivedView && !searching ? (
-          <p role="status" className="flex items-center gap-2.5 rounded-lg bg-surface px-3.5 py-2.5 text-base text-muted">
-            <Archive aria-hidden="true" className="size-4 shrink-0" />
-            {emptyTitle}
-          </p>
+          <div
+            role="status"
+            className="flex max-w-3xl flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-panel/40 px-6 py-10 text-center"
+          >
+            <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-lg border border-line bg-surface text-muted">
+              <Archive className="size-4" />
+            </span>
+            <p className="text-sm font-semibold text-fg">{emptyTitle}</p>
+            <p className="max-w-md text-xs leading-[1.45] text-muted">{t("frontends.overview.states.emptyArchivedHint")}</p>
+          </div>
         ) : null}
         {!loading && count === 0 && error === null && !(archivedView && !searching) ? (
           <EmptyState
@@ -433,7 +456,7 @@ function OverviewView({
         <DeleteDialog
           workspace={deleting}
           requireName={confirmDeleteByName}
-          finalFocus={() => buttons.current.get(deleting.id) ?? createButton.current}
+          finalFocus={() => buttons.current.get(deleting.id) ?? createButton.current ?? searchRef.current}
           onCancel={() => {
             if (!confirmed.current) pendingFocus.current = null;
             confirmed.current = false;

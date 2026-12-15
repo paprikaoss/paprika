@@ -484,4 +484,14 @@ describe("Settings", () => {
     await waitFor(() => expect(onBlocklistRemove).toHaveBeenCalledWith("https://lista.paprikaspice.org/p.json"));
     await waitFor(() => expect(screen.getByRole("button", { name: "Add list…" })).toHaveFocus());
   });
+
+  it("shows the member public key in Profile and empty other-sessions note in Security", () => {
+    setup({ section: "profile", deviceFingerprint: "4D07 · 2D38 · DF9B · 5168" });
+    expect(screen.getByRole("heading", { name: "Member public key" })).toBeInTheDocument();
+    expect(screen.getByText("4D07 · 2D38 · DF9B · 5168")).toBeInTheDocument();
+    cleanup();
+    setup({ section: "security", sessions: [sessions[0]!] });
+    expect(screen.getByText("No other session is open.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "End the others" })).toBeDisabled();
+  });
 });

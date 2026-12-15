@@ -15,6 +15,7 @@ import { Import } from "./regions/import";
 import { LeftPanel } from "./regions/left-panel";
 import { Notice } from "./regions/notice";
 import { Pins } from "./regions/pins";
+import { Present } from "./regions/present";
 import { ReturnBar } from "./regions/return-bar";
 import { RightPanel } from "./regions/right-panel";
 import { Stage } from "./regions/stage";
@@ -94,6 +95,7 @@ export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: Edit
           <RegionProfiler id="fonts">
             <Fonts />
           </RegionProfiler>
+          <Present />
         </div>
       </EditorBoundary>
     </EditorProvider>

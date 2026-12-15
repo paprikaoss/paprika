@@ -132,6 +132,7 @@ export function CanvasRegion() {
     },
     [editor],
   );
+  const onStartPresent = useCallback((frameId: string) => editor.actions.openPresent(frameId), [editor]);
 
   // The screenshot asks for a page along with the node.
   useEffect(() => {
@@ -181,6 +182,7 @@ export function CanvasRegion() {
         onPixelSample={onPixelSample}
         onPixelLocked={onPixelLocked}
         onPixelLinked={onPixelLinked}
+        onStartPresent={onStartPresent}
       />
       {source}
     </>

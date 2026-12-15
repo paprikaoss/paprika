@@ -6,6 +6,7 @@ import { ConnectorLabelEditor } from "./connector-label-editor";
 import { CreateGhost } from "./create-ghost";
 import { DeviceFramesOverlay } from "./device-frames";
 import { DropMarker } from "./drop-marker";
+import { FlowsOverlay } from "./flows-overlay";
 import { FrameLabels } from "./frame-labels";
 import { GradientHandles } from "./gradient-handles";
 import { GridTracks } from "./grid-tracks";
@@ -32,6 +33,7 @@ import { VerifyOverlay } from "./verify-overlay";
 export const overlays: readonly CanvasOverlay[] = [
   { id: "device-frames", Component: DeviceFramesOverlay },
   { id: "frame-labels", Component: FrameLabels },
+  { id: "flows", Component: FlowsOverlay },
   { id: "hover-outline", Component: HoverOutline },
   { id: "selection-outline", Component: SelectionOutline },
   { id: "grid-tracks", Component: GridTracks },

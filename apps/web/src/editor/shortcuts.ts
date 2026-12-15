@@ -76,6 +76,7 @@ export const shortcutTable = [
   ["Arrows, Shift+Arrows", "move 1 px, 10 px"],
   ["Shift+I", "toggle pins"],
   ["Shift+C", "toggle chat"],
+  ["Shift+P", "open interactive Present / Demo mode"],
   ["Enter", "select the children of the selection (canvas focus)"],
   ["Tab, Shift+Tab", "select the next, previous sibling (canvas focus)"],
   ["PageUp, PageDown, Mod+PageUp, Mod+PageDown", "forward, backward, to front, to back"],
@@ -207,6 +208,7 @@ export function useEditorShortcuts() {
       { hotkey: "Shift+ArrowDown", callback: nudge(0, NUDGE_BIG) },
       { hotkey: "Shift+I", callback: (event) => void (singleKeyShortcutsOn() && act(() => actions.toggleDialog("pins"), "app")(event)) },
       { hotkey: "Shift+C", callback: (event) => void (singleKeyShortcutsOn() && act(() => actions.toggleDialog("chat"), "app")(event)) },
+      { hotkey: "Shift+P", callback: (event) => void (singleKeyShortcutsOn() && act(() => actions.openPresent(), "app")(event)) },
       // Enter and Tab take the key only when they have something to do: otherwise the focus moves as it always does.
       { hotkey: "Enter", callback: enter },
       { hotkey: "X", callback: pixelKey(() => actions.swapPixelColors()) },
@@ -219,7 +221,7 @@ export function useEditorShortcuts() {
       { hotkey: "Mod+PageUp", callback: act(() => void selection.stack(stackStep("PageUp", true)), "arrows") },
       { hotkey: "Mod+PageDown", callback: act(() => void selection.stack(stackStep("PageDown", true)), "arrows") },
     ];
-    const always = new Set(["Mod+Z", "Mod+Shift+Z", "Mod+Y", "Mod+H", "Mod+O", "Mod+E", "Mod+K", "Mod+F", "Escape", "Shift+I", "Shift+C", "Enter", "X", ",", "."]);
+    const always = new Set(["Mod+Z", "Mod+Shift+Z", "Mod+Y", "Mod+H", "Mod+O", "Mod+E", "Mod+K", "Mod+F", "Escape", "Shift+I", "Shift+C", "Shift+P", "Enter", "X", ",", "."]);
     return list.map((item) => (always.has(item.hotkey) ? item : { ...item, callback: design(item.callback) }));
   }, [editor, selection, history, pixels, link]);
 

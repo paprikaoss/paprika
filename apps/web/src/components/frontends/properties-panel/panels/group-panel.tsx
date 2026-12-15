@@ -6,6 +6,7 @@ import { IdentityHeader } from "../identity-header";
 import { ArrangeSection } from "../sections/arrange-section";
 import { BindSection } from "../sections/bind-section";
 import { ConstraintsSection } from "../sections/constraints-section";
+import { InteractionsSection } from "../sections/interactions-section";
 import { NotesSection } from "../sections/notes-section";
 import { PositionSection } from "../sections/position-section";
 import type { NodePanelBase } from "./shared";
@@ -41,6 +42,7 @@ export function GroupPanel({ doc, node, set, onApply, onSelect, onError }: NodeP
       />
       <ConstraintsSection doc={doc} node={node} set={set} />
       <BindSection doc={doc} node={node} set={set} />
+      <InteractionsSection doc={doc} node={node} set={set} />
       <ArrangeSection ids={[node.id]} onApply={onApply} />
       <NotesSection notes={node.notes} set={set} />
     </SectionList>

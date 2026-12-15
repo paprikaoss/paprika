@@ -20,6 +20,7 @@ import { connectAgentPtBR } from "./frontends/connectAgent";
 import { pinsPtBR } from "./frontends/pins";
 import { chatPtBR } from "./frontends/chat";
 import { verifyReportPtBR } from "./frontends/verifyReport";
+import { presentPlayerPtBR } from "./frontends/presentPlayer";
 import type { Translation } from "../resources";
 import { zoomBarPtBR } from "./frontends/zoomBar";
 import { toolbarPtBR } from "./frontends/toolbar";
@@ -75,6 +76,7 @@ export const ptBR: Translation = {
     pins: pinsPtBR,
     chat: chatPtBR,
     verifyReport: verifyReportPtBR,
+    presentPlayer: presentPlayerPtBR,
     team: teamPtBR,
     historyPanel: historyPanelPtBR,
     designSystem: designSystemPtBR,

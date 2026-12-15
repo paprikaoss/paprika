@@ -1,0 +1,560 @@
+import {
+  applyPresentInteraction,
+  applyPresentVariantOverrides,
+  collectPageFlowStarts,
+  collectPageRootFrames,
+  createPresentState,
+  interactionsOf,
+  nodeStyle,
+  resolveAsset,
+  resolvePresentStartFrame,
+  variantHidden,
+  type Document,
+  type FrameNode,
+  type Interaction,
+  type Node,
+  type OverlayPosition,
+  type PresentState,
+} from "@paprika/core";
+import { ArrowLeft, ChevronLeft, ChevronRight, RotateCcw, Sparkles, X } from "lucide-react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { Select, type SelectOption } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+
+export type PresentBezelMode = "none" | "mobile" | "tablet" | "notebook" | "desktop";
+
+const BEZEL_MODES: readonly PresentBezelMode[] = ["none", "mobile", "tablet", "notebook", "desktop"];
+
+function inferBezelFromFrame(frame: FrameNode | undefined): PresentBezelMode {
+  const kind = (frame as { deviceFrame?: { kind?: string } } | undefined)?.deviceFrame?.kind;
+  if (!kind) return "none";
+  if (kind === "ios-phone" || kind === "android-phone") return "mobile";
+  if (kind === "ios-tablet" || kind === "android-tablet") return "tablet";
+  if (kind === "notebook") return "notebook";
+  if (kind === "desktop-mac" || kind === "desktop-pc") return "desktop";
+  return "none";
+}
+
+function overlayAlignmentClass(position: OverlayPosition): string {
+  switch (position) {
+    case "top":
+      return "items-start justify-center pt-6";
+    case "bottom":
+      return "items-end justify-center pb-6";
+    case "top-left":
+      return "items-start justify-start p-6";
+    case "top-right":
+      return "items-start justify-end p-6";
+    case "center":
+    default:
+      return "items-center justify-center p-6";
+  }
+}
+
+function BezelFrame({ mode, children }: { mode: PresentBezelMode; children: ReactNode }) {
+  if (mode === "none") return <>{children}</>;
+  if (mode === "mobile") {
+    return (
+      <div
+        data-present-bezel="mobile"
+        className="relative inline-flex flex-col items-center rounded-[42px] border-2 border-field bg-code p-3.5 shadow-dialog"
+      >
+        <div aria-hidden="true" className="mb-2 h-2.5 w-20 rounded-full bg-fg/20" />
+        <div className="overflow-hidden rounded-[28px] border border-line bg-frame">{children}</div>
+        <div aria-hidden="true" className="mt-2 h-1 w-24 rounded-full bg-fg/20" />
+      </div>
+    );
+  }
+  if (mode === "tablet") {
+    return (
+      <div
+        data-present-bezel="tablet"
+        className="relative inline-flex flex-col items-center rounded-[30px] border-2 border-field bg-code p-5 shadow-dialog"
+      >
+        <div aria-hidden="true" className="mb-2 size-2 rounded-full bg-fg/25" />
+        <div className="overflow-hidden rounded-[16px] border border-line bg-frame">{children}</div>
+      </div>
+    );
+  }
+  if (mode === "notebook") {
+    return (
+      <div data-present-bezel="notebook" className="inline-flex flex-col items-center">
+        <div className="flex flex-col items-center rounded-t-[20px] rounded-b-sm border-2 border-field bg-code px-4 pt-4 pb-3 shadow-dialog">
+          <div aria-hidden="true" className="mb-2 size-2 rounded-full bg-fg/25" />
+          <div className="overflow-hidden rounded-sm border border-line bg-frame">{children}</div>
+        </div>
+        <div aria-hidden="true" className="h-4 w-[112%] max-w-full rounded-b-xl border border-field bg-surface shadow-md" />
+      </div>
+    );
+  }
+  return (
+    <div data-present-bezel="desktop" className="inline-flex flex-col items-center">
+      <div className="flex flex-col items-center rounded-[18px] border-2 border-field bg-code p-4 pb-7 shadow-dialog">
+        <div className="overflow-hidden rounded-xs border border-line bg-frame">{children}</div>
+      </div>
+      <div aria-hidden="true" className="h-10 w-24 border-x border-field bg-surface" />
+      <div aria-hidden="true" className="h-3 w-52 rounded-full border border-field bg-surface shadow-md" />
+    </div>
+  );
+}
+
+type RenderNodeProps = {
+  doc: Document;
+  node: Node;
+  isRoot?: boolean;
+  highlightHotspots: boolean;
+  onTrigger: (interaction: Interaction, sourceId: string) => void;
+};
+
+function PresentNodeView({ doc, node, isRoot = false, highlightHotspots, onTrigger }: RenderNodeProps) {
+  if (node.type === "page" || node.type === "connector" || node.type === "sprite_layer" || node.type === "sprite") return null;
+  if (!node.visible || variantHidden(doc, node)) return null;
+
+  const baseCss = { ...nodeStyle(doc, node, isRoot ? { asRoot: true } : undefined) } as CSSProperties;
+  if (isRoot) {
+    baseCss.position = "relative";
+    baseCss.left = 0;
+    baseCss.top = 0;
+    baseCss.margin = 0;
+  }
+
+  const interactions = interactionsOf(node);
+  const clickInts = interactions.filter((i) => i.trigger === "click");
+  const hoverInts = interactions.filter((i) => i.trigger === "hover");
+  const pressInts = interactions.filter((i) => i.trigger === "press");
+  const isInteractive = clickInts.length > 0 || hoverInts.length > 0 || pressInts.length > 0;
+
+  const interactiveProps = {
+    "data-present-node": node.id,
+    "data-present-hotspot": isInteractive ? "true" : undefined,
+    onClick:
+      clickInts.length > 0
+        ? (event: React.MouseEvent) => {
+            event.stopPropagation();
+            for (const item of clickInts) onTrigger(item, node.id);
+          }
+        : undefined,
+    onMouseEnter:
+      hoverInts.length > 0
+        ? () => {
+            for (const item of hoverInts) onTrigger(item, node.id);
+          }
+        : undefined,
+    onPointerDown:
+      pressInts.length > 0
+        ? (event: React.PointerEvent) => {
+            event.stopPropagation();
+            for (const item of pressInts) onTrigger(item, node.id);
+          }
+        : undefined,
+    role: clickInts.length > 0 ? ("button" as const) : undefined,
+    tabIndex: clickInts.length > 0 ? 0 : undefined,
+    onKeyDown:
+      clickInts.length > 0
+        ? (event: React.KeyboardEvent) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              event.stopPropagation();
+              for (const item of clickInts) onTrigger(item, node.id);
+            }
+          }
+        : undefined,
+  };
+
+  const hotspotClass = cn(
+    isInteractive && "cursor-pointer",
+    isInteractive && highlightHotspots && "ring-2 ring-select ring-offset-1 ring-offset-transparent",
+  );
+
+  if (node.type === "text") {
+    return (
+      <div style={baseCss} className={hotspotClass} {...interactiveProps}>
+        {node.text}
+      </div>
+    );
+  }
+
+  if (node.type === "image") {
+    const resolved = resolveAsset(doc, node.src);
+    return (
+      <img
+        src={resolved}
+        alt={node.decorative ? "" : node.alt || node.name}
+        style={baseCss}
+        className={hotspotClass}
+        {...interactiveProps}
+      />
+    );
+  }
+
+  if (node.type === "path") {
+    const vb = node.viewBox ? node.viewBox.join(" ") : `0 0 ${Math.max(1, Number(node.width) || 100)} ${Math.max(1, Number(node.height) || 100)}`;
+    return (
+      <div style={baseCss} className={hotspotClass} {...interactiveProps}>
+        <svg viewBox={vb} className="size-full overflow-visible">
+          <path
+            d={node.d}
+            fill={node.fill ?? "none"}
+            fillRule={node.fillRule}
+            stroke={node.stroke?.color}
+            strokeWidth={typeof node.stroke?.width === "number" ? node.stroke.width : undefined}
+            strokeLinecap={node.strokeCap}
+            strokeLinejoin={node.strokeJoin}
+          />
+        </svg>
+      </div>
+    );
+  }
+
+  if (node.type === "shape") {
+    return (
+      <div style={baseCss} className={cn("flex items-center justify-center", hotspotClass)} {...interactiveProps}>
+        <span>{node.text}</span>
+      </div>
+    );
+  }
+
+  const children = "children" in node && Array.isArray(node.children) ? node.children : [];
+  return (
+    <div style={baseCss} className={hotspotClass} {...interactiveProps}>
+      {children.map((childId) => {
+        const child = doc.nodes[childId];
+        if (!child) return null;
+        return (
+          <PresentNodeView
+            key={child.id}
+            doc={doc}
+            node={child}
+            highlightHotspots={highlightHotspots}
+            onTrigger={onTrigger}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+/** Collects all `trigger: "key"` interactions inside a root frame subtree. */
+function collectKeyInteractions(doc: Document, rootFrameId: string): { sourceId: string; interaction: Interaction }[] {
+  const out: { sourceId: string; interaction: Interaction }[] = [];
+  const stack = [rootFrameId];
+  const seen = new Set<string>();
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const n = doc.nodes[id];
+    if (!n || ("visible" in n && !n.visible)) continue;
+    for (const interaction of interactionsOf(n)) {
+      if (interaction.trigger === "key") out.push({ sourceId: id, interaction });
+    }
+    if ("children" in n && Array.isArray(n.children)) {
+      for (const child of n.children) stack.push(child);
+    }
+  }
+  return out;
+}
+
+export type PresentPlayerProps = {
+  doc: Document;
+  pageId: string | null;
+  initialFrameId?: string | null;
+  onClose: () => void;
+};
+
+export function PresentPlayer({ doc, pageId, initialFrameId, onClose }: PresentPlayerProps) {
+  const { t } = useTranslation();
+  const rootFrames = useMemo(() => collectPageRootFrames(doc, pageId), [doc, pageId]);
+  const flowStarts = useMemo(() => collectPageFlowStarts(doc, pageId), [doc, pageId]);
+  const resolvedStart = useMemo(
+    () => resolvePresentStartFrame(doc, pageId, initialFrameId),
+    [doc, pageId, initialFrameId],
+  );
+
+  const [state, setState] = useState<PresentState>(() => createPresentState(resolvedStart ?? ""));
+  const [showHotspots, setShowHotspots] = useState(false);
+  const [hotspotFlash, setHotspotFlash] = useState(false);
+  const [bezelOverride, setBezelOverride] = useState<PresentBezelMode | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  const effectiveDoc = useMemo(
+    () => applyPresentVariantOverrides(doc, state.variantOverrides),
+    [doc, state.variantOverrides],
+  );
+
+  const activeFrame = effectiveDoc.nodes[state.activeFrameId] as FrameNode | undefined;
+  const activeBezel: PresentBezelMode = bezelOverride ?? inferBezelFromFrame(activeFrame);
+  const currentIdx = rootFrames.findIndex((f) => f.id === state.activeFrameId);
+  const canBack = state.overlays.length > 0 || state.history.length > 0;
+
+  const triggerInteraction = useCallback(
+    (interaction: Interaction, sourceId: string) => {
+      setState((prev) => applyPresentInteraction(doc, prev, interaction, sourceId));
+    },
+    [doc],
+  );
+
+  const goBack = useCallback(() => {
+    setState((prev) => applyPresentInteraction(doc, prev, { id: "_hud_back", trigger: "click", action: "back" }, prev.activeFrameId));
+  }, [doc]);
+
+  const restart = useCallback(() => {
+    setState((prev) => createPresentState(prev.startFrameId));
+  }, []);
+
+  const jumpToFrame = useCallback((frameId: string | null) => {
+    if (!frameId) return;
+    setState(createPresentState(frameId));
+  }, []);
+
+  // Scroll-to target support
+  useEffect(() => {
+    if (!state.scrollTargetId || !stageRef.current) return;
+    const el = stageRef.current.querySelector<HTMLElement>(`[data-present-node="${state.scrollTargetId}"]`);
+    el?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+  }, [state.scrollTargetId, state.scrollNonce]);
+
+  // Brief hotspot flash when user clicks empty background
+  const flashHotspots = useCallback(() => {
+    if (showHotspots) return;
+    setHotspotFlash(true);
+  }, [showHotspots]);
+
+  useEffect(() => {
+    if (!hotspotFlash) return;
+    const timer = window.setTimeout(() => setHotspotFlash(false), 600);
+    return () => window.clearTimeout(timer);
+  }, [hotspotFlash]);
+
+  // Keyboard interactions + Escape handling
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const topOverlay = state.overlays[state.overlays.length - 1];
+      const scopeId = topOverlay ? topOverlay.frameId : state.activeFrameId;
+      const keyHandlers = scopeId ? collectKeyInteractions(effectiveDoc, scopeId) : [];
+      const matched = keyHandlers.filter((entry) => entry.interaction.key?.toLowerCase() === event.key.toLowerCase());
+      if (matched.length > 0) {
+        event.preventDefault();
+        for (const entry of matched) triggerInteraction(entry.interaction, entry.sourceId);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (state.overlays.length > 0) {
+          setState((prev) => ({ ...prev, overlays: prev.overlays.slice(0, -1) }));
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [effectiveDoc, state.activeFrameId, state.overlays, triggerInteraction, onClose]);
+
+  const flowOptions: SelectOption[] = useMemo(() => {
+    const startIds = new Set(flowStarts.map((s) => s.frameId));
+    const opts: SelectOption[] = flowStarts.map((s) => ({ value: s.frameId, label: s.name }));
+    for (const f of rootFrames) {
+      if (!startIds.has(f.id)) opts.push({ value: f.id, label: f.name || f.id });
+    }
+    return opts;
+  }, [flowStarts, rootFrames]);
+
+  const bezelOptions: SelectOption[] = useMemo(
+    () => BEZEL_MODES.map((value) => ({ value, label: t(`frontends.presentPlayer.bezels.${value}`) })),
+    [t],
+  );
+
+  const highlightHotspots = showHotspots || hotspotFlash;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("frontends.presentPlayer.dialogLabel")}
+      data-testid="present-player"
+      className="fixed inset-0 z-50 flex flex-col bg-bg text-fg"
+    >
+      {/* Top HUD */}
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-panel px-3">
+        <div className="flex items-center gap-2">
+          {flowOptions.length > 0 ? (
+            <Select
+              aria-label={t("frontends.presentPlayer.flowSelect")}
+              value={state.activeFrameId || null}
+              items={flowOptions}
+              options={flowOptions}
+              onValueChange={jumpToFrame}
+              className="h-8 min-w-40 text-sm"
+              boxProps={{ "data-present-flow-select": "" }}
+            />
+          ) : null}
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            data-present-back=""
+            aria-disabled={!canBack || undefined}
+            className={cn("inline-flex items-center justify-center gap-1.5", !canBack && "opacity-50")}
+            onClick={canBack ? goBack : undefined}
+          >
+            <ArrowLeft aria-hidden="true" className="size-3.5" />
+            {t("frontends.presentPlayer.back")}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            data-present-restart=""
+            className="inline-flex items-center justify-center gap-1.5"
+            onClick={restart}
+          >
+            <RotateCcw aria-hidden="true" className="size-3.5" />
+            {t("frontends.presentPlayer.restart")}
+          </Button>
+        </div>
+
+        <div className="flex-1" />
+
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            data-present-hotspots=""
+            aria-pressed={showHotspots}
+            aria-label={t("frontends.presentPlayer.hotspotsToggle")}
+            className={cn(
+              "inline-flex items-center justify-center gap-1.5",
+              showHotspots && "border-select bg-select-soft text-select-soft-ink",
+            )}
+            onClick={() => setShowHotspots((v) => !v)}
+          >
+            <Sparkles aria-hidden="true" className="size-3.5" />
+            {t(showHotspots ? "frontends.presentPlayer.hotspotsOn" : "frontends.presentPlayer.hotspotsOff")}
+          </Button>
+
+          <Select
+            aria-label={t("frontends.presentPlayer.bezelLabel")}
+            value={activeBezel}
+            items={bezelOptions}
+            options={bezelOptions}
+            onValueChange={(next) => {
+              if (next) setBezelOverride(next as PresentBezelMode);
+            }}
+            className="h-8 min-w-32 text-sm"
+            boxProps={{ "data-present-bezel-select": "" }}
+          />
+
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            data-present-exit=""
+            className="inline-flex items-center justify-center gap-1.5"
+            onClick={onClose}
+          >
+            <X aria-hidden="true" className="size-3.5" />
+            {t("frontends.presentPlayer.exit")}
+          </Button>
+        </div>
+      </div>
+
+      {/* Interactive Stage */}
+      <div
+        ref={stageRef}
+        data-present-stage=""
+        className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto bg-canvas p-8"
+        onClick={flashHotspots}
+      >
+        {activeFrame ? (
+          <BezelFrame mode={activeBezel}>
+            <div data-present-active-frame={activeFrame.id} className="relative overflow-auto">
+              <PresentNodeView
+                doc={effectiveDoc}
+                node={activeFrame}
+                isRoot
+                highlightHotspots={highlightHotspots}
+                onTrigger={triggerInteraction}
+              />
+
+              {/* Active overlays */}
+              {state.overlays.map((overlay) => {
+                const overlayFrame = effectiveDoc.nodes[overlay.frameId] as FrameNode | undefined;
+                if (!overlayFrame) return null;
+                return (
+                  <div
+                    key={overlay.frameId}
+                    data-present-overlay={overlay.frameId}
+                    className={cn("absolute inset-0 z-10 flex bg-overlay", overlayAlignmentClass(overlay.position))}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (overlay.closeOnOutsideClick) {
+                        setState((prev) => ({
+                          ...prev,
+                          overlays: prev.overlays.filter((o) => o.frameId !== overlay.frameId),
+                        }));
+                      }
+                    }}
+                  >
+                    <div onClick={(event) => event.stopPropagation()}>
+                      <PresentNodeView
+                        doc={effectiveDoc}
+                        node={overlayFrame}
+                        isRoot
+                        highlightHotspots={highlightHotspots}
+                        onTrigger={triggerInteraction}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </BezelFrame>
+        ) : (
+          <p className="text-base text-muted">{t("frontends.presentPlayer.empty")}</p>
+        )}
+      </div>
+
+      {/* Bottom screen bar */}
+      {rootFrames.length > 0 && activeFrame ? (
+        <div className="flex h-11 shrink-0 items-center justify-center gap-3 border-t border-line bg-panel px-4">
+          <IconButton
+            size="xs"
+            bordered
+            data-present-prev=""
+            aria-label={t("frontends.presentPlayer.prevScreen")}
+            {...(currentIdx <= 0 ? { "aria-disabled": "true", "data-disabled": "" } : {})}
+            onClick={() => {
+              if (currentIdx > 0) jumpToFrame(rootFrames[currentIdx - 1]!.id);
+            }}
+          >
+            <ChevronLeft aria-hidden="true" />
+          </IconButton>
+          <span data-present-screen-counter="" className="text-xs font-semibold text-fg">
+            {t("frontends.presentPlayer.screenCounter", {
+              current: Math.max(1, currentIdx + 1),
+              total: rootFrames.length,
+              name: activeFrame.name || activeFrame.id,
+            })}
+          </span>
+          <IconButton
+            size="xs"
+            bordered
+            data-present-next=""
+            aria-label={t("frontends.presentPlayer.nextScreen")}
+            {...(currentIdx < 0 || currentIdx >= rootFrames.length - 1 ? { "aria-disabled": "true", "data-disabled": "" } : {})}
+            onClick={() => {
+              if (currentIdx >= 0 && currentIdx < rootFrames.length - 1) jumpToFrame(rootFrames[currentIdx + 1]!.id);
+            }}
+          >
+            <ChevronRight aria-hidden="true" />
+          </IconButton>
+        </div>
+      ) : null}
+    </div>
+  );
+}

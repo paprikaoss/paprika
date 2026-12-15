@@ -1,4 +1,4 @@
-import { pageRoots, type Document, type Node } from "@paprika/core";
+import { hasPageFlows, interactionsOf, pageRoots, type Document, type Node } from "@paprika/core";
 
 export function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -23,7 +23,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
  * only the mode, the parent's layout, the fill a connector's label halo is drawn over and the component a variant belongs to:
  * a change in any other key (a move, a resize, a rename, a stroke) leaves the descendants as they are.
  */
-const OWN_ONLY = new Set(["x", "y", "width", "height", "name", "rotation", "opacity", "visible", "locked", "stroke", "shadow", "radius", "clip", "filter", "backdropFilter", "outline", "children", "href", "text", "runs", "deviceFrame"]);
+const OWN_ONLY = new Set(["x", "y", "width", "height", "name", "rotation", "opacity", "visible", "locked", "stroke", "shadow", "radius", "clip", "filter", "backdropFilter", "outline", "children", "href", "text", "runs", "deviceFrame", "interactions", "flowStart"]);
 
 /** The document keys outside `nodes` that change how any node is painted. */
 const ENV_KEYS = ["tokens", "modes", "tokenMeta", "assets", "fonts"] as const;
@@ -141,6 +141,9 @@ export type RenderStore = {
   subscribeDoc: (listener: () => void) => () => void;
   /** The count `subscribeDoc` is called at (for `useSyncExternalStore`). */
   docVersion: () => number;
+  /** Notifies only when interactive flows exist on the active page or appear/disappear (zero-commit when idle). */
+  subscribeFlows: (listener: () => void) => () => void;
+  flowsVersion: () => number;
   /** The element a node is painted in, by id (set by the node itself): a lookup, not a scan of the page, so measuring a few nodes stays cheap with thousands. */
   element: (id: string) => HTMLElement | null;
   /** A node tells where it is painted; returns the way to forget it. */
@@ -179,8 +182,11 @@ export function createRenderStore(initial: Document | null = null, pageId: strin
   const listeners = new Map<string, Set<() => void>>();
   const rootListeners = new Set<() => void>();
   const docListeners = new Set<() => void>();
+  const flowListeners = new Set<() => void>();
   let renders = 0;
   let docVersion = 0;
+  let flowsActive = hasPageFlows(current, pageId);
+  let flowsVersion = flowsActive ? 1 : 0;
   const watchers = new Set<(id: string) => void>();
   const elements = new Map<string, HTMLElement>();
   const slots = new WeakMap<object, unknown>();
@@ -224,6 +230,26 @@ export function createRenderStore(initial: Document | null = null, pageId: strin
       if (diff.env || diff.dirty.size > 0 || diff.changed.length > 0 || rootsChanged) {
         docVersion += 1;
         for (const listener of [...docListeners]) listener();
+        let nextFlowsActive = flowsActive;
+        if (rootsChanged) {
+          nextFlowsActive = hasPageFlows(doc, page);
+        } else if (!flowsActive) {
+          for (const id of diff.changed) {
+            const n = doc.nodes[id];
+            if (!n) continue;
+            if ((n.type === "frame" && n.flowStart) || interactionsOf(n).length > 0) {
+              nextFlowsActive = true;
+              break;
+            }
+          }
+        } else {
+          nextFlowsActive = hasPageFlows(doc, page);
+        }
+        if (flowsActive || nextFlowsActive) {
+          flowsActive = nextFlowsActive;
+          flowsVersion += 1;
+          for (const listener of [...flowListeners]) listener();
+        }
       }
     },
     subscribe: (id, listener) => {
@@ -248,6 +274,11 @@ export function createRenderStore(initial: Document | null = null, pageId: strin
       return () => void docListeners.delete(listener);
     },
     docVersion: () => docVersion,
+    subscribeFlows: (listener) => {
+      flowListeners.add(listener);
+      return () => void flowListeners.delete(listener);
+    },
+    flowsVersion: () => flowsVersion,
     element: (id) => elements.get(id) ?? null,
     attach: (id, el) => {
       elements.set(id, el);

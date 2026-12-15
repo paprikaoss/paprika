@@ -250,6 +250,44 @@ export const Layout = z
     if (v?.mode === "grid" && v.columns === undefined) ctx.issues.push({ code: "custom", message: GRID_COLUMNS_MSG, input: ctx.value });
   });
 
+export const InteractionTrigger = z.enum(["click", "hover", "press", "key"]);
+export type InteractionTrigger = z.infer<typeof InteractionTrigger>;
+
+export const InteractionAction = z.enum(["navigate", "back", "open-overlay", "close-overlay", "swap-variant", "scroll-to"]);
+export type InteractionAction = z.infer<typeof InteractionAction>;
+
+export const OverlayPosition = z.enum(["center", "top", "bottom", "top-left", "top-right"]);
+export type OverlayPosition = z.infer<typeof OverlayPosition>;
+
+export const FlowTransitionKind = z.enum(["instant", "dissolve", "slide-left", "slide-right", "push-left", "push-right"]);
+export type FlowTransitionKind = z.infer<typeof FlowTransitionKind>;
+
+export const FlowTransition = z.object({
+  kind: FlowTransitionKind,
+  durationMs: z.number().min(0).max(5000).optional(),
+});
+export type FlowTransition = z.infer<typeof FlowTransition>;
+
+const InteractionId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "interaction id must be [A-Za-z0-9_-]{1,64}");
+
+export const Interaction = z.object({
+  id: InteractionId,
+  trigger: InteractionTrigger,
+  key: z.string().min(1).max(32).optional(),
+  action: InteractionAction,
+  targetId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "targetId must be [A-Za-z0-9_-]{1,64}").optional(),
+  overlayPosition: OverlayPosition.optional(),
+  closeOnOutsideClick: z.boolean().optional(),
+  variantProps: z.record(z.string().min(1).max(64), z.string().max(120)).optional(),
+  transition: FlowTransition.optional(),
+});
+export type Interaction = z.infer<typeof Interaction>;
+
+export const FlowStart = z.object({
+  name: z.string().max(120).optional(),
+});
+export type FlowStart = z.infer<typeof FlowStart>;
+
 const Base = {
   id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "id must be [A-Za-z0-9_-]{1,64}"),
   name: z.string().max(200).default(""),
@@ -284,6 +322,7 @@ const Base = {
   sourceId: z.string().optional(),
   lintIgnore: z.array(z.string().regex(/^[a-z0-9-]{1,40}$/, "lint rule must be [a-z0-9-]{1,40}")).max(20).optional(),
   bind: Bind.optional(),
+  interactions: z.array(Interaction).max(16).optional(),
 };
 
 export const ModeName = z
@@ -387,6 +426,7 @@ export const FrameNode = z.object({
   contour: z.enum(["rect", "ellipse", "path"]).optional(),
   contourPath: ContourPath.optional(),
   deviceFrame: DeviceFrame.optional(),
+  flowStart: FlowStart.optional(),
   layout: Layout.optional(),
   component: z.boolean().optional(),
   instanceOf: z.string().optional(),
@@ -572,6 +612,7 @@ export const GroupNode = z.object({
   constraints: Base.constraints,
   children: z.array(z.string()).default([]),
   bind: Bind.optional(),
+  interactions: Base.interactions,
   slot: PropName.optional(),
 });
 

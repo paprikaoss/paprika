@@ -535,6 +535,7 @@ jobs:
       - name: Attach desktop release assets
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.resolve.outputs.tag }}
           VERSION: ${{ needs.resolve.outputs.version }}
         run: |
@@ -545,8 +546,8 @@ jobs:
             echo "::error::no desktop release files found in dist-all"
             exit 1
           fi
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" "${files[@]}" --clobber
+          if gh release view "$TAG" --repo "$GH_REPO" > /dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --repo "$GH_REPO" --clobber
             {
               echo "### GitHub Release assets ($TAG)"
               echo

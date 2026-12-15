@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AttachedReference } from "@/components/ui/attached-reference";
 import { Button } from "@/components/ui/button";
+import { FloatingPanelHandle } from "@/components/ui/floating-panel";
 import { IconButton } from "@/components/ui/icon-button";
 import { PinBadge, PinBubble, PinReply } from "@/components/ui/pin-bubble";
 import { PinStatusChip } from "@/components/ui/pin-status-chip";
@@ -50,7 +51,11 @@ function PinCardBody({ pin, links, now: nowProp, clock, onReply, onSetStatus, on
   return (
     <PinBubble className={className} data-testid="pin-card">
       <div ref={scope} className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
+        <FloatingPanelHandle
+          label={t("frontends.pins.movePanel")}
+          hint={t("frontends.pins.moveHint")}
+          className="-mx-1 -mt-0.5 flex items-center gap-2 rounded-md px-1 py-0.5"
+        >
           <PinBadge number={pin.number} status={pin.status} tone={pin.claimedBy?.tone ?? recipientTone(pin.to)} />
           <span className="truncate text-sm font-semibold text-fg">{name(pin.author)}</span>
           <span className="shrink-0 text-sm text-muted">{ago(pin.createdAt)}</span>
@@ -60,7 +65,7 @@ function PinCardBody({ pin, links, now: nowProp, clock, onReply, onSetStatus, on
               <X aria-hidden="true" />
             </IconButton>
           ) : null}
-        </div>
+        </FloatingPanelHandle>
         {onSetRecipient && recipients.length > 0 ? (
           <div className="flex items-center gap-2">
             <span className="flex-1 text-sm font-semibold text-muted">{t("frontends.pins.to")}</span>

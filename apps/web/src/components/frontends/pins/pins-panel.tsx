@@ -2,6 +2,7 @@ import { Button as ButtonPrimitive } from "@ui-sdk/react/button";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FloatingPanelHandle } from "@/components/ui/floating-panel";
 import { IconButton } from "@/components/ui/icon-button";
 import { Kbd } from "@/components/ui/kbd";
 import { PinBadge, PinBubble } from "@/components/ui/pin-bubble";
@@ -55,7 +56,11 @@ export function PinsPanel({ pins, now: nowProp, clock, filter, defaultFilter = "
 
   return (
     <PinBubble role="region" aria-label={t("frontends.pins.title")} className={cn("gap-2.5 p-3", className)} data-testid="pins-panel">
-      <div className="flex items-center gap-2">
+      <FloatingPanelHandle
+        label={t("frontends.pins.movePanel")}
+        hint={t("frontends.pins.moveHint")}
+        className="-mx-1 -mt-0.5 flex items-center gap-2 rounded-md px-1 py-0.5"
+      >
         <h2 className="text-sm font-bold text-fg">{t("frontends.pins.title")}</h2>
         {shortcut ? (
           <Kbd>{shortcut.join(" ")}</Kbd>
@@ -66,7 +71,7 @@ export function PinsPanel({ pins, now: nowProp, clock, filter, defaultFilter = "
             <X aria-hidden="true" />
           </IconButton>
         ) : null}
-      </div>
+      </FloatingPanelHandle>
       <SegmentedControl stretch aria-label={t("frontends.pins.audience")} value={who} onValueChange={(value) => changeAudience(value as PinAudience)}>
         {audiences.map((id) => (
           <SegmentedControlItem key={id} value={id}>

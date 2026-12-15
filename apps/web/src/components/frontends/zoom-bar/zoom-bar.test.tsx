@@ -116,10 +116,25 @@ describe("ZoomBar", () => {
 
   it("renders in Portuguese", async () => {
     await i18n.changeLanguage("pt-BR");
-    setup();
+    setup({ snap: true, onSnapChange: vi.fn() });
     expect(screen.getByRole("button", { name: "Aumentar zoom" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Enquadrar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Snap inteligente ligado" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Renderizador: WASM · GPU" })).toBeInTheDocument();
+  });
+
+  it("toggles smart snap and emits onSnapChange", async () => {
+    const user = userEvent.setup();
+    const onSnapChange = vi.fn();
+    const { rerender } = setup({ snap: true, onSnapChange });
+    const toggle = screen.getByTestId("snap-toggle");
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).toHaveAccessibleName("Smart snap on");
+    await user.click(toggle);
+    expect(onSnapChange).toHaveBeenCalledWith(false);
+    rerender(<ZoomBar zoom={1} renderers={renderers} renderer="wasm-gpu" snap={false} onSnapChange={onSnapChange} onZoomOut={vi.fn()} onZoomIn={vi.fn()} onFit={vi.fn()} onRendererChange={vi.fn()} />);
+    expect(screen.getByTestId("snap-toggle")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("snap-toggle")).toHaveAccessibleName("Smart snap off");
   });
 
   it("opens the renderer menu upwards in a right-to-left page", async () => {

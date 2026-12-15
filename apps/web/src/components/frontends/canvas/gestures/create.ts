@@ -2,16 +2,17 @@ import { firstPage, newId, type Op } from "@paprika/core";
 import { toLocal } from "../geometry";
 import { creationNode, draftBox, isDraftTool, isShapeTool, nameKey, nextNumber, type DraftTool } from "../labels";
 import type { Gesture } from "../types";
+import { watchModifiers } from "./shared";
 
 /** What the ghost shows, kept in the overlay bus under `create`: the box in the units of the parent, and where the parent's corner is in the world. */
-export type CreateDraft = { tool: DraftTool; x: number; y: number; width: number; height: number; clicked: boolean; origin: { x: number; y: number } };
+export type CreateDraft = { tool: DraftTool; x: number; y: number; width: number; height: number; clicked: boolean; locked?: boolean; origin: { x: number; y: number } };
 
 export const CREATE_KEY = "create";
 
 /**
  * A creation tool (frame, rect, ellipse, text and the diagram shapes): the pointer draws the box, a click that does not drag
- * takes the default size of the tool. The node goes into the frame under the pointer (in that frame's coordinates) or the page,
- * and it is ONE `apply` on release, none before. The ghost is an overlay that reads the draft this writes.
+ * takes the default size of the tool. Holding Shift locks creation to 1:1 (square/circle). The node goes into the frame under
+ * the pointer (in that frame's coordinates) or the page, and it is ONE `apply` on release, none before.
  */
 export const create: Gesture = {
   id: "create",
@@ -30,17 +31,29 @@ export const create: Gesture = {
     const corner = frameEl && frameId && doc.nodes[frameId] ? frameEl.getBoundingClientRect() : { left: vp.left + view.x, top: vp.top + view.y };
     const local = (clientX: number, clientY: number) => toLocal(rt.view.get(), corner, clientX, clientY);
     const a = local(event.clientX, event.clientY);
-    const show = (clientX: number, clientY: number) => {
-      const box = draftBox(tool, a, local(clientX, clientY));
+    let lastClient = { x: event.clientX, y: event.clientY };
+    let lockSquare = event.shiftKey;
+    const show = (clientX: number, clientY: number, locked: boolean) => {
+      const box = draftBox(tool, a, local(clientX, clientY), locked);
       const origin = rt.toWorld(corner.left, corner.top);
-      rt.overlay.set(CREATE_KEY, { tool, ...box, origin } satisfies CreateDraft);
+      rt.overlay.set(CREATE_KEY, { tool, ...box, locked: locked && !box.clicked, origin } satisfies CreateDraft);
       return box;
     };
-    show(event.clientX, event.clientY);
-    const clear = () => rt.overlay.set(CREATE_KEY, null);
+    show(event.clientX, event.clientY, lockSquare);
+    const unwatch = watchModifiers(({ shift }) => {
+      if (shift === lockSquare) return;
+      lockSquare = shift;
+      if (rt.tool() === tool) show(lastClient.x, lastClient.y, lockSquare);
+    });
+    const clear = () => {
+      unwatch();
+      rt.overlay.set(CREATE_KEY, null);
+    };
     return {
       move: (e) => {
-        if (rt.tool() === tool) show(e.clientX, e.clientY);
+        lastClient = { x: e.clientX, y: e.clientY };
+        lockSquare = e.shiftKey;
+        if (rt.tool() === tool) show(e.clientX, e.clientY, lockSquare);
       },
       up: (e) => {
         // The tool was changed in the middle of the drag (Escape, a key for another tool): nothing is made.
@@ -48,7 +61,8 @@ export const create: Gesture = {
           clear();
           return;
         }
-        const box = draftBox(tool, a, local(e.clientX, e.clientY));
+        const locked = e.shiftKey || lockSquare;
+        const box = draftBox(tool, a, local(e.clientX, e.clientY), locked);
         clear();
         const id = newId();
         const name = `${rt.text(nameKey(tool))} ${nextNumber(rt.doc(), tool)}`;

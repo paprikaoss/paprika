@@ -155,13 +155,24 @@ func computeClosure(doc *core.Document, want []string) pageClosure {
 		}
 	}
 	if assets := core.Assets(doc); assets != nil {
+		for _, k := range assets.Keys() {
+			if strings.HasPrefix(strings.ToLower(k), "bezel_") {
+				c.assets[k] = true
+			}
+		}
 		for id := range c.nodes {
 			n := nodes.Obj(id)
-			if n.Str("type") != "image" {
-				continue
-			}
-			if src := n.Str("src"); strings.HasPrefix(src, "$") && assets.Has(src[1:]) {
-				c.assets[src[1:]] = true
+			switch n.Str("type") {
+			case "image":
+				if src := n.Str("src"); strings.HasPrefix(src, "$") && assets.Has(src[1:]) {
+					c.assets[src[1:]] = true
+				}
+			case "frame":
+				if df := n.Obj("deviceFrame"); df != nil {
+					if aid := df.Str("assetId"); strings.HasPrefix(aid, "$") && assets.Has(aid[1:]) {
+						c.assets[aid[1:]] = true
+					}
+				}
 			}
 		}
 	}

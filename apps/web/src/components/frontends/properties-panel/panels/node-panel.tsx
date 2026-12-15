@@ -32,7 +32,7 @@ export function NodePanel({ doc, node, set, onApply, onSelect, onError, renderFo
     <SectionList key={node.id} data-testid="node-panel">
       <IdentityHeader kind={node.type} id={node.id} name={node.name} onRename={(name) => set({ name }, t("frontends.propertiesPanel.ops.rename"))} />
       <PositionSection doc={doc} node={node} set={set} />
-      {node.type === "frame" ? <DeviceSection doc={doc} node={node} set={set} /> : null}
+      {node.type === "frame" ? <DeviceSection doc={doc} node={node} set={set} onApply={onApply} /> : null}
       <ConstraintsSection doc={doc} node={node} set={set} />
       <ContentSection doc={doc} node={node} onApply={onApply} shortcut={shortcuts?.center} />
       <AppearanceSection doc={doc} node={node} set={set} onError={onError} />

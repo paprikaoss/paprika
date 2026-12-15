@@ -4,6 +4,8 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
 ## 1.3.0 - 2026-12-14
 
 - **Proportional server write cost across component masters, connectors/groups, and remote sync** (PAP-A-060): reduced one-prop component-master writes across 1,000 instances from 116–131 ms (73 MB / 1.28M allocs) to **27–33 ms** (10 MB / 161K allocs) without lazy copies or breaking changes by replacing stringify-based `jsonEqual` with structural `jsonv.Equal`, reusing unchanged instance roots and leaf copies, caching parsed leaf templates per master edit, journaling only changed copies, preserving `ScopeIndex` across non-structural master edits, and using prepared SQLite statements in `writeJournaled` (also cutting `create_200` from 9.0 ms to 4.1 ms). Plain-node updates stay scoped even in documents containing groups or connectors inside components or slot references, `RouteConnectors` iterates indexed connectors and skips paint-only edits, and `ApplyRemote` now uses COW + `writeJournaled` instead of rewriting every row. Flipped both `serverWriteMasterMs` and `serverCreate200Ms` budgets to `enforce: true` (`<= 50 ms`).

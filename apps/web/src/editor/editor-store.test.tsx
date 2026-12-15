@@ -25,6 +25,8 @@ describe("editor store", () => {
       pixelRightTab: "palette",
       dialogs: { history: false, pins: false, export: false, import: false, agents: false, fonts: false, chat: false, connectAgent: false, verify: false, present: false },
       toolbarDock: "top",
+      snap: true,
+      ratioLocked: false,
       verifyView: { round: null, layer: "diff", opacity: 0.8, activeFrameId: null, toggledFrames: [] },
       showFlows: true,
       presentStartFrameId: null,

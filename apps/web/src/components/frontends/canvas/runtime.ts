@@ -60,6 +60,10 @@ export type CanvasRuntime = {
   sampling: () => boolean;
   /** The node picker is armed. */
   picking: () => boolean;
+  /** Smart snap points and guides are enabled (PAP-A-219). */
+  snap: () => boolean;
+  /** Persistent aspect-ratio lock from the inspector (PAP-A-220). */
+  ratioLocked: () => boolean;
   pinPoint: (point: CanvasPinPoint) => void;
   pinSelect: (id: string) => void;
   sample: (color: string | null) => void;
@@ -83,6 +87,8 @@ export type RuntimeParts = {
   collab?: () => CanvasCollabFeed | undefined;
   sampling?: () => boolean;
   picking?: () => boolean;
+  snap?: () => boolean;
+  ratioLocked?: () => boolean;
   /** The owner's callbacks, read at call time. */
   callbacks: () => {
     select: (ids: readonly string[]) => void;
@@ -110,6 +116,8 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
   const collab = parts.collab ?? (() => undefined);
   const sampling = parts.sampling ?? (() => false);
   const picking = parts.picking ?? (() => false);
+  const snap = parts.snap ?? (() => true);
+  const ratioLocked = parts.ratioLocked ?? (() => false);
   const input: CanvasInputState = { space: false };
   return {
     view,
@@ -170,6 +178,8 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
     },
     sampling,
     picking,
+    snap,
+    ratioLocked,
     pinPoint: (point) => callbacks().pinPoint?.(point),
     pinSelect: (id) => callbacks().pinSelect?.(id),
     sample: (color) => callbacks().sample?.(color),

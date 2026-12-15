@@ -1,14 +1,18 @@
 import { dropUi, localFor, resolveDrop, sameDropUi, type DropSpot, type DropUi } from "../drop";
+import { coveredBox, unionBox } from "../geometry";
+import { SNAP_GUIDES_KEY } from "../overlays/smart-guides";
+import { collectSnapCandidates, snapMove, snapThreshold, type SnapCandidate } from "../snap";
 import { DRAG_THRESHOLD } from "../transform";
 import { isAbsolute, isDeep, isToggle, movableNodes, pickTarget } from "../target";
-import type { Gesture, PreviewPatch } from "../types";
+import type { Box, Gesture, PreviewPatch } from "../types";
 import type { Op } from "@paprika/core";
-import { cornerOf, isRotateHandle } from "./shared";
+import { cornerOf, isRotateHandle, watchModifiers } from "./shared";
 
 /**
  * A press on a node: it selects it (the group or the instance it belongs to; Ctrl takes the node itself) and, once the pointer
  * travels 3 px, moves the selection with a preview. Over a frame or a group it reparents; over an auto-layout flow it reorders,
- * with the container lit and a bar where the node goes. One set of ops goes out on release (`update` of `x`, `y`; or `move`).
+ * with the container lit and a bar where the node goes. Smart snap aligns edges, centers and equal spacing against siblings
+ * and page elements (hold Ctrl/Cmd to bypass). One set of ops goes out on release (`update` of `x`, `y`; or `move`).
  * A press with Shift or Cmd toggles the node in the selection instead (`select-click`).
  */
 export const move: Gesture = {
@@ -29,10 +33,16 @@ export const move: Gesture = {
     const ignoreFlow = movable.every(({ node }) => "layoutPositioning" in node && node.layoutPositioning === "absolute");
     const origin = rt.toWorld(event.clientX, event.clientY);
     const zoom = rt.view.get().zoom;
+    const sharedParent = movable.every((n) => n.parentId === movable[0]!.parentId) ? (movable[0]!.parentId ?? null) : null;
     let moved = false;
     let shownDrop: DropUi | null = null;
     let last: Record<string, { x: number; y: number }> = {};
     let sizes: Map<string, { width: number; height: number }> | null = null;
+    let snapCandidates: SnapCandidate[] | null = null;
+    let startUnion: Box | null = null;
+    let lastClient = { x: event.clientX, y: event.clientY };
+    let bypass = event.ctrlKey || event.metaKey;
+
     const spotAt = (cx: number, cy: number): DropSpot => {
       const spot = resolveDrop(rt, cx, cy, dragged);
       return ignoreFlow ? { ...spot, flow: false } : spot;
@@ -42,7 +52,73 @@ export const move: Gesture = {
       for (const [key, value] of Object.entries(patches)) out[key] = { ...value, inert: true };
       rt.preview.set(out);
     };
-    const finish = () => rt.overlay.set("drop", null);
+    const initSnap = () => {
+      if (snapCandidates !== null) return;
+      snapCandidates = collectSnapCandidates(doc, rt.pageId(), dragged, sharedParent, rt.measure);
+      const boxes: Box[] = [];
+      for (const n of movable) {
+        const m = rt.measure(n.id);
+        if (m) boxes.push(coveredBox(m));
+      }
+      startUnion = unionBox(boxes);
+    };
+    const updatePosition = () => {
+      const p = rt.toWorld(lastClient.x, lastClient.y);
+      const dx = p.x - origin.x;
+      const dy = p.y - origin.y;
+      const spot = spotAt(lastClient.x, lastClient.y);
+      const ui = dropUi(rt, spot, dragged);
+      // The same container and bar as a moment ago is not a change: a store update tells every node of the page.
+      if (!sameDropUi(shownDrop, ui)) rt.overlay.set("drop", (shownDrop = ui));
+      if (!absOnly) {
+        rt.overlay.set(SNAP_GUIDES_KEY, null);
+        return;
+      }
+      const reparenting = Boolean(spot.highlightId && !spot.flow && movable.some((n) => n.parentId !== spot.highlightId));
+      if (reparenting) {
+        rt.overlay.set(SNAP_GUIDES_KEY, null);
+        // Into another container, with no flow: the node is centred on the pointer, in that container's space.
+        const local = localFor(rt, spot.parentId, lastClient.x, lastClient.y);
+        sizes ??= new Map(
+          movable.map(({ id: nid, node }) => {
+            const box = rt.measure(nid);
+            const own = node as { width?: unknown; height?: unknown };
+            return [nid, { width: box?.width ?? (typeof own.width === "number" ? own.width : 40), height: box?.height ?? (typeof own.height === "number" ? own.height : 40) }];
+          }),
+        );
+        last = Object.fromEntries(movable.map((n, i) => [n.id, { x: Math.round(local.x - sizes!.get(n.id)!.width / 2 + i * 8), y: Math.round(local.y - sizes!.get(n.id)!.height / 2 + i * 8) }]));
+      } else {
+        let sdx = 0;
+        let sdy = 0;
+        if (rt.snap() && !bypass) {
+          initSnap();
+          if (startUnion && snapCandidates && snapCandidates.length > 0) {
+            const proposed: Box = { x: startUnion.x + dx, y: startUnion.y + dy, width: startUnion.width, height: startUnion.height };
+            const snapped = snapMove(proposed, snapCandidates, snapThreshold(rt.view.get().zoom));
+            sdx = snapped.dx;
+            sdy = snapped.dy;
+            rt.overlay.set(SNAP_GUIDES_KEY, snapped.guides.length > 0 || snapped.gaps.length > 0 ? { guides: snapped.guides, gaps: snapped.gaps } : null);
+          } else {
+            rt.overlay.set(SNAP_GUIDES_KEY, null);
+          }
+        } else {
+          rt.overlay.set(SNAP_GUIDES_KEY, null);
+        }
+        last = Object.fromEntries(movable.map((n) => [n.id, { x: Math.round(n.x + dx + sdx), y: Math.round(n.y + dy + sdy) }]));
+      }
+      show(last);
+    };
+    const unwatch = watchModifiers((keys) => {
+      const next = keys.ctrl || keys.meta;
+      if (next === bypass) return;
+      bypass = next;
+      if (moved) updatePosition();
+    });
+    const finish = () => {
+      unwatch();
+      rt.overlay.set("drop", null);
+      rt.overlay.set(SNAP_GUIDES_KEY, null);
+    };
     return {
       move: (ev) => {
         const p = rt.toWorld(ev.clientX, ev.clientY);
@@ -50,24 +126,9 @@ export const move: Gesture = {
         const dy = p.y - origin.y;
         if (!moved && Math.hypot(dx, dy) * zoom < DRAG_THRESHOLD) return;
         moved = true;
-        const spot = spotAt(ev.clientX, ev.clientY);
-        const ui = dropUi(rt, spot, dragged);
-        // The same container and bar as a moment ago is not a change: a store update tells every node of the page.
-        if (!sameDropUi(shownDrop, ui)) rt.overlay.set("drop", (shownDrop = ui));
-        if (!absOnly) return;
-        if (spot.highlightId && !spot.flow && movable.some((n) => n.parentId !== spot.highlightId)) {
-          // Into another container, with no flow: the node is centred on the pointer, in that container's space.
-          const local = localFor(rt, spot.parentId, ev.clientX, ev.clientY);
-          sizes ??= new Map(
-            movable.map(({ id: nid, node }) => {
-              const box = rt.measure(nid);
-              const own = node as { width?: unknown; height?: unknown };
-              return [nid, { width: box?.width ?? (typeof own.width === "number" ? own.width : 40), height: box?.height ?? (typeof own.height === "number" ? own.height : 40) }];
-            }),
-          );
-          last = Object.fromEntries(movable.map((n, i) => [n.id, { x: Math.round(local.x - sizes!.get(n.id)!.width / 2 + i * 8), y: Math.round(local.y - sizes!.get(n.id)!.height / 2 + i * 8) }]));
-        } else last = Object.fromEntries(movable.map((n) => [n.id, { x: Math.round(n.x + dx), y: Math.round(n.y + dy) }]));
-        show(last);
+        lastClient = { x: ev.clientX, y: ev.clientY };
+        bypass = ev.ctrlKey || ev.metaKey;
+        updatePosition();
       },
       up: (ev) => {
         finish();

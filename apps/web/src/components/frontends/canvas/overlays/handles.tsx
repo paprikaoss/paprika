@@ -142,7 +142,7 @@ export function SelectionHandlesOverlay() {
               data-lock={lock}
               className="[animation:paprika-hint-in_var(--motion-fast)_var(--motion-ease-out)] motion-reduce:animate-none"
             >
-              {rt.text(lock === "square" ? "select.ratioLockAlt" : "select.ratioLock")}
+              {rt.text(lock === "square" ? "select.ratioLockAlt" : rt.ratioLocked() ? "select.ratioLockPersistent" : "select.ratioLock")}
             </SelectionSize>
           ) : null}
         </div>

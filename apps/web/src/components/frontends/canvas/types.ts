@@ -77,6 +77,10 @@ export type CanvasInput = {
   library?: boolean;
   /** Whether interactive flow links and Start pills are drawn on the canvas (PAP-A-221). */
   showFlows?: boolean;
+  /** Smart snap to edges, centers and equal spacing during drag and resize (default `true`). */
+  snap?: boolean;
+  /** Persistent aspect-ratio lock for canvas corner resizes (PAP-A-220; default `false`). */
+  ratioLocked?: boolean;
 };
 
 /**

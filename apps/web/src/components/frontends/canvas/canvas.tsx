@@ -54,6 +54,8 @@ function CanvasBody(props: CanvasProps) {
   const ownerZoom = useRef(feed.get().zoom);
   const samplingRef = useRef(feed.get().sampling === true);
   const pickingRef = useRef(feed.get().picking === true);
+  const snapRef = useRef(feed.get().snap !== false);
+  const ratioLockedRef = useRef(feed.get().ratioLocked === true);
   const capturing = !!props.capture;
 
   const [rt] = useState<CanvasRuntime>(() => {
@@ -71,6 +73,8 @@ function CanvasBody(props: CanvasProps) {
       collab: () => latest.current.collab,
       sampling: () => samplingRef.current,
       picking: () => pickingRef.current,
+      snap: () => snapRef.current,
+      ratioLocked: () => ratioLockedRef.current,
       callbacks: () => {
         const p = latest.current;
         return { select: p.onSelect, hover: p.onHover, apply: p.onApply, toolDone: p.onToolDone, error: p.onError, defaults: p.defaults, pinPoint: p.onPinPoint, pinSelect: p.onPinSelect, sample: p.onSample, cameraGesture: p.onCameraGesture, pick: p.onPick, editSprite: p.onEditSprite, pixelSample: p.onPixelSample, pixelLocked: p.onPixelLocked, pixelLinked: p.onPixelLinked, startPresent: p.onStartPresent, text: (path, options) => (textRef.current as unknown as (key: string, options?: object) => string)(`frontends.canvas.${path}`, options) };
@@ -210,6 +214,8 @@ function CanvasBody(props: CanvasProps) {
         else delete viewport.dataset.library;
       }
       if ((next.picking === true) !== pickingRef.current) armPick(next.picking === true);
+      snapRef.current = next.snap !== false;
+      ratioLockedRef.current = next.ratioLocked === true;
       if (next.renderer !== before.renderer) {
         store.actions.setRenderer(next.renderer);
         wasm.setRequested(next.renderer === "dom" ? null : next.renderer);

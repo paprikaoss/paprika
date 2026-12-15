@@ -12,8 +12,14 @@ export function cornerOf(target: EventTarget | null): Corner | null {
 export const isRotateHandle = (target: EventTarget | null) => target instanceof Element && target.closest("[data-rotate-handle]") !== null;
 
 /** Calls `onChange` with the modifier keys whenever one goes down or up, so a held key applies without the pointer moving. Returns what removes it. */
-export function watchModifiers(onChange: (keys: { shift: boolean; alt: boolean }) => void): () => void {
-  const handler = (e: KeyboardEvent) => onChange({ shift: e.shiftKey || e.getModifierState("Shift"), alt: e.altKey || e.getModifierState("Alt") });
+export function watchModifiers(onChange: (keys: { shift: boolean; alt: boolean; ctrl: boolean; meta: boolean }) => void): () => void {
+  const handler = (e: KeyboardEvent) =>
+    onChange({
+      shift: e.shiftKey || e.getModifierState("Shift"),
+      alt: e.altKey || e.getModifierState("Alt"),
+      ctrl: e.ctrlKey || e.getModifierState("Control"),
+      meta: e.metaKey || e.getModifierState("Meta"),
+    });
   window.addEventListener("keydown", handler);
   window.addEventListener("keyup", handler);
   return () => {

@@ -74,6 +74,7 @@ export const canvasEn = {
     rotate: "Rotate",
     rotateHint: "Drag to rotate. Shift snaps to 15°.",
     ratioLock: "Aspect · Shift",
+    ratioLockPersistent: "Locked ratio · Shift unlocks",
     ratioLockAlt: "1:1 · Shift+Alt",
     hint: {
       size: "Width and height · {{width}} × {{height}}",
@@ -217,6 +218,7 @@ export const canvasPtBR: typeof canvasEn = {
     rotate: "Girar",
     rotateHint: "Arraste para girar. Shift trava em 15°.",
     ratioLock: "Proporção · Shift",
+    ratioLockPersistent: "Proporção travada · Shift solta",
     ratioLockAlt: "1:1 · Shift+Alt",
     hint: {
       size: "Largura e altura · {{width}} × {{height}}",

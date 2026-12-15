@@ -19,6 +19,7 @@ import { PenDraftOverlay } from "./pen-draft";
 import { PinDraft, Pins } from "./pins";
 import { SelectionOutline } from "./selection-outline";
 import { ShapeTextEditor } from "./shape-text-editor";
+import { SmartGuidesOverlay } from "./smart-guides";
 import { SpacingHandles } from "./spacing-handles";
 import { TextEditor } from "./text-editor";
 import { VerifyOverlay } from "./verify-overlay";
@@ -38,6 +39,7 @@ export const overlays: readonly CanvasOverlay[] = [
   { id: "measure", Component: MeasureOverlay },
   // What a gesture draws while it runs (never interactive).
   { id: "drop-marker", Component: DropMarker },
+  { id: "smart-guides", Component: SmartGuidesOverlay },
   { id: "marquee-box", Component: MarqueeBox },
   { id: "create-ghost", Component: CreateGhost },
   { id: "pen-draft", Component: PenDraftOverlay },

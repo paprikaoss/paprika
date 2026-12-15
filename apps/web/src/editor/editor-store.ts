@@ -92,6 +92,10 @@ export type EditorState = {
   leftSearchFocusSeq: number;
   /** Current stage toolbar edge so bottom-center overlays (chat) stay clear when the toolbar is docked at bottom. */
   toolbarDock: EditorToolbarDock;
+  /** Smart snap points and guides enabled on the canvas (PAP-A-219). */
+  snap: boolean;
+  /** Persistent aspect-ratio lock shared by inspector W × H edits and canvas corner resizes (PAP-A-220). */
+  ratioLocked: boolean;
   /** Visual verification overlay controls (PAP-A-153). */
   verifyView: EditorVerifyView;
   /** Whether interactive flow noodles & Start pills are shown on the canvas (PAP-A-221). */
@@ -163,6 +167,8 @@ export type EditorActions = {
   setLeftSearchQuery: (query: string) => void;
   focusLeftSearch: () => void;
   setToolbarDock: (dock: EditorToolbarDock) => void;
+  setSnap: (on: boolean) => void;
+  setRatioLocked: (locked: boolean) => void;
   setVerifyRound: (round: number | null) => void;
   setVerifyLayer: (layer: VerifyOverlayMode) => void;
   setVerifyOpacity: (opacity: number) => void;
@@ -221,6 +227,8 @@ export function initialEditorState(overrides: EditorStateOverrides = {}): Editor
     leftSearchQuery: "",
     leftSearchFocusSeq: 0,
     toolbarDock: "top",
+    snap: true,
+    ratioLocked: false,
     verifyView: { round: null, layer: "diff", opacity: 0.8, activeFrameId: null, toggledFrames: [] },
     showFlows: true,
     presentStartFrameId: null,
@@ -316,6 +324,8 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
   setLeftSearchQuery: (leftSearchQuery) => setState((s) => (s.leftSearchQuery === leftSearchQuery ? s : { ...s, leftSearchQuery })),
   focusLeftSearch: () => setState((s) => ({ ...s, leftSearchFocusSeq: s.leftSearchFocusSeq + 1 })),
   setToolbarDock: (toolbarDock) => setState((s) => (s.toolbarDock === toolbarDock ? s : { ...s, toolbarDock })),
+  setSnap: (snap) => setState((s) => (s.snap === snap ? s : { ...s, snap })),
+  setRatioLocked: (ratioLocked) => setState((s) => (s.ratioLocked === ratioLocked ? s : { ...s, ratioLocked })),
   setVerifyRound: (round) => setState((s) => (s.verifyView.round === round ? s : { ...s, verifyView: { ...s.verifyView, round, toggledFrames: [] } })),
   setVerifyLayer: (layer) => setState((s) => (s.verifyView.layer === layer ? s : { ...s, verifyView: { ...s.verifyView, layer, toggledFrames: [] } })),
   setVerifyOpacity: (opacity) =>

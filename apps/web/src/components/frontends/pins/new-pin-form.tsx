@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { AttachedReference } from "@/components/ui/attached-reference";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { FloatingPanelHandle } from "@/components/ui/floating-panel";
 import { IconButton } from "@/components/ui/icon-button";
 import { Kbd } from "@/components/ui/kbd";
 import { PinBadge, PinBubble } from "@/components/ui/pin-bubble";
@@ -139,7 +140,11 @@ export function NewPinForm({
   return (
     <PinBubble role="group" aria-labelledby={titleId} className={className ?? "w-90"} data-testid="new-pin-form">
       <div ref={scope} className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
+        <FloatingPanelHandle
+          label={t("frontends.pins.moveComposer")}
+          hint={t("frontends.pins.moveHint")}
+          className="-mx-1 -mt-0.5 flex items-center gap-2 rounded-md px-1 py-0.5"
+        >
           <PinBadge number={number} />
           <h2 id={titleId} className="min-w-0 flex-1 text-sm font-bold text-fg">
             {t("frontends.pins.newTitle")}
@@ -147,7 +152,7 @@ export function NewPinForm({
           <IconButton size="xs" aria-label={t("frontends.pins.close")} onClick={onCancel}>
             <X aria-hidden="true" />
           </IconButton>
-        </div>
+        </FloatingPanelHandle>
         <div className="flex items-center gap-2">
           <Pill icon={<Crosshair />} className="min-w-0 max-w-full">
             <span className="truncate">{t("frontends.pins.target", { target: targetLabel(t, target) })}</span>

@@ -20,7 +20,8 @@ const same = (a: CanvasInput, b: CanvasInput) =>
   a.pixel === b.pixel &&
   a.focusRequest === b.focusRequest &&
   a.library === b.library &&
-  a.snap === b.snap;
+  a.snap === b.snap &&
+  a.ratioLocked === b.ratioLocked;
 
 /**
  * The canvas' input from the two stores it depends on: the document (live) and what the editor shares (selection, page, tool,
@@ -32,7 +33,7 @@ export function createEditorFeed(live: Store<LiveState>, editor: EditorStore): C
   const get = (): CanvasInput => {
     const doc = live.state.doc;
     const e = editor.state;
-    const next: CanvasInput = { doc, pageId: resolvePageId(doc, e.pageId), selection: e.selection, hoveredId: e.hoveredId, tool: e.tool, zoom: e.zoom, fitRequest: e.fitRequest, renderer: e.renderer, sampling: e.sampler !== null, picking: e.picker !== null, pixel: e.pixel, focusRequest: e.focusRequest, library: e.library, snap: e.snap };
+    const next: CanvasInput = { doc, pageId: resolvePageId(doc, e.pageId), selection: e.selection, hoveredId: e.hoveredId, tool: e.tool, zoom: e.zoom, fitRequest: e.fitRequest, renderer: e.renderer, sampling: e.sampler !== null, picking: e.picker !== null, pixel: e.pixel, focusRequest: e.focusRequest, library: e.library, snap: e.snap, ratioLocked: e.ratioLocked };
     if (last && same(last, next)) return last;
     last = next;
     return next;

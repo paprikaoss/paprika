@@ -61,6 +61,9 @@ export type PropertiesPanelProps = {
   onSampleColor?: (onColor: (color: string) => void) => void;
   /** Lets a field take a layer from the canvas (the contour's "replace with a path"): see `PickNode`. Absent, no such button. */
   pickNode?: PickNode;
+  /** Controlled persistent aspect-ratio lock shared with canvas corner resizes (PAP-A-220). */
+  ratioLocked?: boolean;
+  onRatioLockedChange?: (locked: boolean) => void;
   storageKey?: string;
   shortcuts?: PropertiesPanelShortcuts;
   library?: PropertiesPanelLibrary;

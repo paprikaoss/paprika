@@ -5,7 +5,15 @@ import { toneDot, toneSurface, type AgentColor } from "./agent-tone";
 export type PinBubbleProps = ComponentProps<"div">;
 
 export function PinBubble({ className, ...props }: PinBubbleProps) {
-  return <div className={cn("flex w-80 max-w-full flex-col gap-3 rounded-xl border border-line bg-popover p-4 text-fg shadow-popover", className)} {...props} />;
+  return (
+    <div
+      className={cn(
+        "flex w-80 max-w-full flex-col gap-3 rounded-xl border border-line bg-popover p-4 text-fg shadow-popover transition-[border-color,box-shadow] duration-(--motion-fast) group-data-dragging/floating:border-select group-data-dragging/floating:shadow-dialog motion-reduce:transition-none",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 export type PinReplyProps = Omit<ComponentProps<"div">, "children"> & {

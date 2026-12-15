@@ -10,6 +10,7 @@ import { NumericField } from "../fields/numeric-field";
 import { OpacityField } from "../fields/opacity-field";
 import { isFlowChild } from "../node-helpers";
 import { PanelSection } from "../panel-section";
+import { useRatioLock } from "../ratio-lock-context";
 import type { SetProps } from "../types";
 import { GridCellFields, gridParentOf } from "./grid-fields";
 
@@ -23,7 +24,13 @@ export type PositionSectionProps = {
 
 export function PositionSection({ doc, node, set, resizable = true, extra }: PositionSectionProps) {
   const { t } = useTranslation();
-  const [locked, setLocked] = useState(false);
+  const ratioControl = useRatioLock();
+  const [localLocked, setLocalLocked] = useState(false);
+  const locked = ratioControl ? ratioControl.locked : localLocked;
+  const setLocked = (next: boolean) => {
+    if (ratioControl) ratioControl.onChange(next);
+    else setLocalLocked(next);
+  };
   const flow = isFlowChild(doc, node);
   const ignored = ignoresLayout(node);
   const grid = !ignored ? gridParentOf(doc, node) : null;
@@ -59,8 +66,9 @@ export function PositionSection({ doc, node, set, resizable = true, extra }: Pos
           <IconToggle
             bordered
             pressed={locked}
-            onPressedChange={setLocked}
+            onPressedChange={(pressed) => setLocked(pressed)}
             aria-label={locked ? t("frontends.propertiesPanel.position.unlockRatio") : t("frontends.propertiesPanel.position.lockRatio")}
+            data-testid="ratio-lock-toggle"
             className="size-9"
           >
             {locked ? <Link2 aria-hidden="true" /> : <Unlink aria-hidden="true" />}

@@ -281,3 +281,34 @@ describe("Pins region on a narrow window", () => {
     expect(view.handle.current!.state.dialogs.pins).toBe(true);
   });
 });
+
+describe("Pins region draggable positioning", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("moves the comments panel and composer via their drag handles, persists positions, and resets on double-click", async () => {
+    const user = userEvent.setup();
+    const view = await setup([pin({ id: "x1", n: 1 })], { selection: ["n3"] });
+    await open(view);
+    const region = await screen.findByTestId("pins-region");
+    const handle = within(region).getByRole("group", { name: "Move comments panel" });
+
+    act(() => handle.focus());
+    await user.keyboard("{ArrowRight}{ArrowDown}");
+    expect(region).toHaveAttribute("data-positioned");
+    expect(window.localStorage.getItem("paprika.pins.panelPosition")).toBeTruthy();
+
+    await user.dblClick(handle);
+    expect(region).not.toHaveAttribute("data-positioned");
+    expect(window.localStorage.getItem("paprika.pins.panelPosition")).toBe("null");
+
+    act(() => view.handle.current!.actions.setTool("pin"));
+    const composerRegion = await screen.findByTestId("new-pin-region");
+    const composerHandle = within(composerRegion).getByRole("group", { name: "Move comment composer" });
+    act(() => composerHandle.focus());
+    await user.keyboard("{ArrowRight}");
+    expect(composerRegion).toHaveAttribute("data-positioned");
+    expect(window.localStorage.getItem("paprika.pins.composerPosition")).toBeTruthy();
+  });
+});

@@ -258,10 +258,45 @@ func baseFields() []z.Field {
 	}
 }
 
+func animationEasingSchema() z.Schema {
+	return z.Enum("linear", "ease-out", "ease-in", "ease-in-out", "spring")
+}
+
 func flowTransitionSchema() z.Schema {
 	return z.Object(
-		z.Field{Name: "kind", Schema: z.Enum("instant", "dissolve", "slide-left", "slide-right", "push-left", "push-right")},
+		z.Field{Name: "kind", Schema: z.Enum("instant", "dissolve", "slide-left", "slide-right", "push-left", "push-right", "smart-animate")},
 		z.Field{Name: "durationMs", Schema: z.Optional(z.Number().Min(0).Max(5000))},
+		z.Field{Name: "easing", Schema: z.Optional(animationEasingSchema())},
+	)
+}
+
+func animationKeyframeSchema() z.Schema {
+	return z.Object(
+		z.Field{Name: "atMs", Schema: z.Number().Min(0).Max(60_000)},
+		z.Field{Name: "x", Schema: z.Optional(z.Number())},
+		z.Field{Name: "y", Schema: z.Optional(z.Number())},
+		z.Field{Name: "width", Schema: z.Optional(z.Number().Min(0).Max(100_000))},
+		z.Field{Name: "height", Schema: z.Optional(z.Number().Min(0).Max(100_000))},
+		z.Field{Name: "rotation", Schema: z.Optional(z.Number().Min(-3600).Max(3600))},
+		z.Field{Name: "opacity", Schema: z.Optional(z.Number().Min(0).Max(1))},
+		z.Field{Name: "scale", Schema: z.Optional(z.Number().Min(0.01).Max(10))},
+		z.Field{Name: "easing", Schema: z.Optional(animationEasingSchema())},
+	)
+}
+
+func animationTrackSchema() z.Schema {
+	return z.Object(
+		z.Field{Name: "id", Schema: z.String().Regex(`^[A-Za-z0-9_-]{1,64}$`, `/^[A-Za-z0-9_-]{1,64}$/`, "track id must be [A-Za-z0-9_-]{1,64}")},
+		z.Field{Name: "nodeId", Schema: z.String().Regex(`^[A-Za-z0-9_-]{1,64}$`, `/^[A-Za-z0-9_-]{1,64}$/`, "nodeId must be [A-Za-z0-9_-]{1,64}")},
+		z.Field{Name: "keyframes", Schema: z.Array(animationKeyframeSchema()).Min(1).Max(32)},
+	)
+}
+
+func frameAnimationSchema() z.Schema {
+	return z.Object(
+		z.Field{Name: "durationMs", Schema: z.Number().Min(100).Max(60_000)},
+		z.Field{Name: "loop", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "tracks", Schema: z.Default(z.Array(animationTrackSchema()).Max(64), []any{})},
 	)
 }
 
@@ -655,6 +690,7 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "contourPath", Schema: z.Optional(contourPathSchema())},
 		z.Field{Name: "deviceFrame", Schema: z.Optional(deviceFrameSchema())},
 		z.Field{Name: "flowStart", Schema: z.Optional(flowStartSchema())},
+		z.Field{Name: "animation", Schema: z.Optional(frameAnimationSchema())},
 		z.Field{Name: "layout", Schema: z.Optional(layoutSchema)},
 		z.Field{Name: "component", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "instanceOf", Schema: z.Optional(z.String())},

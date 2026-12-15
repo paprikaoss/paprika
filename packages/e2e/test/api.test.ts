@@ -5092,6 +5092,113 @@ describe("API: HTTP + WebSocket", () => {
     });
     expect(bad.isError).toBe(true);
   });
+
+  it("frame keyframe animations and smart-animate transitions (PAP-A-222): persists tracks/keyframes/easing and rejects invalid values", async () => {
+    const created = await call(client, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "anim-hero",
+          name: "Hero",
+          width: 390,
+          height: 844,
+          animation: {
+            durationMs: 1200,
+            loop: true,
+            tracks: [
+              {
+                id: "trk_1",
+                nodeId: "anim-card",
+                keyframes: [
+                  { atMs: 0, y: 120, opacity: 0, scale: 0.92, easing: "ease-out" },
+                  { atMs: 600, y: 40, opacity: 1, scale: 1, easing: "spring" },
+                ],
+              },
+            ],
+          },
+          interactions: [
+            {
+              id: "go-detail",
+              trigger: "click",
+              action: "navigate",
+              targetId: "anim-detail",
+              transition: { kind: "smart-animate", durationMs: 320, easing: "spring" },
+            },
+          ],
+          children: [
+            { type: "rect", id: "anim-card", name: "Hero Card", x: 24, y: 40, width: 342, height: 180 },
+          ],
+        },
+        {
+          type: "frame",
+          id: "anim-detail",
+          name: "Detail",
+          width: 390,
+          height: 844,
+          children: [
+            { type: "rect", id: "anim-card-detail", name: "Hero Card", x: 16, y: 120, width: 358, height: 240 },
+          ],
+        },
+      ],
+    });
+    expect(created.isError).toBeFalsy();
+
+    const doc = await srv.doc();
+    const hero = doc.nodes["anim-hero"] as Record<string, unknown>;
+    expect(hero.animation).toEqual({
+      durationMs: 1200,
+      loop: true,
+      tracks: [
+        {
+          id: "trk_1",
+          nodeId: "anim-card",
+          keyframes: [
+            { atMs: 0, y: 120, opacity: 0, scale: 0.92, easing: "ease-out" },
+            { atMs: 600, y: 40, opacity: 1, scale: 1, easing: "spring" },
+          ],
+        },
+      ],
+    });
+    expect(hero.interactions).toEqual([
+      {
+        id: "go-detail",
+        trigger: "click",
+        action: "navigate",
+        targetId: "anim-detail",
+        transition: { kind: "smart-animate", durationMs: 320, easing: "spring" },
+      },
+    ]);
+
+    const cleared = await call(client, "update_nodes", {
+      updates: [{ id: "anim-hero", props: { animation: null } }],
+    });
+    expect(cleared.isError).toBeFalsy();
+    expect(((await srv.doc()).nodes["anim-hero"] as Record<string, unknown>).animation).toBeUndefined();
+
+    const badDur = await call(client, "create_nodes", {
+      nodes: [{ type: "frame", id: "bad-anim-dur", animation: { durationMs: 25, tracks: [] } }],
+    });
+    expect(badDur.isError).toBe(true);
+
+    const badEase = await call(client, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "bad-anim-ease",
+          interactions: [
+            {
+              id: "i1",
+              trigger: "click",
+              action: "navigate",
+              targetId: "anim-detail",
+              transition: { kind: "smart-animate", easing: "elastic" },
+            },
+          ],
+        },
+      ],
+    });
+    expect(badEase.isError).toBe(true);
+  });
 });
 
 function status(port: number, headers: Record<string, string>): Promise<number> {

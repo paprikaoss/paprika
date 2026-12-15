@@ -138,4 +138,81 @@ describe("PresentPlayer (PAP-A-221)", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("plays frame keyframe animations and smart-animate transitions (PAP-A-222)", async () => {
+    const user = userEvent.setup();
+    const doc = applyOps(createDocument("Anim Demo", "doc-anim-present"), [
+      { op: "create", node: { type: "page", id: "p1", name: "App" } },
+      {
+        op: "create",
+        parentId: "p1",
+        node: {
+          type: "frame",
+          id: "a1",
+          name: "Hero",
+          x: 0,
+          y: 0,
+          width: 390,
+          height: 600,
+          flowStart: { name: "Anim Flow" },
+          animation: {
+            durationMs: 400,
+            loop: false,
+            tracks: [
+              {
+                id: "trk_1",
+                nodeId: "badge",
+                keyframes: [
+                  { atMs: 0, opacity: 0.2, y: 120, easing: "ease-out" },
+                  { atMs: 400, opacity: 1, y: 40, easing: "ease-out" },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      {
+        op: "create",
+        parentId: "a1",
+        node: {
+          type: "text",
+          id: "badge",
+          name: "Hero Badge",
+          x: 24,
+          y: 40,
+          text: "Open detail",
+          interactions: [
+            {
+              id: "go_detail",
+              trigger: "click",
+              action: "navigate",
+              targetId: "a2",
+              transition: { kind: "smart-animate", durationMs: 260, easing: "spring" },
+            },
+          ],
+        },
+      },
+      {
+        op: "create",
+        parentId: "p1",
+        node: { type: "frame", id: "a2", name: "Detail", x: 480, y: 0, width: 390, height: 600 },
+      },
+      {
+        op: "create",
+        parentId: "a2",
+        node: { type: "text", id: "badge2", name: "Hero Badge", x: 80, y: 180, text: "Detail view" },
+      },
+    ]).doc;
+
+    const { container } = render(<PresentPlayer doc={doc} pageId="p1" onClose={vi.fn()} />);
+    const badgeEl = container.querySelector('[data-present-node="badge"]') as HTMLElement;
+    expect(badgeEl).not.toBeNull();
+    // Initial animation frame sampled at t=0
+    expect(Number(badgeEl.style.opacity)).toBeCloseTo(0.2, 1);
+
+    await user.click(screen.getByText("Open detail"));
+    const active = container.querySelector('[data-present-active-frame="a2"]');
+    expect(active).not.toBeNull();
+    expect(active?.getAttribute("data-present-transition")).toBe("smart-animate");
+  });
 });

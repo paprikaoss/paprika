@@ -3,18 +3,24 @@ import {
   applyPresentVariantOverrides,
   collectPageFlowStarts,
   collectPageRootFrames,
+  computeSmartAnimatePairs,
   createPresentState,
+  easingCssTiming,
   interactionsOf,
   nodeStyle,
   resolveAsset,
   resolvePresentStartFrame,
+  sampleFrameAnimation,
   variantHidden,
+  type AnimatedNodeProps,
   type Document,
+  type FlowTransitionKind,
   type FrameNode,
   type Interaction,
   type Node,
   type OverlayPosition,
   type PresentState,
+  type SmartAnimatePair,
 } from "@paprika/core";
 import { ArrowLeft, ChevronLeft, ChevronRight, RotateCcw, Sparkles, X } from "lucide-react";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -101,15 +107,32 @@ function BezelFrame({ mode, children }: { mode: PresentBezelMode; children: Reac
   );
 }
 
+type ActiveTransition = {
+  readonly fromFrameId: string;
+  readonly toFrameId: string;
+  readonly kind: Exclude<FlowTransitionKind, "instant">;
+  readonly durationMs: number;
+  readonly easing: string;
+  readonly phase: "start" | "run";
+  readonly smartMap: ReadonlyMap<string, SmartAnimatePair>;
+};
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 type RenderNodeProps = {
   doc: Document;
   node: Node;
   isRoot?: boolean;
   highlightHotspots: boolean;
+  animatedOverrides?: Readonly<Record<string, AnimatedNodeProps>>;
+  smartTransition?: { phase: "start" | "run"; durationMs: number; easing: string; map: ReadonlyMap<string, SmartAnimatePair> } | null;
   onTrigger: (interaction: Interaction, sourceId: string) => void;
 };
 
-function PresentNodeView({ doc, node, isRoot = false, highlightHotspots, onTrigger }: RenderNodeProps) {
+function PresentNodeView({ doc, node, isRoot = false, highlightHotspots, animatedOverrides, smartTransition, onTrigger }: RenderNodeProps) {
   if (node.type === "page" || node.type === "connector" || node.type === "sprite_layer" || node.type === "sprite") return null;
   if (!node.visible || variantHidden(doc, node)) return null;
 
@@ -119,6 +142,39 @@ function PresentNodeView({ doc, node, isRoot = false, highlightHotspots, onTrigg
     baseCss.left = 0;
     baseCss.top = 0;
     baseCss.margin = 0;
+  }
+
+  const anim = animatedOverrides?.[node.id];
+  if (anim) {
+    if (anim.x !== undefined && !isRoot) baseCss.left = anim.x;
+    if (anim.y !== undefined && !isRoot) baseCss.top = anim.y;
+    if (anim.width !== undefined) baseCss.width = anim.width;
+    if (anim.height !== undefined) baseCss.height = anim.height;
+    if (anim.opacity !== undefined) baseCss.opacity = anim.opacity;
+    if (anim.rotation !== undefined || anim.scale !== undefined) {
+      const rot = anim.rotation !== undefined ? anim.rotation : "rotation" in node && typeof node.rotation === "number" ? node.rotation : 0;
+      const sc = anim.scale ?? 1;
+      const parts: string[] = [];
+      if (rot) parts.push(`rotate(${rot}deg)`);
+      if (sc !== 1) parts.push(`scale(${sc})`);
+      baseCss.transform = parts.length > 0 ? parts.join(" ") : "none";
+    }
+  }
+
+  if (smartTransition && !isRoot) {
+    const pair = smartTransition.map.get(node.id);
+    if (pair) {
+      if (smartTransition.phase === "start") {
+        const parts: string[] = [];
+        if (pair.dx || pair.dy) parts.push(`translate(${pair.dx}px, ${pair.dy}px)`);
+        if (pair.scaleX !== 1 || pair.scaleY !== 1) parts.push(`scale(${pair.scaleX}, ${pair.scaleY})`);
+        if (pair.dRotation) parts.push(`rotate(${pair.dRotation}deg)`);
+        if (parts.length > 0) baseCss.transform = parts.join(" ");
+        baseCss.opacity = pair.fromOpacity;
+      } else {
+        baseCss.transition = `transform ${smartTransition.durationMs}ms ${smartTransition.easing}, opacity ${smartTransition.durationMs}ms ${smartTransition.easing}`;
+      }
+    }
   }
 
   const interactions = interactionsOf(node);
@@ -229,6 +285,8 @@ function PresentNodeView({ doc, node, isRoot = false, highlightHotspots, onTrigg
             doc={doc}
             node={child}
             highlightHotspots={highlightHotspots}
+            animatedOverrides={animatedOverrides}
+            smartTransition={smartTransition}
             onTrigger={onTrigger}
           />
         );
@@ -278,7 +336,11 @@ export function PresentPlayer({ doc, pageId, initialFrameId, onClose }: PresentP
   const [showHotspots, setShowHotspots] = useState(false);
   const [hotspotFlash, setHotspotFlash] = useState(false);
   const [bezelOverride, setBezelOverride] = useState<PresentBezelMode | null>(null);
+  const [transition, setTransition] = useState<ActiveTransition | null>(null);
+  const [animatedOverrides, setAnimatedOverrides] = useState<Readonly<Record<string, AnimatedNodeProps>>>({});
+  const [animRunKey, setAnimRunKey] = useState(0);
   const stageRef = useRef<HTMLDivElement>(null);
+  const prevFrameIdRef = useRef<string>(state.activeFrameId);
 
   const effectiveDoc = useMemo(
     () => applyPresentVariantOverrides(doc, state.variantOverrides),
@@ -289,6 +351,66 @@ export function PresentPlayer({ doc, pageId, initialFrameId, onClose }: PresentP
   const activeBezel: PresentBezelMode = bezelOverride ?? inferBezelFromFrame(activeFrame);
   const currentIdx = rootFrames.findIndex((f) => f.id === state.activeFrameId);
   const canBack = state.overlays.length > 0 || state.history.length > 0;
+
+  // Screen transition driver (dissolve, slide, push, smart-animate)
+  useEffect(() => {
+    const prevId = prevFrameIdRef.current;
+    const nextId = state.activeFrameId;
+    prevFrameIdRef.current = nextId;
+    if (!prevId || !nextId || prevId === nextId) return;
+    const spec = state.lastTransition;
+    if (!spec || spec.kind === "instant" || prefersReducedMotion()) {
+      setTransition(null);
+      return;
+    }
+    const durationMs = Math.max(40, spec.durationMs ?? 300);
+    const easing = easingCssTiming(spec.easing);
+    const smartMap = new Map<string, SmartAnimatePair>();
+    if (spec.kind === "smart-animate") {
+      for (const pair of computeSmartAnimatePairs(effectiveDoc, prevId, nextId)) {
+        smartMap.set(pair.toId, pair);
+      }
+    }
+    setTransition({ fromFrameId: prevId, toFrameId: nextId, kind: spec.kind, durationMs, easing, phase: "start", smartMap });
+    const raf = requestAnimationFrame(() => {
+      setTransition((cur) => (cur && cur.toFrameId === nextId ? { ...cur, phase: "run" } : cur));
+    });
+    const timer = window.setTimeout(() => {
+      setTransition((cur) => (cur && cur.toFrameId === nextId ? null : cur));
+    }, durationMs + 40);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [state.activeFrameId, state.lastTransition, effectiveDoc]);
+
+  // Active frame keyframe animation playback (respects prefers-reduced-motion)
+  useEffect(() => {
+    const anim = activeFrame?.animation;
+    if (!activeFrame || !anim || anim.tracks.length === 0) {
+      setAnimatedOverrides({});
+      return;
+    }
+    const duration = Math.max(100, anim.durationMs);
+    if (prefersReducedMotion()) {
+      setAnimatedOverrides(sampleFrameAnimation(effectiveDoc, activeFrame.id, duration));
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    setAnimatedOverrides(sampleFrameAnimation(effectiveDoc, activeFrame.id, 0));
+    const tick = (now: number) => {
+      const elapsed = now - start;
+      if (elapsed >= duration && !anim.loop) {
+        setAnimatedOverrides(sampleFrameAnimation(effectiveDoc, activeFrame.id, duration));
+        return;
+      }
+      setAnimatedOverrides(sampleFrameAnimation(effectiveDoc, activeFrame.id, elapsed));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [activeFrame, effectiveDoc, animRunKey]);
 
   const triggerInteraction = useCallback(
     (interaction: Interaction, sourceId: string) => {
@@ -302,6 +424,8 @@ export function PresentPlayer({ doc, pageId, initialFrameId, onClose }: PresentP
   }, [doc]);
 
   const restart = useCallback(() => {
+    setTransition(null);
+    setAnimRunKey((k) => k + 1);
     setState((prev) => createPresentState(prev.startFrameId));
   }, []);
 
@@ -472,14 +596,94 @@ export function PresentPlayer({ doc, pageId, initialFrameId, onClose }: PresentP
       >
         {activeFrame ? (
           <BezelFrame mode={activeBezel}>
-            <div data-present-active-frame={activeFrame.id} className="relative overflow-auto">
-              <PresentNodeView
-                doc={effectiveDoc}
-                node={activeFrame}
-                isRoot
-                highlightHotspots={highlightHotspots}
-                onTrigger={triggerInteraction}
-              />
+            <div
+              data-present-active-frame={activeFrame.id}
+              data-present-transition={transition?.kind ?? undefined}
+              className="relative overflow-hidden"
+            >
+              {/* Outgoing frame during transition */}
+              {transition && effectiveDoc.nodes[transition.fromFrameId]?.type === "frame" ? (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={(() => {
+                    const dur = `${transition.durationMs}ms ${transition.easing}`;
+                    if (transition.kind === "push-left") {
+                      return {
+                        transform: transition.phase === "start" ? "translateX(0%)" : "translateX(-100%)",
+                        transition: transition.phase === "run" ? `transform ${dur}` : undefined,
+                      };
+                    }
+                    if (transition.kind === "push-right") {
+                      return {
+                        transform: transition.phase === "start" ? "translateX(0%)" : "translateX(100%)",
+                        transition: transition.phase === "run" ? `transform ${dur}` : undefined,
+                      };
+                    }
+                    if (transition.kind === "smart-animate" || transition.kind === "dissolve") {
+                      return {
+                        opacity: transition.phase === "start" ? 1 : 0,
+                        transition: transition.phase === "run" ? `opacity ${dur}` : undefined,
+                      };
+                    }
+                    return undefined;
+                  })()}
+                >
+                  <PresentNodeView
+                    doc={effectiveDoc}
+                    node={effectiveDoc.nodes[transition.fromFrameId]!}
+                    isRoot
+                    highlightHotspots={false}
+                    onTrigger={triggerInteraction}
+                  />
+                </div>
+              ) : null}
+
+              {/* Active incoming frame */}
+              <div
+                style={(() => {
+                  if (!transition) return undefined;
+                  const dur = `${transition.durationMs}ms ${transition.easing}`;
+                  if (transition.kind === "dissolve") {
+                    return {
+                      opacity: transition.phase === "start" ? 0 : 1,
+                      transition: transition.phase === "run" ? `opacity ${dur}` : undefined,
+                    };
+                  }
+                  if (transition.kind === "slide-left" || transition.kind === "push-left") {
+                    return {
+                      transform: transition.phase === "start" ? "translateX(100%)" : "translateX(0%)",
+                      transition: transition.phase === "run" ? `transform ${dur}` : undefined,
+                    };
+                  }
+                  if (transition.kind === "slide-right" || transition.kind === "push-right") {
+                    return {
+                      transform: transition.phase === "start" ? "translateX(-100%)" : "translateX(0%)",
+                      transition: transition.phase === "run" ? `transform ${dur}` : undefined,
+                    };
+                  }
+                  return undefined;
+                })()}
+              >
+                <PresentNodeView
+                  doc={effectiveDoc}
+                  node={activeFrame}
+                  isRoot
+                  highlightHotspots={highlightHotspots}
+                  animatedOverrides={animatedOverrides}
+                  smartTransition={
+                    transition && transition.kind === "smart-animate"
+                      ? {
+                          phase: transition.phase,
+                          durationMs: transition.durationMs,
+                          easing: transition.easing,
+                          map: transition.smartMap,
+                        }
+                      : null
+                  }
+                  onTrigger={triggerInteraction}
+                />
+              </div>
 
               {/* Active overlays */}
               {state.overlays.map((overlay) => {

@@ -439,4 +439,38 @@ describe("Settings", () => {
     expect(screen.getByText("Locked off on this instance by PAPRIKA_FEDERATION=off.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "See the risks and turn on…" })).not.toBeInTheDocument();
   });
+
+  it("shows empty moderation states, terms-changed notice, and restores focus after removing a list", async () => {
+    const user = userEvent.setup();
+    const onBlocklistAdd = vi.fn(fine);
+    const onBlocklistRemove = vi.fn(fine);
+    setup({
+      section: "community",
+      community: {
+        explore: {
+          on: true,
+          locked: false,
+          canChange: true,
+          consent: { by: "app", at: 1, version: 1, current: true },
+          announced: 1,
+          peers: 0,
+          blocklists: [{ url: "https://lista.paprikaspice.org/p.json", name: "lista.paprikaspice.org", entries: 5 }],
+          blocks: [],
+        },
+        federation: {
+          on: false,
+          locked: false,
+          canChange: true,
+          consent: { by: "app", at: 1, version: 1, current: false },
+        },
+      },
+      onBlocklistAdd,
+      onBlocklistRemove,
+    });
+    expect(screen.getByText("You blocked nothing.")).toBeInTheDocument();
+    expect(screen.getByText("The terms changed in this version: federation stays off until you accept them again.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(onBlocklistRemove).toHaveBeenCalledWith("https://lista.paprikaspice.org/p.json"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add list…" })).toHaveFocus());
+  });
 });

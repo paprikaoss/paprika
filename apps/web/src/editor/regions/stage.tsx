@@ -10,6 +10,7 @@ import { useLive, useLiveActions } from "@/data/live";
 import { resolvePageId } from "@/adapters/pages";
 import { RegionProfiler } from "@/perf";
 import { hasWebGpu, writeRendererPreference } from "../renderer-preference";
+import { writeSnapPreference } from "../snap-preference";
 import { editorTools, MAX_ZOOM, MIN_ZOOM, useEditor, useEditorActions, useEditorStore, type EditorRenderer, type EditorTool } from "../editor-store";
 import { pixelHotkeys, toolHotkeys, useEditorShortcuts } from "../shortcuts";
 import { useHistoryActions } from "../use-history-actions";
@@ -149,6 +150,7 @@ const isRenderer = (id: string): id is EditorRenderer => id === "dom" || id === 
 const StageZoom = memo(function StageZoom() {
   const { t } = useTranslation();
   const zoom = useEditor((s) => s.zoom);
+  const snap = useEditor((s) => s.snap);
   const renderer = useEditor((s) => s.renderer);
   const backend = useEditor((s) => s.rendererStatus.backend);
   const editor = useEditorActions();
@@ -172,6 +174,13 @@ const StageZoom = memo(function StageZoom() {
     },
     [editor],
   );
+  const onSnapChange = useCallback(
+    (on: boolean) => {
+      writeSnapPreference(on);
+      editor.setSnap(on);
+    },
+    [editor],
+  );
   return (
     <ZoomBar
       zoom={zoom}
@@ -180,6 +189,8 @@ const StageZoom = memo(function StageZoom() {
       onZoomOut={editor.zoomOut}
       onZoomIn={editor.zoomIn}
       onFit={editor.fit}
+      snap={snap}
+      onSnapChange={onSnapChange}
       renderers={renderers}
       renderer={renderer}
       switching={renderer !== "dom" && backend === "loading"}

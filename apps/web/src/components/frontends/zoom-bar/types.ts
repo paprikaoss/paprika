@@ -16,6 +16,8 @@ export type ZoomBarProps = {
   onZoomOut: () => void;
   onZoomIn: () => void;
   onFit: () => void;
+  snap?: boolean;
+  onSnapChange?: (on: boolean) => void;
   renderers?: readonly ZoomRenderer[];
   renderer?: string;
   switching?: boolean;

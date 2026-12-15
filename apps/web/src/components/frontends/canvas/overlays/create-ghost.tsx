@@ -1,5 +1,6 @@
 import { nodeStyle, shapeAttrs, SHAPE_SVG_CSS, SHAPE_TEXT_CSS } from "@paprika/core";
 import type { CSSProperties } from "react";
+import { SelectionSize } from "@/components/ui/selection-size";
 import { CREATE_KEY, type CreateDraft } from "../gestures/create";
 import { ghostDocument, ghostNode } from "../labels";
 import { useOverlayValue } from "../overlay-bus";
@@ -24,7 +25,7 @@ export function CreateGhost() {
   const tool = useCanvasState((s) => s.tool);
   // The tool changed in the middle of the drag (Escape, a key): the gesture is called off, and so is what it showed.
   if (!draft || draft.tool !== tool) return null;
-  const { x, y, width, height, origin, clicked } = draft;
+  const { x, y, width, height, origin, clicked, locked } = draft;
   const doc = rt.doc();
   const node = ghostNode(tool, width, height, rt.defaults());
   const ghostDoc = ghostDocument(doc, node);
@@ -32,14 +33,21 @@ export function CreateGhost() {
   const shape = node.type === "shape" ? shapeAttrs(ghostDoc, node) : null;
   const left = origin.x + x;
   const top = origin.y + y;
+  const dragging = !clicked && width >= DRAG_SIZE && height >= DRAG_SIZE;
   return (
     <div data-testid="create-ghost" aria-hidden="true">
-      {!clicked && width >= DRAG_SIZE && height >= DRAG_SIZE ? (
+      {dragging ? (
         <div
           data-testid="create-drag"
           className="pointer-events-none absolute bg-select-brand/10"
           style={{ left, top, width, height, ...DRAG_EDGE }}
-        />
+        >
+          {locked ? (
+            <svg viewBox={`0 0 ${width} ${height}`} className="size-full overflow-visible text-select-brand" fill="none">
+              <line x1={0} y1={0} x2={width} y2={height} stroke="currentColor" strokeWidth={1} vectorEffect="non-scaling-stroke" strokeDasharray="4 4" />
+            </svg>
+          ) : null}
+        </div>
       ) : null}
       <div data-testid="draft-ghost" data-ghost-tool={tool} className="pointer-events-none absolute overflow-visible" style={{ left, top, width, height }}>
         <div style={{ ...css, position: "relative", left: 0, top: 0, opacity: GHOST_OPACITY }}>
@@ -56,6 +64,18 @@ export function CreateGhost() {
           ) : null}
         </div>
       </div>
+      {dragging ? (
+        <div
+          className="pointer-events-none absolute size-0 origin-top-left"
+          style={{ left: left + width / 2, top: top + height, transform: "scale(calc(1 / var(--view-zoom, 1)))" }}
+        >
+          <div className="absolute top-2 left-0 -translate-x-1/2">
+            <SelectionSize data-testid="create-size" data-locked={locked ? "true" : undefined}>
+              {locked ? `${width} × ${height} · 1:1` : `${width} × ${height}`}
+            </SelectionSize>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

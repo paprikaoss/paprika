@@ -75,6 +75,10 @@ export type CanvasInput = {
   focusRequest?: CanvasFocusRequest | null;
   /** The document is a library (ADR 0007): component labels say Shared, or Hidden for `libraryHidden`. */
   library?: boolean;
+  /** Smart snap to edges, centers and equal spacing during drag and resize (default `true`). */
+  snap?: boolean;
+  /** Persistent aspect-ratio lock for canvas corner resizes (PAP-A-220; default `false`). */
+  ratioLocked?: boolean;
 };
 
 /**

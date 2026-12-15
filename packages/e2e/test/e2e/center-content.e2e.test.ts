@@ -75,8 +75,8 @@ describe.skipIf(!existsSync(webDist))("E2E: centralizar o conteúdo de uma forma
         { type: "path", id: "selo-icon", name: "Raio", d: "M12 2L15 9L22 9L16 14L18 21L12 17L6 21L8 14L2 9L9 9Z", width: 24, height: 24, fill: "#111111", x: 948, y: 688 },
         { type: "rect", id: "rkey", name: "Botão atalho", x: 1120, y: 520, width: 200, height: 80, fill: "#0f766e" },
         { type: "text", id: "rkey-label", text: "Atalho", x: 1140, y: 540, color: "#ffffff", fontSize: 20 },
-        { type: "rect", id: "rmenu", name: "Botão menu", x: 500, y: 790, width: 200, height: 80, fill: "#b45309" },
-        { type: "text", id: "rmenu-label", text: "Menu", x: 520, y: 810, color: "#ffffff", fontSize: 20 },
+        { type: "rect", id: "rmenu", name: "Botão menu", x: 500, y: 400, width: 200, height: 80, fill: "#b45309" },
+        { type: "text", id: "rmenu-label", text: "Menu", x: 520, y: 420, color: "#ffffff", fontSize: 20 },
         { type: "rect", id: "rraw", name: "Botão cru", x: 1120, y: 760, width: 200, height: 80, fill: "#be123c", stroke: { color: "#000000", width: 4 } },
         { type: "text", id: "rraw-label", text: "Cru", x: 1140, y: 780, color: "#ffffff", fontSize: 20 },
         {

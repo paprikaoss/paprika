@@ -5,17 +5,30 @@ import { createBrowserTextMeasurer } from "@/lib/browser-text-metrics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NewPinForm, PinCard, PinsPanel, type NewPinInput, type PinRecipientGroup, type PinTarget } from "@/components/frontends/pins";
+import { FloatingPanel, type FloatingPosition } from "@/components/ui/floating-panel";
 import { agentLabel, pageOfNode, presenceActors } from "@/adapters/agents";
 import { pinActors, pinForMe, pinPeople, toPinEntries, toPinReference, type PinPeople } from "@/adapters/pins";
 import { useLive, useLiveClient } from "@/data/live";
 import { useOpenPins, usePinActions, usePins, usePinsLiveSync, type NewServerPinReference, type PinRegion, type ServerPin, type ServerPinReference } from "@/data/queries/pins";
 import { showStatusToast } from "@/lib/notify";
+import { jsonCodec } from "@/lib/persist";
+import { usePersistedState } from "@/lib/use-persisted-state";
 import { useAgentTones, useAssignTones } from "../collab";
 import { useEditor, useEditorActions } from "../editor-store";
 import { useActivePageId } from "../use-active-page";
 import { usePinLinks } from "../use-node-link";
 
 const NO_PINS: readonly ServerPin[] = [];
+
+const isFloatingPosition = (value: unknown): value is FloatingPosition =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as FloatingPosition).x === "number" &&
+  Number.isFinite((value as FloatingPosition).x) &&
+  typeof (value as FloatingPosition).y === "number" &&
+  Number.isFinite((value as FloatingPosition).y);
+
+const floatingPositionCodec = jsonCodec<FloatingPosition | null>((value): value is FloatingPosition | null => value === null || isFloatingPosition(value));
 
 /** The team members and this device's key, from the team status the live store holds (none without team mode). */
 function usePinPeople(): PinPeople {
@@ -231,8 +244,17 @@ function PinsPanels({ docId }: { docId: string }) {
     if (pin.nodeId && doc.nodes[pin.nodeId]) select([pin.nodeId]);
   }, [client, flyTo, pins, pinId, select]);
 
+  const [panelPosition, setPanelPosition] = usePersistedState<FloatingPosition | null>("pins.panelPosition", null, floatingPositionCodec);
+  const onResetPanelPosition = useCallback(() => setPanelPosition(null), [setPanelPosition]);
+
   return (
-    <div className="fixed start-66 top-30 z-30 flex max-h-[calc(100dvh-8.5rem)] w-85 max-w-[calc(100vw-1.5rem)] flex-col gap-3 overflow-y-auto" data-testid="pins-region">
+    <FloatingPanel
+      position={panelPosition}
+      onPositionCommit={setPanelPosition}
+      onPositionReset={onResetPanelPosition}
+      className="fixed start-66 top-30 z-30 flex max-h-[calc(100dvh-8.5rem)] w-85 max-w-[calc(100vw-1.5rem)] flex-col gap-3 overflow-y-auto data-positioned:max-h-[calc(100dvh-var(--floating-y)-0.75rem)]"
+      data-testid="pins-region"
+    >
       <PinsPanel pins={entries} defaultAudience={people.team ? "mine" : "all"} selectedId={selectedId} onSelectPin={onSelectPin} onClose={onClose} shortcut={shortcut} />
       {selected ? (
         <PinCard
@@ -248,7 +270,7 @@ function PinsPanels({ docId }: { docId: string }) {
           onClose={onCloseCard}
         />
       ) : null}
-    </div>
+    </FloatingPanel>
   );
 }
 
@@ -307,6 +329,8 @@ export function Pins() {
   const docId = useLive((s) => s.doc?.id ?? "");
   const open = useEditor((s) => s.dialogs.pins);
   const pinning = useEditor((s) => s.tool === "pin");
+  const [composerPosition, setComposerPosition] = usePersistedState<FloatingPosition | null>("pins.composerPosition", null, floatingPositionCodec);
+  const onResetComposerPosition = useCallback(() => setComposerPosition(null), [setComposerPosition]);
   useOneAtATime(open, pinning);
   usePinsLiveSync(docId);
   useForgetDeletedPin(docId);
@@ -315,9 +339,15 @@ export function Pins() {
     <>
       {open ? <PinsPanels docId={docId} /> : null}
       {pinning ? (
-        <div className="fixed end-84 top-30 z-30 max-h-[calc(100dvh-8.5rem)] w-90 max-w-[calc(100vw-1.5rem)] overflow-y-auto" data-testid="new-pin-region">
+        <FloatingPanel
+          position={composerPosition}
+          onPositionCommit={setComposerPosition}
+          onPositionReset={onResetComposerPosition}
+          className="fixed end-84 top-30 z-30 max-h-[calc(100dvh-8.5rem)] w-90 max-w-[calc(100vw-1.5rem)] overflow-y-auto data-positioned:max-h-[calc(100dvh-var(--floating-y)-0.75rem)]"
+          data-testid="new-pin-region"
+        >
           <NewPin docId={docId} />
-        </div>
+        </FloatingPanel>
       ) : null}
     </>
   );

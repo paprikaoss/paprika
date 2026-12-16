@@ -88,13 +88,14 @@ jobs:
             echo "version=$version"
           } >> "$GITHUB_OUTPUT"
 
-  linux:
-    name: Linux bundles (.deb, AppImage)
+  # The web app (with the WASM renderer) is built once on Linux and handed to every platform job: the
+  # renderer's toolchain (wasm-bindgen) is pinned for Linux, and the static files are identical everywhere.
+  web:
+    name: Web app (with WASM renderer)
     needs: resolve
     if: needs.resolve.outputs.build == 'true'
-    # The oldest Ubuntu the bundles support: they run only on a glibc at least as new as the builder's.
-    runs-on: ubuntu-22.04
-    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       # On the release PR, the default pull_request checkout (no ref); on a tag, the tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,6 +110,97 @@ jobs:
           got=$(jq -r .version package.json)
           if [ "$got" != "$VERSION" ]; then echo "::error::package.json says $got, the release is $VERSION"; exit 1; fi
 
+      # No caches anywhere: a release bundle is built only from the tag's sources, never from a cache
+      # another run (a PR, a dispatch) could have written.
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          cache: "false"
+      - uses: ./.github/actions/setup-rust-wasm
+        with:
+          cache: "false"
+
+      # Skip the native paprika-render binary and Go server build here: each platform job builds its own
+      # native Rust sidecars and receives the cross-compiled Go sidecars from `go-sidecars`.
+      - name: Build the web app (with the WASM renderer)
+        env:
+          PAPRIKA_REQUIRE_WASM: "1"
+          PAPRIKA_SKIP_RENDER_SIDECAR: "1"
+        run: |
+          pnpm --filter @paprika/core build
+          pnpm --filter @paprika/web build
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paprika-desktop-web
+          retention-days: 1
+          if-no-files-found: error
+          path: apps/web/dist/client
+
+  # The Go server is pure Go (CGO_ENABLED=0, no libc): cross-compile all four desktop targets once on Linux
+  # in parallel with `web` instead of installing Go and downloading modules on every platform runner.
+  go-sidecars:
+    name: Go sidecars (all platforms)
+    needs: resolve
+    if: needs.resolve.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name != 'pull_request' && needs.resolve.outputs.ref || '' }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+          cache: false
+      - name: Cross-compile paprika sidecar for Linux, macOS, and Windows
+        working-directory: server
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          OUT_DIR: ${{ runner.temp }}/go-sidecars
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT_DIR"
+          ldflags="-s -w -X github.com/paprikaoss/paprika/server/internal/server.Version=$VERSION"
+          build_target() {
+            local goos="$1" goarch="$2" triple="$3" ext="$4"
+            echo "::group::go build $triple ($goos/$goarch)"
+            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
+              go build -tags nodynamic -buildvcs=false -trimpath -ldflags="$ldflags" \
+              -o "$OUT_DIR/paprika-${triple}${ext}" ./cmd/paprika
+            echo "::endgroup::"
+          }
+          build_target linux   amd64 x86_64-unknown-linux-gnu ""
+          build_target darwin  arm64 aarch64-apple-darwin     ""
+          build_target darwin  amd64 x86_64-apple-darwin      ""
+          build_target windows amd64 x86_64-pc-windows-msvc   ".exe"
+          ls -lh "$OUT_DIR"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paprika-desktop-go
+          retention-days: 1
+          if-no-files-found: error
+          path: ${{ runner.temp }}/go-sidecars
+
+  linux:
+    name: Linux bundles (.deb, AppImage)
+    needs: [resolve, web, go-sidecars]
+    if: needs.resolve.outputs.build == 'true'
+    # The oldest Ubuntu the bundles support: Rust/WebKitGTK binaries run only on a glibc at least as new as
+    # the builder's. The Go sidecar has CGO_ENABLED=0 (static) and the web assets are platform-independent.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/apps/desktop/src-tauri/target
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name != 'pull_request' && needs.resolve.outputs.ref || '' }}
+          persist-credentials: false
+
       - name: System packages (WebKitGTK, AppImage tools, Xvfb)
         run: |
           sudo apt-get update
@@ -116,29 +208,31 @@ jobs:
             libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
             libxdo-dev libssl-dev libdbus-1-dev libfuse2 file xvfb
 
-      # No caches anywhere: a release bundle is built only from the tag's sources, never from a cache
-      # another run (a PR, a dispatch) could have written.
-      - uses: ./.github/actions/setup-node-pnpm
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          cache: "false"
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          go-version: ${{ env.GO_VERSION }}
-          check-latest: true
-          cache: false
-      # Stable Rust + wasm-bindgen: the web build carries the WASM canvas renderer, and the shell is Rust.
-      - uses: ./.github/actions/setup-rust-wasm
+          toolchain: stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          cache: "false"
+          name: paprika-desktop-web
+          path: apps/web/dist/client
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: paprika-desktop-go
+          path: ${{ runner.temp }}/go-sidecars
 
-      - name: Build the web app (with the WASM renderer)
-        env:
-          PAPRIKA_REQUIRE_WASM: "1"
-        run: pnpm build
+      - name: Stage Go sidecar
+        run: |
+          mkdir -p apps/desktop/src-tauri/binaries
+          cp "$RUNNER_TEMP/go-sidecars/paprika-x86_64-unknown-linux-gnu" apps/desktop/src-tauri/binaries/
+          chmod +x apps/desktop/src-tauri/binaries/paprika-x86_64-unknown-linux-gnu
 
-      - name: Build sidecars (paprika, paprika-render, paprika-sync)
+      - name: Build Rust sidecars (paprika-render, paprika-sync)
         env:
           PAPRIKA_VERSION: ${{ needs.resolve.outputs.version }}
+          PAPRIKA_SKIP_GO_SIDECAR: "1"
         run: node apps/desktop/scripts/prepare.mjs
 
       - name: Bundle
@@ -147,7 +241,7 @@ jobs:
           VERSION: ${{ needs.resolve.outputs.version }}
           npm_config_ignore_scripts: "true"
         run: |
-          pnpm dlx "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --bundles deb,appimage \
+          npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --bundles deb,appimage \
             --config "$(jq -nc --arg v "$VERSION" '{version: $v}')" -- --locked
 
       # Install, start under Xvfb, a fresh install waits for the first setup (login is on in the app) with the release version,
@@ -203,60 +297,22 @@ jobs:
           if-no-files-found: error
           path: ${{ steps.out.outputs.dir }}
 
-  # The web app (with the WASM renderer) is built once on Linux and handed to the macOS and Windows jobs: the
-  # renderer's toolchain (wasm-bindgen) is pinned for Linux, and the files are the same on every platform.
-  web:
-    name: Web app for the macOS and Windows bundles
-    needs: resolve
-    if: needs.resolve.outputs.build == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event_name != 'pull_request' && needs.resolve.outputs.ref || '' }}
-          persist-credentials: false
-      - uses: ./.github/actions/setup-node-pnpm
-        with:
-          cache: "false"
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          check-latest: true
-          cache: false
-      - uses: ./.github/actions/setup-rust-wasm
-        with:
-          cache: "false"
-      - name: Build the web app (with the WASM renderer)
-        env:
-          PAPRIKA_REQUIRE_WASM: "1"
-        run: pnpm build
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: paprika-desktop-web
-          retention-days: 1
-          if-no-files-found: error
-          path: apps/web/dist/client
-
   # Not signed or notarized yet (PAP-A-141): Gatekeeper asks on the first open (right click › Open, or
   # System Settings › Privacy & Security › Open Anyway). Apple Silicon needs a signature to run at all, so the
   # app gets an ad-hoc one (signingIdentity "-"); the Go sidecar is ad-hoc signed by the Go linker.
+  # Both aarch64 and x64 are built on a single Apple Silicon runner: compiling x86_64-apple-darwin on Apple
+  # Silicon reuses host proc-macros/build scripts from the aarch64 build and runs ~3x faster than macos-15-intel,
+  # while Rosetta 2 runs the x64 smoke test natively.
   macos:
-    name: macOS bundle (${{ matrix.arch }})
-    needs: [resolve, web]
+    name: macOS bundles (aarch64, x64)
+    needs: [resolve, web, go-sidecars]
     if: needs.resolve.outputs.build == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: aarch64
-            triple: aarch64-apple-darwin
-            runner: macos-15
-          - arch: x64
-            triple: x86_64-apple-darwin
-            runner: macos-15-intel
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15
     timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/apps/desktop/src-tauri/target
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -265,38 +321,47 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          check-latest: true
-          cache: false
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
-          targets: ${{ matrix.triple }}
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: paprika-desktop-web
           path: apps/web/dist/client
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: paprika-desktop-go
+          path: ${{ runner.temp }}/go-sidecars
 
-      - name: Build sidecars (paprika, paprika-render, paprika-sync)
+      - name: Stage Go sidecars and prepare macOS runner
+        run: |
+          mkdir -p apps/desktop/src-tauri/binaries
+          cp "$RUNNER_TEMP/go-sidecars/paprika-aarch64-apple-darwin" apps/desktop/src-tauri/binaries/
+          cp "$RUNNER_TEMP/go-sidecars/paprika-x86_64-apple-darwin" apps/desktop/src-tauri/binaries/
+          chmod +x apps/desktop/src-tauri/binaries/paprika-aarch64-apple-darwin apps/desktop/src-tauri/binaries/paprika-x86_64-apple-darwin
+          # Disable Spotlight indexing on the ephemeral runner so mds_stores does not race bundle_dmg.sh.
+          sudo mdutil -a -i off || true
+          # Ensure Rosetta 2 is available for the x64 smoke test.
+          arch -x86_64 /usr/bin/true 2>/dev/null || softwareupdate --install-rosetta --agree-to-license
+          arch -x86_64 /usr/bin/true
+
+      - name: Build Rust sidecars (aarch64)
         env:
           PAPRIKA_VERSION: ${{ needs.resolve.outputs.version }}
-          TAURI_TARGET_TRIPLE: ${{ matrix.triple }}
+          PAPRIKA_SKIP_GO_SIDECAR: "1"
+          TAURI_TARGET_TRIPLE: aarch64-apple-darwin
         run: node apps/desktop/scripts/prepare.mjs
 
       # mainBinaryName keeps the app's binary apart from the `paprika` sidecar next to it (the volume ignores case).
-      # Disable Spotlight indexing on the ephemeral runner and retry `--bundles app,dmg`:
-      # on `macos-15-intel`, Spotlight (`mds_stores`) frequently races `bundle_dmg.sh` and causes `hdiutil: Resource busy`.
       # Always pass `app,dmg` together so Tauri keeps `Paprika.app` on disk for the smoke test step.
-      - name: Bundle
+      - name: Bundle (aarch64)
         working-directory: apps/desktop/src-tauri
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
-          TRIPLE: ${{ matrix.triple }}
+          TRIPLE: aarch64-apple-darwin
           npm_config_ignore_scripts: "true"
         run: |
-          sudo mdutil -a -i off || true
           cfg="$(jq -nc --arg v "$VERSION" '{version: $v, mainBinaryName: "paprika-desktop", bundle: {macOS: {signingIdentity: "-"}}}')"
           ok=0
           for attempt in 1 2 3 4; do
@@ -304,7 +369,7 @@ jobs:
               ok=1
               break
             fi
-            echo "::warning::macOS bundle attempt $attempt failed (likely hdiutil/Spotlight busy); detaching volumes and retrying..."
+            echo "::warning::macOS bundle ($TRIPLE) attempt $attempt failed (likely hdiutil/Spotlight busy); detaching volumes and retrying..."
             for vol in /Volumes/*Paprika* /Volumes/dmg.*; do
               [ -e "$vol" ] && hdiutil detach -force "$vol" || true
             done
@@ -314,21 +379,28 @@ jobs:
           [ "$ok" = "1" ]
 
       # Start the app, a fresh install waits for the first setup with the release version, and killing the shell leaves no server behind.
-      - name: Smoke test
+      - name: Smoke test (aarch64)
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
-          TRIPLE: ${{ matrix.triple }}
+          TRIPLE: aarch64-apple-darwin
+          EXPECT_ARCH: arm64
         run: |
           app=$(ls -d apps/desktop/src-tauri/target/"$TRIPLE"/release/bundle/macos/*.app)
+          for bin in paprika-desktop paprika paprika-render paprika-sync; do
+            info=$(file "$app/Contents/MacOS/$bin")
+            echo "$info"
+            echo "$info" | grep -q "$EXPECT_ARCH" || { echo "::error::$bin is not $EXPECT_ARCH"; exit 1; }
+          done
           codesign --verify --deep --strict --verbose "$app"
           data="$HOME/Library/Application Support/org.paprikaspice.desktop"
-          "$app/Contents/MacOS/paprika-desktop" > "$RUNNER_TEMP/desktop.log" 2>&1 &
+          rm -rf "$data"
+          "$app/Contents/MacOS/paprika-desktop" > "$RUNNER_TEMP/desktop-aarch64.log" 2>&1 &
           shell=$!
           for _ in $(seq 1 60); do [ -s "$data/mcp-url.txt" ] && break; sleep 0.5; done
-          if [ ! -s "$data/mcp-url.txt" ]; then echo "::error::the app did not start its server"; cat "$RUNNER_TEMP/desktop.log"; exit 1; fi
+          if [ ! -s "$data/mcp-url.txt" ]; then echo "::error::the app did not start its server"; cat "$RUNNER_TEMP/desktop-aarch64.log"; exit 1; fi
           url=$(cat "$data/mcp-url.txt")
           state=$(curl -sS "${url%/mcp}/api/auth/state" | jq -r .state)
-          if [ "$state" != "setup" ]; then echo "::error::a fresh install reports '$state', expected the first setup"; cat "$RUNNER_TEMP/desktop.log"; exit 1; fi
+          if [ "$state" != "setup" ]; then echo "::error::a fresh install reports '$state', expected the first setup"; cat "$RUNNER_TEMP/desktop-aarch64.log"; exit 1; fi
           got=$("$app/Contents/MacOS/paprika" --version)
           if [ "$got" != "$VERSION" ]; then echo "::error::the bundled server reports '$got', expected $VERSION"; exit 1; fi
           "$app/Contents/MacOS/paprika-render" --version | grep -q "^paprika-render "
@@ -336,15 +408,15 @@ jobs:
           kill -9 "$shell"
           for _ in $(seq 1 20); do pgrep -x paprika > /dev/null || break; sleep 0.5; done
           if pgrep -x paprika > /dev/null; then echo "::error::the server outlived the shell"; exit 1; fi
+          rm -rf "$data"
 
-      - name: Collect bundles
-        id: out
+      - name: Collect bundles (aarch64)
+        id: out_aarch64
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
-          TRIPLE: ${{ matrix.triple }}
-          ARCH: ${{ matrix.arch }}
+          TRIPLE: aarch64-apple-darwin
         run: |
-          out="$RUNNER_TEMP/paprika-desktop-$VERSION-macos-$ARCH"
+          out="$RUNNER_TEMP/paprika-desktop-$VERSION-macos-aarch64"
           mkdir -p "$out"
           cp apps/desktop/src-tauri/target/"$TRIPLE"/release/bundle/dmg/*.dmg "$out/"
           (cd "$out" && shasum -a 256 -- * > SHA256SUMS && cat SHA256SUMS)
@@ -352,19 +424,106 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ github.event_name == 'pull_request' && format('pr-{0}-', github.event.pull_request.number) || '' }}paprika-desktop-${{ needs.resolve.outputs.version }}-macos-${{ matrix.arch }}
+          name: ${{ github.event_name == 'pull_request' && format('pr-{0}-', github.event.pull_request.number) || '' }}paprika-desktop-${{ needs.resolve.outputs.version }}-macos-aarch64
           retention-days: 30
           if-no-files-found: error
-          path: ${{ steps.out.outputs.dir }}
+          path: ${{ steps.out_aarch64.outputs.dir }}
+
+      - name: Build Rust sidecars (x64)
+        env:
+          PAPRIKA_VERSION: ${{ needs.resolve.outputs.version }}
+          PAPRIKA_SKIP_GO_SIDECAR: "1"
+          TAURI_TARGET_TRIPLE: x86_64-apple-darwin
+        run: node apps/desktop/scripts/prepare.mjs
+
+      - name: Bundle (x64)
+        working-directory: apps/desktop/src-tauri
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          TRIPLE: x86_64-apple-darwin
+          npm_config_ignore_scripts: "true"
+        run: |
+          for vol in /Volumes/*Paprika* /Volumes/dmg.*; do
+            [ -e "$vol" ] && hdiutil detach -force "$vol" || true
+          done
+          cfg="$(jq -nc --arg v "$VERSION" '{version: $v, mainBinaryName: "paprika-desktop", bundle: {macOS: {signingIdentity: "-"}}}')"
+          ok=0
+          for attempt in 1 2 3 4; do
+            if npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --target "$TRIPLE" --bundles app,dmg --config "$cfg" -- --locked; then
+              ok=1
+              break
+            fi
+            echo "::warning::macOS bundle ($TRIPLE) attempt $attempt failed (likely hdiutil/Spotlight busy); detaching volumes and retrying..."
+            for vol in /Volumes/*Paprika* /Volumes/dmg.*; do
+              [ -e "$vol" ] && hdiutil detach -force "$vol" || true
+            done
+            rm -f "target/$TRIPLE/release/bundle/dmg/"*.dmg
+            sleep 5
+          done
+          [ "$ok" = "1" ]
+
+      - name: Smoke test (x64 via Rosetta 2)
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          TRIPLE: x86_64-apple-darwin
+          EXPECT_ARCH: x86_64
+        run: |
+          app=$(ls -d apps/desktop/src-tauri/target/"$TRIPLE"/release/bundle/macos/*.app)
+          for bin in paprika-desktop paprika paprika-render paprika-sync; do
+            info=$(file "$app/Contents/MacOS/$bin")
+            echo "$info"
+            echo "$info" | grep -q "$EXPECT_ARCH" || { echo "::error::$bin is not $EXPECT_ARCH"; exit 1; }
+          done
+          codesign --verify --deep --strict --verbose "$app"
+          data="$HOME/Library/Application Support/org.paprikaspice.desktop"
+          rm -rf "$data"
+          "$app/Contents/MacOS/paprika-desktop" > "$RUNNER_TEMP/desktop-x64.log" 2>&1 &
+          shell=$!
+          for _ in $(seq 1 60); do [ -s "$data/mcp-url.txt" ] && break; sleep 0.5; done
+          if [ ! -s "$data/mcp-url.txt" ]; then echo "::error::the app did not start its server"; cat "$RUNNER_TEMP/desktop-x64.log"; exit 1; fi
+          url=$(cat "$data/mcp-url.txt")
+          state=$(curl -sS "${url%/mcp}/api/auth/state" | jq -r .state)
+          if [ "$state" != "setup" ]; then echo "::error::a fresh install reports '$state', expected the first setup"; cat "$RUNNER_TEMP/desktop-x64.log"; exit 1; fi
+          got=$("$app/Contents/MacOS/paprika" --version)
+          if [ "$got" != "$VERSION" ]; then echo "::error::the bundled server reports '$got', expected $VERSION"; exit 1; fi
+          "$app/Contents/MacOS/paprika-render" --version | grep -q "^paprika-render "
+          "$app/Contents/MacOS/paprika-sync" --version | grep -q "^paprika-sync "
+          kill -9 "$shell"
+          for _ in $(seq 1 20); do pgrep -x paprika > /dev/null || break; sleep 0.5; done
+          if pgrep -x paprika > /dev/null; then echo "::error::the server outlived the shell"; exit 1; fi
+          rm -rf "$data"
+
+      - name: Collect bundles (x64)
+        id: out_x64
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          TRIPLE: x86_64-apple-darwin
+        run: |
+          out="$RUNNER_TEMP/paprika-desktop-$VERSION-macos-x64"
+          mkdir -p "$out"
+          cp apps/desktop/src-tauri/target/"$TRIPLE"/release/bundle/dmg/*.dmg "$out/"
+          (cd "$out" && shasum -a 256 -- * > SHA256SUMS && cat SHA256SUMS)
+          echo "dir=$out" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ github.event_name == 'pull_request' && format('pr-{0}-', github.event.pull_request.number) || '' }}paprika-desktop-${{ needs.resolve.outputs.version }}-macos-x64
+          retention-days: 30
+          if-no-files-found: error
+          path: ${{ steps.out_x64.outputs.dir }}
 
   # Not signed yet (PAP-A-141): SmartScreen warns on the first run (More info › Run anyway). Only the NSIS
   # installer: an MSI needs a numeric version and refuses a prerelease such as 1.0.0-rc.1.
   windows:
     name: Windows installer (x64)
-    needs: [resolve, web]
+    needs: [resolve, web, go-sidecars]
     if: needs.resolve.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\apps\desktop\src-tauri\target
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
     defaults:
       run:
         shell: bash
@@ -376,11 +535,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          check-latest: true
-          cache: false
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
@@ -389,10 +543,20 @@ jobs:
         with:
           name: paprika-desktop-web
           path: apps/web/dist/client
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: paprika-desktop-go
+          path: ${{ runner.temp }}/go-sidecars
 
-      - name: Build sidecars (paprika, paprika-render, paprika-sync)
+      - name: Stage Go sidecar
+        run: |
+          mkdir -p apps/desktop/src-tauri/binaries
+          cp "$RUNNER_TEMP/go-sidecars/paprika-x86_64-pc-windows-msvc.exe" apps/desktop/src-tauri/binaries/
+
+      - name: Build Rust sidecars (paprika-render, paprika-sync)
         env:
           PAPRIKA_VERSION: ${{ needs.resolve.outputs.version }}
+          PAPRIKA_SKIP_GO_SIDECAR: "1"
           TAURI_TARGET_TRIPLE: x86_64-pc-windows-msvc
         run: node apps/desktop/scripts/prepare.mjs
 

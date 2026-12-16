@@ -337,9 +337,11 @@ describe("selection and hover", () => {
     const box = overlays.querySelector<HTMLElement>("[data-selection-box='home']") as HTMLElement;
     expect(box.style).toMatchObject({ display: "block", left: "100px", top: "80px", width: "400px", height: "300px" });
     expect(box.style.boxShadow).toBe("inset 0 0 0 calc(1.5px / var(--view-zoom, 1)) var(--color-select-brand)");
+    expect(box.style.clipPath).toContain("polygon(");
     expect(overlays.querySelector("[data-selection-group]")).toHaveStyle({ display: "none" });
     act(() => feed.update({ selection: ["home", "box"] }));
     expect(overlays.querySelector("[data-selection-group]")).toHaveStyle({ display: "block", left: "100px", width: "660px" });
+    expect(overlays.querySelector<HTMLElement>("[data-selection-box='home']")?.style.clipPath).toBe("");
     act(() => feed.update({ selection: [] }));
     expect(overlays.querySelector("[data-testid='selection']")).toBeNull();
   });

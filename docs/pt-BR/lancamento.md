@@ -21,7 +21,7 @@ O [`CHANGELOG.md`](CHANGELOG.md) mantém uma seção **Unreleased** (não lança
 Rode a lista inteira no commit que vai receber a tag. Se algum passo falhar, corrija antes de seguir.
 
 1. Confirme que o portão da versão está fechado. Todo item que a ordem de prioridade do backlog coloca antes da versão precisa estar concluído (na 1.0.0, veja o [portão da 1.0](backlog.md#ordem-de-prioridade-portão-da-10-2026-12-09); na v0.1.0 foi o [portão da v0.1.0](backlog.md#ordem-de-prioridade-reconciliada-em-2026-11-28)).
-2. Abra um único PR de versão que mova a seção **Unreleased** do `CHANGELOG.md` (e da [cópia em inglês](../../CHANGELOG.md)) para `## <versão> - <data>` e atualize `version` em todo `package.json` (o `release-image.yml` recusa uma tag cujo `package.json` da raiz diga outra coisa) e no [`server.json`](../../server.json). Adicione o rótulo `ci:full` antes do último push para a CI rodar todos os jobs em vez dos que a mudança seleciona ([CI](ci.md)). Só faça merge com a CI verde.
+2. Abra um único PR de versão que mova a seção **Unreleased** do `CHANGELOG.md` (e da [cópia em inglês](../../CHANGELOG.md)) para `## <versão> - <data>` e atualize `version` em todo `package.json` (o `release-image.yml` recusa uma tag cujo `package.json` da raiz diga outra coisa) e no [`server.json`](../../server.json). PRs de bump puro de versão validam `server.json` + segredos sem reconstruir em dobro a imagem Docker nem os pacotes desktop nos 4 SOs (que são compilados uma única vez de forma hermética na tag `v*`). Adicione o rótulo `ci:full` apenas quando quiser forçar uma varredura completa da CI antes do merge ([CI](ci.md)). Só faça merge com a CI verde.
 3. Rode `pnpm check` nesse commit, em um checkout limpo (`pnpm install --frozen-lockfile`).
 4. Verifique a paridade de GPU em hardware real. Faça o build do renderizador WASM e do app antes (`pnpm --filter ./apps/web build:wasm` e depois `pnpm build`; sem eles a rodada falha) e então rode `pnpm test:gpu` em uma máquina com adaptador WebGPU de hardware e navegador com janela (a CI não tem nenhum dos dois). Nenhuma cena pode terminar como `gpu-divergent`. Veja como rodar e ler o relatório na [rodada de paridade de GPU](research/gpu-parity-2026-11-28/README.md).
 5. Rode `pnpm test:perf`. Nenhum orçamento com `enforce: true` pode falhar ([desempenho](desempenho.md)).
@@ -64,7 +64,7 @@ Para publicar uma tag cortada antes de o workflow existir (v0.1.0), rode manualm
 
 ### Pacotes desktop (prévia)
 
-O app desktop ([ADR 0017](adr/0017-app-desktop-tauri.md), aceito) é gerado pelo [`release-desktop.yml`](../../.github/workflows/release-desktop.yml). Esse workflow roda apenas no PR de versão (o que altera o `version` do `package.json` da raiz) e na tag enviada.
+O app desktop ([ADR 0017](adr/0017-app-desktop-tauri.md), aceito) é gerado pelo [`release-desktop.yml`](../../.github/workflows/release-desktop.yml). Esse workflow roda apenas na tag `v*` enviada (ou `workflow_dispatch` manual), construindo os pacotes nos 4 SOs uma única vez de forma hermética por lançamento; PRs que alteram `apps/desktop/src-tauri/` rodam o job rápido `Desktop shell` (`cargo fmt`, `cargo audit`, `clippy`, `cargo test`) em [`ci.yml`](../../.github/workflows/ci.yml).
 
 Ele gera pacotes com a versão do lançamento para três plataformas:
 

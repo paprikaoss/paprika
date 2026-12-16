@@ -150,6 +150,8 @@ describe("PAP-A-164 canvas micro-interactions", () => {
       </>,
     );
     const nw = container.querySelector('[data-handle="nw"]');
+    expect(nw?.className).toContain("bg-transparent");
+    expect(nw?.className).toContain("data-hot:bg-select-brand");
     expect(nw?.className).toContain("duration-(--motion-fast)");
     expect(nw?.className).toContain("data-hot:scale-125");
     expect(nw?.className).toContain("motion-reduce:transition-none");
@@ -164,6 +166,8 @@ describe("PAP-A-164 canvas micro-interactions", () => {
 
     rerender(<SelectionHandles hot="rotate" rotate={{ label: "Rotate" }} />);
     const knob = container.querySelector("[data-rotate-handle]");
+    expect(knob?.className).toContain("bg-transparent");
+    expect(knob?.className).toContain("data-hot:bg-select-brand");
     expect(knob?.className).toContain("data-hot:scale-115");
     expect(knob?.className).toContain("motion-reduce:transition-none");
     const arc = container.querySelector("[data-rotate-arc]");

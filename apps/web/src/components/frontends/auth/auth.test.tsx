@@ -187,17 +187,23 @@ describe("setup states", () => {
     expect(screen.getByText(/restart Paprika to start over/)).toBeInTheDocument();
   });
 
-  it("asks a remote browser to use the computer that runs Paprika", () => {
-    render(<SetupBusyScreen />);
+  it("asks a remote browser to use the computer that runs Paprika and links to localhost", () => {
+    render(<SetupBusyScreen localUrl="http://localhost:4777/" />);
     expect(screen.getByRole("heading", { name: "Set up on this computer" })).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Open in localhost" });
+    expect(link).toHaveAttribute("href", "http://localhost:4777/");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByText("http://localhost:4777/")).toBeInTheDocument();
     expect(screen.getByText("paprika setup-link")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy the command" })).toBeInTheDocument();
   });
 
   it("points a Docker install to the setup link command", async () => {
     const user = userEvent.setup();
-    render(<SetupBusyScreen docker />);
+    render(<SetupBusyScreen docker localUrl="http://localhost:4777/" />);
     expect(screen.getByRole("heading", { name: "Set up from the terminal" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open in localhost" })).not.toBeInTheDocument();
     expect(screen.getByText("docker compose exec paprika /app/paprika setup-link")).toBeInTheDocument();
     expect(screen.getByText(/works once, lasts 10 minutes/)).toBeInTheDocument();
     expect(screen.queryByText(/docker compose restart/)).not.toBeInTheDocument();

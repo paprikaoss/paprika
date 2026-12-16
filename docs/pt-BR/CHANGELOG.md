@@ -4,6 +4,10 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## Unreleased
+
+- **Armazenamento por cel no SQLite para traços de pintura em sprites (`sprite_cels`, migração 18)** (PAP-A-124): moveu os cels de `sprite_layer` da linha monolítica `nodes.data` para uma tabela dedicada `sprite_cels` (uma linha por `(doc_id, node_id, frame)`, migrando camadas existentes automaticamente e preservando exatamente o modelo em memória, no WebSocket e nos exports). Um traço de pintura agora grava apenas a única linha do cel alterado (~98 KB em vez de serializar e regravar a linha inteira de 2,4 MB da camada + WAL), reduzindo `spriteStrokeMs` no pior caso de 29,8 ms para 20,6 ms e promovendo o orçamento `<= 50 ms` para `enforce: true`.
+
 ## 1.5.1 - 2026-12-16
 
 - **Correção de cookies de login no Desktop para WebKitGTK e WKWebView** (#626): corrigido o loop infinito de login no app Desktop do Linux (WebKitGTK / `libsoup-3.0`) e evitada a mesma recusa no macOS (`WKWebView`), omitindo o atributo `Secure` nos cookies `paprika_session`, `paprika_setup`, `paprika_window` e `paprika_access` apenas em conexões loopback HTTP diretas (`127.0.0.1` / `::1` sem TLS e sem cabeçalhos de proxy), mantendo `HttpOnly`, `SameSite` e `Secure: true` em todo acesso remoto, atrás de proxy ou por TLS.

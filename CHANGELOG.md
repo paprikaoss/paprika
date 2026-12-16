@@ -4,6 +4,10 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- **Per-cel SQLite storage for sprite paint strokes (`sprite_cels`, migration 18)** (PAP-A-124): moved `sprite_layer` cels out of the monolithic `nodes.data` JSON row into a dedicated `sprite_cels` table (one row per `(doc_id, node_id, frame)`, migrating existing sprite layers automatically while preserving the exact in-memory, WebSocket, and exported document model). A paint stroke now writes only the single modified cel row (~98 KB instead of stringifying and rewriting a 2.4 MB layer row + WAL), cutting worst-case `spriteStrokeMs` from 29.8 ms to 20.6 ms and flipping the `<= 50 ms` budget to `enforce: true`.
+
 ## 1.5.1 - 2026-12-16
 
 - **Desktop login cookie fix for WebKitGTK and WKWebView** (#626): fixed an infinite login loop on Linux desktop (WebKitGTK / `libsoup-3.0`) and prevented the same rejection on macOS (`WKWebView`) by omitting the `Secure` attribute on `paprika_session`, `paprika_setup`, `paprika_window`, and `paprika_access` cookies only for direct plain-HTTP loopback connections (`127.0.0.1` / `::1` without TLS or proxy headers), while keeping `HttpOnly`, `SameSite`, and `Secure: true` on every remote, proxied, or TLS request.

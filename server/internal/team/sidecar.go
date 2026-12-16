@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -24,7 +25,16 @@ var ErrNoSidecar = errors.New("sidecar not found: build crates/sync (cargo build
 
 var ErrNoSidecarInImage = errors.New("paprika-sync not found next to paprika in the image (/app/paprika-sync is expected in both the default and the slim image): the image is broken or custom, rebuild it from the Dockerfile or set PAPRIKA_SYNC")
 
+var ErrNoSidecarInDesktop = errors.New("paprika-sync not found next to paprika in the desktop app: reinstall Paprika or set PAPRIKA_SYNC")
+
 const imageWebRoot = "/app/web"
+
+func binaryFileName() string {
+	if runtime.GOOS == "windows" {
+		return BinaryName + ".exe"
+	}
+	return BinaryName
+}
 
 func FindBinary() (string, error) {
 	if p := os.Getenv("PAPRIKA_SYNC"); p != "" {
@@ -34,7 +44,7 @@ func FindBinary() (string, error) {
 		return p, nil
 	}
 	if exe, err := os.Executable(); err == nil {
-		p := filepath.Join(filepath.Dir(exe), BinaryName)
+		p := filepath.Join(filepath.Dir(exe), binaryFileName())
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return p, nil
 		}
@@ -44,6 +54,9 @@ func FindBinary() (string, error) {
 	}
 	if os.Getenv("PAPRIKA_WEB_ROOT") == imageWebRoot {
 		return "", ErrNoSidecarInImage
+	}
+	if os.Getenv("PAPRIKA_INSTALL") == "desktop" {
+		return "", ErrNoSidecarInDesktop
 	}
 	return "", ErrNoSidecar
 }

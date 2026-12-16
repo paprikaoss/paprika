@@ -22,15 +22,22 @@ type Stdin = Arc<Mutex<Option<ChildStdin>>>;
 
 struct Server(Mutex<Option<(Child, Stdin)>>);
 
-fn sidecar_path() -> PathBuf {
+fn sidecar_filename(name: &str) -> String {
+    if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    }
+}
+
+fn sidecar_path_in(dir: &Path, name: &str) -> PathBuf {
+    dir.join(sidecar_filename(name))
+}
+
+fn sidecar_path(name: &str) -> PathBuf {
     let exe = std::env::current_exe().expect("current exe");
     let dir = exe.parent().expect("exe dir");
-    let name = if cfg!(windows) {
-        "paprika.exe"
-    } else {
-        "paprika"
-    };
-    dir.join(name)
+    sidecar_path_in(dir, name)
 }
 
 fn software_rendering() -> bool {
@@ -255,7 +262,7 @@ fn spawn_server(
         0
     };
     let db = data_dir.join("paprika.db");
-    let mut cmd = Command::new(sidecar_path());
+    let mut cmd = Command::new(sidecar_path("paprika"));
     cmd.arg("serve")
         .arg("--exit-on-stdin-close")
         .arg("--token-stdin")
@@ -272,6 +279,18 @@ fn spawn_server(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if std::env::var_os("PAPRIKA_RENDER").is_none() {
+        let render = sidecar_path("paprika-render");
+        if render.is_file() {
+            cmd.env("PAPRIKA_RENDER", &render);
+        }
+    }
+    if std::env::var_os("PAPRIKA_SYNC").is_none() {
+        let sync = sidecar_path("paprika-sync");
+        if sync.is_file() {
+            cmd.env("PAPRIKA_SYNC", &sync);
+        }
+    }
     if std::env::var_os("PAPRIKA_IMPORT_DIRS").is_none() {
         cmd.env("PAPRIKA_IMPORT_DIRS", &import_dir);
     }
@@ -475,5 +494,23 @@ mod tests {
             &Url::parse("http://127.0.0.1:9999/other").unwrap(),
             &allowed
         ));
+    }
+
+    #[test]
+    fn resolves_sibling_sidecars_in_exe_dir() {
+        let dir = Path::new("/opt/paprika");
+        let suffix = if cfg!(windows) { ".exe" } else { "" };
+        assert_eq!(
+            sidecar_path_in(dir, "paprika"),
+            dir.join(format!("paprika{suffix}"))
+        );
+        assert_eq!(
+            sidecar_path_in(dir, "paprika-render"),
+            dir.join(format!("paprika-render{suffix}"))
+        );
+        assert_eq!(
+            sidecar_path_in(dir, "paprika-sync"),
+            dir.join(format!("paprika-sync{suffix}"))
+        );
     }
 }

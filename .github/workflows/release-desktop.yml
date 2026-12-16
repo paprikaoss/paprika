@@ -94,7 +94,7 @@ jobs:
     if: needs.resolve.outputs.build == 'true'
     # The oldest Ubuntu the bundles support: they run only on a glibc at least as new as the builder's.
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       # On the release PR, the default pull_request checkout (no ref); on a tag, the tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -136,7 +136,7 @@ jobs:
           PAPRIKA_REQUIRE_WASM: "1"
         run: pnpm build
 
-      - name: Build the Go sidecar
+      - name: Build sidecars (paprika, paprika-render, paprika-sync)
         env:
           PAPRIKA_VERSION: ${{ needs.resolve.outputs.version }}
         run: node apps/desktop/scripts/prepare.mjs
@@ -167,8 +167,11 @@ jobs:
           url=$(cat "$data/mcp-url.txt")
           state=$(curl -sS "${url%/mcp}/api/auth/state" | jq -r .state)
           if [ "$state" != "setup" ]; then echo "::error::a fresh install reports '$state', expected the first setup"; cat "$RUNNER_TEMP/desktop.log"; exit 1; fi
-          got=$("$(dirname "$(command -v paprika-desktop)")/paprika" --version)
+          bin_dir="$(dirname "$(command -v paprika-desktop)")"
+          got=$("$bin_dir/paprika" --version)
           if [ "$got" != "$VERSION" ]; then echo "::error::the bundled server reports '$got', expected $VERSION"; cat "$RUNNER_TEMP/desktop.log"; exit 1; fi
+          "$bin_dir/paprika-render" --version | grep -q "^paprika-render "
+          "$bin_dir/paprika-sync" --version | grep -q "^paprika-sync "
           kill -9 "$shell"
           for _ in $(seq 1 20); do pgrep -x paprika > /dev/null || break; sleep 0.5; done
           if pgrep -x paprika > /dev/null; then echo "::error::the server outlived the shell"; exit 1; fi
@@ -253,7 +256,7 @@ jobs:
             triple: x86_64-apple-darwin
             runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -276,7 +279,7 @@ jobs:
           name: paprika-desktop-web
           path: apps/web/dist/client
 
-      - name: Build the Go sidecar
+      - name: Build sidecars (paprika, paprika-render, paprika-sync)
         env:
           PAPRIKA_VERSION: ${{ needs.resolve.outputs.version }}
           TAURI_TARGET_TRIPLE: ${{ matrix.triple }}
@@ -317,7 +320,7 @@ jobs:
           TRIPLE: ${{ matrix.triple }}
         run: |
           app=$(ls -d apps/desktop/src-tauri/target/"$TRIPLE"/release/bundle/macos/*.app)
-          codesign --verify --verbose "$app"
+          codesign --verify --deep --strict --verbose "$app"
           data="$HOME/Library/Application Support/org.paprikaspice.desktop"
           "$app/Contents/MacOS/paprika-desktop" > "$RUNNER_TEMP/desktop.log" 2>&1 &
           shell=$!
@@ -328,6 +331,8 @@ jobs:
           if [ "$state" != "setup" ]; then echo "::error::a fresh install reports '$state', expected the first setup"; cat "$RUNNER_TEMP/desktop.log"; exit 1; fi
           got=$("$app/Contents/MacOS/paprika" --version)
           if [ "$got" != "$VERSION" ]; then echo "::error::the bundled server reports '$got', expected $VERSION"; exit 1; fi
+          "$app/Contents/MacOS/paprika-render" --version | grep -q "^paprika-render "
+          "$app/Contents/MacOS/paprika-sync" --version | grep -q "^paprika-sync "
           kill -9 "$shell"
           for _ in $(seq 1 20); do pgrep -x paprika > /dev/null || break; sleep 0.5; done
           if pgrep -x paprika > /dev/null; then echo "::error::the server outlived the shell"; exit 1; fi
@@ -359,7 +364,7 @@ jobs:
     needs: [resolve, web]
     if: needs.resolve.outputs.build == 'true'
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -385,7 +390,7 @@ jobs:
           name: paprika-desktop-web
           path: apps/web/dist/client
 
-      - name: Build the Go sidecar
+      - name: Build sidecars (paprika, paprika-render, paprika-sync)
         env:
           PAPRIKA_VERSION: ${{ needs.resolve.outputs.version }}
           TAURI_TARGET_TRIPLE: x86_64-pc-windows-msvc
@@ -420,6 +425,8 @@ jobs:
           if [ "$state" != "setup" ]; then echo "::error::a fresh install reports '$state', expected the first setup"; cat "$RUNNER_TEMP/desktop.log"; exit 1; fi
           got=$("$dir/paprika.exe" --version | tr -d '\r')
           if [ "$got" != "$VERSION" ]; then echo "::error::the bundled server reports '$got', expected $VERSION"; exit 1; fi
+          "$dir/paprika-render.exe" --version | tr -d '\r' | grep -q "^paprika-render "
+          "$dir/paprika-sync.exe" --version | tr -d '\r' | grep -q "^paprika-sync "
           taskkill //F //IM paprika-desktop.exe
           for _ in $(seq 1 20); do tasklist //FI "IMAGENAME eq paprika.exe" | grep -qi paprika.exe || break; sleep 0.5; done
           if tasklist //FI "IMAGENAME eq paprika.exe" | grep -qi paprika.exe; then echo "::error::the server outlived the shell"; exit 1; fi

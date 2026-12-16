@@ -3,15 +3,19 @@ package render
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image/png"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/paprikaoss/paprika/server/internal/render/renderv1"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 )
 
@@ -23,7 +27,7 @@ func binary(t *testing.T) string {
 		return p
 	}
 	_, file, _, _ := runtime.Caller(0)
-	p := filepath.Join(filepath.Dir(file), "../../../crates/render/target/release", BinaryName)
+	p := filepath.Join(filepath.Dir(file), "../../../crates/render/target/release", binaryFileName())
 	if _, err := os.Stat(p); err != nil {
 		t.Skip("paprika-render not built: cargo build --release --features server in crates/render, or set PAPRIKA_RENDER")
 	}
@@ -203,5 +207,69 @@ func TestLoadsMissingFontsAndRetries(t *testing.T) {
 	req.Fonts = []string{"unknown"}
 	if _, err := c.Render(context.Background(), req); err == nil || MissingFonts(err) != nil && false {
 		t.Fatal("an unknown font should fail")
+	}
+}
+
+func TestRendersPNGOverTCPWithTokenAuth(t *testing.T) {
+	c := New(binary(t))
+	c.useTCP = true
+	defer c.Close()
+
+	res, err := c.Render(context.Background(), request(renderv1.Format_FORMAT_PNG))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(res.GetData()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, g, b, a := img.At(20, 30).RGBA(); r>>8 != 255 || g != 0 || b != 0 || a>>8 != 255 {
+		t.Fatalf("inside the rect: %d %d %d %d", r>>8, g>>8, b>>8, a>>8)
+	}
+
+	c.mu.Lock()
+	p := c.proc
+	c.mu.Unlock()
+	if p == nil || p.addr == "" {
+		t.Fatal("expected running TCP sidecar with bound address")
+	}
+
+	// An unauthenticated caller to the same loopback port must be rejected.
+	unauthConn, err := grpc.NewClient("passthrough:///"+p.addr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = unauthConn.Close() }()
+	unauthClient := renderv1.NewRenderServiceClient(unauthConn)
+	if _, err := unauthClient.Render(context.Background(), request(renderv1.Format_FORMAT_PNG)); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("unauthenticated Render got %v, want Unauthenticated", err)
+	}
+
+	// Closing stdin must stop the TCP sidecar promptly.
+	start := time.Now()
+	c.Close()
+	select {
+	case <-p.done:
+	default:
+		t.Fatal("TCP sidecar still running after Close")
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("Close waited %s: TCP sidecar did not exit on stdin EOF", time.Since(start))
+	}
+}
+
+func TestFindBinaryDesktopHint(t *testing.T) {
+	t.Setenv("PAPRIKA_RENDER", "")
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("PAPRIKA_INSTALL", "desktop")
+
+	_, err := FindBinary()
+	if !errors.Is(err, ErrNoBinaryInDesktop) {
+		t.Fatalf("desktop FindBinary() = %v, want ErrNoBinaryInDesktop", err)
+	}
+	if strings.Contains(err.Error(), "cargo") {
+		t.Fatalf("desktop error should not mention cargo: %q", err.Error())
 	}
 }

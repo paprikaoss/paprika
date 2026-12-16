@@ -1,13 +1,14 @@
 import { collectPageFlowLinks, collectPageRootFrames } from "@paprika/core";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectAgentDialog } from "@/components/frontends/connect-agent";
 import { EditorHeader, type EditorHeaderCrumb } from "@/components/frontends/editor-header";
 import { resolvePageId } from "@/adapters/pages";
 import { useLive } from "@/data/live";
 import { authStateQuery, mcpEndpoint } from "@/data/queries/auth";
+import { useVersion } from "@/data/queries/version";
 import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 import { useThemePreference } from "@/lib/use-theme-preference";
 import { useAssignPresenceTones } from "../collab";
@@ -71,6 +72,17 @@ export function Header() {
   const isLibrary = library !== null;
   const [theme, setTheme] = useThemePreference();
   const [singleKeyShortcuts, setSingleKeyShortcuts] = useSingleKeyShortcuts();
+  const version = useVersion();
+  const isDesktop = version.data?.install === "desktop";
+  useEffect(() => {
+    const onDesktopAction = (event: Event) => {
+      const action = (event as CustomEvent<{ action?: string }>).detail?.action;
+      if (action === "connect-agent") onOpenConnectAgent();
+    };
+    window.addEventListener("paprika:desktop-action", onDesktopAction);
+    return () => window.removeEventListener("paprika:desktop-action", onDesktopAction);
+  }, [onOpenConnectAgent]);
+
   useAssignPresenceTones();
 
   const path = useMemo<EditorHeaderCrumb[]>(() => {
@@ -131,6 +143,7 @@ export function Header() {
         onOpenChange={onConnectAgentOpenChange}
         mcpUrl={mcpUrl}
         authRequired={authRequired}
+        desktop={isDesktop}
         onOpenAgentTokens={ownerSignedIn ? onOpenAgentTokens : undefined}
       />
     </>

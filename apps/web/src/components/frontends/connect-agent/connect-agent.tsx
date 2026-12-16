@@ -12,11 +12,22 @@ import { connectAgentClients, type ConnectAgentClient, type ConnectAgentDialogPr
 
 const isClient = (value: string): value is ConnectAgentClient => (connectAgentClients as readonly string[]).includes(value);
 
+function isAlternateDesktopPort(mcpUrl: string, desktop: boolean): boolean {
+  if (!desktop) return false;
+  try {
+    const parsed = new URL(mcpUrl);
+    return parsed.port !== "" && parsed.port !== "4777";
+  } catch {
+    return false;
+  }
+}
+
 export function ConnectAgentDialog({
   open,
   onOpenChange,
   mcpUrl,
   authRequired = false,
+  desktop = false,
   onOpenAgentTokens,
   defaultClient = "claudeCode",
   copy = copyText,
@@ -26,6 +37,7 @@ export function ConnectAgentDialog({
   const [client, setClient] = useState<ConnectAgentClient>(defaultClient);
   const [transport, setTransport] = useState<ConnectAgentTransport>("http");
   const [copied, setCopied] = useState<"url" | "config" | null>(null);
+  const altPort = isAlternateDesktopPort(mcpUrl, desktop);
 
   const snippet = buildAgentSnippet(client, mcpUrl, authRequired, transport);
   const hintKey = hintKeyFor(client, authRequired, transport);
@@ -68,6 +80,12 @@ export function ConnectAgentDialog({
           </Button>
         </div>
       </div>
+
+      {altPort ? (
+        <NoticeCard variant="band" status="warning" title={t("frontends.connectAgent.desktopAltPortTitle")}>
+          {t("frontends.connectAgent.desktopAltPortText")}
+        </NoticeCard>
+      ) : null}
 
       {authRequired ? (
         <NoticeCard

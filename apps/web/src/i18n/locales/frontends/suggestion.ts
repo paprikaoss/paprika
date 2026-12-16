@@ -14,7 +14,7 @@ export const suggestionEn = {
   include: "Include version and environment",
   nothing: "Nothing but what you write. You can paste the version later on GitHub.",
   env: { version: "Version", install: "Install", browser: "Browser", system: "System", language: "Language" },
-  install: { compose: "Docker Compose", image: "Docker image", source: "Source" },
+  install: { desktop: "Desktop app", compose: "Docker Compose", image: "Docker image", source: "Source" },
   private: "Paprika sends nothing. The button opens GitHub in a new tab; you review and publish with your own account.",
   public: "The issue is public. Do not paste client names, keys or private files; describe the steps on GitHub.",
 };
@@ -35,7 +35,7 @@ export const suggestionPtBR = {
   include: "Incluir versão e ambiente",
   nothing: "Nada além do que você escrever. Você pode colar a versão depois no GitHub.",
   env: { version: "Versão", install: "Instalação", browser: "Navegador", system: "Sistema", language: "Idioma" },
-  install: { compose: "Docker Compose", image: "Imagem Docker", source: "Código-fonte" },
+  install: { desktop: "App Desktop", compose: "Docker Compose", image: "Imagem Docker", source: "Código-fonte" },
   private: "O Paprika não envia nada. O botão abre o GitHub numa aba nova; você revisa e publica com a sua conta.",
   public: "O issue é público. Não cole nomes de clientes, chaves ou arquivos privados; descreva os passos no GitHub.",
 };

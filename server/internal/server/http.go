@@ -572,6 +572,11 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 	if updates == nil {
 		updates = NewUpdateChecker(store.DB(), Version)
 	}
+	if updates.DataDir == "" {
+		if p := store.Path(); p != "" && p != ":memory:" && !strings.HasPrefix(p, "file:") {
+			updates.DataDir = filepath.Dir(p)
+		}
+	}
 	if updates.Log == nil {
 		updates.Log = logf
 	}
@@ -609,16 +614,70 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		}
 		send(c.Writer, 200, updates.Status(), "")
 	})
+	engine.Any("/api/version/channel", func(c *gin.Context) {
+		if c.Request.Method != http.MethodPut {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		body, ok := parseJSON(c, z.Object(z.Field{Name: "channel", Schema: z.String()}))
+		if !ok {
+			return
+		}
+		if err := updates.SetChannel(body.Str("channel")); err != nil {
+			send(c.Writer, 400, errBody(err.Error()), "")
+			return
+		}
+		send(c.Writer, 200, updates.Status(), "")
+	})
+	engine.Any("/api/version/rollback", func(c *gin.Context) {
+		if c.Request.Method != http.MethodDelete {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		if err := updates.DismissRollback(); err != nil {
+			send(c.Writer, 500, errBody(err.Error()), "")
+			return
+		}
+		send(c.Writer, 200, updates.Status(), "")
+	})
 	engine.Any("/api/backup/status", func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet {
 			send(c.Writer, 405, errBody("method not allowed"), "")
 			return
 		}
+		rollbackFile := ""
+		if rb := updates.Rollback(); rb != nil {
+			rollbackFile = rb.BackupFile
+		}
+		versioned := ListVersionedBackups(store.Path(), rollbackFile)
 		if opts.Backup == nil {
-			send(c.Writer, 200, jsonv.NewObject("configured", false), "")
+			send(c.Writer, 200, withVersionedBackups(jsonv.NewObject("configured", false), versioned), "")
 			return
 		}
-		send(c.Writer, 200, opts.Backup.BackupStatus(), "")
+		send(c.Writer, 200, withVersionedBackups(opts.Backup.BackupStatus(), versioned), "")
+	})
+	engine.Any("/api/backup/pre-update", func(c *gin.Context) {
+		if c.Request.Method != http.MethodPost {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		body, ok := parseJSON(c, z.Object(
+			z.Field{Name: "fromVersion", Schema: z.Optional(z.String())},
+			z.Field{Name: "toVersion", Schema: z.String()},
+		))
+		if !ok {
+			return
+		}
+		fromVer := body.Str("fromVersion")
+		if fromVer == "" {
+			fromVer = updates.Current
+		}
+		entry, err := CreatePreUpdateBackup(c.Request.Context(), store.DB(), store.Path(), fromVer, body.Str("toVersion"))
+		if err != nil {
+			send(c.Writer, 400, errBody(err.Error()), "")
+			return
+		}
+		send(c.Writer, 201, entry, "")
 	})
 	engine.Any("/api/backup/run", func(c *gin.Context) {
 		if c.Request.Method != http.MethodPost {

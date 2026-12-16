@@ -51,6 +51,16 @@ export type TeamSummary = {
   agentCap: "editor" | "commenter" | "viewer" | null;
 };
 
+export type VersionedBackupEntry = {
+  file: string;
+  fromVersion: string;
+  toVersion: string;
+  kind: "pre-update" | "migration";
+  createdAt: string;
+  sizeBytes: number;
+  usedForRollback?: boolean;
+};
+
 /** `GET /api/backup/status`; `configured: false` without `serve --backup-to`. */
 export type BackupStatus = {
   configured: boolean;
@@ -60,6 +70,7 @@ export type BackupStatus = {
   running: boolean;
   next?: string;
   last?: { at: string; ok: boolean; file?: string; size?: number; error?: string };
+  versioned?: VersionedBackupEntry[];
 };
 
 /** `plainCopy`: the file name of the plain copy the migration left next to the database. */
@@ -114,6 +125,8 @@ export type SettingsProps = {
   onBackupNow: () => Promise<Outcome>;
   /** Where the backup docs live, for "How to set it up". */
   backupDocsUrl: string;
+  /** Desktop-only callback to open the local backups/data directory in the OS file manager. */
+  onOpenBackupsFolder?: () => void;
   /** Settings > Community; `undefined` while loading. Each feature appears only when given. */
   community?: { explore?: CommunityFeatureSummary; federation?: CommunityFeatureSummary };
   /** Opens the consent screen of a feature. */

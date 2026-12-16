@@ -384,6 +384,47 @@ describe("Settings", () => {
     expect(await screen.findByText("busy")).toBeInTheDocument();
   });
 
+  it("lists versioned update and migration backups with rollback status and desktop folder action", async () => {
+    const user = userEvent.setup();
+    const onOpenBackupsFolder = vi.fn();
+    setup({
+      section: "backups",
+      backup: {
+        configured: false,
+        running: false,
+        versioned: [
+          {
+            file: "paprika.db.pre-update-v1.4.0-to-v1.5.0.20261216T110500Z.bak",
+            fromVersion: "1.4.0",
+            toVersion: "1.5.0",
+            kind: "pre-update",
+            createdAt: "2026-12-16T11:05:00Z",
+            sizeBytes: 4_200_000,
+            usedForRollback: true,
+          },
+          {
+            file: "paprika.db.v16-to-v17.20261215T174200Z.bak",
+            fromVersion: "v16",
+            toVersion: "v17",
+            kind: "migration",
+            createdAt: "2026-12-15T17:42:00Z",
+            sizeBytes: 3_900_000,
+          },
+        ],
+      },
+      onOpenBackupsFolder,
+    });
+
+    expect(screen.getByText("Versioned update backups")).toBeInTheDocument();
+    expect(screen.getByText("2 snapshots")).toBeInTheDocument();
+    expect(screen.getByText("1.4.0 → 1.5.0")).toBeInTheDocument();
+    expect(screen.getByText("Used in rollback")).toBeInTheDocument();
+    expect(screen.getByText("Restorable")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Open backups folder" }));
+    expect(onOpenBackupsFolder).toHaveBeenCalledTimes(1);
+  });
+
   it("shows Community: who turned federation on, and turning it on or off", async () => {
     const user = userEvent.setup();
     const props = setup({

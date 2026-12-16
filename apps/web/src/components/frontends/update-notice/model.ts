@@ -6,6 +6,8 @@ export const manualTabs = ["compose", "image", "source"] as const satisfies read
 
 export function updateCommands(install: UpdateInstall, latest: string): string[] {
   switch (install) {
+    case "desktop":
+      return [];
     case "compose":
       return ["cd paprika", "git pull", "docker compose up -d --build"];
     case "image":

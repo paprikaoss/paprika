@@ -1,6 +1,6 @@
 export type SuggestionKind = "idea" | "bug";
 
-export type SuggestionInstall = "compose" | "image" | "source";
+export type SuggestionInstall = "desktop" | "compose" | "image" | "source";
 
 /** What may go with the issue. Every piece is optional; none of them names a workspace, a path, a key or a person. */
 export type SuggestionEnvironment = {

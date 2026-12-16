@@ -16,7 +16,7 @@ import { useLiveClient, type LiveClient } from "@/data/live";
 import { useLibraries, useLibraryActions } from "@/data/queries/libraries";
 import { openWorkspace, useWorkspaceActions, useWorkspaces, useWorkspacesFollow, type PreviewShape } from "@/data/queries/workspaces";
 import { useVersion, useVersionActions } from "@/data/queries/version";
-import { mcpEndpoint, useAuthState } from "@/data/queries/auth";
+import { mcpEndpoint, useAuthState, useBackupActions } from "@/data/queries/auth";
 import { paprikaRepository } from "@/lib/issue-url";
 import { usePersistedState } from "@/lib/use-persisted-state";
 import { agentParts } from "@/lib/user-agent";
@@ -173,6 +173,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
   const onSubmitProject = useCallback((name: string) => actions.createFolder(name), [actions]);
   const versionQuery = useVersion();
   const versionActions = useVersionActions();
+  const backupActions = useBackupActions();
   const versionInfo = useMemo(() => toVersionInfo(versionQuery.data), [versionQuery.data]);
   const [skipped, setSkipped] = usePersistedState("update.skipped", "", skipCodec);
   const newVersion = shownUpdate(versionInfo, skipped);
@@ -193,6 +194,23 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
   const onConnectAgentChange = useCallback((open: boolean) => {
     if (!open) setVersionDialog((current) => (current === "connectAgent" ? null : current));
   }, []);
+  const onPrepareDesktopUpdate = useCallback(
+    async (targetVersion: string) => {
+      await backupActions.createPreUpdate(targetVersion, versionInfo?.version);
+    },
+    [backupActions, versionInfo?.version],
+  );
+  useEffect(() => {
+    const onDesktopAction = (event: Event) => {
+      const action = (event as CustomEvent<{ action?: string }>).detail?.action;
+      if (action === "about") setVersionDialog("about");
+      else if (action === "updates") {
+        setVersionDialog(versionInfo?.updateAvailable && versionInfo.latest ? "update" : "about");
+      } else if (action === "connect-agent") setVersionDialog("connectAgent");
+    };
+    window.addEventListener("paprika:desktop-action", onDesktopAction);
+    return () => window.removeEventListener("paprika:desktop-action", onDesktopAction);
+  }, [versionInfo?.latest, versionInfo?.updateAvailable]);
   const mcpUrl = useMemo(() => mcpEndpoint(), []);
   const language = i18n.resolvedLanguage ?? "en";
   const auth = useAuthState();
@@ -321,15 +339,34 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
         <OverviewNotice />
       </RegionProfiler>
       {versionInfo ? (
-        <AboutDialog open={versionDialog === "about"} onOpenChange={onAboutChange} info={versionInfo} onEnabledChange={versionActions.setEnabled} onCheckNow={versionActions.checkNow} onOpenSuggestion={onOpenSuggestion} />
+        <AboutDialog
+          open={versionDialog === "about"}
+          onOpenChange={onAboutChange}
+          info={versionInfo}
+          onEnabledChange={versionActions.setEnabled}
+          onCheckNow={versionActions.checkNow}
+          onChannelChange={versionInfo.install === "desktop" ? versionActions.setChannel : undefined}
+          onDismissRollback={versionInfo.rollback ? versionActions.dismissRollback : undefined}
+          onOpenUpdate={versionInfo.install === "desktop" && versionInfo.updateAvailable ? onOpenNewVersion : undefined}
+          onOpenSuggestion={onOpenSuggestion}
+        />
       ) : null}
-      {versionInfo?.latest ? <UpdateDialog open={versionDialog === "update"} onOpenChange={onUpdateChange} info={versionInfo} onSkip={setSkipped} /> : null}
+      {versionInfo?.latest ? (
+        <UpdateDialog
+          open={versionDialog === "update"}
+          onOpenChange={onUpdateChange}
+          info={versionInfo}
+          onSkip={setSkipped}
+          onPrepareDesktopUpdate={versionInfo.install === "desktop" ? onPrepareDesktopUpdate : undefined}
+        />
+      ) : null}
       <SuggestionDialog open={versionDialog === "suggest"} onOpenChange={onSuggestionChange} repository={paprikaRepository} environment={suggestionEnvironment} />
       <ConnectAgentDialog
         open={versionDialog === "connectAgent"}
         onOpenChange={onConnectAgentChange}
         mcpUrl={mcpUrl}
         authRequired={auth.data?.login === true}
+        desktop={versionInfo?.install === "desktop"}
         onOpenAgentTokens={owner ? onOpenAgentTokens : undefined}
       />
       {consenting && communityQuery.data ? (

@@ -24,4 +24,14 @@ func TestFindBinaryMissingSidecar(t *testing.T) {
 	if !strings.Contains(msg, "/app/paprika-sync is expected") || !strings.Contains(msg, "broken or custom") || strings.Contains(msg, "cargo") || strings.Contains(msg, "no team mode") {
 		t.Fatalf("message = %q: it must say the sidecar is expected in the image, not claim a no-team-mode image and not send the user to cargo", err)
 	}
+
+	t.Setenv("PAPRIKA_WEB_ROOT", "")
+	t.Setenv("PAPRIKA_INSTALL", "desktop")
+	_, err = FindBinary()
+	if !errors.Is(err, ErrNoSidecarInDesktop) {
+		t.Fatalf("in the desktop app, FindBinary() = %v, want ErrNoSidecarInDesktop", err)
+	}
+	if strings.Contains(err.Error(), "cargo") {
+		t.Fatalf("desktop message = %q: must not send desktop users to cargo", err)
+	}
 }

@@ -677,7 +677,7 @@ Do spike em [app desktop com Tauri](research/desktop-tauri.md) (PR #412): protó
 | Ticket | Capacidade | Paprika hoje | Status | Pri. |
 |---|---|---|---|---|
 | PAP-A-135 | Decidir o ADR 0017 (casca Tauri + `paprika` como sidecar) | Proposto em 2026-12-03, aceito pelo mantenedor em 2026-12-05 junto com o PAP-A-189 | ✅ | P3 |
-| PAP-A-136 | Empacotar `paprika-render` e `paprika-sync` como sidecars | F3: sem o `paprika-render`, screenshots e exports falham no app | ⬜ | P3 |
+| PAP-A-136 | Empacotar `paprika-render` e `paprika-sync` como sidecars | Feito (2026-12-15): `apps/desktop/scripts/prepare.mjs` compila e prepara `paprika`, `paprika-render` e `paprika-sync` como `externalBin` do Tauri; `apps/desktop/src-tauri/src/main.rs` aponta `PAPRIKA_RENDER`/`PAPRIKA_SYNC` para os binários empacotados; `server/internal/render` e `server/internal/team` resolvem `.exe` no Windows com mensagens específicas para o desktop; `paprika-render` suporta `--tcp 127.0.0.1:0 --token-stdin` autenticado em loopback no Windows além do socket Unix no Linux/macOS; `release-desktop.yml` valida os três sidecars no Linux, macOS e Windows | ✅ | P3 |
 | PAP-A-137 | `install = desktop` no aviso de versão, depois `tauri-plugin-updater` | F5: manifestos estável e beta no site, rollout gradual; a checagem opt-in do servidor continua sendo a única fonte | ⬜ | P3 |
 | PAP-A-138 | Telas do desktop, desenhadas antes | F4: splash, "Conectar um agente" com a URL real do MCP, menu do desktop, sobre/atualizar, página de download no site; desenhado no Paprika antes do código | ⬜ | P3 |
 | PAP-A-139 | Reproduzir o F1 num Linux com GPU e reportar ao WebKit | Tirar a checagem de software da casca se o `auto` for seguro lá | ⬜ | P3 |

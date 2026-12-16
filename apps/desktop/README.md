@@ -19,7 +19,7 @@ pnpm dlx @tauri-apps/cli@2.13.0 build --bundles deb,appimage
 
 On macOS and Windows the same steps work with `--bundles app,dmg` or `--bundles nsis` (and `--target <triple>` plus `TAURI_TARGET_TRIPLE` for another architecture); the release passes `mainBinaryName: "paprika-desktop"` so the app's binary never collides with the `paprika` sidecar on a case-insensitive disk. Those builds are not signed yet (PAP-A-141).
 
-`GO` and `RUSTC` override the tools `prepare.mjs` runs. The bundles land in `src-tauri/target/release/bundle/`. `pnpm dlx @tauri-apps/cli@2.13.0 dev` runs it without bundling.
+`GO`, `RUSTC` and `CARGO` override the tools `prepare.mjs` runs. `prepare.mjs` builds all three sidecars (`paprika`, `paprika-render`, `paprika-sync`) into `src-tauri/binaries/`. The bundles land in `src-tauri/target/release/bundle/`. `pnpm dlx @tauri-apps/cli@2.13.0 dev` runs it without bundling.
 
 ## Runtime
 
@@ -34,4 +34,6 @@ On macOS and Windows the same steps work with `--bundles app,dmg` or `--bundles 
 - Remember on this computer (PAP-A-189): off by default. When it is on, the vault key lives in the OS keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux) under `org.paprikaspice.desktop` / `vault-key`. The server asks the shell to store or delete it on its stdout (`paprika-desktop/1 {…}` lines) and the shell answers on stdin; the key never goes to disk, the logs or the web page. A remembered key that no longer opens the keystore is deleted and the window asks for the password. On Linux without a Secret Service the option is shown disabled.
 - On Linux without a DRM render node (or with `LIBGL_ALWAYS_SOFTWARE=1`) the window opens with `?transition=simple`, the open transition without View Transitions (F1 in the spike).
 
-Known gaps (F3–F5 in the spike): no `paprika-render` bundled, no updater, no UI for the MCP URL.
+- Bundled sidecars (PAP-A-136): `paprika-render` (screenshots and raster/PDF exports, over Unix socket on Linux/macOS and authenticated loopback TCP on Windows) and `paprika-sync` (team mode and Explore P2P sync) ship alongside `paprika` and are wired automatically unless overridden via `PAPRIKA_RENDER` or `PAPRIKA_SYNC`.
+
+Known gaps (F4–F5 in the spike): no updater, no dedicated desktop UI for the MCP URL.

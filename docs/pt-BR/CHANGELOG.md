@@ -4,6 +4,8 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## Unreleased
+
 ## 1.5.0 - 2026-12-16
 
 - **Suítes Playwright WebKit (paridade, E2E e perf) e benchmark de desempenho do app Desktop (`apps/desktop/scripts/perf.mjs`)** (PAP-A-140): adicionados `packages/e2e/test/browser.ts` (`PAPRIKA_BROWSER=webkit`) e `packages/e2e/vitest.webkit.config.ts` com `pnpm test:parity:webkit`, `pnpm test:e2e:webkit` e `pnpm test:perf:webkit` (orçamentos report-only do canvas no pior caso em WebKit); instrumentação opt-in `PAPRIKA_DESKTOP_TIMINGS=1` em `apps/desktop/src-tauri/src/main.rs`; e `apps/desktop/scripts/perf.mjs` (`pnpm desktop:perf`) medindo início frio, RSS da árvore de processos, encerramento limpo (repouso e em andamento com checagem do WAL) e tamanho dos pacotes.

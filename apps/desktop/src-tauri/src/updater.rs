@@ -110,7 +110,7 @@ pub fn rollout_eligible(install_id: &str, target_version: &str, rollout_percent:
     for b in install_id
         .as_bytes()
         .iter()
-        .chain([b':'].iter())
+        .chain(b":".iter())
         .chain(target_version.as_bytes().iter())
     {
         hash ^= u64::from(*b);

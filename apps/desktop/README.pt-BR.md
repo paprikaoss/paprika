@@ -6,7 +6,7 @@ Um shell Tauri 2 que inicia o servidor Go `paprika` como sidecar e abre o app we
 
 ## Build (Linux)
 
-O empacotamento local é como o app é testado entre releases: `pnpm desktop:package` na raiz do repositório roda os passos abaixo. A CI só o monta num release (`.github/workflows/release-desktop.yml`: o PR de versão e a tag).
+O empacotamento local é como o app é testado entre releases: `pnpm desktop:package` na raiz do repositório roda os passos abaixo. PRs que alteram `apps/desktop/src-tauri/` rodam o job rápido `Desktop shell` (`cargo fmt`, `cargo audit`, `clippy`, `cargo test`) em `ci.yml`, enquanto os pacotes completos dos 4 SOs são montados uma única vez na tag de release (`.github/workflows/release-desktop.yml`).
 
 Precisa de Go, Rust e dos headers do WebKitGTK (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libssl-dev`).
 

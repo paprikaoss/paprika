@@ -121,9 +121,10 @@ func (b *browser) do(method, path string, body any) reply {
 	}
 	defer res.Body.Close()
 	data, _ := io.ReadAll(res.Body)
+	wantSecure := req.TLS != nil || proxiedRequest(req) || strings.EqualFold(strings.TrimSpace(req.Header.Get("X-Forwarded-Proto")), "https")
 	for _, c := range res.Cookies() {
-		if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode && c.Name != AccessCookie {
-			b.t.Errorf("cookie %s lacks HttpOnly, Secure or SameSite=Strict", c.Name)
+		if !c.HttpOnly || c.Secure != wantSecure || c.SameSite != http.SameSiteStrictMode && c.Name != AccessCookie {
+			b.t.Errorf("cookie %s: httpOnly=%v secure=%v (want %v) sameSite=%v", c.Name, c.HttpOnly, c.Secure, wantSecure, c.SameSite)
 		}
 		if c.MaxAge < 0 {
 			delete(b.cookies, c.Name)

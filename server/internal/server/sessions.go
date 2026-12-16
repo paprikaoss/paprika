@@ -113,7 +113,7 @@ func (l *login) handleEndSession(c *gin.Context) {
 	}
 	l.closeSessionWS(endedKey)
 	if wasCurrent {
-		clearCookie(c.Writer, SessionCookie)
+		clearCookie(c.Writer, c.Request, SessionCookie)
 	}
 	l.logf("login: sessão encerrada pelo dono (de " + remoteHost(c.Request) + ")")
 	send(c.Writer, http.StatusOK, jsonv.NewObject("ok", true, "current", wasCurrent), "")

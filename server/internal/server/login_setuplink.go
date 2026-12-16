@@ -72,7 +72,7 @@ func (l *login) setupLinkVisit(w http.ResponseWriter, r *http.Request) bool {
 		l.link = nil
 		value := randomToken()
 		l.claim = &setupClaim{owner: hashOf(value), from: remoteHost(r), at: l.now()}
-		setCookie(w, SetupCookie, value, int(setupWindow/time.Second))
+		setCookie(w, r, SetupCookie, value, int(setupWindow/time.Second))
 		l.logf("login: primeira configuração reservada pelo link para o navegador em " + l.claim.from + " (vale " + setupWindow.String() + ")")
 	}
 	l.mu.Unlock()

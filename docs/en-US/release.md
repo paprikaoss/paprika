@@ -21,7 +21,7 @@ Versions follow [Semantic Versioning](https://semver.org). Git tags use the `v<v
 Run the full checklist on the commit you plan to tag. If any step fails, fix it before continuing.
 
 1. Confirm the release gate is closed. Every backlog item ordered before the release must be done (for 1.0.0, see the [1.0 gate](backlog.md#priority-order-10-gate-2026-12-09); for v0.1.0 it was the [v0.1.0 gate](backlog.md#priority-order-reconciled-2026-11-28)).
-2. Open a single release PR that moves the **Unreleased** section of `CHANGELOG.md` (and [its pt-BR copy](../pt-BR/CHANGELOG.md)) to `## <version> - <date>`, and updates `version` in every `package.json` (`release-image.yml` refuses a tag whose root `package.json` does not match) and [`server.json`](../../server.json). Add the `ci:full` label before the last push so CI runs every job instead of only the ones selected by the change ([CI](ci.md)). Merge only when CI is green.
+2. Open a single release PR that moves the **Unreleased** section of `CHANGELOG.md` (and [its pt-BR copy](../pt-BR/CHANGELOG.md)) to `## <version> - <date>`, and updates `version` in every `package.json` (`release-image.yml` refuses a tag whose root `package.json` does not match) and [`server.json`](../../server.json). Pure version-bump release PRs validate `server.json` + secrets cleanly without rebuilding the Docker image or 4-OS desktop bundles twice (those build once hermetically on the pushed `v*` tag). Add the `ci:full` label only when you explicitly want a full CI sweep before merging ([CI](ci.md)). Merge only when CI is green.
 3. Run `pnpm check` on that commit in a clean checkout (`pnpm install --frozen-lockfile`).
 4. Verify GPU parity on real hardware. Build the WASM renderer and the app first (`pnpm --filter ./apps/web build:wasm`, then `pnpm build`; the run fails without them), then run `pnpm test:gpu` on a machine with a hardware WebGPU adapter and a headed browser (CI has neither). No scene may end as `gpu-divergent`. See [GPU parity run](research/gpu-parity-2026-11-28/README.md) for how to run it and read the report.
 5. Run `pnpm test:perf`. No budget with `enforce: true` may fail ([performance](performance.md)).
@@ -64,7 +64,7 @@ To publish a tag cut before the workflow existed (v0.1.0), run it manually in Gi
 
 ### Desktop packages (preview)
 
-The desktop app ([ADR 0017](adr/0017-desktop-app-tauri.md), accepted) is built by [`release-desktop.yml`](../../.github/workflows/release-desktop.yml). That workflow runs only on the release PR (the PR that changes the root `package.json` version) and on the pushed tag.
+The desktop app ([ADR 0017](adr/0017-desktop-app-tauri.md), accepted) is built by [`release-desktop.yml`](../../.github/workflows/release-desktop.yml). That workflow runs only on the pushed `v*` tag (or manual `workflow_dispatch`) so the 4-OS bundles are built once hermetically per release; PRs touching `apps/desktop/src-tauri/` run the fast `Desktop shell` check (`cargo fmt`, `cargo audit`, `clippy`, `cargo test`) in [`ci.yml`](../../.github/workflows/ci.yml).
 
 It produces versioned packages for three platforms:
 

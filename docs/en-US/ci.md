@@ -30,7 +30,7 @@ PR CI lives in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), alo
 
 ### Full runs and docs-only PRs
 
-Changes to `.github/workflows/`, `.github/scripts/`, `.github/codeql/`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, or `tsconfig.base.json` trigger every job. Adding the `ci:full` label triggers a full run on the next push to the PR. Docs-only PRs run only Plan and CI OK.
+Changes to `.github/workflows/`, `.github/scripts/`, `.github/codeql/`, `package.json` (except pure `"version"` bumps on release PRs), `pnpm-lock.yaml`, `pnpm-workspace.yaml`, or `tsconfig.base.json` trigger every job. Changes to `apps/desktop/src-tauri/` run the fast `Desktop shell` check (`cargo fmt`, `cargo audit`, `clippy`, `cargo test`) and Rust CodeQL without running the 4-OS release bundler. Adding the `ci:full` label triggers a full run on the next push to the PR. Docs-only and pure version-bump release PRs run only Plan (including `server-json.test.mjs`), Secret leak scan, and CI OK.
 
 ### Go version in CI
 
@@ -99,9 +99,9 @@ These workflows run outside PR gating for post-merge checks, deployments, caches
 | [`scorecard.yml`](../../.github/workflows/scorecard.yml) | Every push to `main`, branch protection changes, weekly (Monday 06:23 UTC), or manually on `main` | Runs [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/paprikaoss/paprika) (`ossf/scorecard-action`), publishes the score via OIDC for the README badge (`publish_results: true`), and uploads SARIF alerts to GitHub code scanning. Kept in its own workflow to satisfy Scorecard's publishing restrictions. Does not gate merges. |
 | [`fuzz.yml`](../../.github/workflows/fuzz.yml) | Weekly (Sunday 04:37 UTC) or manually (`fuzztime` input, default `30s`) | Runs Go's native `testing.F` fuzzer across all 6 server fuzz targets (SVG/HTML/document parsers, Aseprite decoder, raster sniffer, and package content checks), persists the fuzz corpus via `actions/cache`, and uploads failing inputs as workflow artifacts. Does not gate merges. |
 | [`pages.yml`](../../.github/workflows/pages.yml) | Push to `main` touching the site or docs | Deployment workflow that builds `apps/site` and publishes it to GitHub Pages ([apps/site/README.md](../../apps/site/README.md)). |
-| [`docker-cache.yml`](../../.github/workflows/docker-cache.yml) | Push changing files packaged in the Docker image | Writes the Docker layer cache read by the PR job (see [Caches](#caches)). |
+| [`docker-cache.yml`](../../.github/workflows/docker-cache.yml) | Push changing files packaged in the Docker image (skips pure release `"version"` bumps) | Writes the Docker layer cache read by the PR job (see [Caches](#caches)). |
 | [`release-image.yml`](../../.github/workflows/release-image.yml) | Pushed `v*` tag or manually | Publishes a signed release container image with its SBOM ([docker.md](docker.md#published-images)). |
-| [`release-desktop.yml`](../../.github/workflows/release-desktop.yml) | PR touching root `package.json` (builds only when its version changes, i.e., the release PR), pushed `v*` tag, or manually | Builds Linux, macOS, and Windows desktop bundles, signs unified checksums/SBOM + SLSA provenance on tags, and attaches them automatically to the matching GitHub release when it exists. Does not gate merges ([release](release.md#the-cut)). |
+| [`release-desktop.yml`](../../.github/workflows/release-desktop.yml) | Pushed `v*` tag or manually | Builds Linux, macOS, and Windows desktop bundles once per release, signs unified checksums/SBOM + SLSA provenance, and attaches them automatically to the matching GitHub release when it exists. Does not run on PRs and does not gate merges ([release](release.md#the-cut)). |
 | [`visual-verify.yml`](../../.github/workflows/visual-verify.yml) | Manually (`workflow_dispatch`, inputs `manifest`, `max_rounds`, `min_similarity`, optional `publish_url`) | Builds Paprika and `paprika-render`, runs `paprika verify loop` (up to 3 rounds), and uploads `session.json`, `report.json`, captures, and annotated diff PNGs as workflow artifacts ([visual-verification.md](visual-verification.md)). Does not gate merges. |
 
 ## Workflow security

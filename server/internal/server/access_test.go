@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/tls"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -170,9 +171,51 @@ func BenchmarkAccessCheck(b *testing.B) {
 func TestAccessCookieIsSecure(t *testing.T) {
 	srv := startGuarded(t)
 	res, _ := request(t, "GET", srv.URL+"/?token=s3cret", nil)
+	var found bool
 	for _, c := range res.Cookies() {
-		if c.Name == AccessCookie && (!c.Secure || !c.HttpOnly) {
-			t.Fatalf("cookie flags: secure %v httpOnly %v", c.Secure, c.HttpOnly)
+		if c.Name == AccessCookie {
+			found = true
+			if c.Secure || !c.HttpOnly {
+				t.Fatalf("direct loopback HTTP cookie flags: secure=%v httpOnly=%v (want secure=false, httpOnly=true for WebKitGTK/WKWebView)", c.Secure, c.HttpOnly)
+			}
 		}
+	}
+	if !found {
+		t.Fatal("missing access cookie on direct loopback request")
+	}
+
+	cases := []struct {
+		name   string
+		mutate func(*http.Request)
+		want   bool
+	}{
+		{name: "loopback plain HTTP", mutate: func(r *http.Request) { r.RemoteAddr = "127.0.0.1:5000" }, want: false},
+		{name: "ipv6 loopback plain HTTP", mutate: func(r *http.Request) { r.RemoteAddr = "[::1]:5000" }, want: false},
+		{name: "loopback with TLS", mutate: func(r *http.Request) { r.RemoteAddr = "127.0.0.1:5000"; r.TLS = &tls.ConnectionState{} }, want: true},
+		{name: "proxied X-Forwarded-For", mutate: func(r *http.Request) { r.RemoteAddr = "127.0.0.1:5000"; r.Header.Set("X-Forwarded-For", "203.0.113.9") }, want: true},
+		{name: "proxied X-Forwarded-Proto https", mutate: func(r *http.Request) { r.RemoteAddr = "127.0.0.1:5000"; r.Header.Set("X-Forwarded-Proto", "https") }, want: true},
+		{name: "docker bridge remote", mutate: func(r *http.Request) { r.RemoteAddr = "172.17.0.1:5000" }, want: true},
+		{name: "remote LAN client", mutate: func(r *http.Request) { r.RemoteAddr = "192.0.2.10:5000" }, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newAccessGate("s3cret")
+			r := httptest.NewRequest("GET", "/?token=s3cret", nil)
+			tc.mutate(r)
+			rec := httptest.NewRecorder()
+			g.check(rec, r)
+			var got *http.Cookie
+			for _, c := range rec.Result().Cookies() {
+				if c.Name == AccessCookie {
+					got = c
+				}
+			}
+			if got == nil {
+				t.Fatal("missing access cookie")
+			}
+			if !got.HttpOnly || got.Secure != tc.want {
+				t.Fatalf("cookie flags: secure=%v (want %v) httpOnly=%v", got.Secure, tc.want, got.HttpOnly)
+			}
+		})
 	}
 }

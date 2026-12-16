@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { chromium, type Browser, type Page } from "playwright";
+import type { Browser, Page } from "playwright";
+import { launchBrowser } from "../browser.js";
 import { applyOps, createDocument, renderHTML, type Document, type Op } from "@paprika/core";
 
 const text = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -60,7 +61,7 @@ describe("E2E: clickable card links in the HTML export", () => {
   let page: Page;
 
   beforeAll(async () => {
-    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    browser = await launchBrowser();
     page = await browser.newPage({ viewport: { width: 400, height: 300 } });
   }, 60_000);
 

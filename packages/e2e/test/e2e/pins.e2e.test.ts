@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import type { Browser, Page } from "playwright";
+import { launchBrowser } from "../browser.js";
 import { repoRoot, startServer, waitFor, type ExternalServer } from "../harness.js";
 import { pinLocale } from "./locale.js";
 import { webDist as webRoot } from "./seededCanvas.js";
@@ -30,7 +31,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: comentários (apontamentos)", () => 
   beforeAll(async () => {
     server = await startServer({ seed: join(repoRoot, "packages/e2e/fixtures/demo.paprika.json"), webRoot });
     await mcp("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "pin-agent", version: "1" } });
-    browser = await chromium.launch({ executablePath: process.env.PAPRIKA_CHROMIUM || undefined });
+    browser = await launchBrowser();
     page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await pinLocale(page, "pt-BR");
     const { active } = (await (await fetch(`${server.url}/api/workspaces`)).json()) as { active: string };

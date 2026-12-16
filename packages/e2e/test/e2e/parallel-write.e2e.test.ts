@@ -3,7 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Browser, type ConsoleMessage, type Page } from "playwright";
+import type { Browser, ConsoleMessage, Page } from "playwright";
+import { launchBrowser } from "../browser.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { pinLocale } from "./locale.js";
@@ -23,7 +24,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: muitos agentes escrevendo ao mesmo t
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "paprika-parallel-"));
     external = await startServer({ webRoot });
-    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    browser = await launchBrowser();
     page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.on("pageerror", (err) => pageErrors.push(err.message));
     page.on("console", (msg: ConsoleMessage) => {

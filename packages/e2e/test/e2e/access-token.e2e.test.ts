@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { chromium, type Browser } from "playwright";
+import type { Browser } from "playwright";
+import { launchBrowser } from "../browser.js";
 import { startServer, type ExternalServer } from "../harness.js";
 
 const root = resolve(import.meta.dirname, "../../../..");
@@ -15,7 +16,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: credencial de acesso no app (PAP-A-1
 
   beforeAll(async () => {
     external = await startServer({ webRoot, env: { PAPRIKA_TOKEN: TOKEN } });
-    browser = await chromium.launch({ executablePath: process.env.PAPRIKA_CHROMIUM || undefined });
+    browser = await launchBrowser();
   });
 
   afterAll(async () => {

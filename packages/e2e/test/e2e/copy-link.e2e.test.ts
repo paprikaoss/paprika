@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import type { Browser, Page } from "playwright";
+import { launchBrowser } from "../browser.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { pinLocale } from "./locale.js";
@@ -77,11 +78,7 @@ describe.skipIf(!existsSync(webRoot))(
 
     beforeAll(async () => {
       external = await startServer({ webRoot });
-      browser = await chromium.launch(
-        process.env.PAPRIKA_CHROMIUM
-          ? { executablePath: process.env.PAPRIKA_CHROMIUM }
-          : {},
-      );
+      browser = await launchBrowser();
       agent = new Client({ name: "link-agent", version: "0" });
       await agent.connect(
         new StreamableHTTPClientTransport(new URL(`${external.url}/mcp`)),

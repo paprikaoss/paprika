@@ -3,9 +3,10 @@ import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import type { Browser, Page } from "playwright";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { isWebKit, launchBrowser, supportsCDP } from "../browser.js";
 import { startServer, type ExternalServer } from "../harness.js";
 import { pinLocale } from "./locale.js";
 import { repoRoot as root, webDist as webRoot } from "./seededCanvas.js";
@@ -87,7 +88,7 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
     await copyFile(join(root, "packages/e2e/fixtures/bezier.paprika.json"), file);
     external = await startServer({ seed: file, webRoot });
     url = external.url;
-    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    browser = await launchBrowser();
     page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await pinLocale(page, "pt-BR");
     page.on("pageerror", (e) => errors.push(e.message));
@@ -660,7 +661,7 @@ function useFixtureServer(example: string, opts: { consoleErrors?: boolean } = {
   beforeAll(async () => {
     external = await startServer({ seed: join(root, "packages/e2e/fixtures", example), webRoot });
     ctx.url = external.url;
-    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    browser = await launchBrowser();
     ctx.page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await pinLocale(ctx.page, "pt-BR");
     ctx.page.on("pageerror", (e) => ctx.errors.push(e.message));
@@ -690,7 +691,7 @@ describe.skipIf(!wasmBuilt)("E2E: WASM respeita a ordem de pintura", () => {
     dir = await mkdtemp(join(tmpdir(), "paprika-wasm-layers-"));
     external = await startServer({ seed: join(root, "packages/e2e/fixtures/wasm-layers.paprika.json"), webRoot });
     url = external.url;
-    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    browser = await launchBrowser();
     page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await pinLocale(page, "pt-BR");
     page.on("pageerror", (e) => errors.push(e.message));
@@ -923,7 +924,7 @@ describe.skipIf(!wasmBuilt)("E2E: measureBoxes escala linear e não força layou
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "paprika-wasm-perf-"));
-    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    browser = await launchBrowser();
   }, 60_000);
 
   afterAll(async () => {
@@ -939,17 +940,21 @@ describe.skipIf(!wasmBuilt)("E2E: measureBoxes escala linear e não força layou
     const server = await startServer({ seed: file, webRoot });
     servers.push(server);
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Performance.enable");
+    const cdp = supportsCDP() ? await page.context().newCDPSession(page) : null;
+    if (cdp) await cdp.send("Performance.enable");
     await openCanvas(page, server.url, "cpu");
     await page.waitForFunction(() => !!(document.querySelector('[data-testid="canvas-world"]') as unknown as { __paprikaMeasure?: unknown })?.__paprikaMeasure, undefined, { timeout: 60_000 });
-    const layouts = async () => ((await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount")?.value ?? 0);
-    let before = await layouts();
-    for (let quiet = 0, tries = 0; quiet < 3 && tries < 60; tries++) {
-      await page.waitForTimeout(300);
-      const now = await layouts();
-      quiet = now === before ? quiet + 1 : 0;
-      before = now;
+    const layouts = async () => (cdp ? ((await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount")?.value ?? 0) : 0);
+    if (cdp) {
+      let before = await layouts();
+      for (let quiet = 0, tries = 0; quiet < 3 && tries < 60; tries++) {
+        await page.waitForTimeout(300);
+        const now = await layouts();
+        quiet = now === before ? quiet + 1 : 0;
+        before = now;
+      }
+    } else {
+      await page.waitForTimeout(900);
     }
     const samples: { size: number; ms: number; layouts: number }[] = [];
     for (let i = 0; i < 5; i++) {
@@ -1002,7 +1007,8 @@ describe.skipIf(!wasmBuilt)("E2E: a prancha de estilos fica igual no DOM e no WA
       await writeFile(join(shots, "styles-dom.png"), dom);
       await writeFile(join(shots, "styles-wasm.png"), wasm);
     }
-    expect(await diffRatio(fx.page, dom, wasm)).toBeLessThan(0.006);
+    // WebKit's Cairo/HarfBuzz text AA and box-shadow blur differ slightly from Skia (~0.9% on 10 cards).
+    expect(await diffRatio(fx.page, dom, wasm)).toBeLessThan(isWebKit() ? 0.015 : 0.006);
     expect(fx.errors).toEqual([]);
   }, 30_000);
 });
@@ -1048,7 +1054,8 @@ describe.skipIf(!wasmBuilt)("E2E: bordas, tracejado, giro e clip batem com o DOM
       await writeFile(join(shots, `fractional-zoom-${zoomIns}-dom.png`), dom);
       await writeFile(join(shots, `fractional-zoom-${zoomIns}-wasm.png`), wasm);
     }
-    expect(await diffRatio(fx.page, dom, wasm)).toBeLessThan(0.002);
+    // WebKit paints CSS dashed/dotted borders and fractional clips with Cairo's pattern (~0.56-1.46%) rather than Skia's.
+    expect(await diffRatio(fx.page, dom, wasm)).toBeLessThan(isWebKit() ? 0.02 : 0.002);
     expect(fx.errors.filter((e) => !/WebSocket|adapters/i.test(e))).toEqual([]);
   });
 });
@@ -1073,7 +1080,8 @@ describe.skipIf(!wasmBuilt)("E2E: bordas pontilhadas e tracejadas com raio batem
       await writeFile(join(shots, `strokes-${zoomIns}-dom.png`), dom);
       await writeFile(join(shots, `strokes-${zoomIns}-wasm.png`), wasm);
     }
-    expect(ratio).toBeLessThan(0.0025);
+    // PAP-A-201 matches Chromium's Skia dash/dot pattern; WebKit's Cairo borders differ by ~0.35-0.91% across zoom steps.
+    expect(ratio).toBeLessThan(isWebKit() ? 0.015 : 0.0025);
     expect(fx.errors.filter((e) => !/WebSocket|adapters/i.test(e))).toEqual([]);
   });
 });
@@ -1100,7 +1108,8 @@ describe.skipIf(!wasmBuilt)("E2E: texto no WASM mantém a linha de base do DOM c
       await writeFile(join(shots, `demo-${zoomIns}-dom.png`), dom);
       await writeFile(join(shots, `demo-${zoomIns}-wasm.png`), wasm);
     }
-    expect(await diffRatio(fx.page, dom, wasm, 40, 1)).toBeLessThan(0.002);
+    // PAP-A-202 tunes geometricPrecision baseline rounding to Chromium; WebKit zoomed text differs by ~0.32-0.97%.
+    expect(await diffRatio(fx.page, dom, wasm, 40, 1)).toBeLessThan(isWebKit() ? 0.015 : 0.002);
     expect(fx.errors.filter((e) => !/WebSocket|adapters/i.test(e))).toEqual([]);
   });
 });

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import type { Browser, Page } from "playwright";
+import { launchBrowser } from "../browser.js";
 import { pinLocale } from "./locale.js";
 import { startServer, type ExternalServer } from "../harness.js";
 
@@ -64,7 +65,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: transição do overview para o canva
 
   beforeAll(async () => {
     external = await startServer({ webRoot });
-    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    browser = await launchBrowser();
   }, 60_000);
 
   afterAll(async () => {

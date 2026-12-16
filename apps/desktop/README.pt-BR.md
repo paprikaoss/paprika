@@ -36,3 +36,10 @@ No macOS e no Windows os mesmos passos valem com `--bundles app,dmg` ou `--bundl
 
 - Sidecars embutidos (PAP-A-136): `paprika-render` (screenshots e exports raster/PDF, via socket Unix no Linux/macOS e TCP loopback autenticado no Windows) e `paprika-sync` (modo time e sync P2P do Explorar) vão junto ao `paprika` e são encontrados automaticamente, salvo override por `PAPRIKA_RENDER` ou `PAPRIKA_SYNC`.
 - Telas desktop, menu nativo e rollback de atualizações (PAP-A-137, PAP-A-138, PAP-A-161): splash claro/escuro com marca oficial e recuperação de erro (`apps/desktop/splash/`), menu nativo do SO (*Sobre o Paprika*, *Verificar atualizações…*, *Conectar agente (MCP)…*, *Abrir pasta de dados*, *Recarregar janela*, *Sair*), aviso de porta alternativa em **Conectar agente** quando `:4777` está ocupada, `install = "desktop"` com canais Estável/Beta, backups versionados de pré-atualização listados em **Configurações › Backups** e rollback automático na inicialização (`apps/desktop/src-tauri/src/updater.rs`).
+
+## Suítes WebKit e desempenho (PAP-A-140)
+
+- `pnpm test:parity:webkit` — roda a paridade DOM × WASM CPU (`wasm.e2e.test.ts`) no Playwright WebKit (`packages/e2e/vitest.webkit.config.ts`).
+- `pnpm test:e2e:webkit` — roda a suíte E2E do Playwright no WebKit.
+- `pnpm test:perf:webkit` — roda os cenários de desempenho de pior caso do canvas no WebKit (orçamentos report-only até firmar o baseline WebKit).
+- `pnpm desktop:perf` — roda `apps/desktop/scripts/perf.mjs` para medir início frio (`PAPRIKA_DESKTOP_TIMINGS=1`), RSS da árvore de processos em repouso, encerramento limpo (em repouso e com requisição em andamento, verificando checkpoint do WAL) e tamanho dos pacotes. Passe `-- --mode=sidecar` para medir diretamente o ciclo de vida do sidecar Go quando o binário Tauri não estiver compilado localmente.

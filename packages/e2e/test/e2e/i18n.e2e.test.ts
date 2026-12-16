@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
-import { chromium, type Browser, type Page } from "playwright";
+import type { Browser, Page } from "playwright";
+import { launchBrowser } from "../browser.js";
 import { startServer, type ExternalServer } from "../harness.js";
 import { pinLocale } from "./locale.js";
 import { webDist } from "./seededCanvas.js";
@@ -11,7 +12,7 @@ describe.skipIf(!existsSync(webDist))("E2E: i18n en + pt-BR", () => {
 
   beforeAll(async () => {
     external = await startServer({ webRoot: webDist });
-    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    browser = await launchBrowser();
   }, 60_000);
 
   afterAll(async () => {

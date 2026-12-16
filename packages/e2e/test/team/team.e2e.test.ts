@@ -12,7 +12,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import type { Browser, Page } from "playwright";
+import { launchBrowser } from "../browser.js";
 import { startServer, type ExternalServer } from "../harness.js";
 import { pinLocale } from "../e2e/locale.js";
 import { repoRoot, webDist } from "../e2e/seededCanvas.js";
@@ -62,7 +63,7 @@ describe.skipIf(!enabled)("E2E: team mode between two browsers", () => {
 
   beforeAll(async () => {
     const bin = sidecar();
-    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    browser = await launchBrowser();
     [ana, bruno] = await Promise.all([peer(browser, "Ana", bin), peer(browser, "Bruno", bin)]);
     docId = await activeId(ana.server.url);
     await ana.page.goto(`${ana.server.url}/w/${encodeURIComponent(docId)}`);

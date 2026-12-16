@@ -19,6 +19,7 @@ export const PLAN_KEYS = [
   "go",
   "rust",
   "sync",
+  "desktop",
   "team_browser",
   "gpu_browser",
   "codeql",
@@ -27,13 +28,44 @@ export const PLAN_KEYS = [
   "site",
 ];
 
-export function isFullRun(files, ciFull = false) {
-  return ciFull || files.some((f) => INFRA.some((re) => re.test(f)));
+function stableJsonWithoutVersion(raw) {
+  const parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  if (typeof parsed.version !== "string") return null;
+  const copy = { ...parsed };
+  delete copy.version;
+  return { version: parsed.version, rest: JSON.stringify(copy) };
 }
 
-export function planFor(files, { ciFull = false } = {}) {
-  const touched = (re) => files.some((f) => re.test(f));
-  const full = isFullRun(files, ciFull);
+/**
+ * Returns true only when both inputs are valid package.json objects whose
+ * `version` field changed while every other field is identical.
+ */
+export function isVersionOnlyPackageDiff(baseRaw, headRaw) {
+  try {
+    const a = stableJsonWithoutVersion(baseRaw);
+    const b = stableJsonWithoutVersion(headRaw);
+    if (!a || !b) return false;
+    return a.version !== b.version && a.rest === b.rest;
+  } catch {
+    return false;
+  }
+}
+
+function effectiveChangedFiles(files, versionOnlyPackageJsons) {
+  if (!versionOnlyPackageJsons || versionOnlyPackageJsons.size === 0) return files;
+  return files.filter((f) => !versionOnlyPackageJsons.has(f));
+}
+
+export function isFullRun(files, ciFull = false, { versionOnlyPackageJsons } = {}) {
+  const effective = effectiveChangedFiles(files, versionOnlyPackageJsons);
+  return ciFull || effective.some((f) => INFRA.some((re) => re.test(f)));
+}
+
+export function planFor(files, { ciFull = false, versionOnlyPackageJsons } = {}) {
+  const effective = effectiveChangedFiles(files, versionOnlyPackageJsons);
+  const touched = (re) => effective.some((f) => re.test(f));
+  const full = isFullRun(effective, ciFull);
   const area = (re) => full || touched(re);
 
   const core = area(/^packages\/core\//);
@@ -43,6 +75,7 @@ export function planFor(files, { ciFull = false } = {}) {
   const app = area(/^apps\/web\//) || wasm;
   const go = area(/^server\//);
   const sync = area(/^crates\/sync\//) || go;
+  const desktop = area(/^apps\/desktop\/src-tauri\//);
   const actions = area(/^\.github\//);
   const dockerfiles = area(/^(Dockerfile|\.dockerignore|compose(\.team)?\.yaml)$/);
 
@@ -71,7 +104,7 @@ export function planFor(files, { ciFull = false } = {}) {
   if (actions) codeql.push("actions");
   if (core || app) codeql.push("javascript-typescript");
   if (go) codeql.push("go");
-  if (rust || area(/^crates\/sync\//) || area(/^apps\/desktop\/src-tauri\//)) codeql.push("rust");
+  if (rust || area(/^crates\/sync\//) || desktop) codeql.push("rust");
 
   const site = core || area(/^(apps\/site|scripts\/brand)\//);
 
@@ -89,6 +122,7 @@ export function planFor(files, { ciFull = false } = {}) {
     go,
     rust,
     sync,
+    desktop,
     team_browser: teamBrowser,
     gpu_browser: gpuBrowser,
     codeql: codeql.length > 0,

@@ -41,6 +41,7 @@ jobs:
       go: ${{ steps.plan.outputs.go }}
       rust: ${{ steps.plan.outputs.rust }}
       sync: ${{ steps.plan.outputs.sync }}
+      desktop: ${{ steps.plan.outputs.desktop }}
       team_browser: ${{ steps.plan.outputs.team_browser }}
       gpu_browser: ${{ steps.plan.outputs.gpu_browser }}
       codeql: ${{ steps.plan.outputs.codeql }}
@@ -419,6 +420,54 @@ jobs:
           CGO_ENABLED: "0"
         run: PAPRIKA_SYNC="$GITHUB_WORKSPACE/crates/sync/target/debug/paprika-sync" go test -tags nodynamic -count=1 ./internal/team/... ./internal/explore/...
 
+  # ---------------------------------------------------------------- Desktop shell
+
+  desktop:
+    name: Desktop shell (cargo fmt, clippy, test)
+    needs: plan
+    if: needs.plan.outputs.desktop == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: System packages (WebKitGTK headers)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev \
+            libxdo-dev libssl-dev libdbus-1-dev
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop/src-tauri
+      # tauri::generate_context!() validates that externalBin and resource paths exist at compile time.
+      # Placeholders let PRs compile, lint, and unit-test the Rust shell in ~2 min without building all 4 OS bundles.
+      - name: Create compile-time sidecar and web placeholders
+        run: |
+          triple=$(rustc --print host-tuple)
+          mkdir -p apps/desktop/src-tauri/binaries apps/web/dist/client
+          touch "apps/desktop/src-tauri/binaries/paprika-$triple" \
+                "apps/desktop/src-tauri/binaries/paprika-render-$triple" \
+                "apps/desktop/src-tauri/binaries/paprika-sync-$triple"
+      - name: cargo fmt --check
+        working-directory: apps/desktop/src-tauri
+        run: cargo fmt --check
+      - uses: ./.github/actions/setup-cargo-audit
+      - name: cargo audit (apps/desktop/src-tauri)
+        working-directory: apps/desktop/src-tauri
+        run: cargo-audit audit --file Cargo.lock
+      - name: clippy
+        working-directory: apps/desktop/src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: cargo test
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked
+
   # ---------------------------------------------------------------- Browser modes
 
   team-browser:
@@ -705,7 +754,7 @@ jobs:
     name: CI OK
     # The one check to require in branch protection: green when every job that ran passed and
     # the skipped ones were skipped on purpose by the plan.
-    needs: [plan, build, unit, suites, golden, go-lint, govulncheck, go-test, go-race, rust, sync, team-browser, gpu-browser, codeql, docker, secrets, site]
+    needs: [plan, build, unit, suites, golden, go-lint, govulncheck, go-test, go-race, rust, sync, desktop, team-browser, gpu-browser, codeql, docker, secrets, site]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

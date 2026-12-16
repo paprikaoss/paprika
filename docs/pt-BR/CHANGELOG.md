@@ -4,7 +4,10 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
-## Unreleased
+## 1.5.1 - 2026-12-16
+
+- **Correção de cookies de login no Desktop para WebKitGTK e WKWebView** (#626): corrigido o loop infinito de login no app Desktop do Linux (WebKitGTK / `libsoup-3.0`) e evitada a mesma recusa no macOS (`WKWebView`), omitindo o atributo `Secure` nos cookies `paprika_session`, `paprika_setup`, `paprika_window` e `paprika_access` apenas em conexões loopback HTTP diretas (`127.0.0.1` / `::1` sem TLS e sem cabeçalhos de proxy), mantendo `HttpOnly`, `SameSite` e `Secure: true` em todo acesso remoto, atrás de proxy ou por TLS.
+- **Refinamento dos workflows de release na CI** (#623): builds de release do desktop e da imagem passam a rodar uma única vez no push da tag (sem duplicar o build de 4 SOs na PR de release), autenticação no Docker Hub na CI para evitar limite de taxa e job rápido `Desktop check` para PRs do desktop.
 
 ## 1.5.0 - 2026-12-16
 

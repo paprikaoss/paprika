@@ -76,9 +76,19 @@ func loopbackRemote(r *http.Request) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func (g *accessGate) setCookie(w http.ResponseWriter) {
+// cookieSecure keeps Secure on every remote, proxied or TLS request so cookies
+// never travel across a network without HTTPS, and drops it only on direct
+// plain-HTTP loopback where WebKitGTK (libsoup) and WKWebView refuse Secure cookies.
+func cookieSecure(r *http.Request) bool {
+	if r == nil {
+		return true
+	}
+	return r.TLS != nil || !loopbackRemote(r) || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
+}
+
+func (g *accessGate) setCookie(w http.ResponseWriter, r *http.Request) {
 	g.claimed.Store(true)
-	http.SetCookie(w, &http.Cookie{Name: AccessCookie, Value: g.cookie, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: AccessCookie, Value: g.cookie, Path: "/", HttpOnly: true, Secure: cookieSecure(r), SameSite: http.SameSiteLaxMode}) //nolint:gosec // cookieSecure keeps Secure on remote/proxied/TLS requests; omitted only on direct plain-HTTP loopback for WebKitGTK/WKWebView
 }
 
 func safeRedirectTarget(u *url.URL, dropParam string) string {
@@ -110,7 +120,7 @@ func (g *accessGate) check(w http.ResponseWriter, r *http.Request) bool {
 	p := r.URL.Path
 	page := !isAPIPath(p) && (r.Method == http.MethodGet || r.Method == http.MethodHead)
 	if given := r.URL.Query().Get(accessTokenParam); page && given != "" && sameSecret(given, g.token) {
-		g.setCookie(w)
+		g.setCookie(w, r)
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
 		http.Redirect(w, r, withoutToken(r.URL), http.StatusSeeOther)
@@ -130,7 +140,7 @@ func (g *accessGate) check(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	if page && !r.URL.Query().Has(accessTokenParam) && loopbackRemote(r) && g.claimed.CompareAndSwap(false, true) {
-		g.setCookie(w)
+		g.setCookie(w, r)
 		return true
 	}
 	send(w, http.StatusUnauthorized, accessDeniedPage, "text/plain; charset=utf-8")

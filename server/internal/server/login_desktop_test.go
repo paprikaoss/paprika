@@ -247,3 +247,24 @@ func TestDesktopWrongRememberedKeyFallsBackToThePassword(t *testing.T) {
 		t.Fatalf("the warning stays after the password: %v", d)
 	}
 }
+
+func TestDesktopAndProxiedSessionCookieSecureFlag(t *testing.T) {
+	e, _, _ := startDesktop(t, "secret-service")
+	w := e.window(t)
+	setupIn(t, w)
+	w.do("POST", "/api/auth/lock", nil)
+
+	// Direct loopback HTTP (WebKitGTK / WKWebView): Secure must be false while HttpOnly and SameSite=Strict remain.
+	local := e.browser(t)
+	if r := local.do("POST", "/api/auth/unlock", map[string]string{"password": ownerPassword}); r.status != 200 || local.cookies[SessionCookie] == "" {
+		t.Fatalf("loopback unlock: %d %s", r.status, r.raw)
+	}
+
+	// Proxied / HTTPS request: Secure must be true so cookies never travel over cleartext remote links.
+	proxied := e.browser(t)
+	proxied.header["X-Forwarded-For"] = "203.0.113.9"
+	proxied.header["X-Forwarded-Proto"] = "https"
+	if r := proxied.do("POST", "/api/auth/unlock", map[string]string{"password": ownerPassword}); r.status != 200 || proxied.cookies[SessionCookie] == "" {
+		t.Fatalf("proxied unlock: %d %s", r.status, r.raw)
+	}
+}

@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { accessSync, appendFileSync, constants } from "node:fs";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
-import { planFor, planLines, planSummary } from "./ci-plan-lib.mjs";
+import { isVersionOnlyPackageDiff, planFor, planLines, planSummary } from "./ci-plan-lib.mjs";
 
 const [base, head = "HEAD"] = process.argv.slice(2);
 if (!base) {
@@ -35,7 +35,19 @@ const files = execFileSync(git, ["diff", "--name-only", base, head], { encoding:
   .split("\n")
   .filter(Boolean);
 
-const plan = planFor(files, { ciFull: process.env.CI_FULL === "1" });
+const versionOnlyPackageJsons = new Set();
+for (const file of files) {
+  if (!/(^|\/)package\.json$/.test(file)) continue;
+  try {
+    const before = execFileSync(git, ["show", `${base}:${file}`], { encoding: "utf8" });
+    const after = execFileSync(git, ["show", `${head}:${file}`], { encoding: "utf8" });
+    if (isVersionOnlyPackageDiff(before, after)) versionOnlyPackageJsons.add(file);
+  } catch {
+    // New or deleted package.json is never a version-only bump.
+  }
+}
+
+const plan = planFor(files, { ciFull: process.env.CI_FULL === "1", versionOnlyPackageJsons });
 
 const lines = planLines(plan);
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines);

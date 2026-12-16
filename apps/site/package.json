@@ -1,6 +1,6 @@
 {
   "name": "@paprika/site",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "description": "Landing page and docs (Astro, static) published to GitHub Pages (paprikaspice.org).",

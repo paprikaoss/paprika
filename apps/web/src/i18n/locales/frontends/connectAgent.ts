@@ -13,6 +13,8 @@ export const connectAgentEn = {
   authTitle: "This server requires an agent token",
   authText: "Create a scoped token (ppk_…) in Settings › Agents and replace <PAPRIKA_TOKEN> below.",
   authAction: "Create token",
+  desktopAltPortTitle: "Alternate port active",
+  desktopAltPortText: "Port 4777 was already in use (for example, by Docker). The live URL is also written to mcp-url.txt in the desktop app data folder.",
   clientsLabel: "MCP client",
   clients: {
     claudeCode: "Claude Code",
@@ -54,6 +56,8 @@ export const connectAgentPtBR = {
   authTitle: "Este servidor exige um token de agente",
   authText: "Crie um token com escopo (ppk_…) em Ajustes › Agentes e troque <PAPRIKA_TOKEN> abaixo.",
   authAction: "Criar token",
+  desktopAltPortTitle: "Porta alternativa ativa",
+  desktopAltPortText: "A porta padrão 4777 estava em uso (ex.: Docker). A URL ativa também é gravada em mcp-url.txt na pasta de dados do app desktop.",
   clientsLabel: "Cliente MCP",
   clients: {
     claudeCode: "Claude Code",

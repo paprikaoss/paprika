@@ -5,14 +5,222 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Paprika</title>
 <style>
-:root { color-scheme: light dark; }
+:root {
+  color-scheme: light dark;
+  --bg: #FBF4E6;
+  --panel: #FFFFFF;
+  --surface: #F6EEDF;
+  --field: #FBF4E6;
+  --line: #D9CCB4;
+  --fg: #2A1A14;
+  --muted: #5E4E45;
+  --action: #C4321F;
+  --on-action: #FFFFFF;
+  --red: #C4321F;
+  --red-ink: #A82414;
+  --red-soft: #FCEAE7;
+  --brand-bg: #FFFFFF;
+  --brand-stroke: #EADFC9;
+  --brand-stem: #1F5E33;
+  --brand-yellow: #F4B41A;
+  --brand-red: #E23B2E;
+  --brand-green: #2E8B4A;
+  --brand-glow: #FF9A7C;
+  --brand-select: #1FA3B5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141827;
+    --panel: #1E2336;
+    --surface: #272D45;
+    --field: #141827;
+    --line: #2C3350;
+    --fg: #EEF0F7;
+    --muted: #9AA3BF;
+    --action: #CC3A27;
+    --on-action: #FFFFFF;
+    --red: #EE4A35;
+    --red-ink: #FF9082;
+    --red-soft: #3B1E24;
+    --brand-bg: #1E2336;
+    --brand-stroke: #2C3350;
+    --brand-stem: #4F9A5A;
+    --brand-yellow: #FFC233;
+    --brand-red: #EE4A35;
+    --brand-green: #3FA75B;
+    --brand-glow: #FF9A7C;
+    --brand-select: #4CC7D8;
+  }
+}
+* { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { display: grid; place-items: center; font: 14px system-ui, sans-serif; background: Canvas; color: CanvasText; }
-#error { display: none; max-width: 40rem; white-space: pre-wrap; }
+body {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+}
+main {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+.mark {
+  width: 64px;
+  height: 64px;
+  display: block;
+}
+h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+#status {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.track {
+  width: 240px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  overflow: hidden;
+  position: relative;
+}
+.bar {
+  position: absolute;
+  inset-block: 0;
+  width: 42%;
+  border-radius: 999px;
+  background: var(--action);
+  animation: slide 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: none;
+    left: 29%;
+    transform: none;
+  }
+}
+#error-card {
+  display: none;
+  width: 100%;
+  text-align: start;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--red);
+  background: var(--panel);
+  flex-direction: column;
+  gap: 10px;
+}
+#error-card[data-visible="true"] {
+  display: flex;
+}
+.error-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.error-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.error-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--red-soft);
+  color: var(--red-ink);
+}
+#error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  color: var(--red-ink);
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 180px;
+  overflow: auto;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+button {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+  font: 600 12px/1 Inter, system-ui, sans-serif;
+  cursor: pointer;
+}
+button.primary {
+  border-color: transparent;
+  background: var(--action);
+  color: var(--on-action);
+}
+button:focus-visible {
+  outline: 2px solid var(--brand-select);
+  outline-offset: 2px;
+}
 </style>
 </head>
 <body>
-<p id="status">Starting Paprika…</p>
-<pre id="error"></pre>
+<main>
+  <svg class="mark" viewBox="0 0 240 240" role="img" aria-label="Paprika">
+    <rect x="0.5" y="0.5" width="239" height="239" rx="56" fill="var(--brand-bg)" stroke="var(--brand-stroke)"/>
+    <g transform="translate(28 28) scale(1.84)">
+      <path d="M47 0.899 H53 Q56.5 0.899 56.5 4.399 V10.399 Q56.5 13.899 53 13.899 H47 Q43.5 13.899 43.5 10.399 V4.399 Q43.5 0.899 47 0.899 Z" fill="var(--brand-stem)"/>
+      <path d="M19 16.4 H19 Q25.5 16.4 25.5 22.9 V22.9 Q25.5 29.4 19 29.4 H19 Q12.5 29.4 12.5 22.9 V22.9 Q12.5 16.4 19 16.4 Z M16 31.9 H22 Q25.5 31.9 25.5 35.4 V41.4 Q25.5 44.9 22 44.9 H16 Q12.5 44.9 12.5 41.4 V35.4 Q12.5 31.9 16 31.9 Z M16 47.4 H22 Q25.5 47.4 25.5 50.9 V56.9 Q25.5 60.4 22 60.4 H16 Q12.5 60.4 12.5 56.9 V50.9 Q12.5 47.4 16 47.4 Z M16 62.9 H22 Q25.5 62.9 25.5 66.4 V72.4 Q25.5 75.9 22 75.9 H16 Q12.5 75.9 12.5 72.4 V66.4 Q12.5 62.9 16 62.9 Z M19 78.4 H19 Q25.5 78.4 25.5 84.9 V84.9 Q25.5 91.4 19 91.4 H19 Q12.5 91.4 12.5 84.9 V84.9 Q12.5 78.4 19 78.4 Z" fill="var(--brand-yellow)"/>
+      <path d="M31.5 16.4 H37.5 Q41 16.4 41 19.9 V25.9 Q41 29.4 37.5 29.4 H31.5 Q28 29.4 28 25.9 V19.9 Q28 16.4 31.5 16.4 Z M47 16.4 H53 Q56.5 16.4 56.5 19.9 V25.9 Q56.5 29.4 53 29.4 H47 Q43.5 29.4 43.5 25.9 V19.9 Q43.5 16.4 47 16.4 Z M62.5 16.4 H68.5 Q72 16.4 72 19.9 V25.9 Q72 29.4 68.5 29.4 H62.5 Q59 29.4 59 25.9 V19.9 Q59 16.4 62.5 16.4 Z M47 31.9 H53 Q56.5 31.9 56.5 35.4 V41.4 Q56.5 44.9 53 44.9 H47 Q43.5 44.9 43.5 41.4 V35.4 Q43.5 31.9 47 31.9 Z M62.5 31.9 H68.5 Q72 31.9 72 35.4 V41.4 Q72 44.9 68.5 44.9 H62.5 Q59 44.9 59 41.4 V35.4 Q59 31.9 62.5 31.9 Z M31.5 47.4 H37.5 Q41 47.4 41 50.9 V56.9 Q41 60.4 37.5 60.4 H31.5 Q28 60.4 28 56.9 V50.9 Q28 47.4 31.5 47.4 Z M47 47.4 H53 Q56.5 47.4 56.5 50.9 V56.9 Q56.5 60.4 53 60.4 H47 Q43.5 60.4 43.5 56.9 V50.9 Q43.5 47.4 47 47.4 Z M62.5 47.4 H68.5 Q72 47.4 72 50.9 V56.9 Q72 60.4 68.5 60.4 H62.5 Q59 60.4 59 56.9 V50.9 Q59 47.4 62.5 47.4 Z M31.5 62.9 H37.5 Q41 62.9 41 66.4 V72.4 Q41 75.9 37.5 75.9 H31.5 Q28 75.9 28 72.4 V66.4 Q28 62.9 31.5 62.9 Z M47 62.9 H53 Q56.5 62.9 56.5 66.4 V72.4 Q56.5 75.9 53 75.9 H47 Q43.5 75.9 43.5 72.4 V66.4 Q43.5 62.9 47 62.9 Z M62.5 62.9 H68.5 Q72 62.9 72 66.4 V72.4 Q72 75.9 68.5 75.9 H62.5 Q59 75.9 59 72.4 V66.4 Q59 62.9 62.5 62.9 Z M50 78.4 H50 Q56.5 78.4 56.5 84.9 V84.9 Q56.5 91.4 50 91.4 H50 Q43.5 91.4 43.5 84.9 V84.9 Q43.5 78.4 50 78.4 Z" fill="var(--brand-red)"/>
+      <path d="M81 16.4 H81 Q87.5 16.4 87.5 22.9 V22.9 Q87.5 29.4 81 29.4 H81 Q74.5 29.4 74.5 22.9 V22.9 Q74.5 16.4 81 16.4 Z M78 31.9 H84 Q87.5 31.9 87.5 35.4 V41.4 Q87.5 44.9 84 44.9 H78 Q74.5 44.9 74.5 41.4 V35.4 Q74.5 31.9 78 31.9 Z M78 47.4 H84 Q87.5 47.4 87.5 50.9 V56.9 Q87.5 60.4 84 60.4 H78 Q74.5 60.4 74.5 56.9 V50.9 Q74.5 47.4 78 47.4 Z M78 62.9 H84 Q87.5 62.9 87.5 66.4 V72.4 Q87.5 75.9 84 75.9 H78 Q74.5 75.9 74.5 72.4 V66.4 Q74.5 62.9 78 62.9 Z M81 78.4 H81 Q87.5 78.4 87.5 84.9 V84.9 Q87.5 91.4 81 91.4 H81 Q74.5 91.4 74.5 84.9 V84.9 Q74.5 78.4 81 78.4 Z" fill="var(--brand-green)"/>
+      <path d="M31.5 31.9 H37.5 Q41 31.9 41 35.4 V41.4 Q41 44.9 37.5 44.9 H31.5 Q28 44.9 28 41.4 V35.4 Q28 31.9 31.5 31.9 Z" fill="var(--brand-glow)"/>
+      <path d="M8.5 12.399 H91.5 V95.4 H8.5 Z" fill="none" stroke="var(--brand-select)" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M6.5 9.399 H10.5 Q11.5 9.399 11.5 10.399 V14.399 Q11.5 15.399 10.5 15.399 H6.5 Q5.5 15.399 5.5 14.399 V10.399 Q5.5 9.399 6.5 9.399 Z M89.5 9.399 H93.5 Q94.5 9.399 94.5 10.399 V14.399 Q94.5 15.399 93.5 15.399 H89.5 Q88.5 15.399 88.5 14.399 V10.399 Q88.5 9.399 89.5 9.399 Z M6.5 92.4 H10.5 Q11.5 92.4 11.5 93.4 V97.4 Q11.5 98.4 10.5 98.4 H6.5 Q5.5 98.4 5.5 97.4 V93.4 Q5.5 92.4 6.5 92.4 Z M89.5 92.4 H93.5 Q94.5 92.4 94.5 93.4 V97.4 Q94.5 98.4 93.5 98.4 H89.5 Q88.5 98.4 88.5 97.4 V93.4 Q88.5 92.4 89.5 92.4 Z" fill="var(--brand-bg)" stroke="var(--brand-select)" stroke-width="1.4" stroke-linejoin="round"/>
+    </g>
+  </svg>
+  <h1>Paprika</h1>
+  <p id="status" role="status">Starting local server and sidecars…</p>
+  <div id="progress" class="track" aria-hidden="true"><div class="bar"></div></div>
+
+  <section id="error-card" aria-live="assertive">
+    <div class="error-head">
+      <h2 id="error-title" class="error-title">Paprika could not start</h2>
+      <span id="error-pill" class="error-pill">Error</span>
+    </div>
+    <pre id="error"></pre>
+    <div class="actions">
+      <button type="button" id="btn-folder">Open data folder</button>
+      <button type="button" id="btn-copy">Copy log</button>
+      <button type="button" id="btn-retry" class="primary">Try again</button>
+    </div>
+  </section>
+</main>
+<script src="splash.js"></script>
 </body>
 </html>

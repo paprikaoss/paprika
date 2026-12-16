@@ -102,6 +102,13 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   );
 
   const data = auth.data;
+  const onOpenBackupsFolder = useMemo(() => {
+    const tauriInvoke = (globalThis as { __TAURI_INTERNALS__?: { invoke?: (cmd: string) => Promise<unknown> } }).__TAURI_INTERNALS__?.invoke;
+    if (typeof tauriInvoke !== "function") return undefined;
+    return () => {
+      void tauriInvoke("desktop_open_data_folder");
+    };
+  }, []);
   if (!data || !data.login || !signedIn) {
     if (data && !data.login)
       return (
@@ -156,6 +163,7 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
           backupError={backup.isError ? errorText(backup.error) : null}
           onBackupNow={onBackupNow}
           backupDocsUrl={backupDocsUrl}
+          onOpenBackupsFolder={onOpenBackupsFolder}
           community={communitySummary}
           onCommunityTurnOn={setConsenting}
           onCommunityTurnOff={onCommunityTurnOff}

@@ -35,5 +35,4 @@ On macOS and Windows the same steps work with `--bundles app,dmg` or `--bundles 
 - On Linux without a DRM render node (or with `LIBGL_ALWAYS_SOFTWARE=1`) the window opens with `?transition=simple`, the open transition without View Transitions (F1 in the spike).
 
 - Bundled sidecars (PAP-A-136): `paprika-render` (screenshots and raster/PDF exports, over Unix socket on Linux/macOS and authenticated loopback TCP on Windows) and `paprika-sync` (team mode and Explore P2P sync) ship alongside `paprika` and are wired automatically unless overridden via `PAPRIKA_RENDER` or `PAPRIKA_SYNC`.
-
-Known gaps (F4–F5 in the spike): no updater, no dedicated desktop UI for the MCP URL.
+- Desktop screens, native menu, and update rollback (PAP-A-137, PAP-A-138, PAP-A-161): branded light/dark splash screen with error recovery (`apps/desktop/splash/`), native OS menu bar (*About Paprika*, *Check for Updates…*, *Connect Agent (MCP)…*, *Open Data Folder*, *Reload Window*, *Quit*), alternate-port notice in **Connect agent** when `:4777` is occupied, `install = "desktop"` with Stable/Beta update channels, automatic pre-update versioned backups listed in **Settings › Backups**, and startup rollback recovery (`apps/desktop/src-tauri/src/updater.rs`).

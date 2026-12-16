@@ -9,7 +9,7 @@ export const suggestionTemplates: Record<SuggestionKind, { file: string; prefix:
   bug: { file: "bug_report.yml", prefix: "[Bug]: " },
 };
 
-const installNames: Record<SuggestionInstall, string> = { compose: "Docker Compose", image: "Docker image", source: "Source" };
+const installNames: Record<SuggestionInstall, string> = { desktop: "Desktop app", compose: "Docker Compose", image: "Docker image", source: "Source" };
 
 /** The text of the form's `environment` field, in English like the forms: "Paprika 0.3.0 · Docker Compose" and "Chrome 131 · Linux · pt-BR". */
 export function environmentText(env: SuggestionEnvironment): string {

@@ -10,6 +10,8 @@ export type ConnectAgentDialogProps = {
   mcpUrl: string;
   /** Whether this server requires a bearer token (`login` or `PAPRIKA_TOKEN` active). */
   authRequired?: boolean;
+  /** True when running inside the Tauri desktop app (surfaces alternate-port notice when port != 4777). */
+  desktop?: boolean;
   /** Opens Settings › Agents so the user can mint a scoped agent token (`ppk_…`). */
   onOpenAgentTokens?: () => void;
   /** Initial client tab selected when opening. */

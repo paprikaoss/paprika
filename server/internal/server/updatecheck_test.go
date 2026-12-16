@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -203,12 +205,66 @@ func TestUpdateCheckLocks(t *testing.T) {
 }
 
 func TestUpdateInstallKind(t *testing.T) {
+	t.Setenv("PAPRIKA_INSTALL", "desktop")
+	if got := detectInstall("1.4.0"); got != "desktop" {
+		t.Fatalf("desktop app: %s", got)
+	}
 	t.Setenv("PAPRIKA_INSTALL", "docker")
 	if got := detectInstall("0.1.0+src"); got != "compose" {
 		t.Fatalf("compose build: %s", got)
 	}
 	if got := detectInstall("0.1.0"); got != "image" {
 		t.Fatalf("published image: %s", got)
+	}
+}
+
+func TestUpdateChannelAndDesktopRollbackHTTP(t *testing.T) {
+	srv, _ := repoServer(t, map[string]response{
+		"/releases":        {200, `[{"tag_name":"v1.5.0-beta.1","html_url":"https://github.com/paprikaoss/paprika/releases/tag/v1.5.0-beta.1","published_at":"2026-12-16T10:00:00Z","prerelease":true},{"tag_name":"v1.4.0","html_url":"https://github.com/paprikaoss/paprika/releases/tag/v1.4.0","published_at":"2026-12-15T20:00:00Z","prerelease":false}]`},
+		"/releases/latest": {200, `{"tag_name":"v1.4.0","html_url":"https://github.com/paprikaoss/paprika/releases/tag/v1.4.0","published_at":"2026-12-15T20:00:00Z"}`},
+	})
+	s, dbPath := openTemp(t)
+	t.Setenv("PAPRIKA_INSTALL", "desktop")
+	t.Setenv("PAPRIKA_UPDATE_CHECK", "")
+	u := NewUpdateChecker(s.DB(), "1.4.0")
+	u.API = srv.URL
+	u.DataDir = filepath.Dir(dbPath)
+	u.Sidecars = func() (bool, bool) { return true, true }
+
+	rbJSON := `{"failedVersion":"1.5.0","restoredVersion":"1.4.0","reason":"startup timed out","at":"2026-12-16T11:05:00Z","backupFile":"paprika.db.pre-update-v1.4.0-to-v1.5.0.20261216T110500Z.bak"}`
+	if err := os.WriteFile(filepath.Join(u.DataDir, updateRollbackFile), []byte(rbJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	h, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0, Updates: u})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+
+	// Desktop status exposes install=desktop, sidecars, channel=stable, and rollback record.
+	status, body, _ := httpDo(t, h, "GET", "/api/version", nil, "")
+	if status != 200 || !strings.Contains(body, `"install":"desktop"`) || !strings.Contains(body, `"render":true`) || !strings.Contains(body, `"failedVersion":"1.5.0"`) {
+		t.Fatalf("GET /api/version: %d %s", status, body)
+	}
+
+	// Switching to beta picks up v1.5.0-beta.1 when enabled.
+	if status, body, _ := httpDo(t, h, "PUT", "/api/version/channel", nil, `{"channel":"canary"}`); status != 400 {
+		t.Fatalf("invalid channel: %d %s", status, body)
+	}
+	if status, body, _ := httpDo(t, h, "PUT", "/api/version/channel", nil, `{"channel":"beta"}`); status != 200 || !strings.Contains(body, `"channel":"beta"`) {
+		t.Fatalf("PUT channel beta: %d %s", status, body)
+	}
+	if status, _, _ := httpDo(t, h, "PUT", "/api/version/check", nil, `{"enabled":true}`); status != 200 {
+		t.Fatalf("enable check: %d", status)
+	}
+	if status, body, _ := httpDo(t, h, "POST", "/api/version/check", nil, ""); status != 200 || !strings.Contains(body, `"version":"1.5.0-beta.1"`) || !strings.Contains(body, `"updateAvailable":true`) {
+		t.Fatalf("beta check: %d %s", status, body)
+	}
+
+	// Dismissing rollback removes the file and clears the rollback field.
+	if status, body, _ := httpDo(t, h, "DELETE", "/api/version/rollback", nil, ""); status != 200 || strings.Contains(body, `"rollback"`) {
+		t.Fatalf("DELETE rollback: %d %s", status, body)
 	}
 }
 

@@ -146,6 +146,16 @@ export const settingsTeamQuery = () =>
     staleTime: 30 * 1000,
   });
 
+export type VersionedBackupRow = {
+  file: string;
+  fromVersion: string;
+  toVersion: string;
+  kind: "pre-update" | "migration";
+  createdAt: string;
+  sizeBytes: number;
+  usedForRollback?: boolean;
+};
+
 /** `GET /api/backup/status` (`backup.Status` in `server/internal/backup/schedule.go`). */
 export type BackupStatusRow = {
   configured: boolean;
@@ -156,6 +166,7 @@ export type BackupStatusRow = {
   waiting?: string;
   next?: string;
   last?: { at: string; ok: boolean; file?: string; size?: number; error?: string };
+  versioned?: VersionedBackupRow[];
 };
 
 export const backupStatusKey = ["backup", "status"] as const;
@@ -177,6 +188,14 @@ export function useBackupActions() {
       runNow: async () => {
         const status = await api<BackupStatusRow>("/api/backup/run", jsonRequest("POST", {}));
         client.setQueryData(backupStatusKey, status);
+      },
+      createPreUpdate: async (toVersion: string, fromVersion?: string) => {
+        const entry = await api<VersionedBackupRow>(
+          "/api/backup/pre-update",
+          jsonRequest("POST", { toVersion, ...(fromVersion ? { fromVersion } : {}) }),
+        );
+        await client.invalidateQueries({ queryKey: backupStatusKey });
+        return entry;
       },
     }),
     [client],

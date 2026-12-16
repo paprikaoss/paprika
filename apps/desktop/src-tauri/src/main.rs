@@ -1,12 +1,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod updater;
+
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{Manager, RunEvent, Url, WebviewWindowBuilder};
 use zeroize::Zeroize;
 
@@ -372,14 +375,142 @@ fn stop_server(mut child: Child, stdin: &Stdin) {
     let _ = child.wait();
 }
 
+struct LaunchState {
+    data_dir: PathBuf,
+    web_dir: PathBuf,
+    allowed_origin: Arc<Mutex<Option<String>>>,
+}
+
+fn unix_timestamp_iso() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    format!("{secs}")
+}
+
+fn open_directory(dir: &Path) {
+    let _ = ensure_private_dir(dir);
+    #[cfg(target_os = "macos")]
+    let _ = Command::new("open").arg(dir).spawn();
+    #[cfg(target_os = "windows")]
+    let _ = Command::new("explorer").arg(dir).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = Command::new("xdg-open").arg(dir).spawn();
+}
+
+fn dispatch_desktop_action(app: &tauri::AppHandle, action: &str) {
+    if let Some(window) = app.get_webview_window("main") {
+        let js = format!(
+            "window.dispatchEvent(new CustomEvent('paprika:desktop-action',{{detail:{{action:{}}}}}));",
+            serde_json_string(action)
+        );
+        let _ = window.eval(&js);
+    }
+}
+
 fn show_error(app: &tauri::AppHandle, message: &str) {
     if let Some(window) = app.get_webview_window("main") {
         let js = format!(
-            "document.getElementById('status').textContent='Paprika could not start';var e=document.getElementById('error');e.style.display='block';e.textContent={};",
+            "if(window.__paprikaSplashError){{window.__paprikaSplashError({});}}else{{var s=document.getElementById('status');if(s)s.textContent='Paprika could not start';var e=document.getElementById('error');if(e){{e.style.display='block';e.textContent={};}}}}",
+            serde_json_string(message),
             serde_json_string(message)
         );
         let _ = window.eval(&js);
     }
+}
+
+fn launch_server_async(handle: tauri::AppHandle) {
+    let state = handle.state::<LaunchState>();
+    let data_dir = state.data_dir.clone();
+    let web_dir = state.web_dir.clone();
+    let allowed_origin = state.allowed_origin.clone();
+    std::thread::spawn(move || {
+        if let Some((prev_child, prev_stdin)) = handle.state::<Server>().0.lock().unwrap().take() {
+            stop_server(prev_child, &prev_stdin);
+        }
+        let started = ensure_private_dir(&data_dir)
+            .and_then(|_| access_token(&data_dir))
+            .and_then(|token| new_token().map(|window| (token, window)))
+            .and_then(|(mut token, mut window)| {
+                let res = spawn_server(&data_dir, &web_dir, &token, &window);
+                token.zeroize();
+                match res {
+                    Ok(r) => Ok((r, window)),
+                    Err(e) => {
+                        window.zeroize();
+                        Err(e)
+                    }
+                }
+            });
+        match started {
+            Ok(((child, stdin, url), mut window_secret)) => {
+                updater::mark_startup_healthy(&data_dir);
+                *allowed_origin.lock().unwrap() = Some(url.origin().ascii_serialization());
+                *handle.state::<Server>().0.lock().unwrap() = Some((child, stdin));
+                let url = with_window(start_url(url), &window_secret);
+                window_secret.zeroize();
+                if let Some(window) = handle.get_webview_window("main") {
+                    let _ = window.navigate(url);
+                }
+            }
+            Err(e) => {
+                let _ = updater::record_startup_failure(&data_dir, &e, &unix_timestamp_iso());
+                show_error(&handle, &e);
+            }
+        }
+    });
+}
+
+#[tauri::command]
+fn desktop_open_data_folder(app: tauri::AppHandle) {
+    let data_dir = app.state::<LaunchState>().data_dir.clone();
+    open_directory(&data_dir);
+}
+
+#[tauri::command]
+fn desktop_retry_start(app: tauri::AppHandle) {
+    launch_server_async(app);
+}
+
+fn build_menu<R: tauri::Runtime>(app: &tauri::App<R>) -> tauri::Result<tauri::menu::Menu<R>> {
+    let about = MenuItemBuilder::with_id("menu-about", "About Paprika").build(app)?;
+    let updates = MenuItemBuilder::with_id("menu-updates", "Check for Updates…").build(app)?;
+    let connect = MenuItemBuilder::with_id("menu-connect-agent", "Connect Agent (MCP)…")
+        .accelerator("CmdOrCtrl+Shift+M")
+        .build(app)?;
+    let open_data =
+        MenuItemBuilder::with_id("menu-open-data-folder", "Open Data Folder").build(app)?;
+    let reload = MenuItemBuilder::with_id("menu-reload", "Reload Window")
+        .accelerator("CmdOrCtrl+R")
+        .build(app)?;
+
+    let app_menu = SubmenuBuilder::new(app, "Paprika")
+        .item(&about)
+        .item(&updates)
+        .separator()
+        .item(&connect)
+        .item(&open_data)
+        .separator()
+        .item(&reload)
+        .separator()
+        .item(&PredefinedMenuItem::quit(app, Some("Quit Paprika"))?)
+        .build()?;
+
+    let edit_menu = SubmenuBuilder::new(app, "Edit")
+        .item(&PredefinedMenuItem::undo(app, None)?)
+        .item(&PredefinedMenuItem::redo(app, None)?)
+        .separator()
+        .item(&PredefinedMenuItem::cut(app, None)?)
+        .item(&PredefinedMenuItem::copy(app, None)?)
+        .item(&PredefinedMenuItem::paste(app, None)?)
+        .item(&PredefinedMenuItem::select_all(app, None)?)
+        .build()?;
+
+    MenuBuilder::new(app)
+        .item(&app_menu)
+        .item(&edit_menu)
+        .build()
 }
 
 fn serde_json_string(s: &str) -> String {
@@ -400,7 +531,29 @@ fn serde_json_string(s: &str) -> String {
 fn main() {
     let app = tauri::Builder::default()
         .manage(Server(Mutex::new(None)))
+        .invoke_handler(tauri::generate_handler![
+            desktop_open_data_folder,
+            desktop_retry_start
+        ])
         .setup(|app| {
+            let menu = build_menu(app)?;
+            app.set_menu(menu)?;
+            app.on_menu_event(|handle, event| match event.id().as_ref() {
+                "menu-about" => dispatch_desktop_action(handle, "about"),
+                "menu-updates" => dispatch_desktop_action(handle, "updates"),
+                "menu-connect-agent" => dispatch_desktop_action(handle, "connect-agent"),
+                "menu-open-data-folder" => {
+                    let dir = handle.state::<LaunchState>().data_dir.clone();
+                    open_directory(&dir);
+                }
+                "menu-reload" => {
+                    if let Some(window) = handle.get_webview_window("main") {
+                        let _ = window.eval("window.location.reload()");
+                    }
+                }
+                _ => {}
+            });
+
             let allowed_origin: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
             let nav_origin = allowed_origin.clone();
             let win_cfg = app
@@ -417,37 +570,14 @@ fn main() {
                 })
                 .build()?;
 
-            let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
             let web_dir = app.path().resource_dir()?.join("web");
-            std::thread::spawn(move || {
-                let started = ensure_private_dir(&data_dir)
-                    .and_then(|_| access_token(&data_dir))
-                    .and_then(|token| new_token().map(|window| (token, window)))
-                    .and_then(|(mut token, mut window)| {
-                        let res = spawn_server(&data_dir, &web_dir, &token, &window);
-                        token.zeroize();
-                        match res {
-                            Ok(r) => Ok((r, window)),
-                            Err(e) => {
-                                window.zeroize();
-                                Err(e)
-                            }
-                        }
-                    });
-                match started {
-                    Ok(((child, stdin, url), mut window_secret)) => {
-                        *allowed_origin.lock().unwrap() = Some(url.origin().ascii_serialization());
-                        *handle.state::<Server>().0.lock().unwrap() = Some((child, stdin));
-                        let url = with_window(start_url(url), &window_secret);
-                        window_secret.zeroize();
-                        if let Some(window) = handle.get_webview_window("main") {
-                            let _ = window.navigate(url);
-                        }
-                    }
-                    Err(e) => show_error(&handle, &e),
-                }
+            app.manage(LaunchState {
+                data_dir,
+                web_dir,
+                allowed_origin,
             });
+            launch_server_async(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())

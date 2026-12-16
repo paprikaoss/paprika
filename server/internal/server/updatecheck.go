@@ -7,23 +7,30 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
+	"github.com/paprikaoss/paprika/server/internal/render"
 )
 
 const (
-	updateRepoAPI  = "https://api.github.com/repos/paprikaoss/paprika"
-	updateRepoPage = "https://github.com/paprikaoss/paprika"
-	updateCheckKey = "update_check"
-	updateInterval = 24 * time.Hour
-	updateRetry    = time.Hour
-	updateMaxBody  = 1 << 20
+	updateRepoAPI      = "https://api.github.com/repos/paprikaoss/paprika"
+	updateRepoPage     = "https://github.com/paprikaoss/paprika"
+	updateCheckKey     = "update_check"
+	updateChannelKey   = "update_channel"
+	updateRollbackFile = "update-rollback.json"
+	updateInterval     = 24 * time.Hour
+	updateRetry        = time.Hour
+	updateMaxBody      = 1 << 20
 )
 
 type Release struct {
@@ -32,13 +39,23 @@ type Release struct {
 	PublishedAt string
 }
 
+type RollbackRecord struct {
+	FailedVersion   string `json:"failedVersion"`
+	RestoredVersion string `json:"restoredVersion"`
+	Reason          string `json:"reason"`
+	At              string `json:"at"`
+	BackupFile      string `json:"backupFile,omitempty"`
+}
+
 type UpdateChecker struct {
-	Current string
-	Install string
-	API     string
-	Client  *http.Client
-	Now     func() time.Time
-	Log     func(string)
+	Current  string
+	Install  string
+	API      string
+	DataDir  string
+	Sidecars func() (renderOK, syncOK bool)
+	Client   *http.Client
+	Now      func() time.Time
+	Log      func(string)
 
 	db  *sql.DB
 	env string
@@ -52,14 +69,36 @@ type UpdateChecker struct {
 	wake      chan struct{}
 }
 
+func hasSyncSidecar() bool {
+	if p := os.Getenv("PAPRIKA_SYNC"); p != "" {
+		st, err := os.Stat(filepath.Clean(p)) // #nosec G703 -- explicit operator-configured sidecar binary path
+		return err == nil && !st.IsDir()
+	}
+	name := "paprika-sync"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if exe, err := os.Executable(); err == nil {
+		if st, err := os.Stat(filepath.Join(filepath.Dir(exe), name)); err == nil && !st.IsDir() {
+			return true
+		}
+	}
+	_, err := exec.LookPath("paprika-sync")
+	return err == nil
+}
+
 func NewUpdateChecker(db *sql.DB, current string) *UpdateChecker {
 	return &UpdateChecker{
 		Current: current,
 		Install: detectInstall(current),
 		API:     updateRepoAPI,
-		db:      db,
-		env:     parseSwitch(os.Getenv("PAPRIKA_UPDATE_CHECK")),
-		wake:    make(chan struct{}, 1),
+		Sidecars: func() (bool, bool) {
+			_, rErr := render.FindBinary()
+			return rErr == nil, hasSyncSidecar()
+		},
+		db:   db,
+		env:  parseSwitch(os.Getenv("PAPRIKA_UPDATE_CHECK")),
+		wake: make(chan struct{}, 1),
 	}
 }
 
@@ -74,6 +113,9 @@ func parseSwitch(v string) string {
 }
 
 func detectInstall(current string) string {
+	if os.Getenv("PAPRIKA_INSTALL") == "desktop" {
+		return "desktop"
+	}
 	docker := os.Getenv("PAPRIKA_INSTALL") == "docker"
 	if !docker {
 		if _, err := os.Stat("/.dockerenv"); err == nil {
@@ -139,7 +181,72 @@ var (
 	ErrUpdateLocked   = errors.New("update check is set by PAPRIKA_UPDATE_CHECK")
 	ErrUpdateDev      = errors.New("a dev build has no version to compare")
 	ErrUpdateDisabled = errors.New("update check is off")
+	ErrInvalidChannel = errors.New("update channel must be \"stable\" or \"beta\"")
 )
+
+func (u *UpdateChecker) Channel() string {
+	if u.db == nil {
+		return "stable"
+	}
+	var v string
+	if err := u.db.QueryRow(`SELECT value FROM meta WHERE key = ?`, updateChannelKey).Scan(&v); err != nil {
+		return "stable"
+	}
+	if v == "beta" {
+		return "beta"
+	}
+	return "stable"
+}
+
+func (u *UpdateChecker) SetChannel(ch string) error {
+	if ch != "stable" && ch != "beta" {
+		return ErrInvalidChannel
+	}
+	if u.db != nil {
+		if _, err := u.db.Exec(`INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, updateChannelKey, ch); err != nil {
+			return err
+		}
+	}
+	u.mu.Lock()
+	u.latest, u.checkedAt, u.failedAt, u.lastErr = nil, time.Time{}, time.Time{}, ""
+	u.mu.Unlock()
+	if u.Enabled() {
+		select {
+		case u.wake <- struct{}{}:
+		default:
+		}
+	}
+	return nil
+}
+
+func (u *UpdateChecker) Rollback() *RollbackRecord {
+	if u.DataDir == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(u.DataDir, updateRollbackFile))
+	if err != nil || len(raw) == 0 || len(raw) > 64*1024 {
+		return nil
+	}
+	var rec RollbackRecord
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		return nil
+	}
+	if strings.TrimSpace(rec.FailedVersion) == "" || strings.TrimSpace(rec.RestoredVersion) == "" {
+		return nil
+	}
+	return &rec
+}
+
+func (u *UpdateChecker) DismissRollback() error {
+	if u.DataDir == "" {
+		return nil
+	}
+	err := os.Remove(filepath.Join(u.DataDir, updateRollbackFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
 
 func (u *UpdateChecker) SetEnabled(on bool) error {
 	switch u.Locked() {
@@ -229,6 +336,11 @@ func (u *UpdateChecker) get(ctx context.Context, path string, out any) error {
 }
 
 func (u *UpdateChecker) fetch(ctx context.Context) (*Release, error) {
+	if u.Channel() == "beta" {
+		if rel, err := u.fetchBeta(ctx); err == nil {
+			return rel, nil
+		}
+	}
 	var rel struct {
 		TagName     string `json:"tag_name"`
 		HTMLURL     string `json:"html_url"`
@@ -251,6 +363,41 @@ func (u *UpdateChecker) fetch(ctx context.Context) (*Release, error) {
 		rel.HTMLURL = updateRepoPage + "/releases/tag/" + rel.TagName
 	}
 	return &Release{Version: version, URL: rel.HTMLURL, PublishedAt: rel.PublishedAt}, nil
+}
+
+func (u *UpdateChecker) fetchBeta(ctx context.Context) (*Release, error) {
+	var list []struct {
+		TagName     string `json:"tag_name"`
+		HTMLURL     string `json:"html_url"`
+		PublishedAt string `json:"published_at"`
+		Draft       bool   `json:"draft"`
+	}
+	if err := u.get(ctx, "/releases?per_page=20", &list); err != nil {
+		return nil, err
+	}
+	var best *Release
+	var bestV semver
+	for _, rel := range list {
+		if rel.Draft {
+			continue
+		}
+		version := strings.TrimPrefix(rel.TagName, "v")
+		v, ok := parseSemver(version)
+		if !ok {
+			continue
+		}
+		url := rel.HTMLURL
+		if !strings.HasPrefix(url, updateRepoPage+"/") {
+			url = updateRepoPage + "/releases/tag/" + rel.TagName
+		}
+		if best == nil || compareSemver(v, bestV) > 0 {
+			best, bestV = &Release{Version: version, URL: url, PublishedAt: rel.PublishedAt}, v
+		}
+	}
+	if best == nil {
+		return nil, errNoRelease
+	}
+	return best, nil
 }
 
 func (u *UpdateChecker) fetchTag(ctx context.Context) (*Release, error) {
@@ -329,7 +476,20 @@ func (u *UpdateChecker) Run(ctx context.Context) {
 
 func (u *UpdateChecker) Status() *jsonv.Object {
 	enabled := u.Enabled()
-	out := jsonv.NewObject("version", u.Current, "install", u.Install, "check", jsonv.NewObject("enabled", enabled, "locked", u.Locked()))
+	out := jsonv.NewObject("version", u.Current, "install", u.Install, "channel", u.Channel(), "check", jsonv.NewObject("enabled", enabled, "locked", u.Locked()))
+	if u.Install == "desktop" {
+		if u.Sidecars != nil {
+			renderOK, syncOK := u.Sidecars()
+			out.Set("sidecars", jsonv.NewObject("render", renderOK, "sync", syncOK))
+		}
+		if rb := u.Rollback(); rb != nil {
+			rbObj := jsonv.NewObject("failedVersion", rb.FailedVersion, "restoredVersion", rb.RestoredVersion, "reason", rb.Reason, "at", rb.At)
+			if rb.BackupFile != "" {
+				rbObj.Set("backupFile", rb.BackupFile)
+			}
+			out.Set("rollback", rbObj)
+		}
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	available := false

@@ -81,4 +81,13 @@ describe("ConnectAgentDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(onOpenAgentTokens).toHaveBeenCalledTimes(1);
   });
+
+  it("shows an alternate-port notice in desktop mode when running outside port 4777", () => {
+    const { rerender } = render(<ConnectAgentDialog open onOpenChange={vi.fn()} mcpUrl="http://127.0.0.1:51428/mcp" desktop />);
+    expect(screen.getByText("Alternate port active")).toBeInTheDocument();
+    expect(screen.getByText(/mcp-url\.txt/)).toBeInTheDocument();
+
+    rerender(<ConnectAgentDialog open onOpenChange={vi.fn()} mcpUrl="http://127.0.0.1:4777/mcp" desktop />);
+    expect(screen.queryByText("Alternate port active")).not.toBeInTheDocument();
+  });
 });

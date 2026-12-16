@@ -64,6 +64,52 @@ describe("AboutDialog", () => {
     await user.click(screen.getByRole("checkbox"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not save: disk full");
   });
+
+  it("renders desktop sidecars, channel selector, rollback banner, and update CTA", async () => {
+    const user = userEvent.setup();
+    const onChannelChange = vi.fn(() => Promise.resolve());
+    const onDismissRollback = vi.fn(() => Promise.resolve());
+    const onOpenUpdate = vi.fn();
+    render(
+      <AboutDialog
+        open
+        onOpenChange={vi.fn()}
+        info={{
+          ...available,
+          version: "1.4.0",
+          install: "desktop",
+          channel: "stable",
+          sidecars: { render: true, sync: true },
+          rollback: {
+            failedVersion: "1.5.0",
+            restoredVersion: "1.4.0",
+            reason: "startup timed out",
+            at: "2026-12-16T11:05:00Z",
+          },
+          latest: { version: "1.5.0", url: "https://github.com/paprikaoss/paprika/releases/tag/v1.5.0" },
+        }}
+        onEnabledChange={vi.fn(() => Promise.resolve())}
+        onCheckNow={vi.fn(() => Promise.resolve())}
+        onChannelChange={onChannelChange}
+        onDismissRollback={onDismissRollback}
+        onOpenUpdate={onOpenUpdate}
+      />,
+    );
+
+    expect(screen.getByText("Version 1.4.0 · Desktop app")).toBeInTheDocument();
+    expect(screen.getByText("render ok")).toBeInTheDocument();
+    expect(screen.getByText("sync ok")).toBeInTheDocument();
+    expect(screen.getByText("Update to 1.5.0 was rolled back automatically")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Beta" }));
+    expect(onChannelChange).toHaveBeenCalledWith("beta");
+
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(onDismissRollback).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Update to 1.5.0" }));
+    expect(onOpenUpdate).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("UpdateDialog", () => {
@@ -86,6 +132,33 @@ describe("UpdateDialog", () => {
     await user.click(screen.getByRole("button", { name: "Skip this version" }));
     expect(onSkip).toHaveBeenCalledWith("0.2.0");
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("shows desktop signed-updater view with versioned backup action instead of Docker tabs", async () => {
+    const user = userEvent.setup();
+    const onPrepareDesktopUpdate = vi.fn(() => Promise.resolve());
+    render(
+      <UpdateDialog
+        open
+        onOpenChange={vi.fn()}
+        info={{
+          ...available,
+          version: "1.4.0",
+          install: "desktop",
+          channel: "stable",
+          latest: { version: "1.5.0", url: "https://github.com/paprikaoss/paprika/releases/tag/v1.5.0" },
+        }}
+        onSkip={vi.fn()}
+        onPrepareDesktopUpdate={onPrepareDesktopUpdate}
+      />,
+    );
+
+    expect(screen.queryByRole("tab", { name: "Compose" })).not.toBeInTheDocument();
+    expect(screen.getByText("Signed")).toBeInTheDocument();
+    expect(screen.getByText(/Settings › Backups/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Install & restart" }));
+    expect(onPrepareDesktopUpdate).toHaveBeenCalledWith("1.5.0");
   });
 });
 

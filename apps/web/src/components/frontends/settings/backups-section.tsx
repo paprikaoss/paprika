@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { Check, Copy, ExternalLink, FolderOpen, History } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -8,9 +8,9 @@ import { copyText } from "@/lib/copy-text";
 import { cn } from "@/lib/utils";
 import { backupEvery, backupSize, nearDay, restoreCommand } from "./model";
 import { Card, useFailureText } from "./parts";
-import type { BackupStatus, SettingsFailure, SettingsProps } from "./types";
+import type { BackupStatus, SettingsFailure, SettingsProps, VersionedBackupEntry } from "./types";
 
-type BackupsProps = Pick<SettingsProps, "backup" | "backupError" | "onBackupNow" | "backupDocsUrl"> & { now: number };
+type BackupsProps = Pick<SettingsProps, "backup" | "backupError" | "onBackupNow" | "backupDocsUrl" | "onOpenBackupsFolder"> & { now: number };
 
 const envLines = [
   "PAPRIKA_BACKUP_TO=s3://bucket/paprika",
@@ -51,19 +51,103 @@ function useMoment(now: number) {
   };
 }
 
-export function BackupsSection({ backup, backupError, onBackupNow, backupDocsUrl, now }: BackupsProps) {
+export function BackupsSection({ backup, backupError, onBackupNow, backupDocsUrl, onOpenBackupsFolder, now }: BackupsProps) {
   const { t } = useTranslation();
   const id = useId();
   if (backupError) return <InlineNotice tone="error">{backupError}</InlineNotice>;
   if (!backup) return null;
   return (
     <div className="flex flex-col gap-4">
+      {backup.versioned && backup.versioned.length > 0 ? (
+        <VersionedList id={`${id}-versioned`} entries={backup.versioned} onOpenFolder={onOpenBackupsFolder} now={now} />
+      ) : null}
       {backup.configured ? <Schedule id={`${id}-status`} backup={backup} onBackupNow={onBackupNow} now={now} /> : <Off id={`${id}-status`} docsUrl={backupDocsUrl} />}
       <Restore id={`${id}-restore`} file={backup.last?.ok ? backup.last.file : undefined} />
       <span className="sr-only" aria-live="polite">
         {backup.running ? t("frontends.settings.backups.running") : ""}
       </span>
     </div>
+  );
+}
+
+function VersionedList({
+  id,
+  entries,
+  onOpenFolder,
+  now,
+}: {
+  id: string;
+  entries: VersionedBackupEntry[];
+  onOpenFolder?: () => void;
+  now: number;
+}) {
+  const { t, i18n } = useTranslation();
+  const moment = useMoment(now);
+  const [copiedFile, setCopiedFile] = useState<string | null>(null);
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3.5 rounded-xl border border-line bg-panel p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <History aria-hidden="true" className="size-4 shrink-0 text-select-ink" />
+          <h3 id={id} className="text-[15px] font-bold text-fg">
+            {t("frontends.settings.backups.versionedTitle")}
+          </h3>
+          <Tag tone="select">{t("frontends.settings.backups.versionedCount", { count: entries.length })}</Tag>
+        </div>
+        {onOpenFolder ? (
+          <Button size="sm" variant="secondary" onClick={onOpenFolder}>
+            <FolderOpen aria-hidden="true" />
+            {t("frontends.settings.backups.versionedOpenFolder")}
+          </Button>
+        ) : null}
+      </div>
+      <p className="text-sm leading-[1.45] text-muted">{t("frontends.settings.backups.versionedSub")}</p>
+      <ul className="flex flex-col gap-2">
+        {entries.map((entry) => {
+          const kindLabel = t(
+            entry.kind === "pre-update"
+              ? "frontends.settings.backups.versionedKindPreUpdate"
+              : "frontends.settings.backups.versionedKindMigration",
+          );
+          const meta = `${moment(entry.createdAt)} · ${backupSize(entry.sizeBytes, i18n.resolvedLanguage)} · ${kindLabel}`;
+          const cmd = restoreCommand(entry.file);
+          const isCopied = copiedFile === entry.file;
+          return (
+            <li
+              key={entry.file}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3.5 py-2.5"
+            >
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+                <Tag>{`${entry.fromVersion} → ${entry.toVersion}`}</Tag>
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="truncate font-mono text-xs font-semibold text-fg">{entry.file}</span>
+                  <span className="text-xs text-muted">{meta}</span>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Tag tone={entry.usedForRollback ? "yellow" : "green"}>
+                  {t(
+                    entry.usedForRollback
+                      ? "frontends.settings.backups.versionedUsedRollback"
+                      : "frontends.settings.backups.versionedRestorable",
+                  )}
+                </Tag>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    if (await copyText(cmd)) setCopiedFile(entry.file);
+                  }}
+                >
+                  {isCopied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                  {isCopied ? t("frontends.settings.copied") : t("frontends.settings.backups.versionedCopyRestore")}
+                </Button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

@@ -34,5 +34,6 @@ export function toBackupStatus(raw: BackupStatusRow | undefined): BackupStatus |
     running: raw.running === true,
     next: raw.next,
     last: raw.last,
+    ...(Array.isArray(raw.versioned) && raw.versioned.length > 0 ? { versioned: raw.versioned } : {}),
   };
 }

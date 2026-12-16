@@ -15,11 +15,47 @@ describe("toVersionInfo", () => {
     ).toEqual({
       version: "0.1.0+src",
       install: "compose",
+      channel: "stable",
       enabled: true,
       locked: "",
       latest: { version: "0.2.0", url: "https://github.com/paprikaoss/paprika/releases/tag/v0.2.0" },
       checkedAt: Date.parse("2026-12-03T12:00:00Z"),
       updateAvailable: true,
+    });
+  });
+
+  it("maps desktop install, beta channel, sidecars, and rollback metadata", () => {
+    expect(
+      toVersionInfo({
+        version: "1.4.0",
+        install: "desktop",
+        channel: "beta",
+        sidecars: { render: true, sync: true },
+        rollback: {
+          failedVersion: "1.5.0",
+          restoredVersion: "1.4.0",
+          reason: "startup timed out",
+          at: "2026-12-16T11:05:00Z",
+          backupFile: "paprika.db.pre-update-v1.4.0-to-v1.5.0.20261216T110500Z.bak",
+        },
+        check: { enabled: true, locked: "" },
+        updateAvailable: false,
+      }),
+    ).toEqual({
+      version: "1.4.0",
+      install: "desktop",
+      channel: "beta",
+      sidecars: { render: true, sync: true },
+      rollback: {
+        failedVersion: "1.5.0",
+        restoredVersion: "1.4.0",
+        reason: "startup timed out",
+        at: "2026-12-16T11:05:00Z",
+        backupFile: "paprika.db.pre-update-v1.4.0-to-v1.5.0.20261216T110500Z.bak",
+      },
+      enabled: true,
+      locked: "",
+      updateAvailable: false,
     });
   });
 

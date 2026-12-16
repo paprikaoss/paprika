@@ -595,6 +595,14 @@ jobs:
           docker compose -f compose.yaml config -q
           PAPRIKA_FEDERATION_DOMAIN=fed.example docker compose -f compose.yaml --profile federation --profile explore-node config -q
           docker compose -f compose.yaml -f compose.team.yaml config -q
+      # Authenticate to Docker Hub on non-fork, non-Dependabot PRs when configured so anonymous runner
+      # IPs do not hit 429 Too Many Requests pulling hadolint or Dockerfile base images.
+      - name: Log in to Docker Hub
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && vars.DOCKERHUB_IMAGE != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       # hadolint 2.15.1, by digest (a `docker run` is not an action, so the pin check does not cover
       # it: bump it by hand). The ignores are inline in the Dockerfile, each with its reason.
       - name: Dockerfile lint (hadolint)

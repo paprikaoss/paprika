@@ -4,6 +4,8 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## Unreleased
+
 ## 1.4.0 - 2026-12-15
 
 - **Aros de dispositivo personalizados pelo usuário (envio, calibrador de inset, reúso no workspace e modo Apresentar)** (PAP-A-223): adicionada a categoria **Próprio** em **Dispositivo e preset** (`DeviceSection`) e o diálogo **Aro de dispositivo personalizado** (`CustomBezelDialog`) para enviar imagens PNG, SVG ou WebP em `doc.assets` (`$bezel_*`), calibrar o `inset` (`top`/`right`/`bottom`/`left`) com prévia ao vivo do recorte (atalhos **Auto 8%** / **Zerar** e campos rápidos no inspetor) e reutilizar aros salvos em vários frames em um passo de desfazer (`set_assets` + `update`). O `PresentPlayer` agora herda e exibe automaticamente aros personalizados no modo **Apresentar / Demo**.

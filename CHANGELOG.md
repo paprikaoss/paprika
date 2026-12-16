@@ -4,6 +4,8 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
 ## 1.4.0 - 2026-12-15
 
 - **User-supplied custom device bezels (upload, inset calibration dialog, workspace reuse, Present mode)** (PAP-A-223): added a **Custom** bezel category to **Device and preset** (`DeviceSection`) and a live **Custom device bezel** dialog (`CustomBezelDialog`) to upload PNG, SVG, or WebP bezel images into `doc.assets` (`$bezel_*`), calibrate `top`/`right`/`bottom`/`left` screen `inset` with a live cutout preview (**Auto 8%** / **Zero** shortcuts, inline inspector inputs), and reuse saved custom bezels across frames in one undo step (`set_assets` + `update`). `PresentPlayer` now automatically inherits and renders custom bezels in **Present / Demo** mode.

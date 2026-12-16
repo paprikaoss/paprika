@@ -550,7 +550,7 @@ fn main() {
             desktop_open_data_folder,
             desktop_retry_start
         ])
-        .setup(|app| {
+        .setup(move |app| {
             let menu = build_menu(app)?;
             app.set_menu(menu)?;
             app.on_menu_event(|handle, event| match event.id().as_ref() {

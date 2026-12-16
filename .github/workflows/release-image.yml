@@ -367,11 +367,13 @@ jobs:
         if: steps.tag.outputs.push == 'true' && startsWith(steps.tag.outputs.tag, 'v')
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
+          if gh release view "$TAG" --repo "$GH_REPO" > /dev/null 2>&1; then
             cp release-image/SHA256SUMS release-image/SHA256SUMS-image
             gh release upload "$TAG" \
+              --repo "$GH_REPO" \
               release-image/sbom.spdx.json \
               release-image/sbom-amd64.spdx.json \
               release-image/sbom-arm64.spdx.json \

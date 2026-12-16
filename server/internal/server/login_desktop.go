@@ -78,9 +78,9 @@ func (l *login) desktopLink(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	if sameSecret(given, l.desktop.window) && l.desktop.claimed.CompareAndSwap(false, true) {
-		setCookie(w, WindowCookie, l.desktop.window, 0)
+		setCookie(w, r, WindowCookie, l.desktop.window, 0)
 		if l.access != nil && l.access.enabled() {
-			l.access.setCookie(w)
+			l.access.setCookie(w, r)
 		}
 	}
 	w.Header().Set("Referrer-Policy", "no-referrer")

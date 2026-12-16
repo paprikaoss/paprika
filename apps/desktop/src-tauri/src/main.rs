@@ -379,6 +379,17 @@ struct LaunchState {
     data_dir: PathBuf,
     web_dir: PathBuf,
     allowed_origin: Arc<Mutex<Option<String>>>,
+    launched_at: Instant,
+}
+
+fn timings_enabled() -> bool {
+    std::env::var("PAPRIKA_DESKTOP_TIMINGS").is_ok_and(|v| v == "1" || v == "true")
+}
+
+fn log_timing(metric: &str, ms: u128) {
+    if timings_enabled() {
+        eprintln!("[paprika-desktop] timing {metric}={ms}");
+    }
 }
 
 fn unix_timestamp_iso() -> String {
@@ -425,6 +436,7 @@ fn launch_server_async(handle: tauri::AppHandle) {
     let data_dir = state.data_dir.clone();
     let web_dir = state.web_dir.clone();
     let allowed_origin = state.allowed_origin.clone();
+    let launched_at = state.launched_at;
     std::thread::spawn(move || {
         if let Some((prev_child, prev_stdin)) = handle.state::<Server>().0.lock().unwrap().take() {
             stop_server(prev_child, &prev_stdin);
@@ -445,6 +457,7 @@ fn launch_server_async(handle: tauri::AppHandle) {
             });
         match started {
             Ok(((child, stdin, url), mut window_secret)) => {
+                log_timing("server_ready_ms", launched_at.elapsed().as_millis());
                 updater::mark_startup_healthy(&data_dir);
                 *allowed_origin.lock().unwrap() = Some(url.origin().ascii_serialization());
                 *handle.state::<Server>().0.lock().unwrap() = Some((child, stdin));
@@ -452,6 +465,7 @@ fn launch_server_async(handle: tauri::AppHandle) {
                 window_secret.zeroize();
                 if let Some(window) = handle.get_webview_window("main") {
                     let _ = window.navigate(url);
+                    log_timing("window_navigate_ms", launched_at.elapsed().as_millis());
                 }
             }
             Err(e) => {
@@ -529,6 +543,7 @@ fn serde_json_string(s: &str) -> String {
 }
 
 fn main() {
+    let launched_at = Instant::now();
     let app = tauri::Builder::default()
         .manage(Server(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![
@@ -576,6 +591,7 @@ fn main() {
                 data_dir,
                 web_dir,
                 allowed_origin,
+                launched_at,
             });
             launch_server_async(app.handle().clone());
             Ok(())
@@ -585,8 +601,10 @@ fn main() {
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
+            let stop_started = Instant::now();
             if let Some((child, stdin)) = handle.state::<Server>().0.lock().unwrap().take() {
                 stop_server(child, &stdin);
+                log_timing("shutdown_ms", stop_started.elapsed().as_millis());
             }
         }
     });

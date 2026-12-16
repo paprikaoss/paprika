@@ -1,4 +1,5 @@
 import type { Page } from "playwright";
+import { supportsCDP } from "../browser.js";
 
 let rpcId = 0;
 
@@ -38,9 +39,13 @@ export async function instrument(page: Page) {
       onPostCommitFiberRoot: () => undefined,
       checkDCE: () => undefined,
     };
-    new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) w.__long.push(e.duration);
-    }).observe({ entryTypes: ["longtask"] });
+    try {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) w.__long.push(e.duration);
+      }).observe({ entryTypes: ["longtask"] });
+    } catch {
+      // WebKit does not support the longtask entry type.
+    }
     w.__startFrames = () => {
       const deltas: number[] = [];
       let last = performance.now();
@@ -80,6 +85,12 @@ export async function longTasks(page: Page, action: () => Promise<void>) {
 }
 
 export async function cdpDelta<T>(page: Page, action: () => Promise<T>) {
+  if (!supportsCDP()) {
+    const t0 = performance.now();
+    await action();
+    const taskMs = Math.round(performance.now() - t0);
+    return { cdp: false, scriptMs: 0, layoutMs: 0, styleMs: 0, taskMs };
+  }
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Performance.enable");
   const read = async () => Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
@@ -88,5 +99,5 @@ export async function cdpDelta<T>(page: Page, action: () => Promise<T>) {
   const after = await read();
   await cdp.detach().catch(() => undefined);
   const ms = (k: string) => Math.round(((after[k] ?? 0) - (before[k] ?? 0)) * 1000);
-  return { scriptMs: ms("ScriptDuration"), layoutMs: ms("LayoutDuration"), styleMs: ms("RecalcStyleDuration"), taskMs: ms("TaskDuration") };
+  return { cdp: true, scriptMs: ms("ScriptDuration"), layoutMs: ms("LayoutDuration"), styleMs: ms("RecalcStyleDuration"), taskMs: ms("TaskDuration") };
 }

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import type { Browser, BrowserContext, Page } from "playwright";
+import { launchBrowser } from "../browser.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { pinLocale } from "./locale.js";
@@ -33,7 +34,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: abrir /w/<id> não troca o workspace
   beforeAll(async () => {
     external = await startServer({ webRoot });
     a = (await external.doc()).id;
-    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    browser = await launchBrowser();
     context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     agent = new Client({ name: "view-agent", version: "0" });
     await agent.connect(new StreamableHTTPClientTransport(new URL(`${external.url}/mcp`)));

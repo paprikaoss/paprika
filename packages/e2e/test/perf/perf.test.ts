@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { connect, type NetConnectOpts } from "node:net";
 import { deflateSync } from "node:zlib";
 import WebSocket from "ws";
-import { chromium, type Browser, type Page } from "playwright";
+import type { Browser, Page } from "playwright";
+import { browserEngine, isWebKit, launchBrowser, supportsCDP } from "../browser.js";
 import { startServer, repoRoot, type ExternalServer } from "../harness.js";
 import { webDist } from "../e2e/seededCanvas.js";
 import { WORLD } from "../e2e/support-e2.js";
@@ -18,14 +19,16 @@ import { instrument, longTasks, cdpDelta, mcp, measureFrames, median, percentile
 import { applyOps, createDocument, encodeCel, frameComposer, interpolateRigOps, reframeSpriteOps, spriteAuditAnimation, spriteOnionRaster, spriteRaster } from "@paprika/core";
 
 const hasWeb = existsSync(webDist);
+const browserOnly = process.env.PAPRIKA_PERF_BROWSER_ONLY === "1";
 const log = (m: string) => {
   if (process.env.PAPRIKA_PERF_VERBOSE) console.error(`[perf ${new Date().toISOString().slice(11, 23)}] ${m}`);
 };
 const results: Result[] = [];
-const notes: Record<string, unknown> = {};
+const notes: Record<string, unknown> = { browserEngine: browserEngine() };
 
-const record = (id: keyof typeof BUDGETS, measured: number, baseline?: number | null) => {
-  const r = evaluate(BUDGETS[id]!, measured, baseline);
+const record = (id: keyof typeof BUDGETS, measured: number, baseline?: number | null, opts?: { reportOnly?: boolean }) => {
+  const budget = opts?.reportOnly ? { ...BUDGETS[id]!, enforce: false } : BUDGETS[id]!;
+  const r = evaluate(budget, measured, baseline);
   results.push(r);
   return r;
 };
@@ -82,7 +85,7 @@ describe("perf: worst-case document", () => {
     notes.nodes = Object.keys(worst.doc.nodes).length;
     notes.instances = worst.instanceCount;
     notes.heavyPageNodes = worst.heavyNodes;
-    if (hasWeb) browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    if (hasWeb) browser = await launchBrowser();
   }, 180_000);
 
   afterAll(async () => {
@@ -105,7 +108,7 @@ describe("perf: worst-case document", () => {
     expect(worst.heavyNodes).toBeGreaterThan(3_400);
   });
 
-  it("ws-bytes: one-prop write sends little and open sends one snapshot", async () => {
+  it.skipIf(browserOnly)("ws-bytes: one-prop write sends little and open sends one snapshot", async () => {
     const frames = { sizes: [] as number[], version: 0, docs: 0 };
     const ws = new WebSocket(`${heavy.url.replace("http", "ws")}/ws`, { maxPayload: 256 * 1024 * 1024 });
     docFrames(ws, frames);
@@ -134,7 +137,7 @@ describe("perf: worst-case document", () => {
     assertWithinBudgets([record("wsBytesPerWrite", bytes)]);
   }, 120_000);
 
-  it("ws-open: the snapshot on open travels compressed", async () => {
+  it.skipIf(browserOnly)("ws-open: the snapshot on open travels compressed", async () => {
     const wire = async (perMessageDeflate: boolean) => {
       let socket: ReturnType<typeof connect> | undefined;
       let docBytes = 0;
@@ -167,7 +170,7 @@ describe("perf: worst-case document", () => {
     assertWithinBudgets([record("wsOpenWireRatio", Math.round((100 * deflated.read) / deflated.docBytes))]);
   }, 120_000);
 
-  it("server-write: a one-prop update costs the same as on a small document", async () => {
+  it.skipIf(browserOnly)("server-write: a one-prop update costs the same as on a small document", async () => {
     const time = async (srv: ExternalServer, id: string) => {
       const ms: number[] = [];
       for (let i = 0; i < 6; i++) ms.push((await mcp(srv.url, "update_nodes", { updates: [{ id, props: { opacity: 0.4 + i / 20 } }] })).ms);
@@ -180,7 +183,7 @@ describe("perf: worst-case document", () => {
     assertWithinBudgets([record("serverWriteMs", heavy_, small_), record("serverWriteMasterMs", master_, small_)]);
   }, 180_000);
 
-  it("server-write: creating and deleting 200 nodes costs time proportional to the change", async () => {
+  it.skipIf(browserOnly)("server-write: creating and deleting 200 nodes costs time proportional to the change", async () => {
     const page = worst.doc.rootIds[worst.doc.rootIds.length - 1]!;
     const smallPage = (await small.doc()).rootIds[0]!;
     const frame = (id: string) => ({
@@ -209,7 +212,7 @@ describe("perf: worst-case document", () => {
     assertWithinBudgets([record("serverCreate200Ms", big.create, base.create), record("serverDelete200Ms", big.remove, base.remove)]);
   }, 180_000);
 
-  it("sprite: scrubbing and a 200-pixel stroke on a 256×256 sprite with 8 layers × 24 frames", async () => {
+  it.skipIf(browserOnly)("sprite: scrubbing and a 200-pixel stroke on a 256×256 sprite with 8 layers × 24 frames", async () => {
     const dir = await mkdtemp(join(tmpdir(), "paprika-perf-sprite-"));
     const size = 256;
     const layers = Array.from({ length: 8 }, (_, l) => {
@@ -423,7 +426,7 @@ describe("perf: worst-case document", () => {
     }
   }, 180_000);
 
-  it("slow-tab: a slow consumer ends on the latest version", async () => {
+  it.skipIf(browserOnly)("slow-tab: a slow consumer ends on the latest version", async () => {
     const dir = await mkdtemp(join(tmpdir(), "paprika-perf-slow-"));
     const rnd = () => Array.from({ length: 4000 }, () => Math.floor(Math.random() * 36).toString(36)).join("");
     const nodes: Record<string, unknown> = { pg: { id: "pg", type: "page", name: "Fat", parentId: null, children: [] as string[] } };
@@ -622,9 +625,11 @@ describe("perf: worst-case document", () => {
       notes.heavyDom = await heavyPage.evaluate((world) => ({ nodes: document.querySelectorAll(`${world} [data-paprika-id]`).length, all: document.querySelectorAll("*").length }), WORLD);
       heavyMetrics = await canvasMetrics(heavyPage, heavy, plainTextId);
       notes.browser = { small: smallMetrics, heavy: heavyMetrics };
-      const rs = [record("wsSnapshotsOnOpen", opened), record("frameP95Ms", heavyMetrics.frameP95, smallMetrics.frameP95), record("tabWriteScriptMs", heavyMetrics.writeCost!.scriptMs, smallMetrics.writeCost!.scriptMs)];
-      if (heavyMetrics.resize !== null && smallMetrics.resize !== null) rs.push(record("panelResizeStepMs", heavyMetrics.resize.ms, smallMetrics.resize.ms));
-      if (heavyMetrics.measure !== null && smallMetrics.measure !== null) rs.push(record("altMeasureStepMs", heavyMetrics.measure.ms, smallMetrics.measure.ms));
+      const reportOnly = isWebKit();
+      const rs = [record("wsSnapshotsOnOpen", opened, undefined, { reportOnly }), record("frameP95Ms", heavyMetrics.frameP95, smallMetrics.frameP95, { reportOnly })];
+      if (supportsCDP()) rs.push(record("tabWriteScriptMs", heavyMetrics.writeCost!.scriptMs, smallMetrics.writeCost!.scriptMs, { reportOnly }));
+      if (heavyMetrics.resize !== null && smallMetrics.resize !== null) rs.push(record("panelResizeStepMs", heavyMetrics.resize.ms, smallMetrics.resize.ms, { reportOnly }));
+      if (heavyMetrics.measure !== null && smallMetrics.measure !== null) rs.push(record("altMeasureStepMs", heavyMetrics.measure.ms, smallMetrics.measure.ms, { reportOnly }));
       assertWithinBudgets(rs);
     }, 420_000);
 
@@ -660,7 +665,8 @@ describe("perf: worst-case document", () => {
       const heavyMs = await agentBuildVisibleMs(heavyPage, heavy, worst.heavyPageId, "perfb");
       await heavyPage.close();
       notes.agentBuildVisible = { smallMs, heavyMs };
-      assertWithinBudgets([record("agentNodeVisibleSmallMs", smallMs), record("agentNodeVisibleMs", heavyMs)]);
+      const reportOnly = isWebKit();
+      assertWithinBudgets([record("agentNodeVisibleSmallMs", smallMs, undefined, { reportOnly }), record("agentNodeVisibleMs", heavyMs, undefined, { reportOnly })]);
     }, 240_000);
   });
 });

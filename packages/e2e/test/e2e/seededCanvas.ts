@@ -2,9 +2,10 @@ import { expect } from "vitest";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import type { Browser, Page } from "playwright";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { launchBrowser, supportsCDP } from "../browser.js";
 import { pinLocale } from "./locale.js";
 import { startServer, type ExternalServer } from "../harness.js";
 
@@ -29,10 +30,10 @@ export async function openSeededCanvas(prefix: string, opts: { env?: Record<stri
   const file = join(dir, "demo.paprika.json");
   await copyFile(join(repoRoot, "packages/e2e/fixtures/demo.paprika.json"), file);
   const external = await startServer({ seed: file, webRoot: webDist, env: opts.env });
-  const browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await pinLocale(page, "pt-BR");
-  if (cpuThrottle > 1) await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle });
+  if (cpuThrottle > 1 && supportsCDP()) await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle });
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   const consoleTail: string[] = [];

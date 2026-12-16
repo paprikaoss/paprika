@@ -16,14 +16,18 @@
     "start": "server/bin/paprika serve",
     "test:render": "cd crates/render && cargo test --locked --features server && cargo clippy --locked --all-targets -- -D warnings && cargo clippy --locked --all-targets --features server -- -D warnings && cargo fmt --check && cargo build --locked --release --features server --bin paprika-render && cd ../../server && PAPRIKA_RENDER=\"$PWD/../crates/render/target/release/paprika-render\" go test -count=1 ./internal/render/",
     "desktop:package": "pnpm build && node apps/desktop/scripts/prepare.mjs && cd apps/desktop/src-tauri && npm_config_ignore_scripts=true pnpm dlx @tauri-apps/cli@2.13.0 build --bundles deb,appimage -- --locked",
+    "desktop:perf": "node apps/desktop/scripts/perf.mjs",
     "go:build": "cd server && CGO_ENABLED=0 go build -tags nodynamic -buildvcs=false -o bin/paprika ./cmd/paprika",
     "go:vet": "cd server && CGO_ENABLED=0 go vet -tags nodynamic ./...",
     "go:test": "pnpm go:vet && cd server && CGO_ENABLED=0 go test -tags nodynamic ./...",
     "go:golden": "node server/scripts/gen-golden.mjs && node server/scripts/gen-measure.mjs",
     "test:api": "pnpm go:build && pnpm --filter @paprika/e2e test:api",
     "test:e2e": "pnpm go:build && pnpm --filter @paprika/e2e test:e2e",
+    "test:e2e:webkit": "pnpm go:build && pnpm --filter @paprika/e2e test:e2e:webkit",
+    "test:parity:webkit": "pnpm go:build && pnpm --filter @paprika/e2e test:parity:webkit",
     "test:gpu": "pnpm go:build && pnpm --filter @paprika/e2e test:gpu",
     "test:perf": "pnpm go:build && pnpm --filter @paprika/e2e test:perf",
+    "test:perf:webkit": "pnpm go:build && pnpm --filter @paprika/e2e test:perf:webkit",
     "check": "pnpm build && pnpm typecheck && pnpm go:golden && git diff --exit-code -- server/internal/core/testdata server/contract && pnpm test && pnpm go:test && pnpm test:api && pnpm test:e2e"
   },
   "devDependencies": {

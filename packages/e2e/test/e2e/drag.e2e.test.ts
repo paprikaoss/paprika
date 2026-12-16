@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import type { Browser, Page } from "playwright";
+import { launchBrowser } from "../browser.js";
 import { repoRoot, startServer, type ExternalServer } from "../harness.js";
 import { pinLocale } from "./locale.js";
 
@@ -34,7 +35,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: arraste sem piscar", () => {
 
   beforeAll(async () => {
     server = await startServer({ seed: join(repoRoot, "packages/e2e/fixtures/demo.paprika.json"), webRoot });
-    browser = await chromium.launch({ executablePath: process.env.PAPRIKA_CHROMIUM || undefined });
+    browser = await launchBrowser();
     page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await pinLocale(page, "pt-BR");
     await page.routeWebSocket(/\/ws$/, (ws) => {
@@ -395,7 +396,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: drag and drop reparent e arquivos (P
 
   beforeAll(async () => {
     server = await startServer({ seed: join(repoRoot, "packages/e2e/fixtures/demo.paprika.json"), webRoot });
-    browser = await chromium.launch({ executablePath: process.env.PAPRIKA_CHROMIUM || undefined });
+    browser = await launchBrowser();
     page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await pinLocale(page, "pt-BR");
     const { active } = (await (await fetch(`${server.url}/api/workspaces`)).json()) as { active: string };

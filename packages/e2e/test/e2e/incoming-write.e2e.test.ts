@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import type { Browser, Page } from "playwright";
+import { launchBrowser } from "../browser.js";
 import { startServer, type ExternalServer } from "../harness.js";
 import { webDist } from "./seededCanvas.js";
 import { pinLocale } from "./locale.js";
@@ -22,7 +23,7 @@ describe.skipIf(!existsSync(webDist))("E2E: incoming write cost does not scale w
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "paprika-incoming-"));
-    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    browser = await launchBrowser();
   });
 
   afterAll(async () => {

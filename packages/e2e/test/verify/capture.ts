@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { chromium, type Browser } from "playwright";
+import type { Browser } from "playwright";
+import { launchBrowser } from "../browser.js";
 import { startServer, type ExternalServer } from "../harness.js";
 import {
   effectiveScale,
@@ -95,7 +96,7 @@ export async function captureScreens(opts: CaptureOptions): Promise<CaptureSumma
   let browser: Browser | undefined;
   try {
     const workspaceId = opts.workspaceId ?? (await fetchActiveWorkspaceId(resolvedBaseUrl));
-    browser = await chromium.launch(process.env.PAPRIKA_CHROMIUM ? { executablePath: process.env.PAPRIKA_CHROMIUM } : {});
+    browser = await launchBrowser();
 
     const captures: CaptureRecord[] = [];
     for (const { item, resolved } of plan) {

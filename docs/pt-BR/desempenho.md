@@ -116,3 +116,22 @@ Guie a página com o Playwright usando os helpers de `packages/e2e/test/perf/hel
 - Registre os tempos de quadro com deltas de `requestAnimationFrame` durante pan com a roda, zoom, arraste de painel ou uma escrita recebida.
 
 Coloque os números de antes e depois no pior caso na descrição do PR.
+
+## WebKit e app desktop (PAP-A-140)
+
+Para cobrir o motor WebKit usado pelo app desktop Tauri no Linux e no macOS (ADR 0017), instale o binário WebKit do Playwright uma vez (`pnpm --filter @paprika/e2e exec playwright install webkit`) e rode:
+
+```sh
+pnpm test:parity:webkit   # paridade DOM × WASM CPU (wasm.e2e.test.ts) no WebKit
+pnpm test:e2e:webkit      # suíte E2E completa no WebKit
+pnpm test:perf:webkit     # cenários de pior caso do canvas no WebKit (orçamentos report-only)
+```
+
+Para medir início frio, RSS da árvore de processos em repouso, encerramento limpo (em repouso e com requisição HTTP em andamento), checkpoint do WAL e tamanho dos pacotes do app desktop, rode:
+
+```sh
+pnpm desktop:perf                              # shell Tauri real (após pnpm desktop:package)
+pnpm desktop:perf -- --mode=sidecar --runs=3   # benchmark de ciclo de vida e RSS do sidecar (server/bin/paprika)
+```
+
+Com `PAPRIKA_DESKTOP_TIMINGS=1` no binário desktop, `apps/desktop/src-tauri/src/main.rs` imprime linhas `[paprika-desktop] timing server_ready_ms=...`, `window_navigate_ms=...` e `shutdown_ms=...`, lidas pelo `apps/desktop/scripts/perf.mjs` para gerar a mesma tabela `scenario | budget | measured | limit | status` e o relatório JSON (`$PAPRIKA_DESKTOP_PERF_REPORT`).

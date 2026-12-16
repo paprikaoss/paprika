@@ -2,13 +2,13 @@
 
 # Roadmap
 
-Para onde o Paprika vai, em três horizontes. Esta página é a versão curta: cada linha aponta para o [backlog](backlog.md), que tem o escopo, as fatias e o status. As releases são feitas à mão, só com o ok do mantenedor, por isso não há datas aqui. Revisto em 2026-12-15. Os mesmos itens estão no [projeto Paprika roadmap](https://github.com/users/leonardo-moraes360/projects/1), com uma vista Roadmap.
+Para onde o Paprika vai, em três horizontes. Esta página é a versão curta: cada linha aponta para o [backlog](backlog.md), que tem o escopo, as fatias e o status. As releases são feitas à mão, só com o ok do mantenedor, por isso não há datas aqui. Revisto em 2026-12-16. Os mesmos itens estão no [projeto Paprika roadmap](https://github.com/users/leonardo-moraes360/projects/1), com uma vista Roadmap.
 
-## Agora: app desktop e atualizações assinadas na 1.x (sem breaking change)
+## Agora: refinamentos 1.x, assinatura e fatias P3 (sem breaking change)
 
-A `v1.4.0` saiu em 2026-12-15 com pontos de encaixe inteligentes e guias de alinhamento/espaçamento (PAP-A-219), trava de proporção (PAP-A-220), presets de tela e aros de dispositivo embutidos + personalizados pelo usuário (PAP-A-107, PAP-A-223), fluxos interativos e modo Apresentar / Demo (PAP-A-221) e construção/preview ao vivo de animações de telas e fluxos com timeline no canvas e `smart-animate` (PAP-A-222) (veja o [changelog](CHANGELOG.md)). O trabalho segue em fatias compatíveis com 1.x na [ordem de prioridade pós-1.0](backlog.md#ordem-de-prioridade-pós-10-2026-12-11):
+A `v1.5.0` saiu em 2026-12-16 com sidecars desktop embutidos (`paprika-render` + `paprika-sync`, PAP-A-136), telas desktop com marca oficial, menu nativo do SO, canais Estável/Beta, backups versionados de pré-atualização e rollback automático no startup (PAP-A-137, PAP-A-138, PAP-A-161), e suítes Playwright WebKit (paridade, E2E e perf) + `apps/desktop/scripts/perf.mjs` (PAP-A-140) (veja o [changelog](CHANGELOG.md)). O trabalho segue em fatias compatíveis com 1.x na [ordem de prioridade pós-1.0](backlog.md#ordem-de-prioridade-pós-10-2026-12-11):
 
-- **App desktop e atualizações:** o app Tauri (ADR 0017, aceito) com sidecars embutidos, atualização assinada e volta à versão anterior ([seção AH](backlog.md#ah-app-desktop-com-tauri-2026-12-03), PAP-A-161).
+- **Assinatura do app desktop e chaves externas do atualizador:** provisionar `TAURI_SIGNING_PRIVATE_KEY` para manifestos assinados (PAP-A-161) e certificados de assinatura/notarização por plataforma + tap do Homebrew / winget (PAP-A-141).
 
 ## Próximo (1.x)
 

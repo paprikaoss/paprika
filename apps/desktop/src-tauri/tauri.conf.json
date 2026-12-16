@@ -36,7 +36,9 @@
       "icons/icon.ico"
     ],
     "externalBin": [
-      "binaries/paprika"
+      "binaries/paprika",
+      "binaries/paprika-render",
+      "binaries/paprika-sync"
     ],
     "resources": {
       "../../web/dist/client/": "web/"

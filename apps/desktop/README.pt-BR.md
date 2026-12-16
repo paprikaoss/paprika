@@ -19,7 +19,7 @@ pnpm dlx @tauri-apps/cli@2.13.0 build --bundles deb,appimage
 
 No macOS e no Windows os mesmos passos valem com `--bundles app,dmg` ou `--bundles nsis` (e `--target <triple>` com `TAURI_TARGET_TRIPLE` para outra arquitetura); o release passa `mainBinaryName: "paprika-desktop"` para o binário do app nunca colidir com o sidecar `paprika` num disco que ignora maiúsculas. Esses builds ainda não são assinados (PAP-A-141).
 
-`GO` e `RUSTC` trocam as ferramentas que o `prepare.mjs` roda. Os pacotes saem em `src-tauri/target/release/bundle/`. `pnpm dlx @tauri-apps/cli@2.13.0 dev` roda sem empacotar.
+`GO`, `RUSTC` e `CARGO` trocam as ferramentas que o `prepare.mjs` roda. O `prepare.mjs` compila os três sidecars (`paprika`, `paprika-render`, `paprika-sync`) em `src-tauri/binaries/`. Os pacotes saem em `src-tauri/target/release/bundle/`. `pnpm dlx @tauri-apps/cli@2.13.0 dev` roda sem empacotar.
 
 ## Em execução
 
@@ -34,4 +34,6 @@ No macOS e no Windows os mesmos passos valem com `--bundles app,dmg` ou `--bundl
 - Lembrar neste computador (PAP-A-189): desligado por padrão. Ligado, a chave do cofre fica no chaveiro do SO (Chaveiro no macOS, Gerenciador de Credenciais no Windows, Secret Service no Linux) em `org.paprikaspice.desktop` / `vault-key`. O servidor pede ao shell para guardar ou apagar pela saída padrão (linhas `paprika-desktop/1 {…}`) e o shell responde pelo stdin; a chave nunca vai para o disco, os logs ou a página. Uma chave lembrada que não abre mais o chaveiro é apagada e a janela pede a senha. No Linux sem Secret Service a opção aparece desabilitada.
 - No Linux sem nó de render DRM (ou com `LIBGL_ALWAYS_SOFTWARE=1`) a janela abre com `?transition=simple`, a transição de abertura sem View Transitions (F1 no spike).
 
-Lacunas conhecidas (F3–F5 no spike): sem `paprika-render` embutido, sem atualizador, sem interface para a URL do MCP.
+- Sidecars embutidos (PAP-A-136): `paprika-render` (screenshots e exports raster/PDF, via socket Unix no Linux/macOS e TCP loopback autenticado no Windows) e `paprika-sync` (modo time e sync P2P do Explorar) vão junto ao `paprika` e são encontrados automaticamente, salvo override por `PAPRIKA_RENDER` ou `PAPRIKA_SYNC`.
+
+Lacunas conhecidas (F4–F5 no spike): sem atualizador, sem interface desktop dedicada para a URL do MCP.

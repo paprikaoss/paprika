@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -185,7 +184,7 @@ func readPromptLine(stdin io.Reader, br **bufio.Reader, stderr io.Writer, prompt
 	return strings.TrimRight(line, "\r\n"), nil
 }
 
-func postPublisherRotate(client *http.Client, base, password, totpCode string) (int, struct {
+func postPublisherRotate(client *http.Client, base, password, totpCode, cliToken, keysPath string) (int, struct {
 	Old       string `json:"old"`
 	New       string `json:"new"`
 	Rotations string `json:"rotations"`
@@ -200,9 +199,10 @@ func postPublisherRotate(client *http.Client, base, password, totpCode string) (
 		TwoFactor bool   `json:"twoFactor"`
 	}
 	payload, err := json.Marshal(struct {
-		Password string `json:"password"`
+		Password string `json:"password,omitempty"`
 		TOTP     string `json:"totp,omitempty"`
-	}{Password: password, TOTP: totpCode})
+		KeysPath string `json:"keysPath,omitempty"`
+	}{Password: password, TOTP: totpCode, KeysPath: keysPath})
 	if err != nil {
 		return 0, body, err
 	}
@@ -211,6 +211,9 @@ func postPublisherRotate(client *http.Client, base, password, totpCode string) (
 		return 0, body, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if cliToken != "" {
+		req.Header.Set("Authorization", "Bearer "+cliToken)
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		return 0, body, fmt.Errorf("não achei o Paprika em %s: ele está rodando? No Docker, rode este comando dentro do container (docker compose exec paprika /app/paprika lib rotate-key)", base)
@@ -222,11 +225,9 @@ func postPublisherRotate(client *http.Client, base, password, totpCode string) (
 }
 
 func rotateKeyViaServer(o libRotateOptions, stdin io.Reader, stdout, stderr io.Writer, client *http.Client) error {
-	port := o.Port
-	if port == 0 {
-		port = 4777
-	}
-	base := "http://127.0.0.1:" + strconv.Itoa(port)
+	dbPath, _ := filepath.Abs(o.DB)
+	keysPath := dbPath + ".keys"
+	base := cliServerBase(dbPath, o.Port)
 	stateReq, err := http.NewRequestWithContext(context.Background(), http.MethodGet, base+"/api/auth/state", nil)
 	if err != nil {
 		return err
@@ -246,6 +247,23 @@ func rotateKeyViaServer(o libRotateOptions, stdin io.Reader, stdout, stderr io.W
 	if state.State != server.StateUnlocked {
 		return errors.New("o Paprika está trancado: destrave no navegador com a senha do dono antes de trocar a chave de publicador")
 	}
+
+	if token, ok := readCLISession(dbPath); ok {
+		status, body, err := postPublisherRotate(client, base, "", "", token, keysPath)
+		if err != nil {
+			return err
+		}
+		if status == http.StatusOK && body.New != "" {
+			fmt.Fprintf(stderr, "chave %s passou o posto para %s; a antiga ficou no chaveiro e a cadeia em %s\n", body.Old, body.New, body.Rotations)
+			fmt.Fprintln(stdout, body.New)
+			return nil
+		}
+		if status == http.StatusConflict {
+			return fmt.Errorf("o servidor recusou a troca (%d): %s", status, body.Error)
+		}
+		removeCLISession(dbPath)
+	}
+
 	var br *bufio.Reader
 	password, err := readPromptLine(stdin, &br, stderr, "Senha do dono: ", true)
 	if err != nil {
@@ -254,21 +272,63 @@ func rotateKeyViaServer(o libRotateOptions, stdin io.Reader, stdout, stderr io.W
 	if password == "" {
 		return errors.New("nenhuma senha informada no stdin")
 	}
-	status, body, err := postPublisherRotate(client, base, password, "")
+	sessStatus, sessBody, err := postCLISession(client, base, keysPath, password, "", nil)
 	if err != nil {
 		return err
 	}
-	if status == http.StatusUnauthorized && body.TwoFactor {
+	if sessStatus == http.StatusUnauthorized && sessBody.TwoFactor {
 		code, err := readPromptLine(stdin, &br, stderr, "Código de dois fatores (6 dígitos): ", false)
 		if err != nil {
 			return err
 		}
+		code = strings.TrimSpace(code)
 		if code == "" {
 			return errors.New("nenhum código de dois fatores informado no stdin")
 		}
-		status, body, err = postPublisherRotate(client, base, password, code)
+		sessStatus, sessBody, err = postCLISession(client, base, keysPath, password, code, nil)
 		if err != nil {
 			return err
+		}
+	}
+	var status int
+	var body struct {
+		Old       string `json:"old"`
+		New       string `json:"new"`
+		Rotations string `json:"rotations"`
+		Error     string `json:"error"`
+		TwoFactor bool   `json:"twoFactor"`
+	}
+	if sessStatus == http.StatusOK && sessBody.Token != "" {
+		_ = writeCLISession(dbPath, sessBody.Token)
+		status, body, err = postPublisherRotate(client, base, "", "", sessBody.Token, keysPath)
+		if err != nil {
+			return err
+		}
+	} else if sessStatus == http.StatusNotFound || sessStatus == http.StatusMethodNotAllowed {
+		status, body, err = postPublisherRotate(client, base, password, "", "", "")
+		if err != nil {
+			return err
+		}
+		if status == http.StatusUnauthorized && body.TwoFactor {
+			code, err := readPromptLine(stdin, &br, stderr, "Código de dois fatores (6 dígitos): ", false)
+			if err != nil {
+				return err
+			}
+			code = strings.TrimSpace(code)
+			if code == "" {
+				return errors.New("nenhum código de dois fatores informado no stdin")
+			}
+			status, body, err = postPublisherRotate(client, base, password, code, "", "")
+			if err != nil {
+				return err
+			}
+		}
+	} else {
+		switch {
+		case sessBody.Error != "":
+			return fmt.Errorf("o servidor recusou a troca (%d): %s", sessStatus, sessBody.Error)
+		default:
+			return fmt.Errorf("resposta inesperada do servidor: %d", sessStatus)
 		}
 	}
 	switch {
@@ -392,17 +452,21 @@ func hasLogin(db string) bool {
 var errNoVaultPublisher = errors.New("o chaveiro ainda não tem a chave de publicador: ligue o servidor e destrave uma vez (ele copia a chave antiga ou cria uma nova no chaveiro), ou publique pelo app")
 
 func openWithVaultPublisher(dbPath, keyPath string, stdin io.Reader, stderr io.Writer) (ed25519.PrivateKey, *sql.DB, error) {
-	sealed, err := keystore.Load(dbPath + ".keys")
+	enc, err := sqlitedriver.Encrypted(dbPath)
 	if err != nil {
 		return nil, nil, err
 	}
-	ks, _, err := openSealed(sealed, stdin, stderr)
+	want := []string{libpkg.VaultKey}
+	if enc {
+		want = append(want, server.DBKey)
+	}
+	keys, err := openVaultKeys(dbPath, want, "", stdin, stderr)
 	if err != nil {
 		return nil, nil, err
 	}
-	defer ks.Wipe()
+	defer clearKeyMap(keys)
 	var key ed25519.PrivateKey
-	if raw := ks.Key(libpkg.VaultKey); len(raw) > 0 {
+	if raw := keys[libpkg.VaultKey]; len(raw) > 0 {
 		if key, err = libpkg.ParseKey(raw); err != nil {
 			return nil, nil, fmt.Errorf("chave de publicador no chaveiro: %w", err)
 		}
@@ -412,10 +476,8 @@ func openWithVaultPublisher(dbPath, keyPath string, stdin io.Reader, stderr io.W
 		return nil, nil, fmt.Errorf("chave de publicador %s: %w", keyPath, err)
 	}
 	var dbKey []byte
-	if enc, err := sqlitedriver.Encrypted(dbPath); err != nil {
-		return nil, nil, err
-	} else if enc {
-		if dbKey = ks.Key(server.DBKey); dbKey == nil {
+	if enc {
+		if dbKey = keys[server.DBKey]; len(dbKey) == 0 {
 			return nil, nil, fmt.Errorf("o chaveiro %s.keys não tem a chave do banco", dbPath)
 		}
 	}

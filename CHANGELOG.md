@@ -4,6 +4,10 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- **CLI password + 2FA prompt and unlock-cycle session reuse** (PAP-A-224): when `--login` and TOTP/2FA are active, the first CLI invocation that reads an encrypted database or keystore (`paprika backup`, `list`, `export`, `import`, `lib export`, `lib rotate-key`, `backup export-key`) now requires both the owner's password and the 6-digit 2FA code (and offline commands including `paprika key-file` and password-based `paprika restore` enforce local TOTP verification too; recovery codes continue working without 2FA). Against a running unlocked local server (`POST /api/auth/cli/session` + `POST /api/auth/cli/keys`, loopback-only with `Cache-Control: no-store` and strict allowlisted operational keys), subsequent CLI runs reuse an ephemeral unlock-cycle session (`<db>.cli-session`, mode `0600`, holding no cryptographic material) without re-prompting until the server locks, restarts, changes password, enables 2FA, or unlocks with a recovery code.
+
 ## 1.5.0 - 2026-12-16
 
 - **Playwright WebKit parity/E2E/perf suites and desktop lifecycle benchmark (`apps/desktop/scripts/perf.mjs`)** (PAP-A-140): added `packages/e2e/test/browser.ts` (`PAPRIKA_BROWSER=webkit`) and `packages/e2e/vitest.webkit.config.ts` with `pnpm test:parity:webkit`, `pnpm test:e2e:webkit`, and `pnpm test:perf:webkit` (report-only worst-case canvas budgets on WebKit); instrumented `apps/desktop/src-tauri/src/main.rs` with opt-in `PAPRIKA_DESKTOP_TIMINGS=1` logs; and added `apps/desktop/scripts/perf.mjs` (`pnpm desktop:perf`) to measure cold startup, process-tree RSS, graceful shutdown (idle and in-flight with WAL checkpoint verification), and bundle sizes.

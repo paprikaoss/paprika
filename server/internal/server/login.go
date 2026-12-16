@@ -142,20 +142,21 @@ type login struct {
 	onUnlock    func(Vault)
 	access      *accessGate
 
-	ks        *keystore.Keystore
-	encrypted bool
-	migrating bool
-	claim     *setupClaim
-	link      *setupLink
-	pending   *pendingSetup
-	sessions  map[[32]byte]*session
-	tries     map[string]*attempts
-	totpLast  int64
-	totpDraft []byte
-	argon2    chan struct{}
-	desktop   *desktop
-	docker    bool
-	wsHub     atomic.Pointer[wsHub]
+	ks         *keystore.Keystore
+	encrypted  bool
+	migrating  bool
+	claim      *setupClaim
+	link       *setupLink
+	pending    *pendingSetup
+	sessions   map[[32]byte]*session
+	cliSession *cliSession
+	tries      map[string]*attempts
+	totpLast   int64
+	totpDraft  []byte
+	argon2     chan struct{}
+	desktop    *desktop
+	docker     bool
+	wsHub      atomic.Pointer[wsHub]
 }
 
 func (l *login) closeAllWS() {
@@ -640,6 +641,7 @@ func (l *login) routes(r gin.IRoutes) {
 	l.desktopRoutes(r)
 	l.setupLinkRoutes(r)
 	l.publisherRotateRoutes(r)
+	l.cliRoutes(r)
 	r.Any("/api/auth/plain-copy/delete", l.handleDeletePlainCopy)
 	l.agentRoutes(r)
 	l.sessionRoutes(r)
@@ -930,6 +932,7 @@ func (l *login) unlockWithCode(c *gin.Context, host string, in unlockInput) {
 	}
 	l.ks = ks
 	clear(l.sessions)
+	l.clearCLISessionLocked()
 	l.closeAllWS()
 	if wasLocked {
 		l.unlocked()
@@ -1024,6 +1027,7 @@ func (l *login) handleLock(c *gin.Context) {
 	}
 	l.totpDraft = nil
 	clear(l.sessions)
+	l.clearCLISessionLocked()
 	l.mu.Unlock()
 	l.closeAllWS()
 	clearCookie(c.Writer, SessionCookie)
@@ -1096,6 +1100,7 @@ func (l *login) handlePassword(c *gin.Context) {
 	}
 	keep, hasKeep := l.sessionKey(c.Request)
 	l.dropOtherSessions(c.Request)
+	l.clearCLISessionLocked()
 	l.closeOtherWS(keep, hasKeep)
 	l.logf("login: senha trocada (de " + remoteHost(c.Request) + "); as outras sessões foram encerradas")
 	send(c.Writer, http.StatusOK, jsonv.NewObject("ok", true), "")

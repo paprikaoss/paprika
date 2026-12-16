@@ -4,6 +4,10 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## Unreleased
+
+- **Senha + 2FA na CLI e reuso de sessão até o servidor travar novamente** (PAP-A-224): com `--login` e TOTP/2FA ativos, a primeira execução da CLI que lê um banco cifrado ou chaveiro (`paprika backup`, `list`, `export`, `import`, `lib export`, `lib rotate-key`, `backup export-key`) agora exige tanto a senha do dono quanto o código 2FA de 6 dígitos (e comandos offline, incluindo `paprika key-file` e `paprika restore` com senha, também validam o TOTP localmente; códigos de recuperação continuam funcionando sem 2FA). Com um servidor local destravado (`POST /api/auth/cli/session` + `POST /api/auth/cli/keys`, restritos a loopback com `Cache-Control: no-store` e lista restrita de chaves operacionais), as execuções seguintes reutilizam uma sessão efêmera do ciclo atual de destravamento (`<db>.cli-session`, modo `0600`, sem nenhum material criptográfico) sem pedir novamente até o servidor travar, reiniciar, trocar a senha, ativar 2FA ou destravar com código de recuperação.
+
 ## 1.5.0 - 2026-12-16
 
 - **Suítes Playwright WebKit (paridade, E2E e perf) e benchmark de desempenho do app Desktop (`apps/desktop/scripts/perf.mjs`)** (PAP-A-140): adicionados `packages/e2e/test/browser.ts` (`PAPRIKA_BROWSER=webkit`) e `packages/e2e/vitest.webkit.config.ts` com `pnpm test:parity:webkit`, `pnpm test:e2e:webkit` e `pnpm test:perf:webkit` (orçamentos report-only do canvas no pior caso em WebKit); instrumentação opt-in `PAPRIKA_DESKTOP_TIMINGS=1` em `apps/desktop/src-tauri/src/main.rs`; e `apps/desktop/scripts/perf.mjs` (`pnpm desktop:perf`) medindo início frio, RSS da árvore de processos, encerramento limpo (repouso e em andamento com checagem do WAL) e tamanho dos pacotes.

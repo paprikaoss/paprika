@@ -51,6 +51,7 @@ func cliDo(t *testing.T, base, method, path, token string, body any) (int, map[s
 func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 	e := startLogin(t, "")
 	owner, codes := setupOwner(t, e)
+	keysID := CanonicalKeysPath(e.keys)
 	otherKeys := filepath.Join(t.TempDir(), "other.db.keys")
 	if err := os.WriteFile(otherKeys, []byte("other"), 0o600); err != nil {
 		t.Fatal(err)
@@ -74,19 +75,19 @@ func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 	if st, _, _ := cliDo(t, e.srv.URL, "GET", CLIKeysPath, "", nil); st != http.StatusMethodNotAllowed {
 		t.Fatalf("GET keys: %d", st)
 	}
-	if r := e.bridge(t).do("POST", CLISessionPath, map[string]any{"keysPath": e.keys, "password": ownerPassword}); r.status != http.StatusForbidden {
+	if r := e.bridge(t).do("POST", CLISessionPath, map[string]any{"keysPath": keysID, "password": ownerPassword}); r.status != http.StatusForbidden {
 		t.Fatalf("remote session: %d %s", r.status, r.raw)
 	}
-	if r := e.bridge(t).do("POST", CLIKeysPath, map[string]any{"keysPath": e.keys}); r.status != http.StatusForbidden {
+	if r := e.bridge(t).do("POST", CLIKeysPath, map[string]any{"keysPath": keysID}); r.status != http.StatusForbidden {
 		t.Fatalf("remote keys: %d %s", r.status, r.raw)
 	}
 	if st, body, _ := cliDo(t, e.srv.URL, "POST", CLISessionPath, "", map[string]any{
-		"keysPath": e.keys, "password": ownerPassword, "want": []string{TOTPKey},
+		"keysPath": keysID, "password": ownerPassword, "want": []string{TOTPKey},
 	}); st != http.StatusBadRequest {
 		t.Fatalf("disallowed key %q: %d %v", TOTPKey, st, body)
 	}
 	if st, body, _ := cliDo(t, e.srv.URL, "POST", CLIKeysPath, "tok", map[string]any{
-		"keysPath": e.keys, "want": []string{"iroh"},
+		"keysPath": keysID, "want": []string{"iroh"},
 	}); st != http.StatusBadRequest {
 		t.Fatalf("disallowed key iroh: %d %v", st, body)
 	}
@@ -103,14 +104,14 @@ func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 
 	// Probe with no token against matching unlocked server answers 401.
 	if st, _, _ := cliDo(t, e.srv.URL, "POST", CLIKeysPath, "", map[string]any{
-		"keysPath": e.keys, "want": []string{DBKey},
+		"keysPath": keysID, "want": []string{DBKey},
 	}); st != http.StatusUnauthorized {
 		t.Fatalf("probe without token: %d", st)
 	}
 
 	// Before 2FA is enabled, password alone establishes a CLI session.
 	st, body, hdr := cliDo(t, e.srv.URL, "POST", CLISessionPath, "", map[string]any{
-		"keysPath": e.keys, "password": ownerPassword, "want": []string{DBKey, backup.VaultKey},
+		"keysPath": keysID, "password": ownerPassword, "want": []string{DBKey, backup.VaultKey},
 	})
 	if st != http.StatusOK {
 		t.Fatalf("session without 2FA: %d %v", st, body)
@@ -130,12 +131,12 @@ func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 
 	// Subsequent CLI keys and publisher rotate calls reuse the session without prompting.
 	if st, body, _ := cliDo(t, e.srv.URL, "POST", CLIKeysPath, preToken, map[string]any{
-		"keysPath": e.keys, "want": []string{DBKey, libpkg.VaultKey},
+		"keysPath": keysID, "want": []string{DBKey, libpkg.VaultKey},
 	}); st != http.StatusOK || body["keys"] == nil {
 		t.Fatalf("keys with active token: %d %v", st, body)
 	}
 	if st, body, _ := cliDo(t, e.srv.URL, "POST", PublisherRotatePath, preToken, map[string]any{
-		"keysPath": e.keys,
+		"keysPath": keysID,
 	}); st != http.StatusOK || body["new"] == "" {
 		t.Fatalf("publisher rotate with active CLI session: %d %v", st, body)
 	}
@@ -148,7 +149,7 @@ func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 		t.Fatalf("enable 2fa: %d %s", r.status, r.raw)
 	}
 	if st, body, _ := cliDo(t, e.srv.URL, "POST", CLIKeysPath, preToken, map[string]any{
-		"keysPath": e.keys, "want": []string{DBKey},
+		"keysPath": keysID, "want": []string{DBKey},
 	}); st != http.StatusUnauthorized {
 		t.Fatalf("pre-2FA CLI token must be invalidated after enabling 2FA: %d %v", st, body)
 	}
@@ -156,7 +157,7 @@ func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 	// With 2FA enabled, password alone returns 401 + twoFactor: true.
 	e.clock.add(time.Minute)
 	st, body, _ = cliDo(t, e.srv.URL, "POST", CLISessionPath, "", map[string]any{
-		"keysPath": e.keys, "password": ownerPassword, "want": []string{DBKey},
+		"keysPath": keysID, "password": ownerPassword, "want": []string{DBKey},
 	})
 	if st != http.StatusUnauthorized || body["twoFactor"] != true {
 		t.Fatalf("session with 2FA missing code: %d %v", st, body)
@@ -165,14 +166,14 @@ func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 	// Wrong TOTP fails and triggers rate limiting after repeated bad codes (password must not reset fails).
 	for i := range freeAttempts {
 		st, body, _ = cliDo(t, e.srv.URL, "POST", CLISessionPath, "", map[string]any{
-			"keysPath": e.keys, "password": ownerPassword, "totp": "000000", "want": []string{DBKey},
+			"keysPath": keysID, "password": ownerPassword, "totp": "000000", "want": []string{DBKey},
 		})
 		if st != http.StatusUnauthorized || body["twoFactor"] != true {
 			t.Fatalf("wrong totp #%d: %d %v", i, st, body)
 		}
 	}
 	if st, body, _ := cliDo(t, e.srv.URL, "POST", CLISessionPath, "", map[string]any{
-		"keysPath": e.keys, "password": ownerPassword, "totp": "000000", "want": []string{DBKey},
+		"keysPath": keysID, "password": ownerPassword, "totp": "000000", "want": []string{DBKey},
 	}); st != http.StatusTooManyRequests {
 		t.Fatalf("expected 429 after %d wrong TOTP codes: %d %v", freeAttempts, st, body)
 	}
@@ -181,7 +182,7 @@ func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 	e.clock.add(time.Hour)
 	code := totp.Code(secret, totp.Step(e.clock.now()))
 	st, body, _ = cliDo(t, e.srv.URL, "POST", CLISessionPath, "", map[string]any{
-		"keysPath": e.keys, "password": ownerPassword, "totp": code, "want": []string{DBKey},
+		"keysPath": keysID, "password": ownerPassword, "totp": code, "want": []string{DBKey},
 	})
 	if st != http.StatusOK {
 		t.Fatalf("session with password + 2FA: %d %v", st, body)
@@ -193,14 +194,14 @@ func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 
 	// Replaying the same TOTP code is rejected.
 	if st, body, _ := cliDo(t, e.srv.URL, "POST", CLISessionPath, "", map[string]any{
-		"keysPath": e.keys, "password": ownerPassword, "totp": code, "want": []string{DBKey},
+		"keysPath": keysID, "password": ownerPassword, "totp": code, "want": []string{DBKey},
 	}); st != http.StatusUnauthorized || body["twoFactor"] != true {
 		t.Fatalf("replayed TOTP accepted: %d %v", st, body)
 	}
 
 	// Subsequent calls with tok2FA succeed without password or 2FA.
 	if st, body, _ := cliDo(t, e.srv.URL, "POST", CLIKeysPath, tok2FA, map[string]any{
-		"keysPath": e.keys, "want": []string{DBKey},
+		"keysPath": keysID, "want": []string{DBKey},
 	}); st != http.StatusOK || body["keys"] == nil {
 		t.Fatalf("reuse after 2FA: %d %v", st, body)
 	}
@@ -219,12 +220,12 @@ func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 		t.Fatalf("lock left %s behind: %v", sessFile, err)
 	}
 	if st, _, _ := cliDo(t, e.srv.URL, "POST", CLIKeysPath, tok2FA, map[string]any{
-		"keysPath": e.keys, "want": []string{DBKey},
+		"keysPath": keysID, "want": []string{DBKey},
 	}); st != http.StatusLocked {
 		t.Fatalf("keys while locked: %d", st)
 	}
 	if st, _, _ := cliDo(t, e.srv.URL, "POST", CLISessionPath, "", map[string]any{
-		"keysPath": e.keys, "password": ownerPassword, "want": []string{DBKey},
+		"keysPath": keysID, "password": ownerPassword, "want": []string{DBKey},
 	}); st != http.StatusLocked {
 		t.Fatalf("session while locked: %d", st)
 	}
@@ -237,7 +238,7 @@ func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 		t.Fatalf("re-unlock: %d %s", r.status, r.raw)
 	}
 	if st, body, _ := cliDo(t, e.srv.URL, "POST", CLIKeysPath, tok2FA, map[string]any{
-		"keysPath": e.keys, "want": []string{DBKey},
+		"keysPath": keysID, "want": []string{DBKey},
 	}); st != http.StatusUnauthorized {
 		t.Fatalf("old CLI token survived lock/unlock cycle: %d %v", st, body)
 	}
@@ -245,7 +246,7 @@ func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 	// Establish a new session, then verify password change invalidates it.
 	e.clock.add(time.Minute)
 	st, body, _ = cliDo(t, e.srv.URL, "POST", CLISessionPath, "", map[string]any{
-		"keysPath": e.keys, "password": ownerPassword, "totp": totp.Code(secret, totp.Step(e.clock.now())), "want": []string{DBKey},
+		"keysPath": keysID, "password": ownerPassword, "totp": totp.Code(secret, totp.Step(e.clock.now())), "want": []string{DBKey},
 	})
 	if st != http.StatusOK {
 		t.Fatalf("re-establish session: %d %v", st, body)
@@ -258,7 +259,7 @@ func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 		t.Fatalf("change password: %d %s", r.status, r.raw)
 	}
 	if st, _, _ := cliDo(t, e.srv.URL, "POST", CLIKeysPath, tok3, map[string]any{
-		"keysPath": e.keys, "want": []string{DBKey},
+		"keysPath": keysID, "want": []string{DBKey},
 	}); st != http.StatusUnauthorized {
 		t.Fatalf("CLI token survived password change: %d", st)
 	}
@@ -266,7 +267,7 @@ func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 	// Establish again, then verify recovery-code unlock invalidates it.
 	e.clock.add(time.Minute)
 	st, body, _ = cliDo(t, e.srv.URL, "POST", CLISessionPath, "", map[string]any{
-		"keysPath": e.keys, "password": newPassword, "totp": totp.Code(secret, totp.Step(e.clock.now())), "want": []string{DBKey},
+		"keysPath": keysID, "password": newPassword, "totp": totp.Code(secret, totp.Step(e.clock.now())), "want": []string{DBKey},
 	})
 	if st != http.StatusOK {
 		t.Fatalf("session before recovery: %d %v", st, body)
@@ -278,7 +279,7 @@ func TestCLISessionTOTPAndUnlockCycleLifecycle(t *testing.T) {
 		t.Fatalf("recovery unlock: %d %s", r.status, r.raw)
 	}
 	if st, _, _ := cliDo(t, e.srv.URL, "POST", CLIKeysPath, tok4, map[string]any{
-		"keysPath": e.keys, "want": []string{DBKey},
+		"keysPath": keysID, "want": []string{DBKey},
 	}); st != http.StatusUnauthorized {
 		t.Fatalf("CLI token survived recovery unlock: %d", st)
 	}

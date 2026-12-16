@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -87,19 +88,32 @@ func validateCLIWant(want []string) bool {
 	return true
 }
 
+// CanonicalKeysPath resolves symlinks and cleans a keystore path so the server
+// can verify a loopback CLI caller's database identity without running
+// filesystem operations on client-supplied paths.
+func CanonicalKeysPath(p string) string {
+	if p == "" {
+		return ""
+	}
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return ""
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		return real
+	}
+	return abs
+}
+
 func sameKeysFile(serverKeysPath, clientKeysPath string) bool {
 	if serverKeysPath == "" || clientKeysPath == "" {
 		return false
 	}
-	a, err := os.Stat(serverKeysPath)
-	if err != nil {
+	want := CanonicalKeysPath(serverKeysPath)
+	if want == "" {
 		return false
 	}
-	b, err := os.Stat(clientKeysPath)
-	if err != nil {
-		return false
-	}
-	return os.SameFile(a, b)
+	return sameHash(hashOf(want), hashOf(clientKeysPath))
 }
 
 func cliBearer(r *http.Request) (string, bool) {

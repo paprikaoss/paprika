@@ -226,7 +226,7 @@ func postPublisherRotate(client *http.Client, base, password, totpCode, cliToken
 
 func rotateKeyViaServer(o libRotateOptions, stdin io.Reader, stdout, stderr io.Writer, client *http.Client) error {
 	dbPath, _ := filepath.Abs(o.DB)
-	keysPath := dbPath + ".keys"
+	keysPath := server.CanonicalKeysPath(dbPath + ".keys")
 	base := cliServerBase(dbPath, o.Port)
 	stateReq, err := http.NewRequestWithContext(context.Background(), http.MethodGet, base+"/api/auth/state", nil)
 	if err != nil {

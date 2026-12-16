@@ -4,7 +4,10 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 1.5.1 - 2026-12-16
+
+- **Desktop login cookie fix for WebKitGTK and WKWebView** (#626): fixed an infinite login loop on Linux desktop (WebKitGTK / `libsoup-3.0`) and prevented the same rejection on macOS (`WKWebView`) by omitting the `Secure` attribute on `paprika_session`, `paprika_setup`, `paprika_window`, and `paprika_access` cookies only for direct plain-HTTP loopback connections (`127.0.0.1` / `::1` without TLS or proxy headers), while keeping `HttpOnly`, `SameSite`, and `Secure: true` on every remote, proxied, or TLS request.
+- **Release CI workflow polish** (#623): run desktop and image release builds once on tag push instead of duplicating 4-OS builds on release PRs, authenticate to Docker Hub in CI to avoid rate limits, and add a fast `Desktop check` job for desktop PRs.
 
 ## 1.5.0 - 2026-12-16
 

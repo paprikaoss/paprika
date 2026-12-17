@@ -184,6 +184,24 @@ describe("FontPicker", () => {
     await user.click(importBtn);
     expect(onManageFonts).toHaveBeenCalledOnce();
   });
+
+  it("shows Design system fonts first with role badges and deduplicates them from other groups", async () => {
+    const user = userEvent.setup();
+    const { onValueChange } = setup({
+      designSystemFonts: [
+        { family: "Newsreader", role: "Display", embedded: true },
+        { family: "Roboto", role: "Body", embedded: false },
+      ],
+      documentFonts: ["Newsreader", "Instrument Sans"],
+    });
+    await openList(user);
+    expect(screen.getByText("Design system")).toBeInTheDocument();
+    expect(screen.getByText("Display")).toBeInTheDocument();
+    expect(screen.getByText("Body")).toBeInTheDocument();
+    expect(screen.getAllByRole("option", { name: /Newsreader/ })).toHaveLength(1);
+    await user.click(screen.getByRole("option", { name: /Newsreader/ }));
+    expect(onValueChange).toHaveBeenCalledWith("Newsreader");
+  });
 });
 
 declare global {

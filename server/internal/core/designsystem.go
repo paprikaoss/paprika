@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
@@ -215,6 +216,58 @@ func DescribeDesignSystem(doc *Document, inherited []InheritedDesignSystem) *jso
 	}
 	pushRules(ds, func() any { return "local" })
 
+	docFonts := Fonts(doc)
+	embeddedFamilies := map[string]bool{}
+	if docFonts != nil {
+		for _, k := range docFonts.Keys() {
+			if fa := docFonts.Obj(k); fa != nil {
+				embeddedFamilies[strings.ToLower(strings.TrimSpace(fa.Str("family")))] = true
+			}
+		}
+	}
+	fonts := []any{}
+	pushFonts := func(src *jsonv.Object, source func() any) {
+		if src == nil {
+			return
+		}
+		for _, raw := range src.Arr("fonts") {
+			f := asObj(raw)
+			family := f.Str("family")
+			keys := f.Strings("fontKeys")
+			embedded := embeddedFamilies[strings.ToLower(strings.TrimSpace(family))]
+			if !embedded && docFonts != nil {
+				embedded = slices.ContainsFunc(keys, docFonts.Has)
+			}
+			o := jsonv.NewObject("id", f.Str("id"), "family", family)
+			if role := f.Str("role"); role != "" {
+				o.Set("role", role)
+			}
+			if tok := f.Str("token"); tok != "" {
+				o.Set("token", tok)
+			}
+			if len(keys) > 0 {
+				list := make([]any, len(keys))
+				for i, k := range keys {
+					list[i] = k
+				}
+				o.Set("fontKeys", list)
+			}
+			if fb := f.Str("fallback"); fb != "" {
+				o.Set("fallback", fb)
+			}
+			if prov := f.Str("provider"); prov != "" {
+				o.Set("provider", prov)
+			}
+			o.Set("embedded", embedded)
+			o.Set("source", source())
+			fonts = append(fonts, o)
+		}
+	}
+	for _, lib := range inherited {
+		pushFonts(lib.DesignSystem, func() any { return jsonv.NewObject("libraryId", lib.LibraryID, "version", lib.Version) })
+	}
+	pushFonts(ds, func() any { return "local" })
+
 	for _, raw := range rules {
 		r := raw.(*jsonv.Object)
 		c := r.Obj("check")
@@ -246,6 +299,17 @@ func DescribeDesignSystem(doc *Document, inherited []InheritedDesignSystem) *jso
 			}
 		}
 	}
+	for _, raw := range fonts {
+		f := raw.(*jsonv.Object)
+		if tok := f.Str("token"); tok != "" && !toks.Has(tok) {
+			warnings = append(warnings, fmt.Sprintf(`font "%s": token "%s" does not exist`, f.Str("id"), tok))
+		}
+		for _, k := range f.Strings("fontKeys") {
+			if docFonts == nil || !docFonts.Has(k) {
+				warnings = append(warnings, fmt.Sprintf(`font "%s": font asset "%s" does not exist`, f.Str("id"), k))
+			}
+		}
+	}
 
-	return jsonv.NewObject("tokens", tokens, "components", components, "rules", rules, "groups", groups, "pages", pages, "warnings", warnings)
+	return jsonv.NewObject("tokens", tokens, "components", components, "rules", rules, "fonts", fonts, "groups", groups, "pages", pages, "warnings", warnings)
 }

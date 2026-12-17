@@ -28,7 +28,7 @@ func (s *Store) inheritedDesignSystems(docID string) ([]LoadedLibrary, error) {
 	return nil, nil
 }
 
-var designSystemParts = []string{"tokens", "components", "rules"}
+var designSystemParts = []string{"tokens", "components", "rules", "fonts"}
 
 func designSystemResult(head WorkspaceHead, libs []LoadedLibrary, include []string) *jsonv.Object {
 	inherited := inheritedOf(libs)
@@ -58,10 +58,11 @@ func localDesignSystem(doc *core.Document) *jsonv.Object {
 
 func mergeDesignRules(doc *core.Document, libs []LoadedLibrary, a *jsonv.Object) (any, error) {
 	ds := localDesignSystem(doc)
-	if !a.Has("rules") && !a.Has("groups") && !a.Has("pages") {
-		return nil, fmt.Errorf("nothing to change: pass rules, groups or pages")
+	if !a.Has("rules") && !a.Has("fonts") && !a.Has("groups") && !a.Has("pages") {
+		return nil, fmt.Errorf("nothing to change: pass rules, fonts, groups or pages")
 	}
 	inheritedFrom := map[string]string{}
+	inheritedFontFrom := map[string]string{}
 	for _, l := range libs {
 		if l.DesignSystem == nil {
 			continue
@@ -69,6 +70,11 @@ func mergeDesignRules(doc *core.Document, libs []LoadedLibrary, a *jsonv.Object)
 		for _, raw := range l.DesignSystem.Arr("rules") {
 			if r, ok := raw.(*jsonv.Object); ok {
 				inheritedFrom[r.Str("id")] = l.Name
+			}
+		}
+		for _, raw := range l.DesignSystem.Arr("fonts") {
+			if f, ok := raw.(*jsonv.Object); ok {
+				inheritedFontFrom[f.Str("id")] = l.Name
 			}
 		}
 	}
@@ -117,6 +123,64 @@ func mergeDesignRules(doc *core.Document, libs []LoadedLibrary, a *jsonv.Object)
 	} else {
 		ds.Delete("rules")
 	}
+
+	fontsList := ds.Arr("fonts")
+	fontIndex := func(id string) int {
+		return slices.IndexFunc(fontsList, func(v any) bool { f, _ := v.(*jsonv.Object); return f != nil && f.Str("id") == id })
+	}
+	for _, raw := range a.Arr("fonts") {
+		e := raw.(*jsonv.Object)
+		id := e.Str("id")
+		if lib, ok := inheritedFontFrom[id]; ok && fontIndex(id) < 0 {
+			return nil, fmt.Errorf(`font "%s" comes from the library "%s": change it in the library`, id, lib)
+		}
+		at := fontIndex(id)
+		if v, _ := e.Get("remove"); v == true {
+			if at < 0 {
+				return nil, fmt.Errorf(`font "%s" does not exist`, id)
+			}
+			fontsList = slices.Delete(fontsList, at, at+1)
+			continue
+		}
+		var f *jsonv.Object
+		if at < 0 {
+			if e.Str("family") == "" {
+				return nil, fmt.Errorf(`font "%s" is new: it needs a family`, id)
+			}
+			f = jsonv.NewObject("id", id, "family", e.Str("family"))
+			fontsList = append(fontsList, f)
+		} else {
+			f = jsonv.Clone(fontsList[at]).(*jsonv.Object)
+			fontsList[at] = f
+			if fam := e.Str("family"); fam != "" {
+				f.Set("family", fam)
+			}
+		}
+		for _, k := range []string{"role", "token", "fallback", "provider"} {
+			if !e.Has(k) {
+				continue
+			}
+			if v, _ := e.Get(k); v == nil {
+				f.Delete(k)
+			} else {
+				f.Set(k, v)
+			}
+		}
+		if e.Has("fontKeys") {
+			v, _ := e.Get("fontKeys")
+			if v == nil || len(e.Strings("fontKeys")) == 0 {
+				f.Delete("fontKeys")
+			} else {
+				f.Set("fontKeys", v)
+			}
+		}
+	}
+	if len(fontsList) > 0 {
+		ds.Set("fonts", fontsList)
+	} else {
+		ds.Delete("fonts")
+	}
+
 	for _, k := range []string{"groups", "pages"} {
 		if !a.Has(k) {
 			continue

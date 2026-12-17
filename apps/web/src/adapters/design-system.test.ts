@@ -1,6 +1,17 @@
 import { applyOps, createDocument, type Document } from "@paprika/core";
 import { describe, expect, it } from "vitest";
-import { componentPreview, deleteRuleOp, designSystemData, hasDesignSystem, nextRuleId, ruleFindingCounts, saveRuleOp } from "./design-system";
+import {
+  addDesignFontOps,
+  componentPreview,
+  deleteDesignFontOp,
+  deleteRuleOp,
+  designSystemData,
+  designSystemFontItems,
+  hasDesignSystem,
+  nextRuleId,
+  ruleFindingCounts,
+  saveRuleOp,
+} from "./design-system";
 
 function build(): Document {
   const base = createDocument("DS", "d1");
@@ -24,7 +35,7 @@ describe("design system adapter", () => {
 
   it("groups tokens by collection and kind, components by group, and lists local rules as editable", () => {
     const data = designSystemData(build(), [], false);
-    expect(data.counts).toEqual({ tokens: 3, components: 1, rules: 1, localRules: 1 });
+    expect(data.counts).toEqual({ tokens: 3, components: 1, rules: 1, localRules: 1, fonts: 0 });
     const local = data.sections[0]!;
     expect(local.key).toBe("local");
     const groups = local.tokenGroups.map((g) => [g.title, g.kind, g.tokens.map((t) => t.name)]);
@@ -146,5 +157,50 @@ describe("design system adapter", () => {
 
     // Direct componentPreview(doc, id) matches designSystemData without precomputed boxes.
     expect(componentPreview(doc, "input")).toEqual(byId.input!.preview);
+  });
+
+  it("adds and removes design system fonts atomically and exposes local + inherited fonts for FontPicker", () => {
+    const base = createDocument("Fonts DS", "d4");
+    const ops = addDesignFontOps(base, {
+      family: "Roboto",
+      role: "Display",
+      provider: "workspace",
+      createToken: true,
+      asset: {
+        key: "roboto-regular",
+        asset: { family: "Roboto", weight: 400, italic: false, format: "ttf", src: "data:font/ttf;base64,AAAA" },
+      },
+    });
+    expect(ops.map((o) => o.op)).toEqual(["set_fonts", "set_tokens", "set_design_system"]);
+    const after = applyOps(base, ops).doc;
+    expect(after.fonts?.["roboto-regular"]?.family).toBe("Roboto");
+    expect(after.tokens["font-display"]).toBe("Roboto");
+    expect(after.designSystem?.fonts).toEqual([
+      { id: "display", family: "Roboto", role: "Display", token: "font-display", fontKeys: ["roboto-regular"], provider: "workspace" },
+    ]);
+
+    const inherited = [
+      {
+        libraryId: "brand",
+        version: 2,
+        designSystem: {
+          fonts: [
+            { id: "brand-serif", family: "Newsreader", role: "Editorial", provider: "google" as const },
+            { id: "dup", family: "Roboto", role: "Duplicate", provider: "google" as const },
+          ],
+        },
+      },
+    ];
+    const data = designSystemData(after, [{ id: "brand", name: "Brand", version: 2 }], false, "Components", "Tokens", inherited);
+    expect(data.counts.fonts).toBe(3);
+    expect(data.sections.find((s) => s.key === "local")?.fonts).toHaveLength(1);
+    expect(data.sections.find((s) => s.key === "brand@2")?.fonts).toHaveLength(2);
+
+    expect(designSystemFontItems(after, inherited)).toEqual([
+      { family: "Roboto", role: "Display", embedded: true },
+      { family: "Newsreader", role: "Editorial", embedded: false },
+    ]);
+
+    expect(deleteDesignFontOp(after, "display")).toEqual({ op: "set_design_system", designSystem: null });
   });
 });

@@ -25,6 +25,7 @@ import type { FontPickerProps, QueryLocalFonts } from "./types";
 type SystemState = { status: "idle" } | { status: "loading" } | { status: "loaded"; fonts: string[] } | { status: "unsupported" } | { status: "failed" };
 
 const NO_FONTS: string[] = [];
+const NO_DS_FONTS: readonly { family: string; role?: string; embedded?: boolean }[] = [];
 
 function browserQuery(): QueryLocalFonts | null {
   if (typeof window === "undefined") return null;
@@ -35,6 +36,7 @@ function browserQuery(): QueryLocalFonts | null {
 export function FontPicker({
   value,
   onValueChange,
+  designSystemFonts = NO_DS_FONTS,
   documentFonts = NO_FONTS,
   workspaceFonts = NO_FONTS,
   commonFonts = COMMON_FAMILIES,
@@ -48,7 +50,19 @@ export function FontPicker({
   const [open, setOpen] = useState(false);
   const requestId = useRef(0);
   const systemFonts = system.status === "loaded" ? system.fonts : NO_FONTS;
-  const groups = useMemo(() => groupFonts({ value, documentFonts, commonFonts, systemFonts }), [value, documentFonts, commonFonts, systemFonts]);
+  const dsFamilies = useMemo(() => designSystemFonts.map((f) => f.family), [designSystemFonts]);
+  const dsByLabel = useMemo(() => {
+    const map = new Map<string, { role?: string; embedded?: boolean }>();
+    for (const f of designSystemFonts) {
+      const key = familyLabel(f.family).trim().toLowerCase();
+      if (!map.has(key)) map.set(key, { role: f.role, embedded: f.embedded });
+    }
+    return map;
+  }, [designSystemFonts]);
+  const groups = useMemo(
+    () => groupFonts({ value, designSystemFonts: dsFamilies, documentFonts, commonFonts, systemFonts }),
+    [value, dsFamilies, documentFonts, commonFonts, systemFonts],
+  );
   const workspaceSet = useMemo(() => new Set(workspaceFonts.map((f) => f.trim().toLowerCase())), [workspaceFonts]);
 
   const loadSystem = async () => {
@@ -68,6 +82,7 @@ export function FontPicker({
   };
 
   const sections = [
+    { key: "designSystem", label: t("frontends.fontPicker.groupDesignSystem"), fonts: groups.designSystem },
     { key: "document", label: t("frontends.fontPicker.groupDocument"), fonts: groups.document },
     { key: "common", label: t("frontends.fontPicker.groupCommon"), fonts: groups.common },
     { key: "system", label: t("frontends.fontPicker.groupSystem"), fonts: groups.system },
@@ -116,12 +131,15 @@ export function FontPicker({
                 <ComboboxGroup>
                   <ComboboxGroupLabel className="px-2 py-1 text-xs font-bold tracking-[0.8px] text-muted uppercase">{section.label}</ComboboxGroupLabel>
                   {section.fonts.map((family) => {
-                    const isWorkspace = workspaceSet.has(familyLabel(family).trim().toLowerCase());
+                    const labelKey = familyLabel(family).trim().toLowerCase();
+                    const dsInfo = section.key === "designSystem" ? dsByLabel.get(labelKey) : undefined;
+                    const isWorkspace = workspaceSet.has(labelKey) || Boolean(dsInfo?.embedded);
                     return (
                       <ComboboxItem key={family} value={family} label={familyLabel(family)} title={family} className={cn(popupItem, "justify-between gap-2")}>
                         <span className="min-w-0 flex-1 truncate" style={{ fontFamily: family }}>
                           {familyLabel(family)}
                         </span>
+                        {dsInfo?.role ? <Tag tone="neutral" className="h-5 px-2 text-[11px]">{dsInfo.role}</Tag> : null}
                         {isWorkspace ? <Tag tone="select" className="h-5 px-2 text-[11px]">{t("frontends.fontPicker.workspaceBadge")}</Tag> : null}
                         <ComboboxItemIndicator>
                           <Check aria-hidden="true" className="size-4 shrink-0" />

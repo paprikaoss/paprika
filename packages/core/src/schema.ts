@@ -909,13 +909,27 @@ export const DesignGroup = z.object({
   components: z.array(DesignNodeId).max(200),
 });
 
+export const DesignFontProvider = z.enum(["workspace", "google", "system"]);
+
+export const DesignFont = z.object({
+  id: DesignRuleId,
+  family: z.string().min(1).max(200),
+  role: z.string().min(1).max(60).optional(),
+  token: TokenName.optional(),
+  fontKeys: z.array(FontAssetName).max(16).optional(),
+  fallback: z.string().max(200).optional(),
+  provider: DesignFontProvider.optional(),
+});
+
 export const DesignSystem = z
   .object({
     pages: z.array(DesignNodeId).max(50).optional(),
     groups: z.array(DesignGroup).max(50).optional(),
     rules: z.array(DesignRule).max(200).optional(),
+    fonts: z.array(DesignFont).max(50).optional(),
   })
-  .refine((d) => new Set((d.rules ?? []).map((r) => r.id)).size === (d.rules ?? []).length, "rule ids must be unique");
+  .refine((d) => new Set((d.rules ?? []).map((r) => r.id)).size === (d.rules ?? []).length, "rule ids must be unique")
+  .refine((d) => new Set((d.fonts ?? []).map((f) => f.id)).size === (d.fonts ?? []).length, "font ids must be unique");
 
 export const Document = z.object({
   format: z.literal(FORMAT),
@@ -975,6 +989,8 @@ export type DesignSystem = z.infer<typeof DesignSystem>;
 export type DesignRule = z.infer<typeof DesignRule>;
 export type DesignCheck = z.infer<typeof DesignCheck>;
 export type DesignGroup = z.infer<typeof DesignGroup>;
+export type DesignFont = z.infer<typeof DesignFont>;
+export type DesignFontProvider = z.infer<typeof DesignFontProvider>;
 
 export const IMMUTABLE_KEYS = new Set(["id", "type", "parentId", "children"]);
 

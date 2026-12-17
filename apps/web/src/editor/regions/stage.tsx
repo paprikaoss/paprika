@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useLive, useLiveActions } from "@/data/live";
 import { resolvePageId } from "@/adapters/pages";
 import { RegionProfiler } from "@/perf";
+import { hasDesktopNativeGpu } from "../desktop-gpu-transport";
 import { hasWebGpu, writeRendererPreference } from "../renderer-preference";
 import { writeSnapPreference } from "../snap-preference";
 import { editorTools, MAX_ZOOM, MIN_ZOOM, useEditor, useEditorActions, useEditorStore, type EditorRenderer, type EditorTool } from "../editor-store";
@@ -138,7 +139,7 @@ const StageToolbar = memo(function StageToolbar() {
   );
 });
 
-const isRenderer = (id: string): id is EditorRenderer => id === "dom" || id === "cpu" || id === "gpu";
+const isRenderer = (id: string): id is EditorRenderer => id === "dom" || id === "cpu" || id === "gpu" || id === "native-gpu";
 
 /**
  * Zoom lives in the editor store: the canvas reads the bar's commands from it (zoom in and out, fit) and writes its own zoom
@@ -158,12 +159,18 @@ const StageZoom = memo(function StageZoom() {
   const live = useLiveActions();
   const renderers = useMemo<ZoomRenderer[]>(() => {
     const webGpu = hasWebGpu();
+    const nativeGpu = hasDesktopNativeGpu();
     const wasmReason = t("app.shell.renderers.wasmUnavailable");
-    return [
+    const items: ZoomRenderer[] = [];
+    if (nativeGpu) {
+      items.push({ id: "native-gpu", label: `${t("app.shell.renderers.gpu")} (Vulkan)`, shortLabel: "Vulkan", icon: <Cpu /> });
+    }
+    items.push(
       { id: "gpu", label: t("app.shell.renderers.gpu"), icon: <Cpu />, disabled: !wasmAvailable || !webGpu, reason: !wasmAvailable ? wasmReason : t("app.shell.renderers.noWebGpu") },
       { id: "cpu", label: t("app.shell.renderers.cpu"), icon: <Cpu />, disabled: !wasmAvailable, reason: wasmReason },
       { id: "dom", label: t("app.shell.renderers.domMenu"), shortLabel: t("app.shell.renderers.dom"), icon: <Monitor /> },
-    ];
+    );
+    return items;
   }, [t]);
   // The `hello` goes on mount (as the old app did on every open) and on every change; the client repeats it after a reconnection.
   useEffect(() => live.setRenderer(renderer === "dom" ? "dom" : "wasm"), [live, renderer]);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Canvas, type CanvasPinPoint, type CanvasRendererStatus } from "@/components/frontends/canvas";
+import { Canvas, type CanvasPinPoint, type CanvasRendererStatus, type WasmMode } from "@/components/frontends/canvas";
 import { useLiveClient } from "@/data/live";
 import { showStatusToast } from "@/lib/notify";
 import { canvasDefaults } from "../canvas-defaults";
@@ -44,31 +44,33 @@ export function CanvasRegion() {
   // The renderer reports to the editor's store, where the zoom bar's menu reads it. A build without the renderer cannot hold the choice;
   // a failure gives the nodes back to the DOM (the canvas already did) and tells the person, through the same toast as any failed action.
   // The mode that last painted (the status says which backend drew): where a failed mode goes back to, instead of straight to DOM.
-  const working = useRef<"cpu" | "gpu" | null>(null);
+  const working = useRef<WasmMode | null>(null);
   const onRendererStatus = useCallback(
     (status: CanvasRendererStatus) => {
       editor.actions.setRendererStatus(status);
       if (status.backend === "webgpu") working.current = "gpu";
+      else if (status.backend === "native-gpu") working.current = "native-gpu";
       else if (status.backend === "cpu") working.current = "cpu";
       if (status.backend === "unavailable") editor.actions.setRenderer("dom");
     },
     [editor],
   );
   const onRendererError = useCallback(
-    (message: string, mode: "cpu" | "gpu") => {
+    (message: string, mode: WasmMode) => {
       if (working.current === mode) working.current = null;
-      // A GPU that does not start goes to the CPU when this build has it (the same page, drawn by the same module); a CPU that fails has nowhere but the DOM.
-      const back = working.current ?? (mode === "gpu" && wasm ? "cpu" : "dom");
+      // A GPU (or native-gpu) that does not start goes to the CPU when this build has it; a CPU that fails has nowhere but the DOM.
+      const back = working.current ?? ((mode === "gpu" || mode === "native-gpu") && wasm ? "cpu" : "dom");
       editor.actions.setRenderer(back);
       // Saved, so the next opening starts on what works and the warning is said once.
       writeRendererPreference(back);
       // The exception ("Failed to fetch dynamically imported module: ...") is for the console; the person gets a sentence.
       console.warn(`[paprika] WASM renderer (${mode}) stopped:`, message);
-      const backLabel = t(`app.shell.renderers.${back === "dom" ? "dom" : back}`);
+      const backLabel = t(`app.shell.renderers.${back === "dom" ? "dom" : back === "native-gpu" ? "gpu" : back}`);
+      const isGpu = mode === "gpu" || mode === "native-gpu";
       showStatusToast({
         status: "danger",
-        title: t(mode === "gpu" ? "app.canvas.renderer.gpuFailedTitle" : "app.canvas.renderer.failedTitle"),
-        description: t(mode === "gpu" ? "app.canvas.renderer.gpuFailed" : "app.canvas.renderer.failed", { back: backLabel }),
+        title: t(isGpu ? "app.canvas.renderer.gpuFailedTitle" : "app.canvas.renderer.failedTitle"),
+        description: t(isGpu ? "app.canvas.renderer.gpuFailed" : "app.canvas.renderer.failed", { back: backLabel }),
       });
     },
     [editor, t, wasm],

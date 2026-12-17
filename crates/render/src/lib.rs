@@ -1,4 +1,6 @@
 pub mod cpu;
+#[cfg(all(feature = "native-gpu", not(target_arch = "wasm32")))]
+pub mod native_gpu;
 pub mod present;
 pub mod scene;
 #[cfg(all(feature = "server", not(target_arch = "wasm32")))]

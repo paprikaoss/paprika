@@ -9,10 +9,11 @@ afterEach(() => {
 });
 
 describe("parseRenderer", () => {
-  it("knows the three modes and nothing else", () => {
+  it("knows the supported modes and nothing else", () => {
     expect(parseRenderer("dom", false)).toBe("dom");
     expect(parseRenderer("cpu", false)).toBe("cpu");
     expect(parseRenderer("gpu", false)).toBe("gpu");
+    expect(parseRenderer("native-gpu", false)).toBe("native-gpu");
     expect(parseRenderer("auto", true)).toBeNull();
     expect(parseRenderer(null, true)).toBeNull();
   });
@@ -29,6 +30,7 @@ describe("parseRenderer", () => {
 
   it("a capture is cpu whatever was asked", () => {
     expect(parseRenderer("gpu", true, true)).toBe("cpu");
+    expect(parseRenderer("native-gpu", true, true)).toBe("cpu");
     expect(parseRenderer("cpu", true, true)).toBe("cpu");
   });
 });
@@ -40,8 +42,15 @@ describe("readRendererPreference", () => {
     expect(readRendererPreference()).toBe("cpu");
     go("?renderer=gpu");
     expect(readRendererPreference()).toBe("gpu");
+    go("?renderer=native-gpu");
+    expect(readRendererPreference()).toBe("native-gpu");
     go("?renderer=dom");
     expect(readRendererPreference()).toBe("dom");
+  });
+
+  it("a saved native-gpu without desktop native GPU falls back to cpu", () => {
+    window.localStorage.setItem("paprika.renderer", "native-gpu");
+    expect(readRendererPreference()).toBe("cpu");
   });
 
   it("a saved gpu without WebGPU is read as cpu, and kept as gpu where there is WebGPU", () => {

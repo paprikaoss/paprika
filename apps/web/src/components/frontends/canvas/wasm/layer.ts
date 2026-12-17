@@ -96,7 +96,7 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     onStatus(next);
   };
   const backendStatus = (r: WasmRenderer): CanvasRendererStatus => ({
-    backend: r.backend === "webgpu" ? "webgpu" : "cpu",
+    backend: r.backend === "webgpu" ? "webgpu" : r.backend === "native-gpu" ? "native-gpu" : "cpu",
     detail: r.adapterInfo + (r.fallbackReason ? ` · ${r.fallbackReason}` : ""),
   });
 
@@ -265,8 +265,8 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     const k = dpr();
     try {
       r.render(v.x * k + offset.x, v.y * k + offset.y, v.zoom * k);
-      if (r.backend === "webgpu") {
-        // The device may be lost after the call returned; the layer finds out here and gives the nodes back.
+      if (r.backend === "webgpu" || r.backend === "native-gpu") {
+        // The device or native GPU IPC may fail after the call returned; the layer finds out here and gives the nodes back.
         void r.finish().then(
           () => {
             if (renderer === r && r.deviceError) fail(r.deviceError);
@@ -310,7 +310,7 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
       const doc = shownDocument();
       const pageId = rt.pageId() ?? undefined;
       const hidden = new Set<string>(editing ? [editing] : []);
-      const blur = renderer.backend !== "webgpu";
+      const blur = renderer.backend !== "webgpu" && renderer.backend !== "native-gpu";
       const deviceScale = dpr();
       list = displayList(doc, boxes, pageId, { text: fontsReady, hidden, blur, deviceScale, geometricText: true });
       const waiting = waitingImages(doc, list.images);
@@ -409,6 +409,11 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
         if (mode === "gpu" && r.backend !== "webgpu") {
           r.free();
           fail(r.fallbackReason || "WebGPU is not available");
+          return;
+        }
+        if (mode === "native-gpu" && r.backend !== "native-gpu") {
+          r.free();
+          fail(r.fallbackReason || "Native GPU is not available");
           return;
         }
         rendererMode = mode;

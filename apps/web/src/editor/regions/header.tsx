@@ -1,7 +1,7 @@
 import { collectPageFlowLinks, collectPageRootFrames } from "@paprika/core";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectAgentDialog } from "@/components/frontends/connect-agent";
 import { EditorHeader, type EditorHeaderCrumb } from "@/components/frontends/editor-header";
@@ -76,14 +76,6 @@ export function Header() {
   const version = useVersion();
   const isDesktop = version.data?.install === "desktop";
   const hasDesktopChrome = readDesktopChrome() !== null;
-  useEffect(() => {
-    const onDesktopAction = (event: Event) => {
-      const action = (event as CustomEvent<{ action?: string }>).detail?.action;
-      if (action === "connect-agent") onOpenConnectAgent();
-    };
-    window.addEventListener("paprika:desktop-action", onDesktopAction);
-    return () => window.removeEventListener("paprika:desktop-action", onDesktopAction);
-  }, [onOpenConnectAgent]);
 
   useAssignPresenceTones();
 

@@ -1,10 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
-import { PagesPanel, type PageEntry, type PagesPanelProps } from "./index";
+import { PagesPanel, type PageEntry, type PageMove, type PagesPanelProps } from "./index";
 
 const renders = vi.hoisted(() => new Map<string, number>());
 
@@ -418,5 +418,198 @@ describe("PagesPanel", () => {
   it("renders on the server", () => {
     const html = renderToString(<PagesPanel pages={pages} onOpen={vi.fn()} onCreate={vi.fn()} onRename={vi.fn()} onDelete={vi.fn()} />);
     expect(html).toContain("Cover");
+  });
+
+  describe("reordering", () => {
+    const originalElementFromPoint = document.elementFromPoint;
+    const originalElementsFromPoint = document.elementsFromPoint;
+
+    afterEach(() => {
+      document.elementFromPoint = originalElementFromPoint;
+      document.elementsFromPoint = originalElementsFromPoint;
+      vi.restoreAllMocks();
+    });
+
+    const pointAt = (el: HTMLElement) => {
+      document.elementFromPoint = vi.fn(() => el);
+      document.elementsFromPoint = vi.fn(() => [el]);
+    };
+
+    function applyMove(list: readonly PageEntry[], move: PageMove): PageEntry[] {
+      const moving = list.find((p) => p.id === move.id);
+      if (!moving) return [...list];
+      const rest = list.filter((p) => p.id !== move.id);
+      const targetIndex = rest.findIndex((p) => p.id === move.targetId);
+      if (targetIndex < 0) return [...list];
+      const at = move.position === "before" ? targetIndex : targetIndex + 1;
+      rest.splice(at, 0, moving);
+      return rest;
+    }
+
+    function ReorderOwner({ initial = pages }: { initial?: PageEntry[] }) {
+      const [list, setList] = useState(initial);
+      return (
+        <PagesPanel
+          pages={list}
+          activePageId="p1"
+          onOpen={vi.fn()}
+          onCreate={vi.fn()}
+          onRename={vi.fn()}
+          onDelete={vi.fn()}
+          onReorder={(move) => setList((prev) => applyMove(prev, move))}
+        />
+      );
+    }
+
+    const frame = (el: HTMLElement, index: number) => {
+      const top = index * 28;
+      vi.spyOn(el, "getBoundingClientRect").mockReturnValue({ top, bottom: top + 28, left: 0, right: 200, width: 200, height: 28, x: 0, y: top, toJSON: () => ({}) });
+    };
+
+    async function dragPage(from: string, to: string, fraction: number, finish: "up" | "escape" = "up") {
+      const source = row(from);
+      const target = row(to);
+      screen.getAllByRole("listitem").forEach((el, index) => frame(el as HTMLElement, index));
+      const targetBox = target.getBoundingClientRect();
+      const y = targetBox.top + targetBox.height * fraction;
+      source.setPointerCapture = vi.fn();
+      source.releasePointerCapture = vi.fn();
+      pointAt(target);
+      const button = within(source).getByRole("button", { name: from });
+      fireEvent.pointerDown(button, { pointerId: 1, isPrimary: true, button: 0, clientX: 40, clientY: 10, pointerType: "mouse" });
+      await act(async () => {
+        fireEvent.pointerMove(source, { pointerId: 1, isPrimary: true, clientX: 60, clientY: y, pointerType: "mouse", buttons: 1 });
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      });
+      if (finish === "escape") fireEvent.keyDown(document, { key: "Escape" });
+      else fireEvent.pointerUp(source, { pointerId: 1, isPrimary: true, clientX: 60, clientY: y, pointerType: "mouse" });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+
+    it("reorders pages with Alt+ArrowUp / Alt+ArrowDown and keeps focus on the moved page", async () => {
+      const user = userEvent.setup();
+      render(<ReorderOwner />);
+      screen.getByRole("button", { name: "Archive" }).focus();
+      await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+      expect(screen.getAllByRole("listitem").map((el) => el.getAttribute("data-page-id"))).toEqual(["p1", "p3", "p2"]);
+      expect(screen.getByRole("button", { name: "Archive" })).toHaveFocus();
+      await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+      expect(screen.getAllByRole("listitem").map((el) => el.getAttribute("data-page-id"))).toEqual(["p3", "p1", "p2"]);
+      expect(screen.getByRole("button", { name: "Archive" })).toHaveFocus();
+      // At the top bound, Alt+ArrowUp is a no-op.
+      await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+      expect(screen.getAllByRole("listitem").map((el) => el.getAttribute("data-page-id"))).toEqual(["p3", "p1", "p2"]);
+      await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+      expect(screen.getAllByRole("listitem").map((el) => el.getAttribute("data-page-id"))).toEqual(["p1", "p3", "p2"]);
+      expect(screen.getByRole("button", { name: "Archive" })).toHaveFocus();
+    });
+
+    it("offers Move up and Move down in the context menu, disabled at the ends", async () => {
+      const user = userEvent.setup();
+      render(<ReorderOwner />);
+      await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "Cover" }) });
+      let menu = await screen.findByRole("menu", { name: "Page actions" });
+      expect(within(menu).getByRole("menuitem", { name: /Move up/ })).toHaveAttribute("aria-disabled", "true");
+      await user.click(within(menu).getByRole("menuitem", { name: /Move down/ }));
+      expect(screen.getAllByRole("listitem").map((el) => el.getAttribute("data-page-id"))).toEqual(["p2", "p1", "p3"]);
+      expect(screen.getByRole("button", { name: "Cover" })).toHaveFocus();
+
+      await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "Archive" }) });
+      menu = await screen.findByRole("menu", { name: "Page actions" });
+      expect(within(menu).getByRole("menuitem", { name: /Move down/ })).toHaveAttribute("aria-disabled", "true");
+      await user.click(within(menu).getByRole("menuitem", { name: /Move up/ }));
+      expect(screen.getAllByRole("listitem").map((el) => el.getAttribute("data-page-id"))).toEqual(["p2", "p3", "p1"]);
+      expect(screen.getByRole("button", { name: "Archive" })).toHaveFocus();
+    });
+
+    it("omits Move up/down and ignores Alt+arrows when onReorder is absent or only one page exists", async () => {
+      const user = userEvent.setup();
+      const onReorder = vi.fn();
+      const { rerender } = setup();
+      screen.getByRole("button", { name: "Archive" }).focus();
+      await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+      await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "Archive" }) });
+      let menu = await screen.findByRole("menu");
+      expect(within(menu).queryByRole("menuitem", { name: /Move up/ })).toBeNull();
+      await user.keyboard("{Escape}");
+
+      rerender(<PagesPanel pages={[pages[0]!]} activePageId="p1" onOpen={vi.fn()} onCreate={vi.fn()} onRename={vi.fn()} onDelete={vi.fn()} onReorder={onReorder} />);
+      screen.getByRole("button", { name: "Cover" }).focus();
+      await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+      expect(onReorder).not.toHaveBeenCalled();
+      await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: "Cover" }) });
+      menu = await screen.findByRole("menu");
+      expect(within(menu).queryByRole("menuitem", { name: /Move up/ })).toBeNull();
+    });
+
+    it("drags a page before or after another page, suppresses click, and cancels on Escape", async () => {
+      const onReorder = vi.fn();
+      const { onOpen } = setup({ onReorder });
+      await dragPage("Cover", "Archive", 0.9);
+      expect(onReorder).toHaveBeenLastCalledWith({ id: "p1", targetId: "p3", position: "after" });
+      expect(onOpen).not.toHaveBeenCalled();
+
+      await dragPage("Archive", "Cover", 0.1);
+      expect(onReorder).toHaveBeenLastCalledWith({ id: "p3", targetId: "p1", position: "before" });
+
+      // Canceling with Escape emits nothing.
+      onReorder.mockClear();
+      await dragPage("Cover", "Archive", 0.9, "escape");
+      expect(onReorder).not.toHaveBeenCalled();
+
+      // Dropping onto an adjacent no-op position emits nothing.
+      await dragPage("Cover", "Editor", 0.1);
+      expect(onReorder).not.toHaveBeenCalled();
+    });
+
+    it("re-renders only the dragged row on drag start and never during pointer moves", async () => {
+      const onReorder = vi.fn();
+      setup({ onReorder });
+      const source = row("Cover");
+      const target = row("Archive");
+      screen.getAllByRole("listitem").forEach((el, index) => frame(el as HTMLElement, index));
+      source.setPointerCapture = vi.fn();
+      source.releasePointerCapture = vi.fn();
+      pointAt(target);
+
+      renders.clear();
+      fireEvent.pointerDown(within(source).getByRole("button", { name: "Cover" }), { pointerId: 1, isPrimary: true, button: 0, clientX: 40, clientY: 10, pointerType: "mouse" });
+      await act(async () => {
+        fireEvent.pointerMove(source, { pointerId: 1, isPrimary: true, clientX: 60, clientY: 75, pointerType: "mouse", buttons: 1 });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      const afterStart = renders.get("Cover") ?? 0;
+      expect(afterStart).toBeGreaterThan(0);
+      expect(renders.get("Editor") ?? 0).toBe(0);
+      expect(renders.get("Archive") ?? 0).toBe(0);
+
+      await act(async () => {
+        fireEvent.pointerMove(source, { pointerId: 1, isPrimary: true, clientX: 62, clientY: 80, pointerType: "mouse", buttons: 1 });
+        fireEvent.pointerMove(source, { pointerId: 1, isPrimary: true, clientX: 64, clientY: 82, pointerType: "mouse", buttons: 1 });
+      });
+      expect(renders.get("Cover")).toBe(afterStart);
+      expect(renders.get("Editor") ?? 0).toBe(0);
+      expect(renders.get("Archive") ?? 0).toBe(0);
+
+      fireEvent.pointerUp(source, { pointerId: 1, isPrimary: true, clientX: 64, clientY: 82, pointerType: "mouse" });
+    });
+
+    it("never starts a drag from the delete button or from the pinned Design system entry", async () => {
+      const onReorder = vi.fn();
+      setup({ onReorder, designSystem: { active: false, onOpen: vi.fn() } });
+      const delBtn = screen.getByRole("button", { name: "Delete page Archive" });
+      fireEvent.pointerDown(delBtn, { pointerId: 1, isPrimary: true, button: 0, clientX: 180, clientY: 70 });
+      fireEvent.pointerMove(delBtn, { pointerId: 1, isPrimary: true, clientX: 180, clientY: 10, buttons: 1 });
+      fireEvent.pointerUp(delBtn, { pointerId: 1, isPrimary: true, clientX: 180, clientY: 10 });
+      expect(onReorder).not.toHaveBeenCalled();
+
+      const dsBtn = within(screen.getByTestId("design-system-entry")).getByRole("button", { name: "Design system" });
+      fireEvent.pointerDown(dsBtn, { pointerId: 1, isPrimary: true, button: 0, clientX: 40, clientY: 10 });
+      fireEvent.pointerMove(dsBtn, { pointerId: 1, isPrimary: true, clientX: 40, clientY: 90, buttons: 1 });
+      fireEvent.pointerUp(dsBtn, { pointerId: 1, isPrimary: true, clientX: 40, clientY: 90 });
+      expect(onReorder).not.toHaveBeenCalled();
+    });
   });
 });

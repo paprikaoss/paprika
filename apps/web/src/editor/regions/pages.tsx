@@ -3,8 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LibraryMoveDialog } from "@/components/frontends/library-move";
-import { PagesPanel } from "@/components/frontends/pages-panel";
-import { addPageOp, pageBases, samePages, toMovablePages, toPageEntries } from "@/adapters/pages";
+import { PagesPanel, type PageMove } from "@/components/frontends/pages-panel";
+import { addPageOp, pageBases, reorderPageOp, samePages, toMovablePages, toPageEntries } from "@/adapters/pages";
 import { filterPages, matchesDesignSystem, normalizeSearchText } from "@/adapters/left-panel-search";
 import { hasDesignSystem } from "@/adapters/design-system";
 import { errorText } from "@/data/api";
@@ -62,6 +62,13 @@ export function Pages({ open, onOpenChange, fill, headingId }: PagesProps) {
     },
     [apply, editor, store, t],
   );
+  const onReorder = useCallback(
+    (move: PageMove) => {
+      const op = reorderPageOp(client.store.state.doc, move);
+      if (op) void apply([op], t("app.shell.labels.reorderPage"));
+    },
+    [client, apply, t],
+  );
 
   const onCopyLink = useCallback((id: string) => void link.page(id), [link]);
   const designSystemLabel = t("frontends.pagesPanel.designSystem");
@@ -83,6 +90,7 @@ export function Pages({ open, onOpenChange, fill, headingId }: PagesProps) {
         onCreate={onCreate}
         onRename={onRename}
         onDelete={onDelete}
+        onReorder={searching ? undefined : onReorder}
         onCopyLink={onCopyLink}
         {...(isLibrary ? {} : { onMoveToLibrary: move.start })}
         designSystem={designSystem}

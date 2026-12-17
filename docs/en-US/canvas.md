@@ -94,7 +94,7 @@ Scroll to pan and hold `Ctrl` while scrolling to zoom. You can also hold `Space`
 
 #### Pages, renaming, and language
 
-Use the "Pages" / "Páginas" panel on the left to switch pages. Click `+` to add a page (the first `+` turns the existing canvas into "Page 1" / "Página 1" in the active UI language), double-click a page to rename it, and click `×` to delete it (undoable).
+Use the "Pages" / "Páginas" panel on the left to switch pages. Click `+` to add a page (the first `+` turns the existing canvas into "Page 1" / "Página 1" in the active UI language), double-click a page (or press `F2`) to rename it, drag a page row—or press `Alt+↑`/`Alt+↓` on a focused page, or use **Move up** / **Move down** from its context menu—to reorder pages in one undoable step (while keeping the **Design system** entry pinned above regular pages and pausing reordering while a search filter is active), and click `×` to delete it (undoable).
 
 Double-click any layer in the "Camadas" panel or any frame title on the canvas to rename it in place. Press `Enter` or click away to confirm, or press `Esc` to cancel; each rename is one undo step. Instance copies inherit their name from the component.
 

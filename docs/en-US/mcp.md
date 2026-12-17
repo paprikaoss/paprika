@@ -163,7 +163,7 @@ In-place updates with `upsert` and `prune`:
 #### `update_nodes`, `move_nodes`, and `delete_nodes`
 
 - Updating `d` on a path without `width`, `height`, or `viewBox` in the same update renormalizes the box to the ink (`x`/`y` absorb the offset so the drawing stays in place); set `normalize: false` on that node's props to keep `d` as written.
-- `index` in `update_nodes` props or in `move_nodes` sets Z-order within the parent: a number starting at `0` (back) or `front`, `back`, `forward`, or `backward`, recorded in the same undo step as other changes.
+- `index` in `update_nodes` props or in `move_nodes` sets Z-order within the parent: a number starting at `0` (back) or `front`, `back`, `forward`, or `backward`, recorded in the same undo step as other changes. On paged documents, `move_nodes` with `parentId: null` reorders pages inside `doc.rootIds` in one undoable step.
 - Passing a whole object field (`layout`, `stroke`, `outline`, `filter`, …) replaces it completely. Passing `"field.key"` in `update_nodes` props updates a single key while preserving the rest, including concurrent edits by another writer (`"layout.align": "center"`, or `null` to delete the key; one level deep, cannot be combined with the whole field; undo restores only those keys). The canvas properties panel uses this mechanism.
 - For cross-screen bulk edits, pass top-level `ids: [...]` with shared `props` (or `{ids: [...], props}` entries inside `updates`), or `{op: "update", ids: [...], props}` in `apply_ops` to update up to 500 nodes in one atomic undo step.
 

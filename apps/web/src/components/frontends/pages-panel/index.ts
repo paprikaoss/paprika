@@ -1,2 +1,2 @@
 export { PagesPanel } from "./pages-panel";
-export type { PageEntry, PagesPanelProps } from "./types";
+export type { PageDropPosition, PageEntry, PageMove, PagesPanelProps } from "./types";

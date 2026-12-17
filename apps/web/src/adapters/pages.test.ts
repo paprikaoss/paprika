@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Document } from "@paprika/core";
+import { applyOps, type Document } from "@paprika/core";
 import { makeDocument } from "@/test/live-harness";
-import { addPageOp, pageBases, resolvePageId, samePages, toMovablePages, toPageEntries } from "./pages";
+import { addPageOp, pageBases, reorderPageOp, resolvePageId, samePages, toMovablePages, toPageEntries } from "./pages";
 
 const doc = makeDocument(120, { pageCount: 3 });
 
@@ -68,5 +68,41 @@ describe("pages adapter", () => {
       { id: "page-1", name: "Page 2", components: 0 },
     ]);
     expect(toMovablePages(null)).toEqual([]);
+  });
+
+  it("reorders openable pages in doc.rootIds via a single move op and preserves system pages", () => {
+    const base = structuredClone(doc);
+    const down = reorderPageOp(base, { id: "page-0", targetId: "page-2", position: "after" });
+    expect(down).toEqual({ op: "move", id: "page-0", parentId: null, index: 2 });
+    const afterDown = applyOps(base, [down!]);
+    expect(afterDown.doc.rootIds).toEqual(["page-1", "page-2", "page-0"]);
+    expect(applyOps(afterDown.doc, afterDown.inverse).doc.rootIds).toEqual(["page-0", "page-1", "page-2"]);
+
+    const up = reorderPageOp(afterDown.doc, { id: "page-0", targetId: "page-1", position: "before" });
+    expect(up).toEqual({ op: "move", id: "page-0", parentId: null, index: 0 });
+    expect(applyOps(afterDown.doc, [up!]).doc.rootIds).toEqual(["page-0", "page-1", "page-2"]);
+
+    // No-op moves return null so no spurious undo entry is emitted.
+    expect(reorderPageOp(base, { id: "page-0", targetId: "page-0", position: "before" })).toBeNull();
+    expect(reorderPageOp(base, { id: "page-0", targetId: "page-1", position: "before" })).toBeNull();
+    expect(reorderPageOp(base, { id: "page-1", targetId: "page-0", position: "after" })).toBeNull();
+    expect(reorderPageOp(base, { id: "missing", targetId: "page-1", position: "after" })).toBeNull();
+    expect(reorderPageOp(null, { id: "page-0", targetId: "page-1", position: "after" })).toBeNull();
+
+    // Hidden system page (e.g. Libraries) stays out of visible ordering and does not break indices.
+    const sysDoc = applyOps(structuredClone(doc), [{ op: "add_page", id: "page-3", name: "Page 4" }]).doc;
+    const page1 = sysDoc.nodes["page-1"] as Extract<Document["nodes"][string], { type: "page" }>;
+    const withSys = { ...sysDoc, nodes: { ...sysDoc.nodes, "page-1": { ...page1, name: "Libraries", system: "libraries" } } } as Document;
+    expect(pageBases(withSys).map((p) => p.id)).toEqual(["page-0", "page-2", "page-3"]);
+    // Visually adjacent across the hidden system page is still a no-op.
+    expect(reorderPageOp(withSys, { id: "page-0", targetId: "page-2", position: "before" })).toBeNull();
+    expect(reorderPageOp(withSys, { id: "page-2", targetId: "page-0", position: "after" })).toBeNull();
+    expect(reorderPageOp(withSys, { id: "page-1", targetId: "page-2", position: "after" })).toBeNull();
+    // Moving page-3 before page-2 places it ahead of page-2 without disturbing page-1.
+    const op = reorderPageOp(withSys, { id: "page-3", targetId: "page-2", position: "before" });
+    expect(op).toEqual({ op: "move", id: "page-3", parentId: null, index: 2 });
+    const moved = applyOps(withSys, [op!]).doc;
+    expect(moved.rootIds).toEqual(["page-0", "page-1", "page-3", "page-2"]);
+    expect(pageBases(moved).map((p) => p.id)).toEqual(["page-0", "page-3", "page-2"]);
   });
 });

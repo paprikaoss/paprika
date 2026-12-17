@@ -1,5 +1,5 @@
 import { defaultPageName, firstPage, type Document, type NameLocale, type Op } from "@paprika/core";
-import type { PageEntry } from "@/components/frontends/pages-panel";
+import type { PageEntry, PageMove } from "@/components/frontends/pages-panel";
 
 export type PageBase = { id: string; name: string; hasContent: boolean };
 
@@ -60,6 +60,26 @@ export function addPageOp(doc: Document, id: string, locale: NameLocale): Op {
   const op: Op = { op: "add_page", id, name: defaultPageName(adopting ? 2 : count + 1, locale) };
   if (adopting) (op as { firstName?: string }).firstName = defaultPageName(1, locale);
   return op;
+}
+
+/**
+ * Moves an openable page before or after another openable page in `doc.rootIds`.
+ * Returns `null` when either page is missing/system or when the visible page order would not change.
+ */
+export function reorderPageOp(doc: Document | null, move: PageMove): Op | null {
+  if (!doc || move.id === move.targetId) return null;
+  if (!isOpenable(doc, move.id) || !isOpenable(doc, move.targetId)) return null;
+  const visible = doc.rootIds.filter((id) => isOpenable(doc, id));
+  const fromVisible = visible.indexOf(move.id);
+  const toVisible = visible.indexOf(move.targetId);
+  if (fromVisible < 0 || toVisible < 0) return null;
+  if (move.position === "before" && toVisible === fromVisible + 1) return null;
+  if (move.position === "after" && toVisible === fromVisible - 1) return null;
+  const without = doc.rootIds.filter((id) => id !== move.id);
+  const targetIndex = without.indexOf(move.targetId);
+  if (targetIndex < 0) return null;
+  const index = move.position === "before" ? targetIndex : targetIndex + 1;
+  return { op: "move", id: move.id, parentId: null, index };
 }
 
 /** A page and how many components it would share in a new library (ADR 0007): frames marked as components, neither derived copies nor linked copies of a library, nor hidden from libraries. */

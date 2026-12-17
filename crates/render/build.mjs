@@ -43,6 +43,10 @@ for (const out of outs) {
 }
 console.log(`[render-wasm] built -> ${outs.join(", ")}`);
 
+if (process.env.PAPRIKA_SKIP_RENDER_SIDECAR === "1") {
+  process.exit(0);
+}
+
 const ext = process.platform === "win32" ? ".exe" : "";
 run("cargo", ["build", "--release", "--features", "server", "--bin", "paprika-render"]);
 const sidecarSrc = join(crate, "target/release", `paprika-render${ext}`);

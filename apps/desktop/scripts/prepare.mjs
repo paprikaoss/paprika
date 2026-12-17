@@ -15,8 +15,10 @@ const tools = {
 const run = (cmd, args, options) => execFileSync(cmd, args, options);
 
 const hostTriple = run(tools.rustc, ["--print", "host-tuple"], { encoding: "utf8" }).trim();
-const triple = process.env.TAURI_TARGET_TRIPLE || hostTriple;
-const cross = triple !== hostTriple;
+const explicitTriple = process.env.TAURI_TARGET_TRIPLE || "";
+const triple = explicitTriple || hostTriple;
+const useCargoTarget = Boolean(explicitTriple);
+const sharedTargetDir = process.env.CARGO_TARGET_DIR ? resolve(process.env.CARGO_TARGET_DIR) : "";
 const goTargets = {
   "x86_64-unknown-linux-gnu": ["linux", "amd64"],
   "aarch64-unknown-linux-gnu": ["linux", "arm64"],
@@ -36,27 +38,38 @@ const sidecarOut = (name) => join(binDir, `${name}-${triple}${ext}`);
 
 const version = process.env.PAPRIKA_VERSION || "0.0.0-desktop";
 const paprikaOut = sidecarOut("paprika");
-run(
-  tools.go,
-  [
-    "build",
-    "-tags",
-    "nodynamic",
-    "-buildvcs=false",
-    "-trimpath",
-    `-ldflags=-s -w -X github.com/paprikaoss/paprika/server/internal/server.Version=${version}`,
-    "-o",
-    paprikaOut,
-    "./cmd/paprika",
-  ],
-  { cwd: join(repo, "server"), stdio: "inherit", env: { ...process.env, CGO_ENABLED: "0", GOOS: goos, GOARCH: goarch } },
-);
+if (process.env.PAPRIKA_SKIP_GO_SIDECAR === "1") {
+  if (!existsSync(paprikaOut)) {
+    throw new Error(`PAPRIKA_SKIP_GO_SIDECAR=1 but prebuilt Go sidecar is missing: ${paprikaOut}`);
+  }
+  if (goos !== "windows") {
+    chmodSync(paprikaOut, 0o755);
+  }
+} else {
+  run(
+    tools.go,
+    [
+      "build",
+      "-tags",
+      "nodynamic",
+      "-buildvcs=false",
+      "-trimpath",
+      `-ldflags=-s -w -X github.com/paprikaoss/paprika/server/internal/server.Version=${version}`,
+      "-o",
+      paprikaOut,
+      "./cmd/paprika",
+    ],
+    { cwd: join(repo, "server"), stdio: "inherit", env: { ...process.env, CGO_ENABLED: "0", GOOS: goos, GOARCH: goarch } },
+  );
+}
 
 function buildRustSidecar({ crateDir, binName, extraArgs = [] }) {
   const args = ["build", "--locked", "--release", ...extraArgs, "--bin", binName];
-  if (cross) args.push("--target", triple);
-  run(tools.cargo, args, { cwd: join(repo, crateDir), stdio: "inherit" });
-  const built = join(repo, crateDir, "target", ...(cross ? [triple] : []), "release", `${binName}${ext}`);
+  if (useCargoTarget) args.push("--target", triple);
+  const env = sharedTargetDir ? { ...process.env, CARGO_TARGET_DIR: sharedTargetDir } : process.env;
+  run(tools.cargo, args, { cwd: join(repo, crateDir), stdio: "inherit", env });
+  const targetRoot = sharedTargetDir || join(repo, crateDir, "target");
+  const built = join(targetRoot, ...(useCargoTarget ? [triple] : []), "release", `${binName}${ext}`);
   if (!existsSync(built)) {
     throw new Error(`expected built sidecar at ${built}`);
   }

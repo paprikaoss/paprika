@@ -166,3 +166,70 @@ export function codeBlock(tabs, active, tool, lines, size = 11) {
     T(text, { s: size, mono: true, c: "$code", lh: 1.5, w: "fill", runs }),
   ], { w: "fill", h: "fill" });
 }
+
+/** Interactive prototype with phone bezel, flow arrow, smart-animate pill, and Present badge. */
+export function prototypeFlow(p) {
+  const pill = (txt, color, fill) =>
+    F("Pill", row(0, "center", { padding: [3, 8, 3, 8] }), [T(txt, { s: 9, fw: 700, c: color, mono: true })], { extra: { fill, radius: 999 } });
+  const phone = (title, btnLabel, accent, btnTextColor, active) =>
+    F(
+      title,
+      col(6, "stretch", { padding: [8, 8, 8, 8] }),
+      [
+        F("Notch", row(0, "center", { justify: "center" }), [R(28, 4, "$line.strong", { r: 2, name: "Island" })], { w: "fill" }),
+        T(title, { s: 9, fw: 700, c: "$ink", w: "fill" }),
+        F("Card", col(4, "stretch", { padding: 6 }), [R("fill", 22, "$surface.2", { r: 4, name: "Hero" }), R(46, 5, "$line.strong", { r: 2 }), R(34, 4, "$line", { r: 2 })], { w: "fill", extra: { fill: "$bg", radius: 6, stroke: { color: "$line", width: 1 } } }),
+        F("CTA", row(0, "center", { padding: [5, 0, 5, 0], justify: "center" }), [T(btnLabel, { s: 9, fw: 700, c: btnTextColor })], { w: "fill", extra: { fill: accent, radius: 6, ...(active ? { outline: { color: "$select", width: 1.5, style: "solid", offset: 2 } } : {}) } }),
+      ],
+      { w: 122, h: 162, extra: { fill: "$surface", radius: 16, stroke: { color: "$line.strong", width: 2 } } },
+    );
+  return F("Prototype", col(10, "stretch"), [
+    F("Topbar", row(8, "center", { justify: "between" }), [
+      pill(`▶ ${p.start}`, "$on.red", "$red.strong"),
+      pill(p.transition, "$select", "$surface.2"),
+      pill(p.present, "$green.ink", "$surface.2"),
+    ], { w: "fill" }),
+    F("Screens", row(14, "center", { justify: "center" }), [
+      phone(p.screen1, p.cta1, "$red.strong", "$on.red", true),
+      F("Link", col(4, "center"), [
+        T(p.trigger, { s: 8.5, mono: true, c: "$select" }),
+        { type: "path", name: "FlowArrow", width: 42, height: 14, viewBox: [0, 0, 42, 14], d: "M2 7H38 M33 2L39 7L33 12", stroke: { color: "$select", width: 1.8 } },
+        T(p.duration, { s: 8.5, mono: true, c: "$muted" }),
+      ], { w: "hug" }),
+      phone(p.screen2, p.cta2, "$green", "$bg", false),
+    ], { w: "fill" }),
+  ], { w: "fill", h: "fill" });
+}
+
+/** Pixel art sprite canvas (7×7 Trio pepper sprite), palette swatches, and animation frames strip. */
+export function pixelSprite(px) {
+  const G = [
+    [0, 0, 0, 3, 3, 0, 0],
+    [0, 0, 3, 0, 0, 0, 0],
+    [0, 1, 1, 1, 2, 0, 0],
+    [1, 1, 4, 1, 1, 2, 0],
+    [1, 1, 1, 1, 2, 2, 0],
+    [0, 1, 1, 2, 2, 0, 0],
+    [0, 0, 1, 2, 0, 0, 0],
+  ];
+  const PAL = [null, "$red", "$red.strong", "$green", "$yellow"];
+  const cell = (v) => R(14, 14, v ? PAL[v] : "$surface.2", { r: 2, name: "Px" });
+  const grid = F("SpriteGrid", col(2, "start", { padding: 8 }), G.map((r, ri) => F(`R${ri}`, row(2, "center"), r.map(cell))), { extra: { fill: "$bg", radius: 8, stroke: { color: "$line.strong", width: 1 } } });
+  const swatch = (c, active) => R(16, 16, c, { r: 4, extra: active ? { outline: { color: "$select", width: 1.5, style: "solid", offset: 1 } } : {} });
+  const frameChip = (label, active) =>
+    F("Frame", row(0, "center", { padding: [4, 7, 4, 7], justify: "center" }), [T(label, { s: 9, mono: true, fw: active ? 700 : 500, c: active ? "$ink" : "$muted" })], {
+      extra: { fill: active ? "$surface" : "$bg", radius: 5, stroke: { color: active ? "$select" : "$line", width: 1 } },
+    });
+  return F("PixelArt", row(14, "center", { justify: "center" }), [
+    grid,
+    F("Meta", col(10, "stretch"), [
+      F("Header", row(6, "center", { justify: "between" }), [T(px.title, { s: 10, fw: 700 }), T(px.size, { s: 9, mono: true, c: "$muted" })], { w: "fill" }),
+      F("Palette", row(5, "center"), [swatch("$red", true), swatch("$red.strong", false), swatch("$yellow", false), swatch("$green", false), swatch("$select", false)]),
+      F("Timeline", col(5, "stretch", { padding: 8 }), [
+        T(px.tag, { s: 9, mono: true, c: "$green.ink", fw: 600 }),
+        F("Frames", row(4, "center"), [frameChip("1", false), frameChip("2", true), frameChip("3", false), frameChip("4", false)]),
+        T(px.meta, { s: 8.5, c: "$muted" }),
+      ], { w: "fill", extra: { fill: "$surface.2", radius: 8, stroke: { color: "$line", width: 1 } } }),
+    ], { w: "fill" }),
+  ], { w: "fill", h: "fill" });
+}

@@ -22,11 +22,11 @@
     "url": "https://github.com/paprikaoss/paprika",
     "source": "github"
   },
-  "version": "1.5.1",
+  "version": "1.6.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/paprikaoss/paprika:1.5.1",
+      "identifier": "ghcr.io/paprikaoss/paprika:1.6.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "streamable-http",
@@ -57,7 +57,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/paprikaoss/paprika:1.5.1",
+      "identifier": "ghcr.io/paprikaoss/paprika:1.6.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"

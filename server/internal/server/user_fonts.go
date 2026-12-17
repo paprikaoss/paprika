@@ -404,6 +404,44 @@ func registerUserFontsRoutes(engine *gin.Engine, store *Store) {
 		}
 	})
 
+	engine.Any("/api/user-fonts/:id/asset", func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet {
+			send(c.Writer, http.StatusMethodNotAllowed, errBody("method not allowed"), "")
+			return
+		}
+		entry, data, err := store.GetUserFont(c.Param("id"))
+		if err != nil {
+			if errors.Is(err, ErrUserFontNotFound) {
+				send(c.Writer, http.StatusNotFound, errBody(err.Error()), "")
+				return
+			}
+			send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
+			return
+		}
+		assetName := fontAssetSlug(entry.Family, entry.Weight, entry.Italic)
+		warnings := entry.Warnings
+		if warnings == nil {
+			warnings = []string{}
+		}
+		out := map[string]any{
+			"name":     assetName,
+			"family":   entry.Family,
+			"weight":   entry.Weight,
+			"italic":   entry.Italic,
+			"format":   entry.Format,
+			"bytes":    len(data),
+			"fileName": entry.FileName,
+			"src":      fonts.DataURI(entry.Format, data),
+			"warnings": warnings,
+		}
+		if entry.FSType != nil {
+			out["fsType"] = *entry.FSType
+			out["embedding"] = entry.Embedding
+			out["noSubsetting"] = entry.NoSubsetting
+		}
+		sendJSONValue(c.Writer, http.StatusOK, out)
+	})
+
 	engine.Any("/api/user-fonts/:id/glyphs", func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet {
 			send(c.Writer, http.StatusMethodNotAllowed, errBody("method not allowed"), "")

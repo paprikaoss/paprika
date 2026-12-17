@@ -442,6 +442,7 @@ Ao abri-la, o app desenha uma visão gerada a partir do documento, sem criar nó
 
 - Cartões de tokens por coleção, com uma amostra para cada modo, barras para escalas de medidas e amostras de fontes.
 - Prévias de cada componente agrupadas conforme o design system, cada uma com **Abrir no canvas** para ir à página dele, selecioná-lo e centralizá-lo.
+- Fontes do design system com prévia ao vivo da família, selos de papel tipográfico (ex.: `Display`, `Corpo`, `Mono`), status embutida/web e token `$font-*` vinculado. Clique em **Adicionar fonte** para vincular uma fonte de **Configurações › Fontes** (**Minha biblioteca**), enviar um arquivo diretamente ou registrar uma família web em um passo desfazível (embutindo em `doc.fonts` e criando o token `fontFamily` opcionalmente). Tanto fontes locais quanto herdadas de bibliotecas aparecem no topo do seletor de **Fonte** do workspace (grupo `Design system`) com seus selos de papel, e carregar ou atualizar uma biblioteca traz automaticamente suas fontes embutidas para o workspace.
 - Regras com a contagem atual de avisos em cada regra que possui checagem.
 
 Regras locais podem ser editadas no lugar. Clique em **Editar** para mudar o texto, o tipo de checagem (nenhuma, `token-only`, `scale`, `font`, `prefer-component`) e os campos da regra, e depois em **Salvar regra** para gravar uma única op `set_design_system` (desfeita com um `Ctrl+Z`). Regras vindas de bibliotecas são somente leitura e exibem o selo da biblioteca.

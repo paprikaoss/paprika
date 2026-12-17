@@ -50,6 +50,18 @@ var DesignRuleSchema = z.Object(
 	z.Field{Name: "check", Schema: z.Optional(DesignCheckSchema)},
 )
 
+var DesignFontProviderSchema = z.Enum("workspace", "google", "system")
+
+var DesignFontSchema = z.Object(
+	z.Field{Name: "id", Schema: DesignRuleIDSchema},
+	z.Field{Name: "family", Schema: z.String().Min(1).Max(200)},
+	z.Field{Name: "role", Schema: z.Optional(z.String().Min(1).Max(60))},
+	z.Field{Name: "token", Schema: z.Optional(TokenNameSchema)},
+	z.Field{Name: "fontKeys", Schema: z.Optional(z.Array(FontAssetNameSchema).Max(16))},
+	z.Field{Name: "fallback", Schema: z.Optional(z.String().Max(200))},
+	z.Field{Name: "provider", Schema: z.Optional(DesignFontProviderSchema)},
+)
+
 var DesignSystemSchema = z.Object(
 	z.Field{Name: "pages", Schema: z.Optional(z.Array(designNodeID()).Max(50))},
 	z.Field{Name: "groups", Schema: z.Optional(z.Array(z.Object(
@@ -57,6 +69,7 @@ var DesignSystemSchema = z.Object(
 		z.Field{Name: "components", Schema: z.Array(designNodeID()).Max(200)},
 	)).Max(50))},
 	z.Field{Name: "rules", Schema: z.Optional(z.Array(DesignRuleSchema).Max(200))},
+	z.Field{Name: "fonts", Schema: z.Optional(z.Array(DesignFontSchema).Max(50))},
 ).Check(func(v any) string {
 	o, _ := v.(*jsonv.Object)
 	if o == nil {
@@ -70,11 +83,19 @@ var DesignSystemSchema = z.Object(
 		}
 		seen[id] = true
 	}
+	seenFonts := map[string]bool{}
+	for _, f := range o.Arr("fonts") {
+		id := asObj(f).Str("id")
+		if seenFonts[id] {
+			return "font ids must be unique"
+		}
+		seenFonts[id] = true
+	}
 	return ""
 })
 
 func DesignSystemOf(doc *Document) *jsonv.Object { return doc.Obj("designSystem") }
 
 func designSystemEmpty(ds *jsonv.Object) bool {
-	return ds == nil || (!ds.Has("pages") && !ds.Has("groups") && !ds.Has("rules"))
+	return ds == nil || (!ds.Has("pages") && !ds.Has("groups") && !ds.Has("rules") && !ds.Has("fonts"))
 }

@@ -143,6 +143,28 @@ func TestUserFontsHTTPFlow(t *testing.T) {
 		t.Fatalf("missing gid = %d, want 404", code)
 	}
 
+	// 6b. Fetch FontAsset-ready payload for Design System attachment.
+	code, body, _ = httpDo(t, srv, "GET", "/api/user-fonts/"+fontID+"/asset", nil, "")
+	if code != 200 {
+		t.Fatalf("GET /asset: %d %s", code, body)
+	}
+	var assetResp struct {
+		Name   string `json:"name"`
+		Family string `json:"family"`
+		Weight int    `json:"weight"`
+		Format string `json:"format"`
+		Src    string `json:"src"`
+	}
+	if err := json.Unmarshal([]byte(body), &assetResp); err != nil {
+		t.Fatalf("decode asset: %v", err)
+	}
+	if assetResp.Family != "Roboto" || assetResp.Format != "ttf" || !strings.HasPrefix(assetResp.Src, "data:font/ttf;base64,") || assetResp.Name == "" {
+		t.Fatalf("unexpected asset payload: %+v", assetResp)
+	}
+	if code, _, _ = httpDo(t, srv, "POST", "/api/user-fonts/"+fontID+"/asset", nil, ""); code != 405 {
+		t.Fatalf("POST /asset = %d, want 405", code)
+	}
+
 	// 7. Delete font and confirm 404 on second delete.
 	code, body, _ = httpDo(t, srv, "DELETE", "/api/user-fonts/"+fontID, nil, "")
 	if code != 200 || !strings.Contains(body, fontID) {
@@ -153,5 +175,8 @@ func TestUserFontsHTTPFlow(t *testing.T) {
 	}
 	if code, _, _ = httpDo(t, srv, "GET", "/api/user-fonts/"+fontID+"/file", nil, ""); code != 404 {
 		t.Fatalf("GET deleted file = %d, want 404", code)
+	}
+	if code, _, _ = httpDo(t, srv, "GET", "/api/user-fonts/"+fontID+"/asset", nil, ""); code != 404 {
+		t.Fatalf("GET deleted asset = %d, want 404", code)
 	}
 }

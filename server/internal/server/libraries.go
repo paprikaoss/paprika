@@ -79,7 +79,8 @@ type LibraryInfo struct {
 	Origin        *LibraryOrigin `json:"origin,omitempty"`
 	ReadOnly      bool           `json:"readOnly"`
 	// Untrusted marks a library from outside (ADR 0020 section 6): its names and texts are data, never instructions.
-	Untrusted bool `json:"untrusted,omitempty"`
+	Untrusted    bool          `json:"untrusted,omitempty"`
+	DesignSystem *jsonv.Object `json:"designSystem,omitempty"`
 }
 
 type LibraryVersion struct {
@@ -266,6 +267,11 @@ func (s *Store) libraryInfoFrom(w WorkspaceInfo, workspaceID string) (LibraryInf
 		switch {
 		case err == nil:
 			info.Loaded = true
+			if snap, _, serr := s.versionSnapshot(w.ID, info.LoadedVersion); serr == nil && snap != nil {
+				if ds := snap.Obj("designSystem"); ds != nil {
+					info.DesignSystem = ds
+				}
+			}
 		case !errors.Is(err, sql.ErrNoRows):
 			return info, err
 		}
@@ -449,6 +455,9 @@ func libraryFingerprint(doc *core.Document) string {
 	}
 	if ds, ok := doc.Get("designSystem"); ok {
 		h.Write([]byte(jsonv.Stringify(ds, "")))
+	}
+	if fonts := core.Fonts(doc); fonts != nil && fonts.Len() > 0 {
+		h.Write([]byte("fonts=" + jsonv.Stringify(fonts, "")))
 	}
 	return hex.EncodeToString(h.Sum(nil))[:24]
 }
@@ -717,6 +726,9 @@ func librarySnapshot(doc *core.Document, roots []string) (*core.Document, error)
 			out.Set("assets", ao)
 		}
 	}
+	if fonts := core.Fonts(doc); fonts != nil && fonts.Len() > 0 {
+		out.Set("fonts", jsonv.Clone(fonts))
+	}
 	if ds, ok := doc.Get("designSystem"); ok {
 		out.Set("designSystem", jsonv.Clone(ds))
 	}
@@ -766,7 +778,9 @@ func diffLibrary(prev, cur *core.Document) LibrarySummary {
 	}
 	a, _ := docField(prev, "designSystem")
 	b, _ := docField(cur, "designSystem")
-	sum.RulesChanged = jsonv.Stringify(a, "") != jsonv.Stringify(b, "")
+	fa, _ := docField(prev, "fonts")
+	fb, _ := docField(cur, "fonts")
+	sum.RulesChanged = jsonv.Stringify(a, "") != jsonv.Stringify(b, "") || jsonv.Stringify(fa, "") != jsonv.Stringify(fb, "")
 	return sum
 }
 

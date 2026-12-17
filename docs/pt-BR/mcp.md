@@ -250,8 +250,8 @@ Desenha fluxogramas, diagramas de arquitetura ou mapas mentais a partir de forma
 | `propose_tokens` | Converte variáveis CSS, temas Tailwind ou tokens JSON em operações `set_tokens`. |
 | `set_tokens` | Cria, atualiza ou remove design tokens e valores por modo de tema. |
 | `set_assets` | Gerencia assets de imagem nomeados no documento (`$nome`). |
-| `get_design_system` | Devolve todos os tokens, componentes, regras, grupos, páginas e avisos em uma chamada. |
-| `set_design_rules` | Adiciona, edita ou remove regras locais do design system, grupos de componentes e páginas. |
+| `get_design_system` | Devolve todos os tokens, componentes, regras, fontes, grupos, páginas e avisos em uma chamada. |
+| `set_design_rules` | Adiciona, edita ou remove regras e fontes locais do design system, grupos de componentes e páginas. |
 
 #### `create_component`, `create_instance` e `detach`
 
@@ -267,8 +267,8 @@ Desenha fluxogramas, diagramas de arquitetura ou mapas mentais a partir de forma
 
 #### `get_design_system` e `set_design_rules`
 
-- `get_design_system` ([ADR 0019](adr/0019-design-system-no-workspace.md)) devolve todo o design system do workspace em uma chamada: tokens (tipo, coleção e valores por modo), componentes (id, nome, página, grupo, tamanho, props e slots), regras escritas com checagens opcionais, grupos, páginas e `warnings` para referências quebradas. Cada token, componente e regra traz `source`: `"local"` ou `{libraryId, version}` quando veio de uma biblioteca carregada. `version` é um hash de conteúdo; `include` filtra a resposta para `tokens`, `components` e/ou `rules`. Com `designSystem.pages` definido, entram apenas os componentes dessas páginas ou atribuídos a um grupo.
-- `set_design_rules` adiciona, edita ou remove regras próprias do workspace em um passo de desfazer (por `id`: id novo exige `text`; id existente mescla `text` e `check`; `check: null` remove a checagem; `remove: true` apaga a regra) e substitui `groups` e `pages` (`null` remove). Checagens suportadas e cobradas por `lint_design`: `token-only` (`props`), `scale` (`props` + `collection` ou `tokens`), `font` (`tokens`) e `prefer-component` (`component` + `match`). Alterar regras herdadas de uma biblioteca é recusado.
+- `get_design_system` ([ADR 0019](adr/0019-design-system-no-workspace.md)) devolve todo o design system do workspace em uma chamada: tokens (tipo, coleção e valores por modo), componentes (id, nome, página, grupo, tamanho, props e slots), regras escritas com checagens opcionais, fontes (id, família, papel, token vinculado, chaves embutidas `fontKeys`, origem `provider` e status `embedded`), grupos, páginas e `warnings` para referências quebradas. Cada token, componente, regra e fonte traz `source`: `"local"` ou `{libraryId, version}` quando veio de uma biblioteca carregada. `version` é um hash de conteúdo; `include` filtra a resposta para `tokens`, `components`, `rules` e/ou `fonts`. Com `designSystem.pages` definido, entram apenas os componentes dessas páginas ou atribuídos a um grupo.
+- `set_design_rules` adiciona, edita ou remove regras e fontes próprias do workspace em um passo de desfazer (por `id`: id novo de regra exige `text` e de fonte exige `family`; id existente mescla campos; `null` limpa campos opcionais; `remove: true` apaga a entrada) e substitui `groups` e `pages` (`null` remove). Checagens suportadas e cobradas por `lint_design`: `token-only` (`props`), `scale` (`props` + `collection` ou `tokens`), `font` (`tokens`) e `prefer-component` (`component` + `match`). Alterar regras ou fontes herdadas de uma biblioteca é recusado.
 
 ### Bibliotecas de componentes e Explorar
 

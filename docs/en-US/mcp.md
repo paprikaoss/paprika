@@ -250,8 +250,8 @@ Draws a flowchart, architecture diagram, or mind map from shapes and edges. It a
 | `propose_tokens` | Parses CSS variables, Tailwind themes, or JSON tokens into `set_tokens` operations. |
 | `set_tokens` | Creates, updates, or removes design tokens and theme mode overrides. |
 | `set_assets` | Manages named document image assets (`$name`). |
-| `get_design_system` | Returns all tokens, components, rules, groups, pages, and broken-reference warnings in one call. |
-| `set_design_rules` | Adds, edits, or removes local design system rules, component groups, and design system pages. |
+| `get_design_system` | Returns all tokens, components, rules, fonts, groups, pages, and broken-reference warnings in one call. |
+| `set_design_rules` | Adds, edits, or removes local design system rules and fonts, component groups, and design system pages. |
 
 #### `create_component`, `create_instance`, and `detach`
 
@@ -267,8 +267,8 @@ Draws a flowchart, architecture diagram, or mind map from shapes and edges. It a
 
 #### `get_design_system` and `set_design_rules`
 
-- `get_design_system` ([ADR 0019](adr/0019-design-system.md)) returns the workspace's full design system in one call: tokens (with type, collection, and values per mode), components (id, name, page, group, size, props, slots), written rules with optional automated checks, groups, pages, and `warnings` for broken references. Every token, component, and rule carries `source`: `"local"` or `{libraryId, version}` when inherited from a loaded library. `version` is a content hash; `include` filters the response to `tokens`, `components`, and/or `rules`. When `designSystem.pages` is set, only components on those pages or assigned to a group are listed.
-- `set_design_rules` adds, updates, or deletes local rules in one undo step (keyed by `id`: new ids require `text`; existing ids merge `text` and `check`; `check: null` drops the check; `remove: true` deletes the rule) and replaces `groups` and `pages` (`null` removes them). Supported checks enforced by `lint_design`: `token-only` (`props`), `scale` (`props` + `collection` or `tokens`), `font` (`tokens`), and `prefer-component` (`component` + `match`). Modifying rules inherited from a library is refused.
+- `get_design_system` ([ADR 0019](adr/0019-design-system.md)) returns the workspace's full design system in one call: tokens (with type, collection, and values per mode), components (id, name, page, group, size, props, slots), written rules with optional automated checks, fonts (id, family, role, linked token, embedded `fontKeys`, provider, `embedded` status), groups, pages, and `warnings` for broken references. Every token, component, rule, and font carries `source`: `"local"` or `{libraryId, version}` when inherited from a loaded library. `version` is a content hash; `include` filters the response to `tokens`, `components`, `rules`, and/or `fonts`. When `designSystem.pages` is set, only components on those pages or assigned to a group are listed.
+- `set_design_rules` adds, updates, or deletes local rules and fonts in one undo step (keyed by `id`: new rule ids require `text`, new font ids require `family`; existing ids merge fields; `null` drops optional fields; `remove: true` deletes the entry) and replaces `groups` and `pages` (`null` removes them). Supported rule checks enforced by `lint_design`: `token-only` (`props`), `scale` (`props` + `collection` or `tokens`), `font` (`tokens`), and `prefer-component` (`component` + `match`). Modifying rules or fonts inherited from a library is refused.
 
 ### Component libraries and Explore
 

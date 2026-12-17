@@ -699,6 +699,30 @@ describe("API: MCP", () => {
     const undone = (await c.callTool({ name: "get_design_system", arguments: {} })) as ToolResult & { structuredContent?: any };
     expect(undone.structuredContent.rules).toEqual([]);
     expect(undone.structuredContent.version).toBe(before.structuredContent.version);
+
+    const wroteFonts = (await c.callTool({
+      name: "set_design_rules",
+      arguments: {
+        fonts: [
+          { id: "display", family: "Newsreader", role: "Display", provider: "google" },
+          { id: "body", family: "Inter", role: "Body", provider: "google" },
+        ],
+      },
+    })) as ToolResult & { structuredContent?: any };
+    expect(wroteFonts.isError).toBeFalsy();
+    assertOutput("set_design_rules", wroteFonts.structuredContent);
+
+    const onlyFonts = (await c.callTool({ name: "get_design_system", arguments: { include: ["fonts"] } })) as ToolResult & { structuredContent?: any };
+    assertOutput("get_design_system", onlyFonts.structuredContent);
+    expect(onlyFonts.structuredContent.tokens).toBeUndefined();
+    expect(onlyFonts.structuredContent.fonts.map((f: any) => [f.id, f.family, f.role, f.source])).toEqual([
+      ["display", "Newsreader", "Display", "local"],
+      ["body", "Inter", "Body", "local"],
+    ]);
+
+    expect(textOf(await call(c, "step_history", { direction: "undo" }))).toMatch(/"undone": true/);
+    const afterUndoFonts = (await c.callTool({ name: "get_design_system", arguments: { include: ["fonts"] } })) as ToolResult & { structuredContent?: any };
+    expect(afterUndoFonts.structuredContent.fonts).toEqual([]);
   });
 
   it("semântica web e converter em caminho", async () => {

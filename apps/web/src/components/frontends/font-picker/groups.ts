@@ -19,6 +19,7 @@ export const COMMON_FAMILIES = [
 ] as const;
 
 export type FontGroups = {
+  designSystem: string[];
   document: string[];
   common: string[];
   system: string[];
@@ -34,19 +35,32 @@ export function familyLabel(stack: string): string {
 
 export function groupFonts(input: {
   value: string;
+  designSystemFonts?: readonly string[];
   documentFonts: readonly string[];
   commonFonts: readonly string[];
   systemFonts: readonly string[];
 }): FontGroups {
-  const common = uniqueSorted(input.commonFonts);
-  const taken = new Set(common);
-  const document = uniqueSorted(input.documentFonts).filter((family) => !taken.has(family));
+  const designSystem: string[] = [];
+  const dsLabels = new Set<string>();
+  const taken = new Set<string>();
+  for (const raw of input.designSystemFonts ?? []) {
+    const family = raw.trim();
+    const labelKey = familyLabel(family).toLowerCase();
+    if (!family || dsLabels.has(labelKey)) continue;
+    dsLabels.add(labelKey);
+    taken.add(family);
+    designSystem.push(family);
+  }
+  const notInDs = (family: string) => !taken.has(family) && !dsLabels.has(familyLabel(family).toLowerCase());
+  const common = uniqueSorted(input.commonFonts).filter(notInDs);
+  common.forEach((family) => taken.add(family));
+  const document = uniqueSorted(input.documentFonts).filter(notInDs);
   document.forEach((family) => taken.add(family));
   const current = input.value.trim();
-  if (current && !taken.has(current)) {
+  if (current && notInDs(current)) {
     document.unshift(current);
     taken.add(current);
   }
-  const system = uniqueSorted(input.systemFonts).filter((family) => !taken.has(family));
-  return { document, common, system };
+  const system = uniqueSorted(input.systemFonts).filter(notInDs);
+  return { designSystem, document, common, system };
 }

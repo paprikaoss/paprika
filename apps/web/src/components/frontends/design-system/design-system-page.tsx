@@ -13,8 +13,8 @@ import { DesignSystemIcon } from "@/components/ui/design-system-icon";
 import { RuleEditor } from "./rule-editor";
 import type { DesignSystemPageProps, DsComponentGroup, DsRule, DsRuleOptions, DsSection, DsTokenGroup } from "./types";
 
-const PREVIEW_W = 200;
-const PREVIEW_H = 96;
+const PREVIEW_W = 184;
+const PREVIEW_H = 80;
 
 function Card({ title, aside, children, className }: { title: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (

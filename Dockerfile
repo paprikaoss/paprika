@@ -59,7 +59,7 @@ WORKDIR /src/crates/render
 # .cargo/config.toml turns on WASM SIMD (`+simd128`): it must be in the layer that compiles the
 # dependencies too, or their code would differ from the final build's.
 COPY crates/render/.cargo/ .cargo/
-COPY crates/render/Cargo.toml crates/render/Cargo.lock ./
+COPY crates/render/Cargo.toml crates/render/Cargo.lock crates/render/build.rs ./
 RUN want="$(sed -n 's/^wasm-bindgen = "=\([0-9.]*\)".*/\1/p' Cargo.toml)" \
  && [ "$want" = "$WASM_BINDGEN_VERSION" ] \
  || { echo "WASM_BINDGEN_VERSION=$WASM_BINDGEN_VERSION but Cargo.toml pins $want"; exit 1; }

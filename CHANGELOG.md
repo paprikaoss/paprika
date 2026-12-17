@@ -6,7 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
-- **Desktop pre-update backup fix for encrypted databases**: fixed `POST /api/backup/pre-update` failing with `sqlite3: unable to open database file` on encrypted SQLite databases (`--login` / `adiantum` VFS) by retaining the database key on `Store` (zeroed on `Close`) and passing `sqlitedriver.URI(dest, key)` to `VACUUM INTO`, keeping the pre-update `.bak` snapshot encrypted with the same key; also fixed `UpdateDialog` so a failed pre-update backup no longer shows `100%` / ready state or hides the retry action.
+- **Desktop pre-update backup fix for encrypted databases**: fixed `POST /api/backup/pre-update` failing with `sqlite3: unable to open database file` on encrypted SQLite databases (`--login` / `adiantum` VFS) by retaining the database key on `Store` (zeroed on `Close`) and passing `sqlitedriver.URI(dest, key)` to `VACUUM INTO`, keeping the pre-update `.bak` snapshot encrypted with the same key.
 
 ## 1.6.0 - 2026-12-17
 

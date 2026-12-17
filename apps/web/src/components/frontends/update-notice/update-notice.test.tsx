@@ -159,14 +159,14 @@ describe("UpdateDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Install & restart" }));
     expect(onPrepareDesktopUpdate).toHaveBeenCalledWith("1.5.0");
-    expect(screen.getByText("100%")).toBeInTheDocument();
+    expect(await screen.findByText("100%")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open download page/ })).toBeInTheDocument();
   });
 
-  it("keeps the install action and does not report 100% when pre-update backup fails", async () => {
+  it("keeps the error state instead of showing 100% when pre-update backup fails, and allows retrying", async () => {
     const user = userEvent.setup();
     const onPrepareDesktopUpdate = vi
-      .fn<(_: string) => Promise<void>>()
+      .fn()
       .mockRejectedValueOnce(new Error("creating pre-update backup: sqlite3: unable to open database file"))
       .mockResolvedValueOnce(undefined);
     render(
@@ -186,14 +186,18 @@ describe("UpdateDialog", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Install & restart" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("creating pre-update backup: sqlite3: unable to open database file");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not prepare the pre-update backup");
+    expect(alert).toHaveTextContent("sqlite3: unable to open database file");
     expect(screen.queryByText("100%")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Open download page/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Install & restart" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Install & restart" }));
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByText("100%")).toBeInTheDocument();
+    const retry = screen.getByRole("button", { name: "Try again" });
+    await user.click(retry);
+
+    expect(onPrepareDesktopUpdate).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("100%")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open download page/ })).toBeInTheDocument();
   });
 });

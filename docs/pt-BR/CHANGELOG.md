@@ -6,7 +6,7 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
-- **Correção do backup pré-atualização no Desktop para bancos cifrados**: corrigida a falha `sqlite3: unable to open database file` em `POST /api/backup/pre-update` quando o banco SQLite é cifrado (`--login` / VFS `adiantum`), mantendo a chave do banco no `Store` (zerada no `Close`) e passando `sqlitedriver.URI(dest, key)` para `VACUUM INTO` para gravar o snapshot `.bak` cifrado com a mesma chave; também corrigido o `UpdateDialog` para não exibir `100%` / pronto nem trocar o botão de ação quando o backup pré-atualização falhar.
+- **Correção do backup pré-atualização no Desktop para bancos cifrados**: corrigida a falha `sqlite3: unable to open database file` em `POST /api/backup/pre-update` quando o banco SQLite é cifrado (`--login` / VFS `adiantum`), mantendo a chave do banco no `Store` (zerada no `Close`) e passando `sqlitedriver.URI(dest, key)` para `VACUUM INTO` para gravar o snapshot `.bak` cifrado com a mesma chave.
 
 ## 1.6.0 - 2026-12-17
 

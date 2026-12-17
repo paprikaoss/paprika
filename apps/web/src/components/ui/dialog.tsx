@@ -36,7 +36,7 @@ export function Dialog({ title, description, children, footer, trigger, closeLab
           {description ? <DialogDescription className="text-base leading-normal text-muted">{description}</DialogDescription> : null}
         </div>
         {children}
-        {footer ? <div className="flex items-center justify-end gap-2">{footer}</div> : null}
+        {footer ? <div className="flex flex-wrap items-center justify-end gap-2">{footer}</div> : null}
         <DialogClose render={<IconButton aria-label={closeLabel} size="sm" className="absolute top-6 end-6" />}>
           <X aria-hidden="true" />
         </DialogClose>

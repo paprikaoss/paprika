@@ -233,6 +233,9 @@ func loadNodes(q querier, id string) (*jsonv.Object, error) {
 		}
 		nodes.Set(nid, parsed[i])
 	}
+	if err := loadSpriteCels(q, id, nodes); err != nil {
+		return nil, err
+	}
 	return nodes, nil
 }
 
@@ -390,7 +393,20 @@ func writeDocument(tx querier, doc, prev *core.Document, version int64, now int6
 			return err
 		}
 	}
-	return syncRows(tx, `nodes`, id, core.Nodes(doc), prevObj(prev, core.Nodes), dbOrd, upsertNode(tx, id), `DELETE FROM nodes WHERE doc_id = ? AND id = ?`, dd.map_("nodes"))
+	nodes, pnodes := core.Nodes(doc), prevObj(prev, core.Nodes)
+	if err := syncRows(tx, `nodes`, id, nodes, pnodes, dbOrd, upsertNode(tx, id, pnodes), `DELETE FROM nodes WHERE doc_id = ? AND id = ?`, dd.map_("nodes")); err != nil {
+		return err
+	}
+	if pnodes != nil {
+		for _, k := range pnodes.Keys() {
+			if !nodes.Has(k) && isSpriteLayer(pnodes.Obj(k)) {
+				if err := deleteSpriteCels(tx, id, k); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func designSystemColumn(doc *core.Document) string {
@@ -400,14 +416,34 @@ func designSystemColumn(doc *core.Document) string {
 	return ""
 }
 
-func upsertNode(tx querier, docID string) func(string, any, int) error {
+func upsertNode(tx querier, docID string, prevNodes *jsonv.Object) func(string, any, int) error {
 	return func(k string, v any, ord int) error {
 		n := v.(*core.Node)
+		var prevNode *core.Node
+		if prevNodes != nil {
+			prevNode = prevNodes.Obj(k)
+		}
 		pid, _ := n.Get("parentId")
-		_, err := tx.Exec(`INSERT INTO nodes(doc_id, id, ord, parent_id, type, name, data) VALUES (?, ?, ?, ?, ?, ?, ?)
+		var data string
+		if isSpriteLayer(n) {
+			data = stripSpriteLayerCels(n)
+		} else {
+			if isSpriteLayer(prevNode) {
+				if err := deleteSpriteCels(tx, docID, k); err != nil {
+					return err
+				}
+			}
+			data = jsonv.Stringify(n, "")
+		}
+		if _, err := tx.Exec(`INSERT INTO nodes(doc_id, id, ord, parent_id, type, name, data) VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(doc_id, id) DO UPDATE SET ord = excluded.ord, parent_id = excluded.parent_id, type = excluded.type,
-			name = excluded.name, data = excluded.data`, docID, k, ord, pid, n.Str("type"), n.Str("name"), jsonv.Stringify(n, ""))
-		return err
+			name = excluded.name, data = excluded.data`, docID, k, ord, pid, n.Str("type"), n.Str("name"), data); err != nil {
+			return err
+		}
+		if isSpriteLayer(n) {
+			return syncSpriteCels(tx, docID, k, prevNode, n, prevNode == nil || !isSpriteLayer(prevNode))
+		}
+		return nil
 	}
 }
 
@@ -553,6 +589,11 @@ func writeJournaled(tx querier, doc, prev *core.Document, version int64, now int
 			if err != nil {
 				return 0, false, err
 			}
+			if isSpriteLayer(pnodes.Obj(k)) {
+				if err := deleteSpriteCels(tx, id, k); err != nil {
+					return 0, false, err
+				}
+			}
 		}
 	}
 	if len(sets) > 0 {
@@ -566,10 +607,48 @@ func writeJournaled(tx querier, doc, prev *core.Document, version int64, now int
 		for _, k := range sets {
 			v, _ := nodes.Get(k)
 			n := v.(*core.Node)
+			prevNode := pnodes.Obj(k)
+			if isSpriteLayer(n) {
+				if isSpriteLayer(prevNode) && approxSpriteLayerSize(n) > nodePatchMin {
+					if paths := nodePatchPaths(prevNode, n); paths != nil {
+						if dd.patches == nil {
+							dd.patches = map[string][]string{}
+						}
+						dd.patches[k] = paths
+					}
+				}
+				if spriteLayerShellChanged(prevNode, n) {
+					pid, _ := n.Get("parentId")
+					data := stripSpriteLayerCels(n)
+					var r sql.Result
+					var err error
+					if updStmt != nil {
+						r, err = updStmt.Exec(pid, n.Str("type"), n.Str("name"), data, id, k)
+					} else {
+						r, err = tx.Exec(`UPDATE nodes SET parent_id = ?, type = ?, name = ?, data = ? WHERE doc_id = ? AND id = ?`,
+							pid, n.Str("type"), n.Str("name"), data, id, k)
+					}
+					if err != nil {
+						return 0, false, err
+					}
+					if c, _ := r.RowsAffected(); c != 1 {
+						return 0, false, fmt.Errorf("node %q has no row in the database", k)
+					}
+				}
+				if err := syncSpriteCels(tx, id, k, prevNode, n, !isSpriteLayer(prevNode)); err != nil {
+					return 0, false, err
+				}
+				continue
+			}
+			if isSpriteLayer(prevNode) {
+				if err := deleteSpriteCels(tx, id, k); err != nil {
+					return 0, false, err
+				}
+			}
 			pid, _ := n.Get("parentId")
 			data := jsonv.Stringify(n, "")
 			if len(data) > nodePatchMin {
-				if paths := nodePatchPaths(pnodes.Obj(k), n); paths != nil {
+				if paths := nodePatchPaths(prevNode, n); paths != nil {
 					if dd.patches == nil {
 						dd.patches = map[string][]string{}
 					}
@@ -602,14 +681,31 @@ func writeJournaled(tx querier, doc, prev *core.Document, version int64, now int
 				defer insStmt.Close()
 			}
 		}
-		upsert := upsertNode(tx, id)
+		upsert := upsertNode(tx, id, pnodes)
 		for _, k := range tailKeys {
 			v, _ := nodes.Get(k)
 			if insStmt != nil {
 				n := v.(*core.Node)
+				prevNode := pnodes.Obj(k)
 				pid, _ := n.Get("parentId")
-				if _, err := insStmt.Exec(id, k, next, pid, n.Str("type"), n.Str("name"), jsonv.Stringify(n, "")); err != nil {
+				var data string
+				if isSpriteLayer(n) {
+					data = stripSpriteLayerCels(n)
+				} else {
+					if isSpriteLayer(prevNode) {
+						if err := deleteSpriteCels(tx, id, k); err != nil {
+							return 0, false, err
+						}
+					}
+					data = jsonv.Stringify(n, "")
+				}
+				if _, err := insStmt.Exec(id, k, next, pid, n.Str("type"), n.Str("name"), data); err != nil {
 					return 0, false, err
+				}
+				if isSpriteLayer(n) {
+					if err := syncSpriteCels(tx, id, k, prevNode, n, prevNode == nil || !isSpriteLayer(prevNode)); err != nil {
+						return 0, false, err
+					}
 				}
 			} else if err := upsert(k, v, next); err != nil {
 				return 0, false, err
@@ -865,6 +961,7 @@ func ImportDocument(db *sql.DB, raw []byte, replace bool) (*core.Document, error
 		return nil, fmt.Errorf(`documento "%s" já existe no banco (use --replace para sobrescrever)`, id)
 	case err == nil:
 		for _, q := range []string{
+			`DELETE FROM sprite_cels WHERE doc_id = ?`,
 			`DELETE FROM nodes WHERE doc_id = ?`,
 			`DELETE FROM tokens WHERE doc_id = ?`,
 			`DELETE FROM modes WHERE doc_id = ?`,

@@ -11,7 +11,7 @@ import {
   onboardingSteps,
   type OnboardingStep,
 } from "@/components/frontends/auth";
-import { isTwoFactorRequired, useAuthActions, useAuthState, type UnlockResult } from "@/data/queries/auth";
+import { isTwoFactorRequired, localSetupUrl, useAuthActions, useAuthState, type UnlockResult } from "@/data/queries/auth";
 import { showStatusToast } from "@/lib/notify";
 import { attempt } from "./-auth-attempt";
 import { Onboarding } from "./-onboarding";
@@ -60,7 +60,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       const startedAt = setup.expiresAt ? new Date(Date.parse(setup.expiresAt) - setupWindowMs).toISOString() : undefined;
       return <SetupBusyScreen from={setup.from} startedAt={startedAt} expiresAt={setup.expiresAt} />;
     }
-    if (!setup?.claimed) return <SetupBusyScreen docker={setup?.docker === true} />;
+    if (!setup?.claimed) return <SetupBusyScreen docker={setup?.docker === true} localUrl={localSetupUrl()} />;
     const plain = setup.plainDatabase === true;
     const steps = onboardingSteps(plain);
     if (codes)

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[cfg(target_os = "macos")]
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
+use tauri::webview::NewWindowResponse;
 use tauri::{Manager, RunEvent, Url, WebviewWindowBuilder};
 use zeroize::Zeroize;
 
@@ -105,6 +106,44 @@ fn is_allowed_navigation(url: &Url, allowed_origin: &Option<String>) -> bool {
         }
     }
     false
+}
+
+fn is_external_browser_url(url: &Url) -> bool {
+    match url.scheme() {
+        "https" => url.host_str().is_some(),
+        "http" => matches!(url.host_str(), Some("localhost" | "127.0.0.1")),
+        _ => false,
+    }
+}
+
+fn open_in_default_browser(url: &Url) {
+    if !is_external_browser_url(url) {
+        return;
+    }
+    let target = url.as_str();
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = Command::new("open");
+        c.arg(target);
+        c
+    };
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = Command::new("rundll32");
+        c.args(["url.dll,FileProtocolHandler", target]);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = Command::new("xdg-open");
+        c.arg(target);
+        c
+    };
+    let _ = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
 }
 
 fn ensure_private_dir(dir: &Path) -> Result<(), String> {
@@ -609,7 +648,19 @@ fn main() {
                 .initialization_script(desktop_chrome_init_script())
                 .on_navigation(move |url| {
                     let allowed = nav_origin.lock().unwrap().clone();
-                    is_allowed_navigation(url, &allowed)
+                    if is_allowed_navigation(url, &allowed) {
+                        return true;
+                    }
+                    if is_external_browser_url(url) {
+                        open_in_default_browser(url);
+                    }
+                    false
+                })
+                .on_new_window(|url, _features| {
+                    if is_external_browser_url(&url) {
+                        open_in_default_browser(&url);
+                    }
+                    NewWindowResponse::Deny
                 });
             #[cfg(target_os = "macos")]
             let builder = builder
@@ -722,5 +773,27 @@ mod tests {
             assert!(script.contains(r#"controls:"custom""#));
             assert!(script.contains("resizeEdges:true"));
         }
+    }
+
+    #[test]
+    fn external_browser_allows_https_and_loopback_http_only() {
+        assert!(is_external_browser_url(
+            &Url::parse("http://localhost:4777/").unwrap()
+        ));
+        assert!(is_external_browser_url(
+            &Url::parse("http://127.0.0.1:4777/").unwrap()
+        ));
+        assert!(is_external_browser_url(
+            &Url::parse("https://paprikaspice.org/docs").unwrap()
+        ));
+        assert!(!is_external_browser_url(
+            &Url::parse("http://evil.example/phish").unwrap()
+        ));
+        assert!(!is_external_browser_url(
+            &Url::parse("file:///etc/passwd").unwrap()
+        ));
+        assert!(!is_external_browser_url(
+            &Url::parse("javascript:alert(1)").unwrap()
+        ));
     }
 }

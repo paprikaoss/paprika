@@ -115,6 +115,7 @@ func (l *login) handleTwoFactorEnable(c *gin.Context) {
 	}
 	l.totpDraft = nil
 	l.totpLast = step
+	l.clearCLISessionLocked()
 	l.logf("login: verificação em duas etapas ligada (de " + host + ")")
 	send(c.Writer, http.StatusOK, jsonv.NewObject("twoFactor", true), "")
 }

@@ -209,6 +209,10 @@ docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data \
 
 O servidor recusa o arquivo se outros usuários puderem lê-lo ou se a instância nunca tiver sido configurada. Quem lê o arquivo consegue abrir os dados, então mantenha-o fora dos backups. Para revogar, apague o arquivo e reinicie o container. Veja o [SECURITY.md](SECURITY.md#modelo-de-ameaça-e-escopo) e o [README do servidor](../../server/README.pt-BR.md#login-experimental).
 
+### Rodando comandos da CLI dentro do container com login e 2FA
+
+Quando `PAPRIKA_LOGIN=1` e a verificação em duas etapas (TOTP) estão ativos, a primeira execução de um comando da CLI dentro do container que acessa o banco cifrado ou o chaveiro (por exemplo, `docker exec -it <container> /app/paprika backup --to /data/backups`) pede tanto a senha do dono quanto o código 2FA de 6 dígitos. Depois dessa autenticação, enquanto o servidor permanecer destravado, as execuções seguintes da CLI no container reutilizam essa sessão do ciclo atual sem pedir novamente até o servidor travar ou reiniciar.
+
 ## Screenshots sem navegador
 
 O `paprika-render` desenha `render_screenshot` (nos dois renderizadores), `/api/screenshot`, `export_image` (PNG, JPEG, WebP e AVIF), `compare_reference` e `fit_to_reference` a partir de uma display list montada pelo core Go ([ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)). O resultado traz `painter: "paprika-render"` e bate com o Chrome em 0,997 ou mais em todas as pranchas de fixture. Tudo o que ele não desenha aparece em `warnings`, agrupado por regra.

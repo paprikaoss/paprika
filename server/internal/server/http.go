@@ -257,6 +257,9 @@ func (s *RunningServer) close() {
 	if fn != nil {
 		fn()
 	}
+	if s.env != nil && s.env.lg != nil {
+		s.env.lg.clearCLISession()
+	}
 }
 
 func (s *RunningServer) LoginState() string {

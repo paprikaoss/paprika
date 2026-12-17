@@ -248,4 +248,16 @@ describe("AuthGate", () => {
     mount();
     expect(await screen.findByRole("heading", { name: "Sign in to this Paprika" })).toBeInTheDocument();
   });
+
+  it("offers the localhost link when setup is unclaimed outside Docker", async () => {
+    serve({
+      "/api/auth/state": () => ({
+        body: { login: true, state: "setup", authenticated: false, setup: { claimed: false, expired: false, pending: false, minPassword: 12, docker: false } },
+      }),
+    });
+    mount();
+    const link = await screen.findByRole("link", { name: "Open in localhost" });
+    expect(link).toHaveAttribute("href", expect.stringMatching(/^http:\/\/localhost:\d+\/$/));
+    expect(link).toHaveAttribute("target", "_blank");
+  });
 });

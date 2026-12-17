@@ -1187,6 +1187,7 @@ type Store struct {
 	mu            sync.Mutex
 	db            *sql.DB
 	path          string
+	key           []byte
 	docID         string
 	history       *core.History
 	version       int64
@@ -1225,7 +1226,11 @@ func OpenStore(path string, opts OpenOptions) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: db, path: path, listeners: map[int]func(ChangeEvent){}, pinListeners: map[int]func(string){}, chatListeners: map[int]func(string){}, stop: make(chan struct{}), Presence: NewPresenceHub(nil)}
+	var dbKey []byte
+	if len(opts.Key) > 0 {
+		dbKey = append([]byte(nil), opts.Key...)
+	}
+	s := &Store{db: db, path: path, key: dbKey, listeners: map[int]func(ChangeEvent){}, pinListeners: map[int]func(string){}, chatListeners: map[int]func(string){}, stop: make(chan struct{}), Presence: NewPresenceHub(nil)}
 	id := opts.DocID
 	if id != "" {
 		if err := s.load(id); err != nil {
@@ -1318,6 +1323,15 @@ func (s *Store) readDataVersion() int64 {
 }
 
 func (s *Store) Path() string { return s.path }
+
+func (s *Store) Key() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.key) == 0 {
+		return nil
+	}
+	return append([]byte(nil), s.key...)
+}
 
 func (s *Store) DB() *sql.DB { return s.db }
 
@@ -2330,6 +2344,8 @@ func (s *Store) Close() error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	clear(s.key)
+	s.key = nil
 	return s.db.Close()
 }
 

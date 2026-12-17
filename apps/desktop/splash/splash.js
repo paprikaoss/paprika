@@ -10,6 +10,9 @@
         copied: "Copiado",
         retry: "Tentar novamente",
         retrying: "Tentando iniciar novamente…",
+        minimize: "Minimizar",
+        maximize: "Maximizar",
+        close: "Fechar",
       }
     : {
         starting: "Starting local server and sidecars…",
@@ -20,6 +23,9 @@
         copied: "Copied",
         retry: "Try again",
         retrying: "Retrying startup…",
+        minimize: "Minimize",
+        maximize: "Maximize",
+        close: "Close",
       };
 
   var statusEl = document.getElementById("status");
@@ -46,12 +52,56 @@
     errEl.textContent = String(message || "");
   };
 
-  function invoke(cmd) {
+  function invoke(cmd, args) {
     var internals = window.__TAURI_INTERNALS__;
     if (internals && typeof internals.invoke === "function") {
-      return internals.invoke(cmd);
+      return internals.invoke(cmd, args);
     }
     return Promise.resolve();
+  }
+
+  var chrome = window.__PAPRIKA_DESKTOP_CHROME__;
+  if (chrome && chrome.customTitlebar) {
+    document.documentElement.setAttribute(
+      "data-chrome",
+      chrome.controls === "native-left" ? "native-left" : "custom"
+    );
+    if (chrome.resizeEdges) {
+      document.documentElement.setAttribute("data-resize-edges", "true");
+    }
+  }
+
+  var minBtn = document.getElementById("win-min");
+  var maxBtn = document.getElementById("win-max");
+  var closeBtn = document.getElementById("win-close");
+  if (minBtn) {
+    minBtn.setAttribute("aria-label", copy.minimize);
+    minBtn.addEventListener("click", function () {
+      void invoke("plugin:window|minimize");
+    });
+  }
+  if (maxBtn) {
+    maxBtn.setAttribute("aria-label", copy.maximize);
+    maxBtn.addEventListener("click", function () {
+      void invoke("plugin:window|toggle_maximize");
+    });
+  }
+  if (closeBtn) {
+    closeBtn.setAttribute("aria-label", copy.close);
+    closeBtn.addEventListener("click", function () {
+      void invoke("plugin:window|close");
+    });
+  }
+  var edges = document.querySelectorAll("[data-resize]");
+  for (var i = 0; i < edges.length; i++) {
+    edges[i].addEventListener("mousedown", function (event) {
+      if (event.button !== 0) return;
+      var direction = event.currentTarget.getAttribute("data-resize");
+      if (direction) {
+        event.preventDefault();
+        void invoke("plugin:window|start_resize_dragging", { value: direction });
+      }
+    });
   }
 
   copyBtn.addEventListener("click", function () {

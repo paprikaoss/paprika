@@ -8,14 +8,15 @@ import { useOverlayValue } from "../overlay-bus";
 import { useCanvasRuntime, type CanvasRuntime } from "../runtime";
 import { coveredBox } from "../geometry";
 import type { Box } from "../types";
-import { dashedRing, ring } from "./stroke";
+import { placeScreenBox, screenBoxStyle } from "./place";
+import { screenDashedRing, screenRing } from "./stroke";
 import { useDocVersion } from "./use-doc-version";
 
 const toneVar: Record<AgentColor, string> = { "agent-1": "var(--color-agent-1)", "agent-2": "var(--color-agent-2)", "agent-3": "var(--color-agent-3)", "agent-4": "var(--color-agent-4)" };
 const ACTION = "var(--color-action)";
 
 /** The outline of a pin's mark: solid for an element, dashed for an area. */
-const markEdge = (area: boolean, color: string) => (area ? dashedRing(2, color) : ring(2, color));
+const markEdge = (area: boolean, color: string) => (area ? screenDashedRing(2, color) : screenRing(2, color));
 
 /** A pin shows on the page it was made on; one with no page shows on every page. */
 export const pinOnPage = (pin: Pick<CanvasPin, "pageId">, pageId: string | null) => !pin.pageId || pin.pageId === pageId;
@@ -31,11 +32,7 @@ export function pinBox(rt: CanvasRuntime, pin: Pick<CanvasPin, "nodeId" | "regio
 function placeMark(outline: HTMLElement | null, badge: HTMLElement | null, box: Box, area: boolean) {
   if (outline) {
     const show = box.width > 0 || box.height > 0;
-    outline.style.display = show ? "block" : "none";
-    outline.style.left = `${box.x}px`;
-    outline.style.top = `${box.y}px`;
-    outline.style.width = `${box.width}px`;
-    outline.style.height = `${box.height}px`;
+    placeScreenBox(outline, show ? { ...box, rotation: 0 } : null);
   }
   if (badge) {
     badge.style.left = `${area ? box.x : box.x + box.width}px`;
@@ -127,7 +124,7 @@ export function PinDraft() {
 
   return (
     <>
-      {drag ? <div data-testid="pin-drag" aria-hidden="true" className="pointer-events-none absolute rounded-md bg-action/10" style={{ ...markEdge(true, ACTION), left: drag.x, top: drag.y, width: drag.width, height: drag.height }} /> : null}
+      {drag ? <div data-testid="pin-drag" aria-hidden="true" className="pointer-events-none absolute rounded-md bg-action/10" style={{ ...markEdge(true, ACTION), ...screenBoxStyle(drag) }} /> : null}
       {draft ? (
         <div data-testid="pin-draft">
           <div ref={outline} aria-hidden="true" className={`pointer-events-none absolute hidden rounded-md ${draft.nodeId ? "" : "bg-action/10"}`} style={markEdge(!draft.nodeId, ACTION)} />

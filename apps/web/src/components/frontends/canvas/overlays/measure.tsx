@@ -6,14 +6,15 @@ import { useCanvasState } from "../region";
 import { useCanvasRuntime } from "../runtime";
 import type { Box } from "../types";
 import { typing } from "../vector/page";
-import { ring } from "./stroke";
+import { placeScreenBox } from "./place";
+import { screenRing } from "./stroke";
 import { useDocVersion } from "./use-doc-version";
 
 /** Overlay-bus key: `true` while the measure is shown. */
 export const UI_MEASURING = "measuring";
 const LINES = 4;
 const GUIDES = 2;
-const TARGET = ring(1, "var(--color-select-brand)");
+const TARGET = screenRing(1, "var(--color-select-brand)");
 const unit = "calc(1px / var(--view-zoom, 1))";
 const DASH = `repeating-linear-gradient(var(--dash-angle), var(--color-red) 0 calc(3px / var(--view-zoom, 1)), transparent calc(3px / var(--view-zoom, 1)) calc(6px / var(--view-zoom, 1)))`;
 
@@ -96,13 +97,7 @@ export function MeasureOverlay() {
     const b: Box | null = measured ? coveredBox(measured) : null;
     show(root.current, !!a && !!b);
     if (!a || !b || !root.current) return;
-    const t = targetBox.current;
-    if (t) {
-      t.style.left = `${b.x}px`;
-      t.style.top = `${b.y}px`;
-      t.style.width = `${b.width}px`;
-      t.style.height = `${b.height}px`;
-    }
+    placeScreenBox(targetBox.current, { ...b, rotation: 0 });
     const m = measure(a, b);
     root.current.dataset.count = String(m.lines.length);
     for (let i = 0; i < LINES; i++) {

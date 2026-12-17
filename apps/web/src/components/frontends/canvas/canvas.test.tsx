@@ -331,16 +331,24 @@ describe("selection and hover", () => {
     expect(node(world, "pic")).toHaveAttribute("data-hovered");
   });
 
-  it("draws the outline of the selection over the node, in world units, and one box per selected node", () => {
+  it("draws the outline of the selection over the node, counter-scaled to screen pixels, and one box per selected node", () => {
     const { overlays, feed } = mount();
     act(() => feed.update({ selection: ["home"] }));
     const box = overlays.querySelector<HTMLElement>("[data-selection-box='home']") as HTMLElement;
-    expect(box.style).toMatchObject({ display: "block", left: "100px", top: "80px", width: "400px", height: "300px" });
-    expect(box.style.boxShadow).toBe("inset 0 0 0 calc(1.5px / var(--view-zoom, 1)) var(--color-select-brand)");
+    expect(box.style).toMatchObject({
+      display: "block",
+      left: "100px",
+      top: "80px",
+      width: "calc(400px * var(--view-zoom, 1))",
+      height: "calc(300px * var(--view-zoom, 1))",
+      transform: "scale(calc(1 / var(--view-zoom, 1)))",
+    });
+    expect(box.style.boxShadow).toBe("inset 0 0 0 1.5px var(--color-select-brand)");
     expect(box.style.clipPath).toContain("polygon(");
     expect(overlays.querySelector("[data-selection-group]")).toHaveStyle({ display: "none" });
     act(() => feed.update({ selection: ["home", "box"] }));
-    expect(overlays.querySelector("[data-selection-group]")).toHaveStyle({ display: "block", left: "100px", width: "660px" });
+    const group = overlays.querySelector<HTMLElement>("[data-selection-group]") as HTMLElement;
+    expect(group.style).toMatchObject({ display: "block", left: "100px", width: "calc(660px * var(--view-zoom, 1))" });
     expect(overlays.querySelector<HTMLElement>("[data-selection-box='home']")?.style.clipPath).toBe("");
     act(() => feed.update({ selection: [] }));
     expect(overlays.querySelector("[data-testid='selection']")).toBeNull();
@@ -353,8 +361,8 @@ describe("selection and hover", () => {
     Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 30 });
     act(() => feed.update({ selection: ["turned"] }));
     const box = overlays.querySelector<HTMLElement>("[data-selection-box='turned']") as HTMLElement;
-    expect(box.style.transform).toBe("rotate(15deg)");
-    expect(box.style.width).toBe("60px");
+    expect(box.style.transform).toBe("rotate(15deg) scale(calc(1 / var(--view-zoom, 1))) translate(-50%, -50%)");
+    expect(box.style.width).toBe("calc(60px * var(--view-zoom, 1))");
     delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetWidth;
     delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetHeight;
   });

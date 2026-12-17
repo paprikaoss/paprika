@@ -64,6 +64,40 @@ describe("measureBoxes", () => {
     expect(measureBoxes(w, 1).get("p")).toEqual({ x: 10 + 12.5, y: 10 + 7, w: 24, h: 24 });
   });
 
+  it("measures a path inside an auto-layout frame (no inline left/top) from layout, whether SVG or div", () => {
+    const w = world();
+    const frame = el("div", "dot", w, { left: 100 + 175 * 2, top: 50 + 117 * 2, width: 28, height: 28 });
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("data-paprika-id", "ic-svg");
+    svg.setAttribute("data-paprika-type", "path");
+    svg.style.width = "9px";
+    svg.style.height = "9px";
+    rects.set(svg, { left: 100 + 177.5 * 2, top: 50 + 119.5 * 2, width: 18, height: 18 });
+    frame.append(svg);
+    el("div", "ic-div", frame, { left: 100 + 177.5 * 2, top: 50 + 119.5 * 2, width: 18, height: 18 }, { width: "9px", height: "9px" }, "path");
+    const boxes = measureBoxes(w, 2);
+    expect(boxes.get("ic-svg")).toEqual({ x: 177.5, y: 119.5, w: 9, h: 9 });
+    expect(boxes.get("ic-div")).toEqual({ x: 177.5, y: 119.5, w: 9, h: 9 });
+  });
+
+  it("measures a rotated path inside an auto-layout frame around its centre and skips display: none paths", () => {
+    const w = world();
+    const frame = el("div", "row", w, { left: 100, top: 50, width: 100, height: 40 });
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("data-paprika-id", "rot");
+    svg.setAttribute("data-paprika-type", "path");
+    svg.style.width = "20px";
+    svg.style.height = "10px";
+    svg.style.transform = "rotate(90deg)";
+    // Centre at (30, 20) in world: rotated 90deg covers 10 x 20 -> (25..35, 10..30)
+    rects.set(svg, { left: 125, top: 60, width: 10, height: 20 });
+    frame.append(svg);
+    el("div", "hidden-path", frame, { left: 0, top: 0, width: 0, height: 0 }, { left: "0px", top: "0px", width: "9px", height: "9px", display: "none" }, "path");
+    const boxes = measureBoxes(w, 1);
+    expect(boxes.get("rot")).toEqual({ x: 20, y: 15, w: 20, h: 10 });
+    expect(boxes.has("hidden-path")).toBe(false);
+  });
+
   it("reads the layout of every node once and writes nothing: one rectangle per node and one for the world", () => {
     const w = world();
     for (let i = 0; i < 50; i++) el("div", `n${i}`, w, { left: 100 + i, top: 50, width: 10, height: 10 });

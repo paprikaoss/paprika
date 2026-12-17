@@ -12,6 +12,23 @@ export function ring(width: number, color: string): CSSProperties {
   return { boxShadow: `inset 0 0 0 ${unit(width)} ${color}` };
 }
 
+/** A solid ring in real screen pixels, for an element placed with `placeScreenBox` / `screenBoxStyle` (avoids WebKit sub-pixel shadow rounding at high zoom). */
+export function screenRing(width: number, color: string): CSSProperties {
+  return { boxShadow: `inset 0 0 0 ${width}px ${color}` };
+}
+
+/** A dashed ring in real screen pixels, for an element placed with `placeScreenBox` / `screenBoxStyle`. */
+export function screenDashedRing(width: number, color: string, dash = 4, gap = 3): CSSProperties {
+  const w = `${width}px`;
+  const line = (angle: number) => `repeating-linear-gradient(${angle}deg, ${color} 0 ${dash}px, transparent ${dash}px ${dash + gap}px)`;
+  return {
+    backgroundImage: [line(90), line(90), line(0), line(0)].join(", "),
+    backgroundSize: `100% ${w}, 100% ${w}, ${w} 100%, ${w} 100%`,
+    backgroundPosition: "left top, left bottom, left top, right top",
+    backgroundRepeat: "no-repeat",
+  };
+}
+
 /** The colour of a token at an opacity, as the Tailwind `/70` form writes it. */
 export const tinted = (token: string, percent: number) => `color-mix(in oklab, var(${token}) ${percent}%, transparent)`;
 

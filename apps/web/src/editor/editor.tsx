@@ -65,7 +65,7 @@ export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: Edit
       <WorkspaceFonts />
       {link ? <OpenLink link={link} onOpened={onLinkOpened} /> : null}
       <EditorBoundary>
-        <div data-workspace-route="editor" className="vt-open-target flex h-dvh min-h-0 flex-col bg-bg text-fg">
+        <div data-workspace-route="editor" className="vt-open-target flex h-(--app-height,100dvh) min-h-0 flex-col bg-bg text-fg">
           <RegionProfiler id="header">
             <Header />
           </RegionProfiler>

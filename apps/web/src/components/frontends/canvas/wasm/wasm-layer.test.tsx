@@ -198,6 +198,49 @@ describe("the handover from the DOM", () => {
     expect(node(world, "outside").querySelector("path")).not.toBeNull();
   });
 
+  it("hands a path inside an auto-layout frame (no inline left/top) over to the WASM layer too", async () => {
+    const doc = applyOps(everyKindDocument(), [
+      {
+        op: "create",
+        parentId: "page",
+        node: {
+          type: "frame",
+          id: "ctrl-dot",
+          name: "Dot",
+          x: 700,
+          y: 700,
+          width: 14,
+          height: 14,
+          radius: 4,
+          fill: "#EE4A35",
+          layout: { mode: "row", gap: 0, padding: 0, align: "center", justify: "center", wrap: false },
+          children: [
+            {
+              type: "path",
+              id: "close-ic",
+              name: "Close ic",
+              x: 0,
+              y: 0,
+              width: 9,
+              height: 9,
+              viewBox: [0, 0, 24, 24],
+              d: "M6 6l12 12 M18 6L6 18",
+              stroke: { color: "#141827", width: 2.6 },
+              strokeCap: "round",
+              strokeJoin: "round",
+            },
+          ],
+        },
+      },
+    ] as unknown as Op[]).doc;
+    const { world } = mount({ doc });
+    await elapse();
+    const ic = node(world, "close-ic");
+    expect(ic.tagName.toLowerCase()).toBe("div");
+    expect(ic.querySelector("path")).toBeNull();
+    expect(fakeWasm.last!.scenes.at(-1)!.paths).toContain("M6 6l12 12 M18 6L6 18");
+  });
+
   it("the scene is on the canvas BEFORE the DOM stops painting: the first draw comes first", async () => {
     const order: string[] = [];
     let firstFrame: { domPainted: boolean; active: string | undefined } | undefined;

@@ -37,6 +37,7 @@ import { exportDialogEn } from "./frontends/exportDialog";
 import { canvasErrorEn } from "./frontends/canvasError";
 import { canvasEn } from "./frontends/canvas";
 import { pixelEditorEn } from "./frontends/pixelEditor";
+import { desktopChromeEn } from "./frontends/desktopChrome";
 
 export const en = {
   app: appEn,
@@ -138,6 +139,7 @@ export const en = {
     canvasError: canvasErrorEn,
     canvas: canvasEn,
     pixelEditor: pixelEditorEn,
+    desktopChrome: desktopChromeEn,
     overview: overviewEn,
   },
 } as const;

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { dashedRing, dashedRingVars, ring, tinted } from "./stroke";
+import { dashedRing, dashedRingVars, ring, screenDashedRing, screenRing, tinted } from "./stroke";
 
 describe("strokes that hold their width on screen", () => {
   it("a ring is an inset shadow divided by the zoom, with the colour it is given", () => {
     expect(ring(1.5, "var(--color-select-brand)")).toEqual({ boxShadow: "inset 0 0 0 calc(1.5px / var(--view-zoom, 1)) var(--color-select-brand)" });
+    expect(screenRing(1.5, "var(--color-select-brand)")).toEqual({ boxShadow: "inset 0 0 0 1.5px var(--color-select-brand)" });
     expect(tinted("--color-select-brand", 70)).toBe("color-mix(in oklab, var(--color-select-brand) 70%, transparent)");
   });
 
@@ -16,6 +17,12 @@ describe("strokes that hold their width on screen", () => {
     const vars = dashedRingVars(1, "var(--color-select-brand)") as Record<string, string>;
     expect(vars["--ring-image"]).toBe(style.backgroundImage);
     expect(vars["--ring-size"]).toBe(style.backgroundSize);
+
+    const screen = screenDashedRing(1.5, "var(--color-select-brand)");
+    expect(String(screen.backgroundImage).match(/repeating-linear-gradient/g)).toHaveLength(4);
+    expect(screen.backgroundImage).toContain("var(--color-select-brand) 0 4px, transparent 4px 7px");
+    expect(screen.backgroundSize).toBe("100% 1.5px, 100% 1.5px, 1.5px 100%, 1.5px 100%");
+    expect(screen.backgroundRepeat).toBe("no-repeat");
   });
 
   it("no overlay draws a border or an outline from a width divided by the zoom (the browser floors those to a CSS pixel, which the camera then multiplies)", () => {

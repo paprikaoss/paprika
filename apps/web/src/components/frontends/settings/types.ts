@@ -1,6 +1,78 @@
-export type SettingsSection = "profile" | "security" | "agents" | "backups" | "team" | "community";
+export type SettingsSection = "profile" | "security" | "agents" | "fonts" | "backups" | "team" | "community";
 
-export const settingsSections: readonly SettingsSection[] = ["profile", "security", "agents", "backups", "team", "community"];
+export const settingsSections: readonly SettingsSection[] = ["profile", "security", "agents", "fonts", "backups", "team", "community"];
+
+export type UserFontEntry = {
+  id: string;
+  family: string;
+  weight: number;
+  italic: boolean;
+  format: string;
+  fileName: string;
+  bytes: number;
+  sha256: string;
+  fsType?: number;
+  embedding?: string;
+  noSubsetting?: boolean;
+  glyphCount: number;
+  upem: number;
+  warnings: readonly string[];
+  createdAt: string;
+};
+
+export type FontMetrics = {
+  upem: number;
+  glyphCount: number;
+  isMonospace: boolean;
+  ascender: number;
+  descender: number;
+  lineGap: number;
+  xHeight: number;
+  capHeight: number;
+  underlinePosition: number;
+  underlineThickness: number;
+};
+
+export type VariationAxis = {
+  tag: string;
+  min: number;
+  default: number;
+  max: number;
+};
+
+export type GlyphSummary = {
+  gid: number;
+  codepoints?: readonly number[];
+  name?: string;
+  advance: number;
+  hasOutline: boolean;
+};
+
+export type FontGlyphsData = {
+  font: UserFontEntry;
+  glyphInspectionSupported: boolean;
+  metrics: FontMetrics;
+  features: readonly string[];
+  axes: readonly VariationAxis[];
+  glyphs: readonly GlyphSummary[];
+};
+
+export type GlyphDetailData = {
+  gid: number;
+  codepoints?: readonly number[];
+  name?: string;
+  hasOutline: boolean;
+  advance: number;
+  lsb: number;
+  rsb: number;
+  width: number;
+  height: number;
+  xMin: number;
+  yMin: number;
+  xMax: number;
+  yMax: number;
+  path: string;
+};
 
 /** One opt-in community feature in Settings > Community (ADR 0020 section 7). */
 export type CommunityFeatureSummary = {
@@ -81,6 +153,8 @@ export type ComputerSummary = { keychain: "macos" | "windows" | "secret-service"
 
 export type SettingsProps = {
   section: SettingsSection;
+  /** Optional subset of sections shown in the sidebar (defaults to all `settingsSections`). */
+  visibleSections?: readonly SettingsSection[];
   onSectionChange: (section: SettingsSection) => void;
   onBack: () => void;
   profileName: string;
@@ -136,5 +210,13 @@ export type SettingsProps = {
   onBlocklistAdd?: (url: string, key: string) => Promise<Outcome>;
   onBlocklistRemove?: (url: string) => Promise<Outcome>;
   onExploreUnblock?: (kind: "publisher" | "library", value: string) => Promise<Outcome>;
+  /** User font library in Settings > Fonts (PAP-A-226). */
+  fonts?: readonly UserFontEntry[];
+  fontsError?: string | null;
+  onImportFont?: (file: File) => Promise<Outcome<UserFontEntry>>;
+  onDeleteFont?: (id: string) => Promise<Outcome>;
+  getFontExportUrl?: (id: string) => string;
+  onLoadFontGlyphs?: (id: string) => Promise<Outcome<FontGlyphsData>>;
+  onLoadGlyphDetail?: (fontId: string, gid: number) => Promise<Outcome<GlyphDetailData>>;
   now?: number;
 };

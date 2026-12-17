@@ -1,4 +1,4 @@
-import { ArrowLeft, Bot, DatabaseBackup, Globe, Shield, User, Users } from "lucide-react";
+import { ArrowLeft, Bot, DatabaseBackup, Globe, Shield, Type, User, Users } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { NavItem } from "@/components/ui/nav-item";
@@ -8,6 +8,7 @@ import { ProfileSection, SecuritySection } from "./account-sections";
 import { AgentsSection } from "./agents-section";
 import { BackupsSection } from "./backups-section";
 import { CommunitySection } from "./community-section";
+import { FontsSection } from "./fonts-section";
 import { TeamSection } from "./team-section";
 import { settingsSections, type SettingsProps, type SettingsSection } from "./types";
 
@@ -15,6 +16,7 @@ const icons: Record<SettingsSection, ReactNode> = {
   profile: <User />,
   security: <Shield />,
   agents: <Bot />,
+  fonts: <Type />,
   backups: <DatabaseBackup />,
   team: <Users />,
   community: <Globe />,
@@ -42,7 +44,7 @@ export function Settings(props: SettingsProps) {
           {t("frontends.settings.title")}
         </h1>
         <nav aria-label={t("frontends.settings.nav")} className="flex flex-col gap-0.5">
-          {settingsSections.map((value) => (
+          {(props.visibleSections ?? settingsSections).map((value) => (
             <NavItem
               key={value}
               icon={icons[value]}
@@ -65,6 +67,17 @@ export function Settings(props: SettingsProps) {
           {section === "profile" ? <ProfileSection profileName={props.profileName} onRenameProfile={props.onRenameProfile} deviceFingerprint={props.deviceFingerprint} /> : null}
           {section === "security" ? <SecuritySection {...props} now={now} /> : null}
           {section === "agents" ? <AgentsSection agents={props.agents} agentsError={props.agentsError} onCreateAgent={props.onCreateAgent} onRevokeAgent={props.onRevokeAgent} mcpUrl={props.mcpUrl} now={now} /> : null}
+          {section === "fonts" ? (
+            <FontsSection
+              fonts={props.fonts}
+              fontsError={props.fontsError}
+              onImportFont={props.onImportFont}
+              onDeleteFont={props.onDeleteFont}
+              getFontExportUrl={props.getFontExportUrl}
+              onLoadFontGlyphs={props.onLoadFontGlyphs}
+              onLoadGlyphDetail={props.onLoadGlyphDetail}
+            />
+          ) : null}
           {section === "backups" ? (
             <BackupsSection
               backup={props.backup}

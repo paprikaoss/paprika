@@ -1,4 +1,4 @@
-import type { Document, DesignCheck, DesignSystem, Node, TokenValue } from "./schema.js";
+import type { Document, DesignCheck, DesignFontProvider, DesignSystem, Node, TokenValue } from "./schema.js";
 import { isContainer } from "./schema.js";
 
 export type DesignSource = "local" | { libraryId: string; version: number };
@@ -37,10 +37,23 @@ export interface DesignSystemRule {
   source: DesignSource;
 }
 
+export interface DesignSystemFont {
+  id: string;
+  family: string;
+  role?: string;
+  token?: string;
+  fontKeys?: string[];
+  fallback?: string;
+  provider?: DesignFontProvider;
+  embedded: boolean;
+  source: DesignSource;
+}
+
 export interface DesignSystemView {
   tokens: DesignSystemToken[];
   components: DesignSystemComponent[];
   rules: DesignSystemRule[];
+  fonts: DesignSystemFont[];
   groups: { name: string; components: string[] }[];
   pages: { id: string; name: string }[];
   warnings: string[];
@@ -163,6 +176,36 @@ export function describeDesignSystem(doc: Document, inherited: readonly Inherite
   for (const lib of inherited) pushRules(lib.designSystem?.rules, { libraryId: lib.libraryId, version: lib.version });
   pushRules(ds?.rules, "local");
 
+  const docFonts = doc.fonts ?? {};
+  const embeddedFamilies = new Set(Object.values(docFonts).map((f) => f.family.trim().toLowerCase()));
+  const fonts: DesignSystemFont[] = [];
+  const pushFonts = (list: DesignSystem["fonts"], source: DesignSource) => {
+    for (const f of list ?? []) {
+      const embedded = Boolean(f.fontKeys?.some((k) => Object.hasOwn(docFonts, k))) || embeddedFamilies.has(f.family.trim().toLowerCase());
+      const entry: DesignSystemFont = { id: f.id, family: f.family, embedded, source };
+      if (f.role) entry.role = f.role;
+      if (f.token) entry.token = f.token;
+      if (f.fontKeys && f.fontKeys.length > 0) entry.fontKeys = [...f.fontKeys];
+      if (f.fallback) entry.fallback = f.fallback;
+      if (f.provider) entry.provider = f.provider;
+      // Preserve canonical key order matching Go: id, family, role?, token?, fontKeys?, fallback?, provider?, embedded, source
+      const ordered: DesignSystemFont = {
+        id: entry.id,
+        family: entry.family,
+        ...(entry.role ? { role: entry.role } : {}),
+        ...(entry.token ? { token: entry.token } : {}),
+        ...(entry.fontKeys ? { fontKeys: entry.fontKeys } : {}),
+        ...(entry.fallback ? { fallback: entry.fallback } : {}),
+        ...(entry.provider ? { provider: entry.provider } : {}),
+        embedded: entry.embedded,
+        source: entry.source,
+      };
+      fonts.push(ordered);
+    }
+  };
+  for (const lib of inherited) pushFonts(lib.designSystem?.fonts, { libraryId: lib.libraryId, version: lib.version });
+  pushFonts(ds?.fonts, "local");
+
   const known = new Set(Object.keys(doc.tokens));
   for (const r of rules) {
     const c = r.check;
@@ -177,6 +220,12 @@ export function describeDesignSystem(doc: Document, inherited: readonly Inherite
       warnings.push(`rule "${r.id}": no token in collection "${c.collection}"`);
     }
   }
+  for (const f of fonts) {
+    if (f.token && !known.has(f.token)) warnings.push(`font "${f.id}": token "${f.token}" does not exist`);
+    for (const k of f.fontKeys ?? []) {
+      if (!Object.hasOwn(docFonts, k)) warnings.push(`font "${f.id}": font asset "${k}" does not exist`);
+    }
+  }
 
-  return { tokens, components, rules, groups, pages, warnings };
+  return { tokens, components, rules, fonts, groups, pages, warnings };
 }

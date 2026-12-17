@@ -263,6 +263,8 @@ The inspector's **Font** field is a combobox (`FontPicker`) listing common font 
 
 Click **Import fonts…** inside the picker to open the **Workspace fonts** dialog and embed `TTF`, `OTF`, `WOFF`, or `WOFF2` files in `doc.fonts` (`import_font`). Paprika inspects OpenType metadata (`family`, `weight`, `italic`) and `OS/2 fsType` licensing flags before committing; imported fonts load immediately on the canvas via `@font-face`, shape offline in `paprika-render`, subset automatically in SVG/PDF exports, and emit `@font-face` / Google Fonts declarations in code exports.
 
+For a personal library across workspaces, open **Settings › Fonts** (`/settings?section=fonts`, backed by SQLite `user_fonts` and `/api/user-fonts`): import `TTF`, `OTF`, `WOFF`, or `WOFF2` files (deduplicated by SHA-256), export the original binary (`GET /api/user-fonts/:id/file`), remove fonts with confirmation (without disturbing copies already embedded in workspaces), and explore every glyph in a searchable, virtualized grid with vector outline preview, toggleable typographic metric guides (ascender, cap height, x-height, baseline, descender, LSB/RSB, bounding box), and OpenType parameters (`UPEM`, GID, codepoints, advance width, bearings, `GSUB`/`GPOS` feature tags, and `fvar` variable axes).
+
 #### Color fields and gradients
 
 Clicking a color swatch opens a custom picker with a saturation/value plane, hue and alpha sliders, and hex and RGB inputs. The pipette tool uses the browser's EyeDropper API when available; otherwise, the next canvas click samples the color of the node under the pointer.
@@ -440,6 +442,7 @@ Opening it renders a generated overview of the same data `get_design_system` ret
 
 - Token cards grouped by collection, showing a swatch per theme mode, bars for length scales, and samples for fonts.
 - Previews of every component organized into the design system's groups, each with an **Open on the canvas** button that switches to its page, selects it, and centers it.
+- Design system fonts with live specimen previews, typographic role badges (e.g. `Display`, `Body`, `Mono`), embedded/web status, and linked `$font-*` tokens. Click **Add font** to attach a font from **Settings › Fonts** (**My library**), upload a font file directly, or register a web font family in one undoable step (optionally embedding it into `doc.fonts` and creating a `fontFamily` token). Both local and inherited library fonts surface at the top of the workspace **Font** picker (`Design system` group) with their role badges, and loading or updating a library automatically brings its embedded fonts into the workspace.
 - Design rules with live finding counts for every rule that runs a check.
 
 Local rules can be edited in place. Click **Edit** to change the rule text, check kind (none, `token-only`, `scale`, `font`, `prefer-component`), and check fields, then click **Save rule** to commit a single `set_design_system` op (undoable with one `Ctrl+Z`). Rules imported from a library are read-only and display the library's badge.

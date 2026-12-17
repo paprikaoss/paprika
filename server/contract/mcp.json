@@ -5560,24 +5560,25 @@
     {
       "name": "get_design_system",
       "title": "Design system",
-      "description": "Returns the workspace's design system in one read: tokens (with types, collections, modes), components (with props, variants, slots, size), design rules (with automated checks), groups, pages, warnings, and a content-hash version.\n\nUse include ([\"tokens\", \"components\", \"rules\"]) to trim the payload. Read this once after get_document_outline and re-read only when version changes; use set_design_rules / set_tokens to modify local entries.",
+      "description": "Returns the workspace's design system in one read: tokens (with types, collections, modes), components (with props, variants, slots, size), design rules (with automated checks), fonts (with roles, linked tokens, embedded status), groups, pages, warnings, and a content-hash version.\n\nUse include ([\"tokens\", \"components\", \"rules\", \"fonts\"]) to trim the payload. Read this once after get_document_outline and re-read only when version changes; use set_design_rules / set_tokens to modify local entries.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "include": {
-            "description": "Only these parts (tokens, components, rules); groups, pages, warnings and version always come back",
+            "description": "Only these parts (tokens, components, rules, fonts); groups, pages, warnings and version always come back",
             "type": "array",
             "items": {
               "type": "string",
               "enum": [
                 "tokens",
                 "components",
-                "rules"
+                "rules",
+                "fonts"
               ]
             },
             "minItems": 1,
-            "maxItems": 3
+            "maxItems": 4
           },
           "workspaceId": {
             "description": "Target workspace ID (defaults to active workspace; does not switch canvas).",
@@ -5623,6 +5624,12 @@
               "type": "object"
             }
           },
+          "fonts": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
           "groups": {
             "type": "array",
             "items": {
@@ -5663,7 +5670,7 @@
     {
       "name": "set_design_rules",
       "title": "Set design rules",
-      "description": "Adds, edits or removes the workspace's own design system rules, and sets its component groups and system pages, in one undo step. A rule is a short text for people and agents (\"Primary actions use the Primary button; one per view.\") with an optional check that lint_design enforces. Rules are matched by id: a new id adds a rule (text required), an existing id merges text and check (check null removes the check), remove: true deletes it. Rules inherited from a library cannot be changed here: change them in the library. Read the result with get_design_system.",
+      "description": "Adds, edits or removes the workspace's own design system rules and fonts, and sets its component groups and system pages, in one undo step. Rules and fonts are matched by id: a new id adds an entry (text required for rules; family required for fonts), an existing id merges provided fields (null clears optional fields), remove: true deletes it. Entries inherited from a library cannot be changed here: change them in the library. Read the result with get_design_system.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -5747,6 +5754,86 @@
                 },
                 "remove": {
                   "description": "true deletes the rule",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id"
+              ]
+            }
+          },
+          "fonts": {
+            "description": "Design system fonts to add, edit or remove, by id",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "description": "Font entry id, [A-Za-z0-9_-]{1,40}",
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                },
+                "family": {
+                  "description": "Font family name (required for a new font entry)",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "role": {
+                  "description": "Optional typography role label such as Display, Body, or Mono (null clears)",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "token": {
+                  "description": "Optional fontFamily token name without $ linked to this font (null clears)",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[\\w.-]{1,100}$"
+                },
+                "fontKeys": {
+                  "description": "Optional embedded document font asset keys from doc.fonts associated with this family (null clears)",
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "maxItems": 16,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  }
+                },
+                "fallback": {
+                  "description": "Optional CSS fallback font stack (null clears)",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 200
+                },
+                "provider": {
+                  "description": "Optional font origin: workspace (embedded), google (web font), or system (null clears)",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "workspace",
+                    "google",
+                    "system",
+                    null
+                  ]
+                },
+                "remove": {
+                  "description": "true deletes the font entry",
                   "type": "boolean"
                 }
               },

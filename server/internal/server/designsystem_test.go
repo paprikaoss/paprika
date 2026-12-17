@@ -175,3 +175,110 @@ func TestLintDesignEnforcesDesignRules(t *testing.T) {
 		}
 	}
 }
+
+func TestDesignSystemFontsRoundTripAndLibraryPropagation(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+
+	// Add embedded font + token + design system font entry via MCP.
+	if _, err := s.Apply([]any{
+		obj("op", "set_fonts", "fonts", obj(
+			"roboto-regular", obj("family", "Roboto", "weight", 400.0, "italic", false, "format", "ttf", "src", "data:font/ttf;base64,AAAA"),
+		)),
+		obj("op", "set_tokens", "tokens", obj("font-display", "Roboto"), "type", "fontFamily"),
+	}, "test", "setup"); err != nil {
+		t.Fatal(err)
+	}
+
+	callJSONObj(t, m, "set_design_rules", obj("fonts", []any{
+		obj("id", "display", "family", "Roboto", "role", "Display", "token", "font-display", "fontKeys", []any{"roboto-regular"}, "provider", "workspace"),
+		obj("id", "body", "family", "Inter", "role", "Body", "provider", "google"),
+	}))
+
+	onlyFonts := callJSONObj(t, m, "get_design_system", obj("include", []any{"fonts"}))
+	if onlyFonts.Has("rules") || onlyFonts.Has("tokens") || len(onlyFonts.Arr("fonts")) != 2 {
+		t.Fatalf("include fonts: %s", jsonv.Stringify(onlyFonts, ""))
+	}
+	f0 := onlyFonts.Arr("fonts")[0].(*jsonv.Object)
+	if f0.Str("family") != "Roboto" || !f0.Bool("embedded") || f0.Str("source") != "local" {
+		t.Fatalf("font[0]: %s", jsonv.Stringify(f0, ""))
+	}
+
+	// Update + remove via set_design_rules.
+	callJSONObj(t, m, "set_design_rules", obj("fonts", []any{
+		obj("id", "display", "role", "Hero"),
+		obj("id", "body", "remove", true),
+	}))
+	after := callJSONObj(t, m, "get_design_system", obj("include", []any{"fonts"}))
+	if len(after.Arr("fonts")) != 1 || after.Arr("fonts")[0].(*jsonv.Object).Str("role") != "Hero" {
+		t.Fatalf("after update: %s", jsonv.Stringify(after, ""))
+	}
+
+	// Error cases on fonts.
+	for _, c := range []struct {
+		args *jsonv.Object
+		want string
+	}{
+		{obj("fonts", []any{obj("id", "newfont")}), `font "newfont" is new: it needs a family`},
+		{obj("fonts", []any{obj("id", "ghost", "remove", true)}), `font "ghost" does not exist`},
+	} {
+		msg, isErr := callText(t, m, "set_design_rules", c.args)
+		if !isErr || !strings.Contains(msg, c.want) {
+			t.Fatalf("%s: %v %q", jsonv.Stringify(c.args, ""), isErr, msg)
+		}
+	}
+
+	// Publish a library with a component, embedded doc.fonts, and designSystem.fonts, then load into a workspace.
+	libInfo, err := s.CreateLibrary("Brand Fonts", "Typography", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	libHead, err := s.ReadWorkspace(libInfo.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pageID := core.FirstPage(libHead.Doc).Str("id")
+	if _, _, err := s.ApplyIn(libInfo.ID, []any{
+		obj("op", "create", "parentId", pageID, "node", obj("type", "frame", "id", "btn", "name", "Button", "component", true, "width", 120.0, "height", 40.0)),
+		obj("op", "set_fonts", "fonts", obj(
+			"brand-serif", obj("family", "Brand Serif", "weight", 400.0, "italic", false, "format", "ttf", "src", "data:font/ttf;base64,BBBB"),
+		)),
+		obj("op", "set_design_system", "designSystem", obj("fonts", []any{
+			obj("id", "brand-display", "family", "Brand Serif", "role", "Display", "fontKeys", []any{"brand-serif"}, "provider", "workspace"),
+		})),
+	}, "user", "lib setup", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PublishLibrary(libInfo.ID, "v1", "user", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LoadLibrary(s.DocID(), libInfo.ID, 0, "", false); err != nil {
+		t.Fatal(err)
+	}
+
+	// Consumer workspace should now have brand-serif embedded in doc.fonts AND inherited in get_design_system.
+	wsFonts := core.Fonts(s.Doc())
+	if wsFonts == nil || !wsFonts.Has("brand-serif") {
+		t.Fatalf("expected brand-serif propagated to consumer doc.fonts, got: %s", jsonv.Stringify(wsFonts, ""))
+	}
+	merged := callJSONObj(t, m, "get_design_system", obj("include", []any{"fonts"}))
+	if len(merged.Arr("fonts")) != 2 {
+		t.Fatalf("expected inherited + local font, got: %s", jsonv.Stringify(merged, ""))
+	}
+	inh := merged.Arr("fonts")[0].(*jsonv.Object)
+	if inh.Str("id") != "brand-display" || !inh.Bool("embedded") || inh.Obj("source").Str("libraryId") != libInfo.ID {
+		t.Fatalf("inherited font: %s", jsonv.Stringify(inh, ""))
+	}
+	// Editing inherited font from consumer workspace must be rejected.
+	if msg, isErr := callText(t, m, "set_design_rules", obj("fonts", []any{obj("id", "brand-display", "remove", true)})); !isErr || !strings.Contains(msg, `comes from the library "Brand Fonts"`) {
+		t.Fatalf("inherited font edit: %v %q", isErr, msg)
+	}
+	// ListLibraries with workspaceId returns DesignSystem for loaded libraries.
+	libs, err := s.ListLibraries(s.DocID(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(libs) != 1 || libs[0].DesignSystem == nil || len(libs[0].DesignSystem.Arr("fonts")) != 1 {
+		t.Fatalf("ListLibraries DesignSystem: %+v", libs)
+	}
+}

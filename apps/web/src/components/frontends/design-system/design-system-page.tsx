@@ -10,11 +10,12 @@ import { Tag } from "@/components/ui/tag";
 import { useAsyncAction } from "@/lib/use-async-action";
 import { cn } from "@/lib/utils";
 import { DesignSystemIcon } from "@/components/ui/design-system-icon";
+import { AddFontDialog } from "./font-dialog";
 import { RuleEditor } from "./rule-editor";
-import type { DesignSystemPageProps, DsComponentGroup, DsRule, DsRuleOptions, DsSection, DsTokenGroup } from "./types";
+import type { DesignSystemPageProps, DsComponentGroup, DsFont, DsRule, DsRuleOptions, DsSection, DsTokenGroup } from "./types";
 
-const PREVIEW_W = 200;
-const PREVIEW_H = 96;
+const PREVIEW_W = 184;
+const PREVIEW_H = 80;
 
 function Card({ title, aside, children, className }: { title: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -238,8 +239,107 @@ function Part({ title, open, onOpenChange, aside, children, testId }: { title: s
   );
 }
 
-function SectionBody({ section, props, editable }: { section: DsSection; props: DesignSystemPageProps; editable: boolean }) {
+function FontsCard({
+  title,
+  fonts,
+  library,
+  editable,
+  onOpenAdd,
+  onDelete,
+}: {
+  title: string;
+  fonts: readonly DsFont[];
+  library?: string;
+  editable: boolean;
+  onOpenAdd?: () => void;
+  onDelete?: (id: string) => Promise<void>;
+}) {
   const { t } = useTranslation();
+  const remove = useAsyncAction();
+  const providerLabel = (f: DsFont) => {
+    if (f.embedded) return t("frontends.designSystem.fonts.embedded");
+    if (f.provider === "google") return t("frontends.designSystem.fonts.providerGoogle");
+    if (f.provider === "system") return t("frontends.designSystem.fonts.providerSystem");
+    return t("frontends.designSystem.fonts.providerWorkspace");
+  };
+  return (
+    <Card
+      title={title}
+      aside={fonts.length > 0 ? t("frontends.designSystem.fonts.count", { count: fonts.length }) : undefined}
+      className="col-span-full"
+    >
+      {fonts.length === 0 ? <p className="text-sm text-muted">{t("frontends.designSystem.fonts.empty")}</p> : null}
+      {fonts.length > 0 ? (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2" aria-label={title}>
+          {fonts.map((font) => (
+            <li
+              key={font.id}
+              data-font={font.id}
+              className="flex flex-col gap-1.5 rounded-md border border-line bg-surface p-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="truncate text-lg leading-snug text-fg" style={{ fontFamily: font.family }}>
+                  {t("frontends.designSystem.fonts.specimen")}
+                </span>
+                {font.role ? (
+                  <Tag tone="select" className="shrink-0">
+                    {font.role}
+                  </Tag>
+                ) : null}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">{font.family}</span>
+                <Tag tone="neutral" className="shrink-0">
+                  {providerLabel(font)}
+                </Tag>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {font.token ? <span className="font-mono text-xs text-muted">${font.token}</span> : null}
+                {library ? <Tag className="shrink-0">{library}</Tag> : null}
+                {editable && font.editable && onDelete ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="ms-auto"
+                    disabled={remove.pending}
+                    onClick={() => void remove.run(() => onDelete(font.id))}
+                    aria-label={t("frontends.designSystem.fonts.deleteLabel", { family: font.family })}
+                  >
+                    {t("frontends.designSystem.fonts.delete")}
+                  </Button>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {remove.error !== null ? (
+        <InlineNotice tone="error">{remove.errorText(t("frontends.designSystem.fonts.deleteFailed"))}</InlineNotice>
+      ) : null}
+      {editable && onOpenAdd ? (
+        <Button variant="secondary" size="sm" className="self-start" onClick={onOpenAdd}>
+          <Plus aria-hidden="true" className="size-3.5" />
+          {t("frontends.designSystem.fonts.add")}
+        </Button>
+      ) : null}
+    </Card>
+  );
+}
+
+function SectionBody({
+  section,
+  props,
+  editable,
+  onOpenAddFont,
+}: {
+  section: DsSection;
+  props: DesignSystemPageProps;
+  editable: boolean;
+  onOpenAddFont?: () => void;
+}) {
+  const { t } = useTranslation();
+  const fonts = section.fonts ?? [];
+  const showFonts = fonts.length > 0 || (editable && Boolean(props.onAddFont));
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] items-start gap-3 @container">
       {section.tokenGroups.map((g) => (
@@ -248,6 +348,16 @@ function SectionBody({ section, props, editable }: { section: DsSection; props: 
       {section.componentGroups.map((g) => (
         <ComponentGroupCard key={g.title} group={g} onOpen={props.onOpenComponent} />
       ))}
+      {showFonts ? (
+        <FontsCard
+          title={section.library ? t("frontends.designSystem.fonts.fromLibrary") : t("frontends.designSystem.fonts.local")}
+          fonts={fonts}
+          library={section.library ? `${section.library.name} v${section.library.version}` : undefined}
+          editable={editable}
+          onOpenAdd={editable && props.onAddFont ? onOpenAddFont : undefined}
+          onDelete={props.onDeleteFont}
+        />
+      ) : null}
       <Rules
         title={section.library ? t("frontends.designSystem.rules.fromLibrary") : t("frontends.designSystem.rules.local")}
         rules={section.rules}
@@ -265,13 +375,14 @@ function SectionBody({ section, props, editable }: { section: DsSection; props: 
 
 /**
  * The Design system page (ADR 0019, PAP-A-143): a view drawn from the document, without nodes. What came from each library
- * (read only, with Open in library) and, apart, what is only this workspace's: token cards, component previews and the rules,
+ * (read only, with Open in library) and, apart, what is only this workspace's: token cards, component previews, fonts and rules,
  * which are edited in place.
  */
 export function DesignSystemPage(props: DesignSystemPageProps) {
   const { t } = useTranslation();
   const { sections, counts, readOnly = false, onOpenLibrary, className } = props;
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
+  const [addFontOpen, setAddFontOpen] = useState(false);
   const setOpen = (key: string, open: boolean) =>
     setClosed((prev) => {
       const next = new Set(prev);
@@ -281,7 +392,11 @@ export function DesignSystemPage(props: DesignSystemPageProps) {
     });
   const inherited = sections.filter((s) => s.library);
   const local = sections.find((s) => !s.library);
-  const empty = counts.tokens === 0 && counts.components === 0 && counts.rules === 0;
+  const fontCount = counts.fonts ?? 0;
+  const empty = counts.tokens === 0 && counts.components === 0 && counts.rules === 0 && fontCount === 0;
+  const summaryText =
+    t("frontends.designSystem.summary", { tokens: counts.tokens, components: counts.components, rules: counts.rules, local: counts.localRules }) +
+    (fontCount > 0 ? t("frontends.designSystem.summaryFonts", { count: fontCount }) : "");
 
   return (
     <ScrollArea className={cn("h-full", className)}>
@@ -291,10 +406,10 @@ export function DesignSystemPage(props: DesignSystemPageProps) {
           <h2 id="ds-page-title" className="text-xl font-bold text-fg">
             {t("frontends.designSystem.title")}
           </h2>
-          <span className="flex-1 text-end text-xs text-muted">{t("frontends.designSystem.summary", { tokens: counts.tokens, components: counts.components, rules: counts.rules, local: counts.localRules })}</span>
+          <span className="flex-1 text-end text-xs text-muted">{summaryText}</span>
           <p className="w-full text-sm text-muted">{t("frontends.designSystem.description")}</p>
         </header>
-        {empty && !local?.rules.length ? <EmptyState title={t("frontends.designSystem.emptyTitle")} description={t("frontends.designSystem.emptyDescription")} /> : null}
+        {empty && !local?.rules.length && !(local?.fonts?.length) ? <EmptyState title={t("frontends.designSystem.emptyTitle")} description={t("frontends.designSystem.emptyDescription")} /> : null}
         {inherited.map((section) => (
           <Part
             key={section.key}
@@ -318,13 +433,23 @@ export function DesignSystemPage(props: DesignSystemPageProps) {
         {local ? (
           inherited.length ? (
             <Part testId="ds-local" title={t("frontends.designSystem.localOnly")} open={!closed.has("local")} onOpenChange={(open) => setOpen("local", open)}>
-              <SectionBody section={local} props={props} editable={!readOnly} />
+              <SectionBody section={local} props={props} editable={!readOnly} onOpenAddFont={() => setAddFontOpen(true)} />
             </Part>
           ) : (
             <div data-testid="ds-local">
-              <SectionBody section={local} props={props} editable={!readOnly} />
+              <SectionBody section={local} props={props} editable={!readOnly} onOpenAddFont={() => setAddFontOpen(true)} />
             </div>
           )
+        ) : null}
+        {!readOnly && props.onAddFont ? (
+          <AddFontDialog
+            open={addFontOpen}
+            onOpenChange={setAddFontOpen}
+            userFonts={props.userFonts ?? []}
+            onAddFont={props.onAddFont}
+            onInspectFontFile={props.onInspectFontFile}
+            onLoadUserFontAsset={props.onLoadUserFontAsset}
+          />
         ) : null}
       </article>
     </ScrollArea>

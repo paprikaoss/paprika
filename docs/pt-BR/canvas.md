@@ -263,6 +263,8 @@ O campo **Fonte** do inspetor é um combobox (`FontPicker`) com pilhas comuns, f
 
 Clique em **Importar fontes…** no seletor para abrir o diálogo **Fontes do workspace** e embutir arquivos `TTF`, `OTF`, `WOFF` ou `WOFF2` em `doc.fonts` (`import_font`). O Paprika inspeciona metadados OpenType (`family`, `weight`, `italic`) e flags de licença `OS/2 fsType` antes de salvar; as fontes importadas carregam na hora no canvas via `@font-face`, fazem shaping offline no `paprika-render`, geram subset automático em SVG/PDF e emitem declarações `@font-face` / Google Fonts nos exports de código.
 
+Para manter uma biblioteca pessoal entre workspaces, abra **Configurações › Fontes** (`/settings?section=fonts`, apoiado pela tabela SQLite `user_fonts` e pelas rotas `/api/user-fonts`): importe arquivos `TTF`, `OTF`, `WOFF` ou `WOFF2` (deduplicados por SHA-256), exporte o binário original (`GET /api/user-fonts/:id/file`), remova fontes com confirmação (sem afetar cópias já embutidas em workspaces) e explore cada glifo numa grade virtualizada e pesquisável com prévia vetorial do contorno, guias tipográficas alternáveis (ascender, altura de maiúsculas, x-height, linha de base, descender, LSB/RSB e bounding box) e parâmetros OpenType (`UPEM`, GID, codepoints, largura de avanço, bearings, tags de features `GSUB`/`GPOS` e eixos variáveis `fvar`).
+
 #### Campos de cor e gradientes
 
 Clicar num swatch abre um seletor próprio com plano de saturação/valor, controles de matiz e alpha e campos hex e RGB. O conta-gotas usa a EyeDropper API quando disponível no navegador; caso contrário, o próximo clique no canvas lê a cor do nó sob o ponteiro.
@@ -440,6 +442,7 @@ Ao abri-la, o app desenha uma visão gerada a partir do documento, sem criar nó
 
 - Cartões de tokens por coleção, com uma amostra para cada modo, barras para escalas de medidas e amostras de fontes.
 - Prévias de cada componente agrupadas conforme o design system, cada uma com **Abrir no canvas** para ir à página dele, selecioná-lo e centralizá-lo.
+- Fontes do design system com prévia ao vivo da família, selos de papel tipográfico (ex.: `Display`, `Corpo`, `Mono`), status embutida/web e token `$font-*` vinculado. Clique em **Adicionar fonte** para vincular uma fonte de **Configurações › Fontes** (**Minha biblioteca**), enviar um arquivo diretamente ou registrar uma família web em um passo desfazível (embutindo em `doc.fonts` e criando o token `fontFamily` opcionalmente). Tanto fontes locais quanto herdadas de bibliotecas aparecem no topo do seletor de **Fonte** do workspace (grupo `Design system`) com seus selos de papel, e carregar ou atualizar uma biblioteca traz automaticamente suas fontes embutidas para o workspace.
 - Regras com a contagem atual de avisos em cada regra que possui checagem.
 
 Regras locais podem ser editadas no lugar. Clique em **Editar** para mudar o texto, o tipo de checagem (nenhuma, `token-only`, `scale`, `font`, `prefer-component`) e os campos da regra, e depois em **Salvar regra** para gravar uma única op `set_design_system` (desfeita com um `Ctrl+Z`). Regras vindas de bibliotecas são somente leitura e exibem o selo da biblioteca.

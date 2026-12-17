@@ -1,5 +1,32 @@
-import { describeDesignSystem, designLint, renderHTML, tokenValue, type DesignRule, type DesignSource, type DesignSystemView, type Document, type Op } from "@paprika/core";
-import type { DsComponent, DsComponentGroup, DsLibrary, DsRule, DsSection, DsToken, DsTokenGroup, DsTokenKind, DsRuleOptions } from "@/components/frontends/design-system";
+import {
+  describeDesignSystem,
+  designLint,
+  layout,
+  renderHTML,
+  tokenValue,
+  type DesignFont,
+  type DesignRule,
+  type DesignSource,
+  type DesignSystemView,
+  type Document,
+  type InheritedDesignSystem,
+  type LayoutBox,
+  type Op,
+} from "@paprika/core";
+import type {
+  DsComponent,
+  DsComponentGroup,
+  DsFont,
+  DsFontAddInput,
+  DsLibrary,
+  DsRule,
+  DsRuleOptions,
+  DsSection,
+  DsToken,
+  DsTokenGroup,
+  DsTokenKind,
+} from "@/components/frontends/design-system";
+import type { DesignSystemFontOption } from "@/components/frontends/font-picker";
 
 const sourceKey = (source: DesignSource) => (source === "local" ? "local" : `${source.libraryId}@${source.version}`);
 
@@ -40,12 +67,34 @@ export function hasDesignSystem(doc: Document | null): boolean {
 
 const componentScan = new WeakMap<object, boolean>();
 
+const FILL_PREVIEW_W = 200;
+const FILL_PREVIEW_H = 96;
+
+function previewDocument(html: string): string {
+  const css = "<style>html,body{height:100%;overflow:hidden}</style>";
+  const headEnd = html.indexOf("</head>");
+  return headEnd >= 0 ? `${html.slice(0, headEnd)}${css}${html.slice(headEnd)}` : `${css}${html}`;
+}
+
+function previewAxis(declared: unknown, laid: number | undefined, fillFallback: number): number {
+  if (typeof declared === "number") return declared;
+  if (typeof laid === "number" && laid > 0) return laid;
+  if (declared === "fill") return fillFallback;
+  return 0;
+}
+
 /** A small preview of a component: the HTML export of its subtree, drawn in a sandboxed frame by the page. */
-export function componentPreview(doc: Document, id: string): DsComponent["preview"] {
+export function componentPreview(doc: Document, id: string, box?: Pick<LayoutBox, "width" | "height">): DsComponent["preview"] {
   try {
+    const node = doc.nodes[id];
+    if (!node || node.type === "page" || node.type === "sprite_layer" || node.type === "connector") return undefined;
     const { html, bounds } = renderHTML(doc, { rootId: id, background: "transparent" });
-    if (!(bounds.width > 0 && bounds.height > 0)) return undefined;
-    return { html, width: bounds.width, height: bounds.height };
+    const needsLayout = typeof node.width !== "number" || typeof node.height !== "number";
+    const laid = needsLayout ? (box ?? layout(doc, { ids: [id] })[id]) : undefined;
+    const width = Math.ceil(needsLayout ? previewAxis(node.width, laid?.width, FILL_PREVIEW_W) : bounds.width);
+    const height = Math.ceil(needsLayout ? previewAxis(node.height, laid?.height, FILL_PREVIEW_H) : bounds.height);
+    if (!(width > 0 && height > 0)) return undefined;
+    return { html: previewDocument(html), width, height };
   } catch {
     return undefined;
   }
@@ -55,16 +104,22 @@ export type DesignSystemData = {
   view: DesignSystemView;
   sections: DsSection[];
   modes: string[];
-  counts: { tokens: number; components: number; rules: number; localRules: number };
+  counts: { tokens: number; components: number; rules: number; localRules: number; fonts: number };
   ruleOptions: DsRuleOptions;
 };
 
 /**
- * Everything the Design system page shows, from the document alone: what `get_design_system` returns, grouped for the page.
- * `libraries` names the libraries the workspace loaded (none until the libraries work lands), so inherited items get a heading.
+ * Everything the Design system page shows, from the document and loaded libraries: what `get_design_system` returns, grouped for the page.
  */
-export function designSystemData(doc: Document, libraries: readonly DsLibrary[] = [], previews = true, fallbackGroup = "Components", fallbackTokens = "Tokens"): DesignSystemData {
-  const view = describeDesignSystem(doc);
+export function designSystemData(
+  doc: Document,
+  libraries: readonly DsLibrary[] = [],
+  previews = true,
+  fallbackGroup = "Components",
+  fallbackTokens = "Tokens",
+  inherited: readonly InheritedDesignSystem[] = [],
+): DesignSystemData {
+  const view = describeDesignSystem(doc, inherited);
   const modes = Object.keys(doc.modes ?? {});
   const sections = new Map<string, DsSection>();
   const section = (source: DesignSource): DsSection => {
@@ -72,7 +127,7 @@ export function designSystemData(doc: Document, libraries: readonly DsLibrary[] 
     let s = sections.get(key);
     if (!s) {
       const library = source === "local" ? undefined : (libraries.find((l) => l.id === source.libraryId && l.version === source.version) ?? { id: source.libraryId, name: source.libraryId, version: source.version });
-      s = { key, ...(library ? { library } : {}), tokenGroups: [], componentGroups: [], rules: [] };
+      s = { key, ...(library ? { library } : {}), tokenGroups: [], componentGroups: [], rules: [], fonts: [] };
       sections.set(key, s);
     }
     return s;
@@ -98,6 +153,11 @@ export function designSystemData(doc: Document, libraries: readonly DsLibrary[] 
     group.tokens.push(token);
   }
 
+  const autoIds = previews
+    ? view.components.filter((c) => typeof c.width !== "number" || typeof c.height !== "number").map((c) => c.id)
+    : [];
+  const boxes = autoIds.length > 0 ? layout(doc, { ids: autoIds }) : undefined;
+
   for (const c of view.components) {
     const s = section(c.source);
     const title = c.group ?? fallbackGroup;
@@ -114,7 +174,7 @@ export function designSystemData(doc: Document, libraries: readonly DsLibrary[] 
     };
     if (typeof c.width === "number" && typeof c.height === "number") item.size = `${Math.round(c.width)} × ${Math.round(c.height)}`;
     if (previews) {
-      const preview = componentPreview(doc, c.id);
+      const preview = componentPreview(doc, c.id, boxes?.[c.id]);
       if (preview) item.preview = preview;
     }
     group.components.push(item);
@@ -126,6 +186,22 @@ export function designSystemData(doc: Document, libraries: readonly DsLibrary[] 
     section(r.source).rules.push(rule);
   }
 
+  for (const f of view.fonts) {
+    const font: DsFont = {
+      id: f.id,
+      family: f.family,
+      ...(f.role ? { role: f.role } : {}),
+      ...(f.token ? { token: f.token } : {}),
+      ...(f.fontKeys ? { fontKeys: f.fontKeys } : {}),
+      ...(f.fallback ? { fallback: f.fallback } : {}),
+      ...(f.provider ? { provider: f.provider } : {}),
+      embedded: f.embedded,
+      editable: f.source === "local",
+    };
+    const sec = section(f.source);
+    (sec.fonts ??= []).push(font);
+  }
+
   const ordered = [...sections.values()].sort((a, b) => (a.key === "local" ? 1 : 0) - (b.key === "local" ? 1 : 0));
   const collections = [...new Set(view.tokens.flatMap((t) => (t.collection ? [t.collection] : [])))];
   const fontTokens = view.tokens.filter((t) => t.type === "fontFamily" || (!t.type && typeof t.value === "string" && !colorLike(t.value) && !String(t.value).startsWith("$"))).map((t) => t.name);
@@ -133,7 +209,13 @@ export function designSystemData(doc: Document, libraries: readonly DsLibrary[] 
     view,
     sections: ordered,
     modes,
-    counts: { tokens: view.tokens.length, components: view.components.length, rules: view.rules.length, localRules: view.rules.filter((r) => r.source === "local").length },
+    counts: {
+      tokens: view.tokens.length,
+      components: view.components.length,
+      rules: view.rules.length,
+      localRules: view.rules.filter((r) => r.source === "local").length,
+      fonts: view.fonts.length,
+    },
     ruleOptions: { collections, fontTokens, tokens: view.tokens.map((t) => t.name), components: view.components.map((c) => ({ id: c.id, name: c.name || c.id })) },
   };
 }
@@ -163,7 +245,100 @@ export function deleteRuleOp(doc: Document, id: string): Op {
   const rules = (ds.rules ?? []).filter((r) => r.id !== id);
   if (rules.length > 0) ds.rules = rules;
   else delete ds.rules;
-  return { op: "set_design_system", designSystem: ds.pages || ds.groups || ds.rules ? ds : null };
+  return { op: "set_design_system", designSystem: ds.pages || ds.groups || ds.rules || ds.fonts ? ds : null };
+}
+
+function designFontSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+}
+
+/** A unique DesignFont id derived from role or family. */
+export function nextFontId(doc: Document, family: string, role?: string): string {
+  const used = new Set((doc.designSystem?.fonts ?? []).map((f) => f.id));
+  const base = designFontSlug(role ?? "") || designFontSlug(family) || "font";
+  if (!used.has(base)) return base;
+  let i = 2;
+  while (used.has(`${base}-${i}`)) i++;
+  return `${base}-${i}`;
+}
+
+/** Suggested fontFamily token name for a Design System font (`font-<role>` or `font-<family>`). */
+export function designFontTokenName(doc: Document, family: string, role?: string): string {
+  const base = `font-${designFontSlug(role ?? "") || designFontSlug(family) || "primary"}`;
+  if (!Object.hasOwn(doc.tokens, base)) return base;
+  let i = 2;
+  while (Object.hasOwn(doc.tokens, `${base}-${i}`)) i++;
+  return `${base}-${i}`;
+}
+
+/** Atomic ops to add a font to the local Design System (optionally embedding into `doc.fonts` and creating a `fontFamily` token). */
+export function addDesignFontOps(doc: Document, input: DsFontAddInput): Op[] {
+  const ops: Op[] = [];
+  const family = input.family.trim();
+  const role = input.role?.trim() || undefined;
+  let fontKey: string | undefined;
+  if (input.asset) {
+    fontKey = input.asset.key;
+    ops.push({ op: "set_fonts", fonts: { [fontKey]: input.asset.asset } });
+  }
+  let token: string | undefined;
+  if (input.createToken) {
+    token = designFontTokenName(doc, family, role);
+    ops.push({ op: "set_tokens", tokens: { [token]: family }, type: "fontFamily", collection: "typography" });
+  }
+  const ds = structuredClone(doc.designSystem ?? {});
+  const fonts: DesignFont[] = [...(ds.fonts ?? [])];
+  const entry: DesignFont = {
+    id: nextFontId(doc, family, role),
+    family,
+    ...(role ? { role } : {}),
+    ...(token ? { token } : {}),
+    ...(fontKey ? { fontKeys: [fontKey] } : {}),
+    provider: input.provider,
+  };
+  fonts.push(entry);
+  ds.fonts = fonts;
+  ops.push({ op: "set_design_system", designSystem: ds });
+  return ops;
+}
+
+/** The op that removes one local Design System font; an empty design system is removed whole. */
+export function deleteDesignFontOp(doc: Document, id: string): Op {
+  const ds = structuredClone(doc.designSystem ?? {});
+  const fonts = (ds.fonts ?? []).filter((f) => f.id !== id);
+  if (fonts.length > 0) ds.fonts = fonts;
+  else delete ds.fonts;
+  return { op: "set_design_system", designSystem: ds.pages || ds.groups || ds.rules || ds.fonts ? ds : null };
+}
+
+/** Design system font families (local + inherited from loaded libraries) for `FontPicker`, deduplicated by family name. */
+export function designSystemFontItems(
+  doc: Document | null,
+  inherited: readonly InheritedDesignSystem[] = [],
+): DesignSystemFontOption[] {
+  if (!doc) return [];
+  const docFonts = doc.fonts ?? {};
+  const embeddedFamilies = new Set(Object.values(docFonts).map((f) => f.family.trim().toLowerCase()));
+  const out: DesignSystemFontOption[] = [];
+  const seen = new Set<string>();
+  const push = (list?: readonly DesignFont[]) => {
+    for (const f of list ?? []) {
+      const fam = f.family.trim();
+      const key = fam.toLowerCase();
+      if (!fam || seen.has(key)) continue;
+      seen.add(key);
+      const embedded = Boolean(f.fontKeys?.some((k) => Object.hasOwn(docFonts, k))) || embeddedFamilies.has(key);
+      out.push({ family: fam, ...(f.role ? { role: f.role } : {}), embedded });
+    }
+  };
+  push(doc.designSystem?.fonts);
+  for (const lib of inherited) push(lib.designSystem?.fonts);
+  return out;
 }
 
 /** How many design-rule findings each local rule has now (PAP-A-144), for the counts on the Design system page. */

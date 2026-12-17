@@ -1757,7 +1757,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	})
 
 	add("get_design_system", z.Object(
-		z.Field{Name: "include", Schema: z.Optional(z.Array(z.Enum("tokens", "components", "rules")).Min(1).Max(3))},
+		z.Field{Name: "include", Schema: z.Optional(z.Array(z.Enum("tokens", "components", "rules", "fonts")).Min(1).Max(4))},
 		workspaceID(),
 	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
 		head, err := store.ReadWorkspace(a.Str("workspaceId"))
@@ -1778,6 +1778,16 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			z.Field{Name: "check", Schema: z.Optional(z.Nullable(core.DesignCheckSchema))},
 			z.Field{Name: "remove", Schema: z.Optional(z.Bool())},
 		)).Min(1).Max(200))},
+		z.Field{Name: "fonts", Schema: z.Optional(z.Array(z.Object(
+			z.Field{Name: "id", Schema: core.DesignRuleIDSchema},
+			z.Field{Name: "family", Schema: z.Optional(z.String().Min(1).Max(200))},
+			z.Field{Name: "role", Schema: z.Optional(z.Nullable(z.String().Min(1).Max(60)))},
+			z.Field{Name: "token", Schema: z.Optional(z.Nullable(core.TokenNameSchema))},
+			z.Field{Name: "fontKeys", Schema: z.Optional(z.Nullable(z.Array(core.FontAssetNameSchema).Max(16)))},
+			z.Field{Name: "fallback", Schema: z.Optional(z.Nullable(z.String().Max(200)))},
+			z.Field{Name: "provider", Schema: z.Optional(z.Nullable(core.DesignFontProviderSchema))},
+			z.Field{Name: "remove", Schema: z.Optional(z.Bool())},
+		)).Min(1).Max(50))},
 		z.Field{Name: "groups", Schema: z.Optional(z.Nullable(z.Array(z.Object(
 			z.Field{Name: "name", Schema: z.String().Min(1).Max(80)},
 			z.Field{Name: "components", Schema: z.Array(z.String()).Max(200)},

@@ -21,8 +21,10 @@ import { RegionProfiler } from "@/perf";
 import { ConsentDialog } from "@/components/frontends/community";
 import { useCommunity, useCommunityActions, type CommunityFeature } from "@/data/queries/community";
 import { toCommunitySummary } from "@/adapters/community";
+import { fetchUserFontGlyph, fetchUserFontGlyphs, userFontDownloadUrl, userFontsQuery, useUserFontActions } from "@/data/queries/user-fonts";
 
 const recoveryCodesTotal = 6;
+const fontsOnlySections: readonly SettingsSection[] = ["fonts"];
 
 async function outcome<T>(run: () => Promise<T>): Promise<Outcome<T>> {
   try {
@@ -54,10 +56,13 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   const { t } = useTranslation();
   const auth = useAuthState();
   const signedIn = auth.data?.login === true && auth.data.state === "unlocked" && auth.data.authenticated;
+  const canUseFonts = signedIn || auth.data?.login === false;
   const agents = useQuery({ ...agentsQuery(), enabled: signedIn });
   const sessions = useQuery({ ...sessionsQuery(), enabled: signedIn && section === "security" });
   const team = useQuery({ ...settingsTeamQuery(), enabled: signedIn });
   const backup = useQuery({ ...backupStatusQuery(), enabled: signedIn });
+  const userFonts = useQuery({ ...userFontsQuery(), enabled: canUseFonts && section === "fonts" });
+  const fontActions = useUserFontActions();
   const actions = useSettingsActions();
   const backupActions = useBackupActions();
   const security = useSecurityActions();
@@ -93,6 +98,10 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   const onDeletePlainCopy = useCallback(() => done(() => security.deletePlainCopy()), [security]);
   const onRememberHere = useCallback((password: string) => done(() => security.rememberHere(password)), [security]);
   const onForgetHere = useCallback(() => done(() => security.forgetHere()), [security]);
+  const onImportFont = useCallback((file: File) => outcome(() => fontActions.importFont(file)), [fontActions]);
+  const onDeleteFont = useCallback((id: string) => done(() => fontActions.deleteFont(id)), [fontActions]);
+  const onLoadFontGlyphs = useCallback((id: string) => outcome(() => fetchUserFontGlyphs(id)), []);
+  const onLoadGlyphDetail = useCallback((fontId: string, gid: number) => outcome(() => fetchUserFontGlyph(fontId, gid)), []);
   const encryption = auth.data?.login ? auth.data.encryption : undefined;
   const desktop = auth.data?.login ? auth.data.desktop : undefined;
   const computer = useMemo(() => (desktop ? { keychain: desktop.keychain, remembered: desktop.remembered } : undefined), [desktop]);
@@ -109,31 +118,38 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
       void tauriInvoke("desktop_open_data_folder");
     };
   }, []);
-  if (!data || !data.login || !signedIn) {
+  if (!data || (!signedIn && !(data.login === false && section === "fonts"))) {
     if (data && !data.login)
       return (
         <main className="mx-auto flex min-h-(--app-height,100dvh) max-w-xl flex-col items-start justify-center gap-3 px-4">
           <h1 className="text-2xl font-semibold tracking-tight">{t("app.settings.noLoginTitle")}</h1>
           <p className="text-sm text-muted">{t("app.settings.noLoginText")}</p>
-          <button type="button" onClick={onBack} className="text-sm font-semibold text-select-ink underline underline-offset-4">
-            {t("app.settings.back")}
-          </button>
+          <div className="flex items-center gap-4">
+            <button type="button" onClick={onBack} className="text-sm font-semibold text-select-ink underline underline-offset-4">
+              {t("app.settings.back")}
+            </button>
+            <button type="button" onClick={() => onSectionChange("fonts")} className="text-sm font-semibold text-select-ink underline underline-offset-4">
+              {t("frontends.settings.sections.fonts")}
+            </button>
+          </div>
         </main>
       );
     return null;
   }
+  const fontsOnly = !signedIn;
   return (
     <div className="h-(--app-height,100dvh)">
       <RegionProfiler id="settings">
         <Settings
           section={section}
+          {...(fontsOnly ? { visibleSections: fontsOnlySections } : {})}
           onSectionChange={onSectionChange}
           onBack={onBack}
-          profileName={data.profile?.name ?? ""}
+          profileName={data.login ? (data.profile?.name ?? "") : ""}
           onRenameProfile={onRenameProfile}
           deviceFingerprint={fingerprint}
           minPassword={12}
-          recoveryCodesLeft={data.recoveryCodesLeft ?? 0}
+          recoveryCodesLeft={data.login ? (data.recoveryCodesLeft ?? 0) : 0}
           recoveryCodesTotal={recoveryCodesTotal}
           onChangePassword={onChangePassword}
           onRegenerateCodes={onRegenerateCodes}
@@ -142,7 +158,7 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
           onEndSession={onEndSession}
           onEndOtherSessions={onEndOtherSessions}
           onLockNow={onLockNow}
-          twoFactor={data.twoFactor}
+          twoFactor={data.login ? data.twoFactor : undefined}
           onStartTwoFactor={onStartTwoFactor}
           onEnableTwoFactor={onEnableTwoFactor}
           onDisableTwoFactor={onDisableTwoFactor}
@@ -170,6 +186,13 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
           onBlocklistAdd={onBlocklistAdd}
           onBlocklistRemove={onBlocklistRemove}
           onExploreUnblock={onExploreUnblock}
+          fonts={userFonts.data}
+          fontsError={userFonts.isError ? errorText(userFonts.error) : null}
+          onImportFont={onImportFont}
+          onDeleteFont={onDeleteFont}
+          getFontExportUrl={userFontDownloadUrl}
+          onLoadFontGlyphs={onLoadFontGlyphs}
+          onLoadGlyphDetail={onLoadGlyphDetail}
         />
       </RegionProfiler>
       {consenting && community.data ? (

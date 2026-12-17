@@ -675,7 +675,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		if fromVer == "" {
 			fromVer = updates.Current
 		}
-		entry, err := CreatePreUpdateBackup(c.Request.Context(), store.DB(), store.Path(), fromVer, body.Str("toVersion"))
+		entry, err := CreatePreUpdateBackup(c.Request.Context(), store.DB(), store.Path(), store.Key(), fromVer, body.Str("toVersion"))
 		if err != nil {
 			send(c.Writer, 400, errBody(err.Error()), "")
 			return

@@ -13,11 +13,13 @@ import (
 )
 
 type pageView struct {
-	mu     sync.Mutex
-	docID  string
-	loaded []string
-	known  map[string]bool
-	assets map[string]bool
+	mu              sync.Mutex
+	docID           string
+	loaded          []string
+	known           map[string]bool
+	assets          map[string]bool
+	pendingTargets  []string
+	pendingNewPages bool
 }
 
 type pageClosure struct {
@@ -219,10 +221,100 @@ func loadedList(pages []string) []any {
 func (pv *pageView) wantFor(doc *core.Document, pageID string) []string {
 	want := []string{}
 	if pv.docID == doc.Str("id") {
-		want = append(want, pv.loaded...)
+		want = append(want, pv.wantLocked(doc, nil)...)
 	}
-	if pageID != "" {
+	if pageID != "" && !slices.Contains(want, pageID) {
 		want = append(want, pageID)
+	}
+	return want
+}
+
+func opPendingPages(ops []any) (targets []string, newPages bool) {
+	for _, raw := range ops {
+		o, ok := raw.(*jsonv.Object)
+		if !ok {
+			continue
+		}
+		switch o.Str("op") {
+		case "add_page":
+			newPages = true
+			if id := o.Str("firstId"); id != "" && !slices.Contains(targets, id) {
+				targets = append(targets, id)
+			}
+			if id := o.Str("id"); id != "" && !slices.Contains(targets, id) {
+				targets = append(targets, id)
+			}
+		case "create":
+			if pid := o.Str("parentId"); pid != "" && !slices.Contains(targets, pid) {
+				targets = append(targets, pid)
+			}
+			if n := o.Obj("node"); n != nil && n.Str("type") == "page" {
+				if id := n.Str("id"); id != "" && !slices.Contains(targets, id) {
+					targets = append(targets, id)
+				} else if id == "" {
+					newPages = true
+				}
+			}
+		}
+	}
+	return targets, newPages
+}
+
+// setPendingOps marks pages created or targeted by this connection's outgoing ops so the
+// synchronous delta broadcast loads them immediately, avoiding a race where a tab creates a
+// page or node before its async "page" load request arrives.
+func (pv *pageView) setPendingOps(ops []any) bool {
+	targets, newPages := opPendingPages(ops)
+	if len(targets) == 0 && !newPages {
+		return false
+	}
+	pv.mu.Lock()
+	defer pv.mu.Unlock()
+	filtered := targets[:0]
+	for _, t := range targets {
+		if !slices.Contains(pv.loaded, t) {
+			filtered = append(filtered, t)
+		}
+	}
+	if len(filtered) == 0 && !newPages {
+		return false
+	}
+	pv.pendingTargets = filtered
+	pv.pendingNewPages = newPages
+	return true
+}
+
+func (pv *pageView) clearPendingOps() {
+	pv.mu.Lock()
+	pv.pendingTargets = nil
+	pv.pendingNewPages = false
+	pv.mu.Unlock()
+}
+
+func (pv *pageView) wantLocked(doc *core.Document, delta *docDelta) []string {
+	if len(pv.pendingTargets) == 0 && !pv.pendingNewPages {
+		return pv.loaded
+	}
+	want := slices.Clone(pv.loaded)
+	nodes := core.Nodes(doc)
+	add := func(pageID string) {
+		if pageID != "" && !slices.Contains(want, pageID) {
+			want = append(want, pageID)
+		}
+	}
+	for _, t := range pv.pendingTargets {
+		if isPage(nodes.Obj(t)) {
+			add(t)
+		} else if p := pageOfNode(doc, t); p != "" {
+			add(p)
+		}
+	}
+	if pv.pendingNewPages && delta != nil {
+		for _, id := range delta.nodes.Set {
+			if isPage(nodes.Obj(id)) && !pv.known[id] {
+				add(id)
+			}
+		}
 	}
 	return want
 }
@@ -273,10 +365,11 @@ func (pv *pageView) commitLocked(c pageClosure) {
 }
 
 func (pv *pageView) deltaLocked(e ChangeEvent, canUndo, canRedo bool, memo map[string]pageClosure) (string, pageClosure) {
-	key := strings.Join(pv.loaded, "\x00")
+	want := pv.wantLocked(e.Doc, e.Delta)
+	key := strings.Join(want, "\x00")
 	c, ok := memo[key]
 	if !ok {
-		c = computeClosure(e.Doc, pv.loaded)
+		c = computeClosure(e.Doc, want)
 		memo[key] = c
 	}
 	nodes, assets := core.Nodes(e.Doc), core.Assets(e.Doc)

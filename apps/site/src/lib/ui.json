@@ -22,24 +22,24 @@
     "everything": "Everything in the docs",
     "paths": [
       [
-        "Install with Docker",
-        "One command starts the canvas and the MCP server on your computer.",
+        "Install Paprika",
+        "Download the desktop app for Linux, macOS or Windows, or run one Docker command.",
         "Install"
       ],
       [
         "Connect your agent",
-        "Add Paprika to Claude Code or any MCP client and ask for a first screen.",
+        "Copy a ready-made config from Connect agent for Claude Code, Cursor, Codex, VS Code or any MCP client.",
         "Connect"
       ],
       [
-        "Contribute",
-        "Build from source, run the tests and follow the design-first rule.",
-        "Start contributing"
+        "Using the canvas",
+        "Explore prototypes, animations, device bezels, canvas chat, pixel art, design systems and shortcuts.",
+        "Open the guide"
       ]
     ],
     "llms": {
       "intro": [
-        "Paprika is an open source (MIT) design canvas that runs on your own computer. People and AI agents draw on the same canvas: the agent connects through the Model Context Protocol (MCP) at http://127.0.0.1:4777/mcp, creates and edits frames, text, shapes, diagrams and components, takes screenshots to check its own work and exports HTML, React, SVG and images.",
+        "Paprika is an open source (MIT) design canvas that runs on your own computer as a desktop app (Linux, macOS, Windows) or in Docker. People and AI agents draw on the same canvas: agents connect over the Model Context Protocol (MCP, 87 tools) at http://127.0.0.1:4777/mcp to build screens, components, design systems, interactive prototypes, animations, diagrams and animated pixel art, chat on the canvas, run 25 design checks and visual verification, sync peer-to-peer with teams and export HTML, React, Tailwind, CSS Modules, Angular, Svelte, SVG, PNG, JPEG, WebP, AVIF and PDF.",
         "Every link below points to the Markdown version of a docs page. The same pages are available as HTML by replacing `.md` with `.html`."
       ],
       "optional": "Optional",
@@ -74,24 +74,24 @@
     "everything": "Tudo o que há na documentação",
     "paths": [
       [
-        "Instalar com Docker",
-        "Um comando sobe o canvas e o servidor MCP no seu computador.",
+        "Instalar o Paprika",
+        "Baixe o app desktop para Linux, macOS ou Windows, ou suba com um comando Docker.",
         "Instalar"
       ],
       [
         "Conectar o seu agente",
-        "Adicione o Paprika ao Claude Code ou a qualquer cliente MCP e peça uma primeira tela.",
+        "Copie a configuração pronta em Conectar agente para Claude Code, Cursor, Codex, VS Code ou qualquer cliente MCP.",
         "Conectar"
       ],
       [
-        "Contribuir",
-        "Compile do código-fonte, rode os testes e siga a regra de desenhar antes.",
-        "Começar a contribuir"
+        "Usando o canvas",
+        "Explore protótipos, animações, molduras de dispositivo, chat no canvas, pixel art, design systems e atalhos.",
+        "Abrir o guia"
       ]
     ],
     "llms": {
       "intro": [
-        "O Paprika é um canvas de design de código aberto (MIT) que roda no seu computador. Pessoas e agentes de IA desenham no mesmo canvas: o agente se conecta pelo Model Context Protocol (MCP) em http://127.0.0.1:4777/mcp, cria e edita frames, textos, formas, diagramas e componentes, tira screenshots para conferir o próprio trabalho e exporta HTML, React, SVG e imagens.",
+        "O Paprika é um canvas de design de código aberto (MIT) que roda no seu computador como app desktop (Linux, macOS, Windows) ou no Docker. Pessoas e agentes de IA desenham no mesmo canvas: o agente se conecta pelo Model Context Protocol (MCP, 87 ferramentas) em http://127.0.0.1:4777/mcp para criar telas, componentes, design systems, protótipos interativos, animações, diagramas e pixel art animado, conversar no chat do canvas, rodar 25 checagens de design e verificação visual, sincronizar em time peer-to-peer e exportar HTML, React, Tailwind, CSS Modules, Angular, Svelte, SVG, PNG, JPEG, WebP, AVIF e PDF.",
         "Cada link abaixo aponta para a versão em Markdown de uma página da documentação. As mesmas páginas existem em HTML trocando `.md` por `.html`."
       ],
       "optional": "Opcional",

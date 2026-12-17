@@ -7,7 +7,14 @@ import { REPO } from "../lib/paths";
 <html lang="en">
   <head><Head lang="en" title="Not found · Paprika" description="Page not found." page="404.html" alternates={[]} icon="/icon.svg" noindex /></head>
   <body>
-    <header class="top"><a class="brand" href="/"><img src="/brand/lockup.svg" alt="Paprika" width="110" height="28" /></a><div class="top-right"><a href="/docs/">Docs</a><a href={REPO}>GitHub</a></div></header>
-    <main><h1>Page not found</h1><p><a href="/">Back to the home page</a> · <a href="/docs/">Docs</a></p></main>
+    <header class="top">
+      <a class="brand" href="/"><img src="/brand/lockup.svg" alt="Paprika" width="110" height="28" /></a>
+      <div class="top-right"><a href="/downloads/">Downloads</a><a href="/docs/">Docs</a><a href="/pt-BR/">Português</a><a href={REPO} rel="noopener noreferrer">GitHub</a></div>
+    </header>
+    <main>
+      <h1>Page not found</h1>
+      <p><a href="/">Home</a> · <a href="/downloads/">Downloads</a> · <a href="/docs/">Docs</a></p>
+      <p lang="pt-BR"><a href="/pt-BR/">Início (PT-BR)</a> · <a href="/pt-BR/downloads/">Downloads</a> · <a href="/docs/pt-BR/">Documentação</a></p>
+    </main>
   </body>
 </html>

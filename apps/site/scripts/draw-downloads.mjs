@@ -169,13 +169,13 @@ function build(mode, mobile) {
             { padding: [4, 10, 4, 10] },
             { width: "hug", radius: 999, fill: t("surface"), stroke: { color: t("line.strong"), width: 1 }, ...DECORATIVE_BORDER },
           ),
-          T("Desktop preview · MIT", 14, { width: "hug", color: t("muted"), fontWeight: 500, lineHeight: 1.2 }),
+          T("Desktop · Bundled sidecars · MIT", 14, { width: "hug", color: t("muted"), fontWeight: 500, lineHeight: 1.2 }),
         ],
         { gap: 10, wrap: true },
         { width: "hug" },
       ),
       T("Download Paprika", mobile ? 34 : 48, { fontWeight: 800, lineHeight: 1.1, letterSpacing: mobile ? -0.8 : -1.2 }),
-      T("Run the canvas and MCP server directly on your computer. Pick your operating system for a direct download.", mobile ? 16 : 19, { color: t("muted"), lineHeight: 1.55 }),
+      T("Native desktop app with bundled paprika-render and paprika-sync, encrypted local vault, Stable/Beta channels, and automatic update rollback. Pick your OS for a direct download.", mobile ? 16 : 19, { color: t("muted"), lineHeight: 1.55 }),
     ],
     { gap: 14, align: "start" },
     mobile ? {} : { width: 760 },
@@ -261,7 +261,7 @@ function build(mode, mobile) {
           ["Download .deb", "amd64 · Debian / Ubuntu", true],
           ["Download AppImage", "amd64 · Universal Linux", false],
         ],
-        note: "Bundled server with local login. App data lives in ~/.local/share/org.paprikaspice.desktop/.",
+        note: "Bundled server, paprika-render & paprika-sync with local login. Data in ~/.local/share/org.paprikaspice.desktop/ (or File → Open Data Folder).",
       }),
       osCard({
         accent: "red",
@@ -273,7 +273,7 @@ function build(mode, mobile) {
           ["Apple Silicon (.dmg)", "aarch64 · M1 and newer", true],
           ["Intel (.dmg)", "x64 · Intel Mac", false],
         ],
-        note: "Unsigned preview — on first open, right-click → Open or System Settings → Privacy & Security → Open Anyway.",
+        note: "Unsigned build — first open: right-click → Open or Privacy & Security → Open Anyway. Use Paprika → Open Data Folder to locate local data.",
       }),
       osCard({
         accent: "green",
@@ -282,7 +282,7 @@ function build(mode, mobile) {
         subtitle: "Windows 10 and 11 (64-bit NSIS installer).",
         recommended: false,
         buttons: [["Download Installer (.exe)", "x64 · Windows installer", true]],
-        note: "Unsigned preview — if SmartScreen warns on first run, click More info → Run anyway.",
+        note: "Unsigned build — if SmartScreen warns on first run, click More info → Run anyway. Use Paprika → Open Data Folder to locate local data.",
       }),
     ],
     mobile ? { mode: "column", gap: 16 } : { mode: "grid", columns: ["1fr", "1fr", "1fr"], gap: 20, align: "stretch" },
@@ -302,10 +302,22 @@ function build(mode, mobile) {
         ],
         { justify: "between", gap: 10, align: mobile ? "start" : "center" },
       ),
-      T("Every release ships with signed SHA-256 checksums, an SPDX SBOM, and SLSA build provenance.", 14.5, { color: t("muted"), lineHeight: 1.5 }),
-      row("Artifacts", [pill("SHA256SUMS"), pill("SHA256SUMS.sigstore.json"), pill("sbom-desktop.spdx.json"), pill("SLSA provenance"), pill("Code signing policy")], { gap: 10, wrap: true }),
+      T("Every release ships with signed SHA-256 checksums, a signed SPDX SBOM, and SLSA build provenance.", 14.5, { color: t("muted"), lineHeight: 1.5 }),
+      frame("Verify command", [T(`sha256sum --ignore-missing -c SHA256SUMS`, 12.5, { fontFamily: FONT_MONO, color: t("code.ink"), lineHeight: 1.6 })], { padding: [10, 14, 10, 14] }, { fill: t("code"), radius: 10 }),
+      row("Artifacts", [pill("SHA256SUMS"), pill("SHA256SUMS.sigstore.json"), pill("sbom-desktop.spdx.json"), pill("sbom-desktop.spdx.json.sigstore.json"), pill("SLSA provenance"), pill("Code signing policy")], { gap: 10, wrap: true }),
     ],
     { gap: 14, padding: mobile ? 18 : 24 },
+    { fill: t("surface"), radius: 14, stroke: { color: t("line"), width: 1 }, ...DECORATIVE_BORDER },
+  );
+
+  const nextStep = frame(
+    "Next step",
+    [
+      T("After installing: connect your AI agent", 18, { fontWeight: 700, lineHeight: 1.3 }),
+      T("Open Paprika, unlock your local vault, and click Connect agent in the sidebar (or Connect Agent (MCP)… in the native menu) to copy a ready-made config for Claude Code, Cursor, Codex, or VS Code.", 14.5, { color: t("muted"), lineHeight: 1.55 }),
+      T("Connect your agent guide →", 14.5, { color: t("link"), fontWeight: 600, lineHeight: 1.2 }),
+    ],
+    { gap: 10, padding: mobile ? 18 : 24 },
     { fill: t("surface"), radius: 14, stroke: { color: t("line"), width: 1 }, ...DECORATIVE_BORDER },
   );
 
@@ -317,7 +329,7 @@ function build(mode, mobile) {
         "Docker card",
         [
           T("Run with Docker", 19, { fontWeight: 700, lineHeight: 1.3 }),
-          T("Includes paprika-render for server screenshots and raster exports, with a signed image and SBOM.", 14.5, { color: t("muted") }),
+          T("Multi-arch (linux/amd64 and linux/arm64) with paprika-render and paprika-sync built in. Also on Docker Hub (paprikaoss/paprika) with no pull rate limits. Add -e PAPRIKA_LOGIN=1 for encryption at rest.", 14.5, { color: t("muted") }),
           frame("Command", [T(dockerCmd, 12.5, { fontFamily: FONT_MONO, color: t("code.ink"), lineHeight: 1.6 })], { padding: [12, 14, 12, 14] }, { fill: t("code"), radius: 10 }),
           T("Docker installation guide →", 14.5, { color: t("link"), fontWeight: 600, lineHeight: 1.2 }),
         ],
@@ -338,7 +350,7 @@ function build(mode, mobile) {
     mobile ? { mode: "column", gap: 16 } : { mode: "grid", columns: ["1fr", "1fr"], gap: 20, align: "stretch" },
   );
 
-  const main = frame("Content", [hero, cards, verify, otherWays], { gap: mobile ? 28 : 36, padding: mobile ? [28, px, 48, px] : [48, px, 72, px] });
+  const main = frame("Content", [hero, cards, nextStep, verify, otherWays], { gap: mobile ? 28 : 36, padding: mobile ? [28, px, 48, px] : [48, px, 72, px] });
 
   const footer = (mobile ? frame : row)(
     "Footer",

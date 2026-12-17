@@ -41,8 +41,8 @@ export const PLATFORMS: PlatformCard[] = [
       "pt-BR": "Ubuntu 22.04+, Debian, Fedora e outras distros x64.",
     },
     note: {
-      en: "Bundled server with local login. App data lives in ~/.local/share/org.paprikaspice.desktop/.",
-      "pt-BR": "Servidor embutido com login local. Os dados ficam em ~/.local/share/org.paprikaspice.desktop/.",
+      en: "Bundled server, paprika-render & paprika-sync with local login. Data lives in ~/.local/share/org.paprikaspice.desktop/ (or menu → Open Data Folder).",
+      "pt-BR": "Servidor, paprika-render e paprika-sync embutidos com login local. Os dados ficam em ~/.local/share/org.paprikaspice.desktop/ (ou menu → Abrir pasta de dados).",
     },
     assets: [
       {
@@ -70,8 +70,8 @@ export const PLATFORMS: PlatformCard[] = [
       "pt-BR": "Macs Apple Silicon (M1+) e Intel em imagem de disco.",
     },
     note: {
-      en: "Unsigned preview — on first open, right-click → Open or System Settings → Privacy & Security → Open Anyway.",
-      "pt-BR": "Prévia sem assinatura — na primeira abertura, clique com o botão direito → Abrir ou Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim.",
+      en: "Unsigned build — on first open, right-click → Open or System Settings → Privacy & Security → Open Anyway. Use Paprika → Open Data Folder to locate local data.",
+      "pt-BR": "Build sem assinatura — na primeira abertura, clique com o botão direito → Abrir ou Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim. Use Paprika → Abrir pasta de dados para achar os dados locais.",
     },
     assets: [
       {
@@ -99,8 +99,8 @@ export const PLATFORMS: PlatformCard[] = [
       "pt-BR": "Windows 10 e 11 (instalador NSIS 64 bits).",
     },
     note: {
-      en: "Unsigned preview — if SmartScreen warns on first run, click More info → Run anyway.",
-      "pt-BR": "Prévia sem assinatura — se o SmartScreen avisar na primeira execução, clique em Mais informações → Executar assim mesmo.",
+      en: "Unsigned build — if SmartScreen warns on first run, click More info → Run anyway. Use Paprika → Open Data Folder to locate local data.",
+      "pt-BR": "Build sem assinatura — se o SmartScreen avisar na primeira execução, clique em Mais informações → Executar assim mesmo. Use Paprika → Abrir pasta de dados para achar os dados locais.",
     },
     assets: [
       {
@@ -118,9 +118,11 @@ export const VERIFY_ARTIFACTS = [
   { label: "SHA256SUMS", url: assetUrl("SHA256SUMS") },
   { label: "SHA256SUMS.sigstore.json", url: assetUrl("SHA256SUMS.sigstore.json") },
   { label: "sbom-desktop.spdx.json", url: assetUrl("sbom-desktop.spdx.json") },
+  { label: "sbom-desktop.spdx.json.sigstore.json", url: assetUrl("sbom-desktop.spdx.json.sigstore.json") },
   { label: `paprika-desktop-${RELEASE_VERSION}.intoto.jsonl`, url: assetUrl(`paprika-desktop-${RELEASE_VERSION}.intoto.jsonl`) },
 ];
 
+export const VERIFY_CMD = "sha256sum --ignore-missing -c SHA256SUMS";
 export const DOCKER_CMD = `docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/paprikaoss/paprika:${RELEASE_VERSION}`;
 
 export const DOWNLOADS_COPY: Record<
@@ -134,6 +136,9 @@ export const DOWNLOADS_COPY: Record<
     lead: string;
     yourOs: string;
     versionLabel: string;
+    nextTitle: string;
+    nextLead: string;
+    nextLink: string;
     verifyTitle: string;
     verifyLead: string;
     releaseNotes: string;
@@ -153,19 +158,22 @@ export const DOWNLOADS_COPY: Record<
 > = {
   en: {
     pageTitle: `Download Paprika ${RELEASE_TAG}`,
-    description: `Download Paprika ${RELEASE_TAG} for Linux (.deb, AppImage), macOS (Apple Silicon and Intel .dmg), and Windows (x64 installer). Free and open source (MIT).`,
+    description: `Download Paprika ${RELEASE_TAG} for Linux (.deb, AppImage), macOS (Apple Silicon and Intel .dmg), and Windows (x64 installer). Includes bundled paprika-render and paprika-sync. Free and open source (MIT).`,
     badge: "Downloads",
-    eyebrowMeta: "Desktop preview · MIT",
+    eyebrowMeta: "Desktop · Bundled sidecars · MIT",
     heading: "Download Paprika",
-    lead: "Run the canvas and MCP server directly on your computer. Pick your operating system for a direct download.",
+    lead: "Native desktop app with bundled paprika-render (screenshots & raster/PDF exports) and paprika-sync (P2P teams & Explore), encrypted local vault, Stable/Beta channels, and automatic update rollback. Pick your OS for a direct download.",
     yourOs: "Your OS",
     versionLabel: "Version",
+    nextTitle: "After installing: connect your AI agent",
+    nextLead: "Open Paprika, unlock your local vault, and click Connect agent in the sidebar (or Connect Agent (MCP)… in the native OS menu) to copy a ready-made config for Claude Code, Cursor, Codex, or VS Code.",
+    nextLink: "Connect your agent guide",
     verifyTitle: `Verify ${RELEASE_TAG} checksums & provenance`,
-    verifyLead: "Every release ships with signed SHA-256 checksums, an SPDX SBOM, and SLSA build provenance.",
+    verifyLead: "Every release ships with signed SHA-256 checksums, a signed SPDX SBOM, and SLSA build provenance.",
     releaseNotes: "Release notes",
     codeSigningPolicy: "Code signing policy",
     dockerTitle: "Run with Docker",
-    dockerLead: "Includes paprika-render for server screenshots and raster exports, with a signed image and SBOM.",
+    dockerLead: "Multi-arch image (linux/amd64 and linux/arm64) with paprika-render and paprika-sync built in. Also published on Docker Hub (paprikaoss/paprika, no anonymous pull rate limits). Add -e PAPRIKA_LOGIN=1 for encryption at rest.",
     dockerGuide: "Docker installation guide",
     sourceTitle: "Build from source",
     sourceLead: "Prefer compiling locally or contributing? Build the Go server, web canvas, and Rust renderer from Git.",
@@ -178,19 +186,22 @@ export const DOWNLOADS_COPY: Record<
   },
   "pt-BR": {
     pageTitle: `Baixar Paprika ${RELEASE_TAG}`,
-    description: `Baixe o Paprika ${RELEASE_TAG} para Linux (.deb, AppImage), macOS (Apple Silicon e Intel .dmg) e Windows (instalador x64). Gratuito e código aberto (MIT).`,
+    description: `Baixe o Paprika ${RELEASE_TAG} para Linux (.deb, AppImage), macOS (Apple Silicon e Intel .dmg) e Windows (instalador x64). Inclui paprika-render e paprika-sync embutidos. Gratuito e código aberto (MIT).`,
     badge: "Downloads",
-    eyebrowMeta: "Prévia desktop · MIT",
+    eyebrowMeta: "Desktop · Sidecars embutidos · MIT",
     heading: "Baixar o Paprika",
-    lead: "Rode o canvas e o servidor MCP direto no seu computador. Escolha o seu sistema operacional para fazer o download direto.",
+    lead: "App desktop nativo com paprika-render (screenshots e exportação raster/PDF) e paprika-sync (times P2P e Explorar) embutidos, cofre local criptografado, canais Stable/Beta e rollback automático. Escolha o seu sistema operacional para baixar.",
     yourOs: "Seu sistema",
     versionLabel: "Versão",
+    nextTitle: "Depois de instalar: conecte o seu agente de IA",
+    nextLead: "Abra o Paprika, desbloqueie o cofre local e clique em Conectar agente no menu lateral (ou Conectar agente (MCP)… no menu nativo do sistema) para copiar a configuração pronta para Claude Code, Cursor, Codex ou VS Code.",
+    nextLink: "Guia para conectar seu agente",
     verifyTitle: `Verificar checksums e proveniência da ${RELEASE_TAG}`,
-    verifyLead: "Cada versão inclui checksums SHA-256 assinados, SBOM em SPDX e proveniência de build SLSA.",
+    verifyLead: "Cada versão inclui checksums SHA-256 assinados, SBOM em SPDX assinado e proveniência de build SLSA.",
     releaseNotes: "Notas da versão",
     codeSigningPolicy: "Política de assinatura de código",
     dockerTitle: "Rodar com Docker",
-    dockerLead: "Inclui o paprika-render para screenshots no servidor e exportação raster, com imagem assinada e SBOM.",
+    dockerLead: "Imagem multi-arquitetura (linux/amd64 e linux/arm64) com paprika-render e paprika-sync incluídos. Também disponível no Docker Hub (paprikaoss/paprika, sem limite de taxa para pulls anônimos). Use -e PAPRIKA_LOGIN=1 para criptografia em repouso.",
     dockerGuide: "Guia de instalação com Docker",
     sourceTitle: "Compilar do código-fonte",
     sourceLead: "Prefere compilar localmente ou contribuir? Compile o servidor Go, o canvas web e o renderizador Rust a partir do Git.",

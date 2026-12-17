@@ -8,7 +8,7 @@ require (
 	github.com/gen2brain/avif v0.6.0
 	github.com/gen2brain/webp v0.6.4
 	github.com/gin-gonic/gin v1.12.0
-	github.com/go-text/typesetting v0.3.5
+	github.com/go-text/typesetting v0.3.6-0.20260922200230-e8da365e472d
 	github.com/johannesboyne/gofakes3 v1.4.0
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/ncruces/go-sqlite3 v0.39.0

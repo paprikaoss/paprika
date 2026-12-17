@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { AuthGate } from "./-auth-gate";
+import { DesktopFrame } from "./-desktop-frame";
 import { RoutedNotifications } from "./-routed-notifications";
 import { SettingsHotkey } from "./-settings-hotkey";
 import { registerShellPropertiesScript } from "./-shell-properties";
@@ -35,12 +36,14 @@ function RootComponent() {
     <RootDocument>
       <ClientOnly fallback={null}>
         <PerfProvider>
-          <AuthGate>
-            <LiveProvider>
-              <Outlet />
-            </LiveProvider>
-            <SettingsHotkey />
-          </AuthGate>
+          <DesktopFrame>
+            <AuthGate>
+              <LiveProvider>
+                <Outlet />
+              </LiveProvider>
+              <SettingsHotkey />
+            </AuthGate>
+          </DesktopFrame>
           <RoutedNotifications />
         </PerfProvider>
       </ClientOnly>
@@ -51,7 +54,7 @@ function RootComponent() {
 function NotFound() {
   const { t } = useTranslation();
   return (
-    <main className="mx-auto flex min-h-screen max-w-xl flex-col items-start justify-center gap-4 px-4">
+    <main className="mx-auto flex min-h-(--app-height,100dvh) max-w-xl flex-col items-start justify-center gap-4 px-4">
       <h1 className="text-2xl font-semibold tracking-tight">{t("notFound.title")}</h1>
       <Link to="/" className="underline underline-offset-4 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-select">
         {t("notFound.home")}

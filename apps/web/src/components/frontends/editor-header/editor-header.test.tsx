@@ -28,6 +28,13 @@ describe("EditorHeader", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Connected");
   });
 
+  it("omits the brand mark when showBrand is false (desktop window chrome already displays it)", () => {
+    setup({ showBrand: false });
+    const header = screen.getByRole("banner", { name: "Editor header" });
+    expect(within(header).queryByRole("img", { name: "Paprika" })).not.toBeInTheDocument();
+    expect(within(header).getByRole("navigation", { name: "Document path" })).toBeInTheDocument();
+  });
+
   it("hides the pins, agents and team chips when there is nothing to show", () => {
     setup({ pins: 0, agents: 0, team: null, onPinsClick: vi.fn(), onAgentsClick: vi.fn(), onTeamClick: vi.fn() });
     expect(screen.queryByText(/open|active|online/)).not.toBeInTheDocument();

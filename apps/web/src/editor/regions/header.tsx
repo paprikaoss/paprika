@@ -11,6 +11,7 @@ import { authStateQuery, mcpEndpoint } from "@/data/queries/auth";
 import { useVersion } from "@/data/queries/version";
 import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 import { useThemePreference } from "@/lib/use-theme-preference";
+import { readDesktopChrome } from "@/routes/-desktop-frame";
 import { useAssignPresenceTones } from "../collab";
 import { useEditor, useEditorActions } from "../editor-store";
 import { useAgentsHeader } from "./agents";
@@ -74,6 +75,7 @@ export function Header() {
   const [singleKeyShortcuts, setSingleKeyShortcuts] = useSingleKeyShortcuts();
   const version = useVersion();
   const isDesktop = version.data?.install === "desktop";
+  const hasDesktopChrome = readDesktopChrome() !== null;
   useEffect(() => {
     const onDesktopAction = (event: Event) => {
       const action = (event as CustomEvent<{ action?: string }>).detail?.action;
@@ -115,6 +117,7 @@ export function Header() {
       {/* The page's one h1 is the workspace's name (the breadcrumb shows it as a plain item); the old app had it too. */}
       <h1 className="sr-only">{name || t("app.untitled")}</h1>
       <EditorHeader
+        showBrand={!hasDesktopChrome}
         path={path}
         pins={pins}
         pinsForYou={pinsForYou}

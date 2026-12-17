@@ -4,6 +4,10 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- **CLI password + 2FA prompt and unlock-cycle session reuse** (PAP-A-224): when `--login` and TOTP/2FA are active, the first CLI invocation that reads an encrypted database or keystore (`paprika backup`, `list`, `export`, `import`, `lib export`, `lib rotate-key`, `backup export-key`) now requires both the owner's password and the 6-digit 2FA code (and offline commands including `paprika key-file` and password-based `paprika restore` enforce local TOTP verification too; recovery codes continue working without 2FA). Against a running unlocked local server (`POST /api/auth/cli/session` + `POST /api/auth/cli/keys`, loopback-only with `Cache-Control: no-store` and strict allowlisted operational keys), subsequent CLI runs reuse an ephemeral unlock-cycle session (`<db>.cli-session`, mode `0600`, holding no cryptographic material) without re-prompting until the server locks, restarts, changes password, enables 2FA, or unlocks with a recovery code.
+
 ## 1.5.1 - 2026-12-16
 
 - **Desktop login cookie fix for WebKitGTK and WKWebView** (#626): fixed an infinite login loop on Linux desktop (WebKitGTK / `libsoup-3.0`) and prevented the same rejection on macOS (`WKWebView`) by omitting the `Secure` attribute on `paprika_session`, `paprika_setup`, `paprika_window`, and `paprika_access` cookies only for direct plain-HTTP loopback connections (`127.0.0.1` / `::1` without TLS or proxy headers), while keeping `HttpOnly`, `SameSite`, and `Secure: true` on every remote, proxied, or TLS request.

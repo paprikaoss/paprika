@@ -4,6 +4,10 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## Unreleased
+
+- **Senha + 2FA na CLI e reuso de sessão até o servidor travar novamente** (PAP-A-224): com `--login` e TOTP/2FA ativos, a primeira execução da CLI que lê um banco cifrado ou chaveiro (`paprika backup`, `list`, `export`, `import`, `lib export`, `lib rotate-key`, `backup export-key`) agora exige tanto a senha do dono quanto o código 2FA de 6 dígitos (e comandos offline, incluindo `paprika key-file` e `paprika restore` com senha, também validam o TOTP localmente; códigos de recuperação continuam funcionando sem 2FA). Com um servidor local destravado (`POST /api/auth/cli/session` + `POST /api/auth/cli/keys`, restritos a loopback com `Cache-Control: no-store` e lista restrita de chaves operacionais), as execuções seguintes reutilizam uma sessão efêmera do ciclo atual de destravamento (`<db>.cli-session`, modo `0600`, sem nenhum material criptográfico) sem pedir novamente até o servidor travar, reiniciar, trocar a senha, ativar 2FA ou destravar com código de recuperação.
+
 ## 1.5.1 - 2026-12-16
 
 - **Correção de cookies de login no Desktop para WebKitGTK e WKWebView** (#626): corrigido o loop infinito de login no app Desktop do Linux (WebKitGTK / `libsoup-3.0`) e evitada a mesma recusa no macOS (`WKWebView`), omitindo o atributo `Secure` nos cookies `paprika_session`, `paprika_setup`, `paprika_window` e `paprika_access` apenas em conexões loopback HTTP diretas (`127.0.0.1` / `::1` sem TLS e sem cabeçalhos de proxy), mantendo `HttpOnly`, `SameSite` e `Secure: true` em todo acesso remoto, atrás de proxy ou por TLS.

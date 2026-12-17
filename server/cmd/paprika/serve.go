@@ -175,6 +175,7 @@ func (r *serverRun) startUI() error {
 	r.keyMu.Unlock()
 	logf(accessLine(r.token, r.host, r.teamHTTP != nil))
 	if r.login != nil {
+		writeServeInfo(r.dbPath, r.http.Port)
 		line := loginLine(r.login.KeysPath, r.login.VaultKey != nil)
 		if r.login.Desktop != nil && r.login.Desktop.Key != nil && r.http.LoginState() == server.StateUnlocked {
 			line = "login: ligado (experimental) · destravado pela chave lembrada no app desktop; o navegador ainda pede a senha · chaveiro " + r.login.KeysPath
@@ -211,6 +212,9 @@ func (r *serverRun) shutdown() {
 			logf("encerramento: requisições ainda abertas após " + shutdownGrace.String() + "; fechadas à força")
 		}
 		cancel()
+	}
+	if r.login != nil {
+		removeServeInfo(r.dbPath)
 	}
 	if r.teamSvc != nil {
 		r.teamSvc.Close()

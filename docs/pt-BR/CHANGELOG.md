@@ -4,6 +4,8 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## Unreleased
+
 ## 1.6.0 - 2026-12-17
 
 - **Barra de janela unificada com a marca Paprika no Linux, Windows e macOS** (#632): substituiu a dupla barra nativa de título + menu GTK/Win32 no shell desktop Tauri por um chrome unificado de 36 px com o símbolo do Paprika, menus nomeados (*Arquivo*, *Editar*, *Exibir*, *Ajuda*) com chips de atalho, arraste/maximização nativa, alças de redimensionamento no Linux/Windows e integração contínua com os botões de janela no macOS.

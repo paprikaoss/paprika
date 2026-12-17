@@ -4,6 +4,8 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
 ## 1.6.0 - 2026-12-17
 
 - **Unified branded window chrome across Linux, Windows, and macOS** (#632): replaced the double native GTK/Win32 titlebar + menubar in the Tauri desktop shell with a unified 36 px Paprika-branded window chrome featuring the Paprika mark, named application menus (*File*, *Edit*, *View*, *Help*) with keyboard shortcut chips, native window drag/double-click maximize, custom resize handles on Linux/Windows, and seamless macOS overlay traffic lights.

@@ -50,24 +50,24 @@ Para agentes que falam apenas stdio, execute `paprika mcp`. O processo também s
 
 ## Anotações das ferramentas e chamadas seguras
 
-Toda ferramenta em `server/contract/mcp.json` é entregue verbatim ao agente, junto com suas anotações MCP. Todas as 83 ferramentas declaram quatro dicas booleanas explícitas (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), verificadas em Go por `TestEveryToolCarriesAnnotations`. Os clientes usam essas anotações para decidir quais chamadas pedem confirmação antes de rodar:
+Toda ferramenta em `server/contract/mcp.json` é entregue verbatim ao agente, junto com suas anotações MCP. Todas as 87 ferramentas declaram quatro dicas booleanas explícitas (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), verificadas em Go por `TestEveryToolCarriesAnnotations`. Os clientes usam essas anotações para decidir quais chamadas pedem confirmação antes de rodar:
 
 - `readOnlyHint: true`: a ferramenta nunca modifica o documento, os workspaces nem o sistema de arquivos local. `render_screenshot`, `compare_reference` e `export_sprite` declaram `readOnlyHint: false` porque os parâmetros opcionais `path` e `dir` gravam arquivos na pasta de screenshots (tokens com escopo `viewer` continuam podendo chamá-las quando `path` e `dir` são omitidos).
 - `destructiveHint: true`: a ferramenta pode sobrescrever ou remover estado existente, incluindo nós, campos, geometria, tokens, assets, uma capa, a posição do desfazer, um workspace, arquivos em disco ou nós existentes via `create_nodes` `upsert`/`prune`. Toda escrita no documento ainda pode ser desfeita com `step_history` (`direction: "undo"`), exceto `delete_workspace` e `unload_library`.
 - `idempotentHint: true`: repetir a mesma chamada com os mesmos argumentos não altera mais nada. `delete_workspace` e `unload_library` definem `idempotentHint: false` porque seus tokens de confirmação são de uso único.
-- `openWorldHint: true`: a ferramenta interage com o sistema de arquivos local, o sidecar de renderização ou Chromium, fontes externas fora do SQLite, ou servidores remotos (federação e Explorar).
+- `openWorldHint: true`: a ferramenta interage com o sistema de arquivos local, o sidecar de renderização (`paprika-render`), fontes externas fora do SQLite, ou servidores remotos (federação e Explorar).
 
 | Anotações (`readOnly`, `destructive`, `idempotent`, `openWorld`) | Ferramentas |
 |---|---|
-| só leitura, mundo fechado (`T, F, T, F`) (20) | `get_design_guide`, `get_document_outline`, `get_nodes`, `get_bounds`, `find_nodes`, `path_info`, `propose_tokens`, `get_design_system`, `get_history`, `list_workspaces`, `list_workspace_ops`, `lint_design`, `export_code`, `list_pins`, `wait_for_pins`, `get_pixels`, `get_rig`, `list_libraries`, `search_components`, `get_component` |
+| só leitura, mundo fechado (`T, F, T, F`) (22) | `get_design_guide`, `get_document_outline`, `get_nodes`, `get_bounds`, `find_nodes`, `path_info`, `propose_tokens`, `get_design_system`, `get_history`, `list_workspaces`, `list_workspace_ops`, `lint_design`, `export_code`, `list_pins`, `wait_for_pins`, `read_chat`, `wait_for_chat`, `get_pixels`, `get_rig`, `list_libraries`, `search_components`, `get_component` |
 | só leitura, mundo aberto (`T, F, T, T`) (3) | `export_image`, `analyze_image`, `search_explore` |
 | escreve, destrutiva, idempotente, mundo fechado (`F, T, T, F`) (15) | `delete_nodes`, `combine_paths`, `round_path_corners`, `convert_to_path`, `normalize_paths`, `arrange_nodes`, `reveal_nodes`, `create_component`, `detach`, `set_tokens`, `set_assets`, `set_design_rules`, `set_rig`, `pose_rig`, `update_library` |
 | escreve, destrutiva, idempotente, mundo aberto (`F, T, T, T`) (3) | `set_workspace_cover`, `render_screenshot`, `export_sprite` |
 | escreve, destrutiva, não idempotente, mundo fechado (`F, T, F, F`) (18) | `edit_path`, `create_nodes`, `update_nodes`, `move_nodes`, `group_nodes`, `outline_stroke`, `apply_ops`, `step_history`, `delete_workspace`, `draw_diagram`, `paint_pixels`, `set_palette`, `edit_frames`, `bake_rig`, `reframe_sprite`, `interpolate_rig`, `create_library`, `unload_library` |
 | escreve, destrutiva, não idempotente, mundo aberto (`F, T, F, T`) (3) | `compare_reference`, `fit_to_reference`, `resize_image` |
 | escreve, não destrutiva, idempotente, mundo fechado (`F, F, T, F`) (4) | `manage_workspace`, `release_nodes`, `publish_library`, `load_library` |
-| escreve, não destrutiva, idempotente, mundo aberto (`F, F, T, T`) (2) | `follow_library`, `install_library` |
-| escreve, não destrutiva, não idempotente, mundo fechado (`F, F, F, F`) (11) | `repeat_nodes`, `create_shape_path`, `create_page`, `create_instance`, `create_workspace`, `manage_folder`, `import_document`, `import_svg`, `duplicate_nodes`, `act_on_pin`, `create_sprite` |
+| escreve, não destrutiva, idempotente, mundo aberto (`F, F, T, T`) (3) | `import_font`, `follow_library`, `install_library` |
+| escreve, não destrutiva, não idempotente, mundo fechado (`F, F, F, F`) (12) | `repeat_nodes`, `create_shape_path`, `create_page`, `create_instance`, `create_workspace`, `manage_folder`, `import_document`, `import_svg`, `duplicate_nodes`, `act_on_pin`, `post_chat`, `create_sprite` |
 | escreve, não destrutiva, não idempotente, mundo aberto (`F, F, F, T`) (4) | `import_html`, `import_image`, `trace_image`, `import_sprite` |
 
 Todo parâmetro de entrada de toda ferramenta também tem `description` (validado por `TestEveryToolParamHasDescription`), de modo que clientes e diretórios como o [Glama](https://glama.ai/mcp/servers/leonardo-moraes360/paprika) conseguem ler o propósito de cada argumento diretamente do esquema.

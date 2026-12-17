@@ -46,31 +46,30 @@ Tudo roda no seu computador. Não tem conta para criar, não tem limite de uso e
 
 ## Começando
 
-Você precisa do [Docker](https://docs.docker.com/get-docker/). Depois, num terminal:
+### App desktop (mais rápido)
+
+Baixe o app desktop para Linux (`.deb`, AppImage), macOS (Apple Silicon / Intel `.dmg`) ou Windows (`.exe`) em **[paprikaspice.org/pt-BR/downloads](https://paprikaspice.org/pt-BR/downloads/)** (ou na [última release no GitHub](https://github.com/paprikaoss/paprika/releases/latest)). Ele já inclui o servidor, o `paprika-render` (screenshots e exportação raster/PDF) e o `paprika-sync` (modo time P2P e Explorar) com login local e criptografia em repouso.
+
+### Docker (um comando, sem compilar)
 
 ```bash
-git clone https://github.com/paprikaoss/paprika.git
-cd paprika
-docker compose up -d --build
+docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/paprikaoss/paprika:latest
 ```
 
-O primeiro build leva alguns minutos. Quando terminar:
+Também publicada no Docker Hub (`paprikaoss/paprika:latest`, `linux/amd64` e `linux/arm64`). Quando subir:
 
-1. Abra **http://localhost:4777** no navegador. Você verá os seus workspaces; dê um clique duplo num deles para abrir o canvas.
-2. Conecte o seu agente em **http://localhost:4777/mcp**. No Claude Code:
+1. Abra **http://localhost:4777** no navegador (ou abra o app desktop). Dê um clique duplo num workspace para abrir o canvas.
+2. Clique em **Conectar agente** no app para copiar a configuração pronta para Claude Code, Cursor, Codex, VS Code ou qualquer cliente MCP — ou rode:
 
    ```bash
    claude mcp add --transport http paprika http://localhost:4777/mcp
    ```
 
-   Outros agentes: adicione um servidor MCP do tipo "HTTP" (às vezes chamado de "streamable HTTP") com esse endereço.
 3. Peça alguma coisa ao agente, como *"Use o Paprika para desenhar uma tela de cadastro para o app de uma cafeteria."*
 
-Os designs ficam guardados num volume do Docker e sobrevivem a reinícios. `docker compose down` para o Paprika; `docker compose up -d` sobe de novo.
+Os designs ficam guardados na pasta de dados do app ou no volume `paprika-data` do Docker, sobrevivendo a reinícios e atualizações.
 
-A documentação completa também está em [paprikaspice.org/docs/pt-BR](https://paprikaspice.org/docs/pt-BR/).
-
-Prefere pular o build? Cada lançamento é publicado como imagem pronta ([instalar sem montar](instalar.md#sem-montar)). Um app desktop para Linux, macOS e Windows está em prévia ([app desktop](instalar.md#app-desktop-prévia)). Prefere não usar Docker? Veja [como rodar sem Docker](desenvolvimento.md#rodar-sem-docker).
+A documentação completa está em [paprikaspice.org/docs/pt-BR](https://paprikaspice.org/docs/pt-BR/). Prefere compilar localmente com Docker Compose ou rodar do código-fonte? Veja [Instalar o Paprika](instalar.md) e [como rodar sem Docker](desenvolvimento.md#rodar-sem-docker).
 
 ### Ou deixe o seu agente fazer o setup
 
@@ -80,14 +79,13 @@ Cole este prompt no seu agente (funciona melhor num que consiga rodar comandos n
 Por favor, configure o Paprika para mim, uma ferramenta de design local para
 agentes de IA (https://github.com/paprikaoss/paprika).
 
-1. Confira se o Docker e o Docker Compose estão instalados e rodando. Se não
-   estiverem, pare e me diga como instalar; não instale nada sem me perguntar
-   antes.
-2. Clone o repositório numa pasta que eu escolher (me pergunte; o padrão é
-   ~/paprika) e rode `docker compose up -d --build` dentro dela. O primeiro
-   build pode levar alguns minutos.
-3. Espere até http://localhost:4777/api/workspaces responder e então me diga
-   para abrir http://localhost:4777 no navegador.
+1. Confira se o Docker está instalado e rodando. Se não estiver, pare e me diga
+   como instalar (ou me aponte para https://paprikaspice.org/pt-BR/downloads/
+   para o app desktop); não instale nada sem me perguntar antes.
+2. Suba o Paprika usando a imagem publicada:
+   docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/paprikaoss/paprika:latest
+3. Espere até http://localhost:4777/api/health responder e então me diga para
+   abrir http://localhost:4777 no navegador.
 4. Adicione o Paprika a você mesmo como servidor MCP por HTTP em
    http://localhost:4777/mcp. No Claude Code:
    claude mcp add --transport http paprika http://localhost:4777/mcp
@@ -103,15 +101,17 @@ host: o servidor só aceita essa porta.
 
 ## O que dá para fazer
 
-- Organizar os designs em **workspaces**, cada um com as próprias páginas e uma capa na tela inicial.
-- Desenhar frames, formas, texto, imagens e **vetores livres** com a caneta.
+- Organizar os designs em **workspaces**, cada um com as próprias páginas, busca (`Ctrl/Cmd+K`) e uma capa na tela inicial.
+- Desenhar frames, formas, texto, imagens e **vetores livres** com guias de snap inteligente, trava de proporção e **fontes customizadas no workspace** (TTF/OTF/WOFF/WOFF2).
 - Criar **componentes** e reutilizá-los como instâncias; trocar entre **tema claro e escuro** com tokens de design.
+- Montar **protótipos interativos e animações**: fluxos clicáveis, overlays, troca de variantes, timeline de keyframes (`Shift+A`), `smart-animate`, modo **Apresentar / Demo** (`Shift+P`) e **molduras de dispositivo** integradas ou customizadas.
 - Fazer **diagramas**: caixas, decisões, notas adesivas e setas que acompanham as formas.
-- Colar SVG ou HTML de qualquer lugar e receber camadas editáveis; baixar o resultado em SVG.
-- Compartilhar componentes por **bibliotecas** com versões publicadas, e dar a um workspace um **design system** que o `lint_design` confere.
-- Desenhar e animar **pixel art**: sprites com camadas, frames e paleta, e importação do Aseprite.
-- Ver **cada agente conectado** no canvas, com cursor, nome e cor próprios.
-- Trabalhar **em time sem servidor**: `paprika serve --team` conecta o Paprika e os agentes de cada pessoa peer to peer (Iroh + CRDT Loro), com convite por link ou QR e só as chaves do time aceitas ([Sincronização de time](sincronizacao-time.md)).
+- Colar SVG ou HTML de qualquer lugar e receber camadas editáveis; exportar frames para HTML, React, Tailwind, CSS Modules, Angular, Svelte, SVG, PNG, JPEG, WebP, AVIF e PDF.
+- Compartilhar componentes por **bibliotecas** versionadas, dar ao workspace um **design system** conferido pelo `lint_design` (25 checagens) e, opcionalmente, compartilhar ou descobrir bibliotecas pelo **Explorar** e pela **Federação**.
+- Desenhar e animar **pixel art**: sprites com camadas, frames, paleta, rigging, auditoria determinística de animação e importação do Aseprite.
+- Colaborar com **cada agente conectado** por cursores ao vivo, **chat no canvas** (`Shift+C`), comentários com referências de imagens/links (`I`) e **verificação visual** (`paprika verify`).
+- Trabalhar **em time sem servidor**: `paprika serve --team` conecta o Paprika e os agentes de cada pessoa peer to peer (Iroh + CRDT Loro), com papéis, chat sincronizado e convite por link ou QR ([Sincronização de time](sincronizacao-time.md)).
+- Proteger seus dados localmente com **login do dono, criptografia em repouso, 2FA, tokens por agente com escopo e backups criptografados** (ativados por padrão no app desktop).
 
 A lista completa de ferramentas e atalhos está em [Usando o canvas](canvas.md).
 
@@ -119,7 +119,7 @@ A lista completa de ferramentas e atalhos está em [Usando o canvas](canvas.md).
 
 | Se você quer… | Leia |
 |---|---|
-| Instalar passo a passo, ou conectar outro agente | [Instalar com Docker](instalar.md) · [Conectar o seu agente](conectar-agente.md) |
+| Instalar desktop ou Docker, ou conectar um agente | [Instalar o Paprika](instalar.md) · [Downloads](https://paprikaspice.org/pt-BR/downloads/) · [Conectar o seu agente](conectar-agente.md) |
 | Aprender o canvas, os atalhos e os diagramas | [Usando o canvas](canvas.md) |
 | Conectar um agente, ver todas as ferramentas MCP e o formato do arquivo | [Agentes e MCP](mcp.md) |
 | Rodar com Docker: importar, exportar, backup, portas | [Docker](docker.md) |
@@ -131,8 +131,8 @@ A lista completa de ferramentas e atalhos está em [Usando o canvas](canvas.md).
 
 ## Bom saber
 
-- O Paprika só escuta na sua própria máquina (`localhost`) e **não tem login por padrão**. Um login do dono com banco criptografado existe como opção experimental ([primeira configuração com login](docker.md#primeira-configuração-com-login)). Em qualquer caso, não o exponha numa rede em que você não confia.
-- Screenshots e exportação de imagem são desenhados pelo renderizador do próprio Paprika, que a imagem Docker já traz; não precisa de navegador.
+- No Docker e pelo código-fonte, o Paprika só escuta na sua própria máquina (`localhost`) e **não tem login por padrão**. Login do dono com banco criptografado, 2FA, tokens por agente com escopo e backups criptografados estão disponíveis via `PAPRIKA_LOGIN=1` ([primeira configuração com login](docker.md#primeira-configuração-com-login)) e vêm ligados por padrão no app desktop. Em qualquer caso, não o exponha numa rede em que você não confia.
+- Screenshots e exportação de imagem/PDF são desenhados pelo sidecar `paprika-render` do próprio Paprika, incluído tanto no app desktop quanto na imagem Docker; não precisa de navegador.
 - Achou um problema de segurança? Reporte de forma privada, como explica o [docs/pt-BR/SECURITY.md](SECURITY.md), e não numa issue pública.
 - Assinatura dos builds desktop e garantias de privacidade: [Política de assinatura de código](politica-assinatura-codigo.md).
 - O que funciona com teclado, leitor de tela e movimento reduzido, o que ainda falta e como reportar um problema de acessibilidade: [docs/pt-BR/ACCESSIBILITY.md](ACCESSIBILITY.md).

@@ -6,7 +6,17 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 
-import { INFRA, PLAN_KEYS, isFullRun, isVersionOnlyPackageDiff, planFor, planLines, planSummary } from "../ci-plan-lib.mjs";
+import {
+  INFRA,
+  JS_INFRA,
+  PLAN_KEYS,
+  affectedLockfileImporters,
+  isFullRun,
+  isVersionOnlyPackageDiff,
+  planFor,
+  planLines,
+  planSummary,
+} from "../ci-plan-lib.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -57,14 +67,10 @@ function assertEverythingOn(p, why) {
 describe("infra files run everything", () => {
   const infraFiles = [
     ".github/workflows/ci.yml",
-    ".github/actions/setup-node-pnpm/action.yml",
+    ".github/actions/unknown-new-action/action.yml",
     ".github/scripts/ci-plan.mjs",
-    ".github/codeql/codeql-config.yml",
+    ".github/scripts/ci-plan-lib.mjs",
     "package.json",
-    "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
-    "tsconfig.base.json",
-    ".npmrc",
   ];
   for (const file of infraFiles) {
     it(`${file} forces the full run`, () => {
@@ -78,14 +84,278 @@ describe("infra files run everything", () => {
     matched.forEach((count, i) => assert.ok(count > 0, `INFRA[${i}] (${INFRA[i]}) matches no fixture`));
   });
 
-  it("only the workspace-root files are infra", () => {
-    for (const file of ["apps/web/package.json", "packages/core/package.json", "my-pnpm-lock.yaml", ".github/dependabot.yml", ".github/CODEOWNERS"]) {
+  it("only the workspace-root and core CI files are full infra", () => {
+    for (const file of [
+      "apps/web/package.json",
+      "packages/core/package.json",
+      "my-pnpm-lock.yaml",
+      ".github/dependabot.yml",
+      ".github/CODEOWNERS",
+      ".github/workflows/pages.yml",
+      ".github/workflows/release-desktop.yml",
+      ".github/workflows/docker-cache.yml",
+      ".github/codeql/codeql-config.yml",
+      ".github/scripts/docker-smoke.sh",
+      ".github/scripts/go-affected.sh",
+      ".github/scripts/check-actions-pinned.mjs",
+      ".github/scripts/test/ci-plan.test.mjs",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      "tsconfig.base.json",
+      ".npmrc",
+    ]) {
       assert.equal(isFullRun([file]), false, file);
     }
   });
 
   it("one infra file in a large change forces the full run", () => {
-    assertEverythingOn(plan(["docs/en-US/ci.md", "packages/core/src/ops.ts", "pnpm-lock.yaml"]), "mixed + lockfile");
+    assertEverythingOn(plan(["docs/en-US/ci.md", "packages/core/src/ops.ts", ".github/workflows/ci.yml"]), "mixed + ci.yml");
+  });
+});
+
+describe("non-CI workflows, composite actions, scripts, and CodeQL config are scoped", () => {
+  it("pages.yml + site + docs (PR #635 shape) runs only site build and actions CodeQL", () => {
+    const p = plan([
+      ".github/workflows/pages.yml",
+      "README.md",
+      "apps/site/design/landing.paprika.json",
+      "apps/site/src/layouts/Downloads.astro",
+      "apps/site/src/lib/releases.ts",
+      "docs/en-US/install.md",
+      "docs/pt-BR/instalar.md",
+    ]);
+    assert.deepEqual(p, {
+      ...NOTHING,
+      site: true,
+      codeql: true,
+      codeql_matrix: JSON.stringify(["actions"]),
+    });
+  });
+
+  it("docker-cache.yml runs only docker and actions CodeQL", () => {
+    assert.deepEqual(plan([".github/workflows/docker-cache.yml"]), {
+      ...NOTHING,
+      docker: true,
+      codeql: true,
+      codeql_matrix: JSON.stringify(["actions"]),
+    });
+  });
+
+  it("other non-CI workflows run only actions CodeQL (Plan still checks pinned actions)", () => {
+    for (const file of [
+      ".github/workflows/release-desktop.yml",
+      ".github/workflows/release-image.yml",
+      ".github/workflows/fuzz.yml",
+      ".github/workflows/main-health.yml",
+      ".github/workflows/scorecard.yml",
+      ".github/workflows/visual-verify.yml",
+    ]) {
+      assert.deepEqual(
+        plan([file]),
+        { ...NOTHING, codeql: true, codeql_matrix: JSON.stringify(["actions"]) },
+        file,
+      );
+    }
+  });
+
+  it("setup-cargo-audit runs only rust, sync, desktop, and actions CodeQL", () => {
+    assert.deepEqual(plan([".github/actions/setup-cargo-audit/action.yml"]), {
+      ...NOTHING,
+      rust: true,
+      sync: true,
+      desktop: true,
+      codeql: true,
+      codeql_matrix: JSON.stringify(["actions"]),
+    });
+  });
+
+  it("setup-playwright runs only browser suites (and build) plus actions CodeQL", () => {
+    assert.deepEqual(plan([".github/actions/setup-playwright/action.yml"]), {
+      ...NOTHING,
+      build: true,
+      suites: true,
+      suites_matrix: JSON.stringify([{ suite: "e2e" }]),
+      team_browser: true,
+      gpu_browser: true,
+      codeql: true,
+      codeql_matrix: JSON.stringify(["actions"]),
+    });
+  });
+
+  it("setup-rust-wasm runs only WASM-consuming web/browser checks and actions CodeQL", () => {
+    assert.deepEqual(plan([".github/actions/setup-rust-wasm/action.yml"]), {
+      ...NOTHING,
+      build: true,
+      ts: true,
+      unit: true,
+      unit_matrix: JSON.stringify([{ pkg: "@paprika/web", mode: "all" }]),
+      suites: true,
+      suites_matrix: JSON.stringify([{ suite: "e2e" }]),
+      gpu_browser: true,
+      codeql: true,
+      codeql_matrix: JSON.stringify(["actions"]),
+    });
+  });
+
+  it("setup-node-pnpm runs JS/TS/browser/site jobs and skips Go, Rust, sync, desktop, and Docker", () => {
+    const p = plan([".github/actions/setup-node-pnpm/action.yml"]);
+    assert.equal(p.full, false);
+    assert.equal(p.build, true);
+    assert.equal(p.ts, true);
+    assert.deepEqual(JSON.parse(p.unit_matrix), [
+      { pkg: "@paprika/core", mode: "all" },
+      { pkg: "@paprika/web", mode: "all" },
+    ]);
+    assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }, { suite: "api" }]);
+    assert.equal(p.golden, true);
+    assert.equal(p.team_browser, true);
+    assert.equal(p.gpu_browser, true);
+    assert.equal(p.site, true);
+    assert.deepEqual(JSON.parse(p.codeql_matrix), ["actions"]);
+    assert.equal(p.go, false);
+    assert.equal(p.rust, false);
+    assert.equal(p.sync, false);
+    assert.equal(p.desktop, false);
+    assert.equal(p.docker, false);
+  });
+
+  it("setup-node-pnpm combined with core source still builds Docker", () => {
+    const p = plan([".github/actions/setup-node-pnpm/action.yml", "packages/core/src/ops.ts"]);
+    assert.equal(p.docker, true);
+    assert.deepEqual(JSON.parse(p.codeql_matrix), ["actions", "javascript-typescript"]);
+  });
+
+  it("scoped scripts run only the jobs that execute them", () => {
+    assert.deepEqual(plan([".github/scripts/docker-smoke.sh"]), { ...NOTHING, docker: true });
+    assert.deepEqual(plan([".github/scripts/go-affected.sh"]), { ...NOTHING, go: true });
+    assert.deepEqual(plan([".github/scripts/check-actions-pinned.mjs"]), NOTHING);
+    assert.deepEqual(plan([".github/scripts/test/ci-plan.test.mjs"]), NOTHING);
+  });
+
+  it(".github/codeql/* runs only CodeQL across all languages", () => {
+    assert.deepEqual(plan([".github/codeql/codeql-config.yml"]), {
+      ...NOTHING,
+      codeql: true,
+      codeql_matrix: JSON.stringify(["actions", "javascript-typescript", "go", "rust"]),
+    });
+  });
+
+  it("non-workflow .github files (dependabot, CODEOWNERS) run nothing", () => {
+    assert.deepEqual(plan([".github/dependabot.yml", ".github/CODEOWNERS"]), NOTHING);
+  });
+});
+
+describe("JS workspace infra and pnpm-lock.yaml scoping", () => {
+  it("every JS_INFRA rule has a fixture and skips Go, Rust, sync, desktop, WebGPU, and non-JS CodeQL", () => {
+    const jsInfraFiles = ["pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.base.json", ".npmrc"];
+    const matched = JS_INFRA.map((re) => jsInfraFiles.filter((f) => re.test(f)).length);
+    matched.forEach((count, i) => assert.ok(count > 0, `JS_INFRA[${i}] (${JS_INFRA[i]}) matches no fixture`));
+
+    for (const file of jsInfraFiles) {
+      const p = plan([file]);
+      assert.equal(p.full, false, file);
+      assert.equal(p.build, true, file);
+      assert.equal(p.ts, true, file);
+      assert.deepEqual(
+        JSON.parse(p.unit_matrix),
+        [
+          { pkg: "@paprika/core", mode: "all" },
+          { pkg: "@paprika/web", mode: "all" },
+        ],
+        file,
+      );
+      assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }, { suite: "api" }], file);
+      assert.equal(p.golden, true, file);
+      assert.equal(p.team_browser, true, file);
+      assert.equal(p.docker, true, file);
+      assert.equal(p.site, true, file);
+      assert.deepEqual(JSON.parse(p.codeql_matrix), ["javascript-typescript"], file);
+      assert.equal(p.go, false, file);
+      assert.equal(p.rust, false, file);
+      assert.equal(p.sync, false, file);
+      assert.equal(p.desktop, false, file);
+      assert.equal(p.gpu_browser, false, file);
+    }
+  });
+
+  it("pnpm-lock.yaml scoped to apps/site runs only the site build", () => {
+    const p = planFor(["apps/site/package.json", "pnpm-lock.yaml"], {
+      lockfileImporters: new Set(["apps/site"]),
+    });
+    assert.deepEqual(p, { ...NOTHING, site: true });
+  });
+
+  it("pnpm-lock.yaml scoped to apps/web runs only web + Docker + JS CodeQL", () => {
+    const p = planFor(["apps/web/package.json", "pnpm-lock.yaml"], {
+      lockfileImporters: new Set(["apps/web"]),
+    });
+    assert.deepEqual(p, {
+      ...NOTHING,
+      build: true,
+      ts: true,
+      unit: true,
+      unit_matrix: JSON.stringify([{ pkg: "@paprika/web", mode: "all" }]),
+      suites: true,
+      suites_matrix: JSON.stringify([{ suite: "e2e" }]),
+      team_browser: true,
+      codeql: true,
+      codeql_matrix: JSON.stringify(["javascript-typescript"]),
+      docker: true,
+    });
+  });
+
+  it("pnpm-lock.yaml scoped to packages/e2e runs only e2e/api/team suites", () => {
+    const p = planFor(["packages/e2e/package.json", "pnpm-lock.yaml"], {
+      lockfileImporters: new Set(["packages/e2e"]),
+    });
+    assert.deepEqual(p, {
+      ...NOTHING,
+      build: true,
+      ts: true,
+      suites: true,
+      suites_matrix: JSON.stringify([{ suite: "e2e" }, { suite: "api" }]),
+      team_browser: true,
+    });
+  });
+
+  it("pnpm-lock.yaml affecting root importer '.' falls back to all JS workspace packages", () => {
+    const p = planFor(["pnpm-lock.yaml"], { lockfileImporters: new Set(["."]) });
+    assert.equal(p.site, true);
+    assert.equal(p.docker, true);
+    assert.equal(p.golden, true);
+    assert.equal(p.go, false);
+    assert.equal(p.rust, false);
+  });
+
+  it("affectedLockfileImporters resolves the real workspace pnpm-lock.yaml accurately", () => {
+    const lock = readFileSync(join(repoRoot, "pnpm-lock.yaml"), "utf8");
+
+    assert.deepEqual(affectedLockfileImporters(lock, lock), new Set());
+
+    const siteOnly = lock.replace(
+      /(  pagefind@[^\n]+:\n    resolution: \{integrity: )[^}]+(\})/,
+      "$1sha512-SITE-TEST$2",
+    );
+    assert.notEqual(siteOnly, lock, "pagefind must exist in pnpm-lock.yaml");
+    assert.deepEqual(affectedLockfileImporters(lock, siteOnly), new Set(["apps/site"]));
+
+    const webOnly = lock.replace(
+      /(  uqr@[^\n]+:\n    resolution: \{integrity: )[^}]+(\})/,
+      "$1sha512-WEB-TEST$2",
+    );
+    assert.notEqual(webOnly, lock, "uqr must exist in pnpm-lock.yaml");
+    assert.deepEqual(affectedLockfileImporters(lock, webOnly), new Set(["apps/web"]));
+
+    const e2eOnly = lock.replace(
+      /(  playwright@[^\n]+:\n    resolution: \{integrity: )[^}]+(\})/,
+      "$1sha512-E2E-TEST$2",
+    );
+    assert.notEqual(e2eOnly, lock, "playwright must exist in pnpm-lock.yaml");
+    assert.deepEqual(affectedLockfileImporters(lock, e2eOnly), new Set(["packages/e2e"]));
+
+    const overridesChanged = lock.replace("overrides:", "overrides:\n  fake@1.0.0: 2.0.0");
+    assert.equal(affectedLockfileImporters(lock, overridesChanged), null);
+    assert.equal(affectedLockfileImporters("not-a-lockfile", lock), null);
   });
 });
 
@@ -105,8 +375,11 @@ describe("ci:full and empty diffs", () => {
 });
 
 describe("docs-only changes run only Plan and CI OK", () => {
-  it("a docs and README change selects no job", () => {
-    assert.deepEqual(plan(["README.md", "docs/pt-BR/README.md", "docs/en-US/ci.md", "docs/pt-BR/ci.md"]), NOTHING);
+  it("a docs and README change (including server/README*.md) selects no job", () => {
+    assert.deepEqual(
+      plan(["README.md", "docs/pt-BR/README.md", "docs/en-US/ci.md", "docs/pt-BR/ci.md", "server/README.md", "server/README.pt-BR.md"]),
+      NOTHING,
+    );
   });
 
   it("a design or notes change selects no job", () => {
@@ -115,7 +388,7 @@ describe("docs-only changes run only Plan and CI OK", () => {
 });
 
 describe("each area selects its jobs", () => {
-  it("packages/core runs its unit tests, the unit tests of the app that depends on it, and both suites", () => {
+  it("packages/core source runs its unit tests, web unit tests, golden, suites, site, docker, and JS CodeQL", () => {
     const p = plan(["packages/core/src/ops.ts", "packages/core/src/schema.ts"]);
     assert.equal(p.full, false);
     assert.equal(p.ts, true);
@@ -128,27 +401,80 @@ describe("each area selects its jobs", () => {
     assert.equal(p.suites, true);
     assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }, { suite: "api" }]);
     assert.deepEqual(JSON.parse(p.codeql_matrix), ["javascript-typescript"]);
+    assert.equal(p.docker, true);
+    assert.equal(p.site, true);
     assert.equal(p.go, false);
     assert.equal(p.rust, false);
   });
 
-  it("packages/e2e runs both suites but no unit test, fixture check or CodeQL", () => {
-    const p = plan(["packages/e2e/test/api.test.ts"]);
-    assert.equal(p.unit, false);
-    assert.equal(p.ts, true);
-    assert.equal(p.build, true);
-    assert.equal(p.golden, false);
-    assert.equal(p.go, false);
-    assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }, { suite: "api" }]);
-    assert.equal(p.codeql, false);
-    assert.deepEqual(JSON.parse(p.codeql_matrix), []);
+  it("packages/core test-only edits run only build and @paprika/core changed unit tests", () => {
+    assert.deepEqual(plan(["packages/core/test/ops.test.ts"]), {
+      ...NOTHING,
+      build: true,
+      ts: true,
+      unit: true,
+      unit_matrix: JSON.stringify([{ pkg: "@paprika/core", mode: "changed" }]),
+    });
+  });
+
+  it("packages/e2e routes each sub-suite without running unrelated suites", () => {
+    assert.deepEqual(plan(["packages/e2e/test/api.test.ts"]), {
+      ...NOTHING,
+      build: true,
+      ts: true,
+      suites: true,
+      suites_matrix: JSON.stringify([{ suite: "api" }]),
+    });
+
+    assert.deepEqual(plan(["packages/e2e/test/e2e/canvas.e2e.test.ts"]), {
+      ...NOTHING,
+      build: true,
+      ts: true,
+      suites: true,
+      suites_matrix: JSON.stringify([{ suite: "e2e" }]),
+    });
+
+    assert.deepEqual(plan(["packages/e2e/test/team/team.e2e.test.ts"]), {
+      ...NOTHING,
+      build: true,
+      ts: true,
+      team_browser: true,
+    });
+
+    assert.deepEqual(plan(["packages/e2e/test/gpu/scenes.ts"]), {
+      ...NOTHING,
+      build: true,
+      ts: true,
+      gpu_browser: true,
+    });
+
+    assert.deepEqual(plan(["packages/e2e/test/harness.ts"]), {
+      ...NOTHING,
+      build: true,
+      ts: true,
+      suites: true,
+      suites_matrix: JSON.stringify([{ suite: "e2e" }, { suite: "api" }]),
+      team_browser: true,
+    });
+
+    assert.deepEqual(plan(["packages/e2e/test/e2e/locale.ts"]), {
+      ...NOTHING,
+      build: true,
+      ts: true,
+      suites: true,
+      suites_matrix: JSON.stringify([{ suite: "e2e" }]),
+      team_browser: true,
+      gpu_browser: true,
+    });
+
+    assert.deepEqual(plan(["packages/e2e/scripts/seed-demo.mjs"]), NOTHING);
   });
 
   it("the removed TypeScript server path is no longer an area", () => {
     assert.deepEqual(plan(["packages/server/src/mcp.ts"]), NOTHING);
   });
 
-  it("apps/web triggers the TS build, its own unit tests, the e2e suite, analysis and the image, with no API suite", () => {
+  it("apps/web source triggers build, web unit tests, e2e, team_browser, JS CodeQL, and Docker", () => {
     const p = plan(["apps/web/src/routes/index.tsx"]);
     assert.equal(p.ts, true);
     assert.equal(p.build, true);
@@ -158,23 +484,49 @@ describe("each area selects its jobs", () => {
     assert.equal(p.golden, false);
     assert.equal(p.suites, true, "the browser suites drive the app");
     assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }]);
+    assert.equal(p.team_browser, true);
     assert.deepEqual(JSON.parse(p.codeql_matrix), ["javascript-typescript"]);
   });
 
-  it("the e2e fixtures run the black-box suites", () => {
-    const p = plan(["packages/e2e/fixtures/demo.paprika.json"]);
-    assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }, { suite: "api" }]);
-    assert.equal(p.unit, false);
-    assert.equal(p.golden, false);
+  it("apps/web test-only edits run only build and @paprika/web unit tests", () => {
+    for (const file of ["apps/web/src/editor/shell.test.tsx", "apps/web/src/test/live-harness.tsx"]) {
+      assert.deepEqual(
+        plan([file]),
+        {
+          ...NOTHING,
+          build: true,
+          ts: true,
+          unit: true,
+          unit_matrix: JSON.stringify([{ pkg: "@paprika/web", mode: "all" }]),
+        },
+        file,
+      );
+    }
   });
 
-  it("crates/render counts as the app because the canvas loads its WASM build", () => {
+  it("the e2e fixtures run the e2e suite and golden (for .paprika.json), not api", () => {
+    const p = plan(["packages/e2e/fixtures/demo.paprika.json"]);
+    assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }]);
+    assert.equal(p.unit, false);
+    assert.equal(p.golden, true, "gen-golden.mjs reads packages/e2e/fixtures/*.paprika.json");
+    assert.equal(p.build, true);
+
+    const ase = plan(["packages/e2e/fixtures/knight.aseprite"]);
+    assert.deepEqual(JSON.parse(ase.suites_matrix), [{ suite: "e2e" }]);
+    assert.equal(ase.golden, false);
+  });
+
+  it("crates/render builds WASM for the app and skips team_browser and JS CodeQL", () => {
     const p = plan(["crates/render/src/lib.rs"]);
     assert.equal(p.rust, true);
     assert.equal(p.ts, true, "the web build embeds the renderer");
+    assert.equal(p.build, true);
     assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }]);
     assert.deepEqual(JSON.parse(p.unit_matrix), [{ pkg: "@paprika/web", mode: "all" }], "apps/web loads the same WASM build");
-    assert.deepEqual(JSON.parse(p.codeql_matrix), ["javascript-typescript", "rust"]);
+    assert.equal(p.gpu_browser, true);
+    assert.equal(p.team_browser, false);
+    assert.equal(p.docker, true);
+    assert.deepEqual(JSON.parse(p.codeql_matrix), ["rust"]);
   });
 
   it("every file the WASM parity depends on runs the e2e suite that compares DOM and WASM", () => {
@@ -192,19 +544,32 @@ describe("each area selects its jobs", () => {
     }
   });
 
-  it("the render contract runs the Rust job (paprika-render against the Go client) and the image, not the canvas", () => {
-    for (const file of ["proto/render/v1/render.proto", "server/internal/render/render.go"]) {
-      const p = plan([file]);
-      assert.equal(p.rust, true, file);
-      assert.equal(p.docker, true, `${file}: the image ships paprika-render`);
-      assert.equal(p.ts, false, file);
-      assert.equal(JSON.parse(p.unit_matrix).length, 0, file);
-    }
+  it("the render contract runs Rust and Docker without triggering Rust CodeQL for Go/proto files", () => {
+    const protoPlan = plan(["proto/render/v1/render.proto"]);
+    assert.equal(protoPlan.rust, true);
+    assert.equal(protoPlan.docker, true);
+    assert.equal(protoPlan.ts, false);
+    assert.deepEqual(JSON.parse(protoPlan.codeql_matrix), []);
+
+    const goRenderPlan = plan(["server/internal/render/render.go"]);
+    assert.equal(goRenderPlan.rust, true);
+    assert.equal(goRenderPlan.go, true);
+    assert.equal(goRenderPlan.docker, true);
+    assert.equal(goRenderPlan.ts, false);
+    assert.deepEqual(JSON.parse(goRenderPlan.codeql_matrix), ["go"]);
   });
 
-  it("crates/sync runs the team sync job, Rust CodeQL and the image, not the canvas", () => {
+  it("embedded server fonts also run Rust (crates/render embeds them)", () => {
+    const p = plan(["server/internal/export/fonts/Inter-Regular.ttf"]);
+    assert.equal(p.rust, true);
+    assert.equal(p.go, true);
+    assert.equal(p.docker, true);
+  });
+
+  it("crates/sync runs the team sync job, team_browser, Rust CodeQL, and Docker, not the canvas e2e", () => {
     const p = plan(["crates/sync/src/node.rs"]);
     assert.equal(p.sync, true);
+    assert.equal(p.team_browser, true);
     assert.equal(p.rust, false, "the WASM renderer jobs stay off");
     assert.equal(p.ts, false);
     assert.equal(p.go, false);
@@ -273,37 +638,37 @@ describe("each area selects its jobs", () => {
       assert.equal(p.gpu_browser, true, file);
       assert.equal(p.build, true, file);
     }
-    for (const file of ["apps/web/src/routes/index.tsx", "packages/core/src/ops.ts", "server/internal/core/ops.go"]) assert.equal(plan([file]).gpu_browser, false, file);
+    for (const file of ["apps/web/src/routes/index.tsx", "packages/core/src/ops.ts", "server/internal/core/ops.go"]) {
+      assert.equal(plan([file]).gpu_browser, false, file);
+    }
   });
 
-  it("server also runs the team sync job (internal/team runs against the sidecar)", () => {
-    assert.equal(plan(["server/internal/team/team.go"]).sync, true);
-  });
-
-  it("server runs the Go jobs and never the TS-only ones", () => {
+  it("server source runs Go, sync, suites, Docker, and Go CodeQL, skipping golden for unrelated packages", () => {
     const p = plan(["server/internal/core/ops.go"]);
     assert.equal(p.go, true);
+    assert.equal(p.sync, true);
     assert.equal(p.ts, false);
     assert.equal(p.unit, false);
-    assert.equal(p.golden, true);
+    assert.equal(p.golden, false);
+    assert.equal(p.docker, true);
     assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }, { suite: "api" }]);
     assert.deepEqual(JSON.parse(p.codeql_matrix), ["go"]);
   });
 
+  it("server/contract and server/scripts run golden; server/scripts skips Go and Docker", () => {
+    const contract = plan(["server/contract/styles.md"]);
+    assert.equal(contract.go, true);
+    assert.equal(contract.golden, true);
+    assert.equal(contract.docker, true);
 
-  it("composite action files force a full run and include the actions CodeQL language", () => {
-    const p = plan([".github/actions/setup-rust-wasm/action.yml"]);
-    assert.equal(p.full, true);
-    assert.equal(p.codeql, true);
-    assert.equal(p.build, true);
-    assert.ok(JSON.parse(p.codeql_matrix).includes("actions"));
+    const script = plan(["server/scripts/gen-golden.mjs"]);
+    assert.deepEqual(script, { ...NOTHING, build: true, golden: true });
   });
 
-  it("a non-infra .github file is not a full run", () => {
-    const p = plan([".github/dependabot.yml"]);
-    assert.equal(p.full, false);
-    assert.deepEqual(JSON.parse(p.codeql_matrix), ["actions"]);
-    assert.equal(p.ts, false);
+  it("Go *_test.go edits skip build, suites, Docker, and Go CodeQL", () => {
+    assert.deepEqual(plan(["server/internal/core/ops_test.go"]), { ...NOTHING, go: true });
+    assert.deepEqual(plan(["server/internal/team/team_test.go"]), { ...NOTHING, go: true, sync: true });
+    assert.deepEqual(plan(["server/internal/render/render_test.go"]), { ...NOTHING, go: true, rust: true });
   });
 
   it("the Docker recipe builds the image and runs nothing else", () => {

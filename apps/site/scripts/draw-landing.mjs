@@ -1,8 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { THEMES, symbolLayers } from "../../../scripts/brand/trio-pixel.mjs";
-import { codeBlock, components, dashboard, pinFlow, promptChip, themePair } from "./landing-mock.mjs";
+import { codeBlock, components, dashboard, pinFlow, pixelSprite, promptChip, prototypeFlow, themePair } from "./landing-mock.mjs";
+
+const sharp = createRequire(createRequire(fileURLToPath(new URL("../package.json", import.meta.url))).resolve("astro/package.json"))("sharp");
 
 const URL_ = process.env.PAPRIKA_MCP ?? "http://127.0.0.1:4790/mcp";
 const PAGE = process.env.PAPRIKA_PAGE ?? null;
@@ -37,8 +40,10 @@ const symbolSvg = (c, selection) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">${symbolLayers(c, { selection }).map(layerSvg).join("")}</svg>`;
 const MONO = { ...THEMES.dark, vermelho: "#3A4263", amarelo: "#3A4263", verde: "#3A4263", verdeEscuro: "#3A4263", brilho: "#4A5378", selecao: "#4A5378", alca: "#141827" };
 
+const lockupPng = await sharp(brand("lockup.svg"), { density: 288 }).png().toBuffer();
 const ASSETS = {
   lockup: dataUri(brand("lockup.svg")),
+  lockupOg: `data:image/png;base64,${lockupPng.toString("base64")}`,
   symbol: dataUri(symbolSvg(THEMES.dark, true)),
   symbolMono: dataUri(symbolSvg(MONO, true)),
 };
@@ -49,15 +54,15 @@ const SETUP_PROMPT = [
   "Please set up Paprika for me, a local design tool for AI agents",
   "(https://github.com/paprikaoss/paprika).",
   "",
-  "1. Check that Docker and Docker Compose are installed and running…",
-  "2. Clone the repository and run `docker compose up -d --build`…",
+  "1. Check that Docker is installed and running (or desktop app)…",
+  "2. Start ghcr.io/paprikaoss/paprika:latest on port 4777…",
 ];
 const SETUP_PROMPT_PT = [
   "Configure o Paprika para mim, uma ferramenta de design local para",
   "agentes de IA (https://github.com/paprikaoss/paprika).",
   "",
-  "1. Confira se o Docker e o Docker Compose estão instalados…",
-  "2. Clone o repositório e rode `docker compose up -d --build`…",
+  "1. Confira se o Docker está instalado (ou app desktop)…",
+  "2. Suba ghcr.io/paprikaoss/paprika:latest na porta 4777…",
 ];
 
 const copy = JSON.parse(readFileSync(fileURLToPath(new URL("./landing-copy.json", import.meta.url)), "utf8"));
@@ -100,11 +105,11 @@ const navLink = (label, href, size, ic, extra = {}) =>
   ic
     ? row(href, [icon(ic, size), T(label, size, { name: "Rótulo", width: "hug", color: "$muted", fontWeight: 500, lineHeight: 1.2 })], { gap: 8 }, { width: "hug", ...extra })
     : T(label, size, { name: href, width: "hug", color: "$muted", fontWeight: 500, lineHeight: 1.2, ...extra });
-const button = (label, href, primary, size) =>
+const button = (label, href, primary, size, ic = null) =>
   row(
     href,
-    [T(label, size, { width: "hug", fontWeight: 600, color: primary ? "$on.red" : "$ink", lineHeight: 1.2 })],
-    { padding: [14, 22, 14, 22], justify: "center" },
+    [...(ic ? [icon(ic, size, primary ? "$on.red" : "$ink")] : []), T(label, size, { width: "hug", fontWeight: 600, color: primary ? "$on.red" : "$ink", lineHeight: 1.2 })],
+    { gap: 10, padding: [14, 22, 14, 22], justify: "center" },
     { width: "hug", radius: 10, ...(primary ? { fill: "$red.strong" } : { stroke: { color: "$line.strong", width: 1 } }) },
   );
 const code = (text, size, pad, name = "Código") =>
@@ -152,9 +157,13 @@ function thumb(i, c, mobile) {
     case 0:
       return tile([(mobile ? col : row)("Conteúdo", [hug(dashboard(m)), mobile ? { ...components(m), width: "fill", height: "hug" } : components(m)], { gap: 10, align: "stretch" }, mobile ? {} : { height: "fill" })]);
     case 1:
-      return tile([pinFlow(m.diagram, mobile)]);
+      return tile([hug(prototypeFlow(m.proto))]);
     case 2:
+      return tile([pinFlow(m.diagram, mobile)]);
+    case 3:
       return tile([hug(themePair(m.theme))]);
+    case 4:
+      return tile([hug(pixelSprite(m.pixel))]);
     default:
       return tile([hug(codeBlock(m.code.tabs, m.code.active, "export_code", m.code.lines, mobile ? 9.5 : 10.5))]);
   }
@@ -174,12 +183,12 @@ function page(c, mobile) {
       row(
         "Links",
         [
-          navLink(c.downloadsLabel, c.downloads, s.nav, "download"),
-          navLink(c.nav[0], c.docs, s.nav, "book"),
+          navLink(c.downloadsLabel, c.downloads, mobile ? 14 : s.nav, mobile ? null : "download"),
+          navLink(c.nav[0], c.docs, mobile ? 14 : s.nav, mobile ? null : "book"),
           navLink(c.nav[1], `link:${REPO}`, s.nav, "github", mobile ? { visible: false } : {}),
-          navLink(c.other.label, c.other.href, s.nav, "globe", mobile ? { visible: false } : {}),
+          navLink(mobile ? c.other.short : c.other.label, c.other.href, mobile ? 14 : s.nav, mobile ? null : "globe"),
         ],
-        { gap: mobile ? 18 : 28 },
+        { gap: mobile ? 14 : 28 },
         { width: "hug" },
       ),
     ],
@@ -198,7 +207,7 @@ function page(c, mobile) {
       tagline,
       T(c.title, s.h1, { name: "h1", fontWeight: 800, lineHeight: 1.06, letterSpacing: mobile ? -0.8 : -1.6 }),
       T(c.lead, s.lead, { color: "$muted", lineHeight: 1.55 }),
-      row("Chamadas", [button(c.cta[0], "link:#start", true, s.body), button(c.cta[1], c.docs, false, s.body)], { gap: 14, wrap: true }),
+      row("Chamadas", [button(c.cta[0], c.downloads, true, s.body, "download"), button(c.cta[1], "link:#start", false, s.body)], { gap: 14, wrap: true }),
     ],
     { gap: mobile ? 20 : 26, align: "start" },
     mobile ? {} : { width: 560 },
@@ -250,12 +259,13 @@ function page(c, mobile) {
     "Controle",
     [
       heading(c.controlTitle),
-      (mobile ? col : row)(
+      grid(
         "Itens",
         c.control.map(([title, body], i) =>
-          col("Item", [box("Marca", 28, 6, { fill: ["$yellow", "$red", "$green"][i], radius: 3 }), T(title, s.card, { name: "h3", fontWeight: 700, lineHeight: 1.25 }), T(body, s.body, { color: "$muted" })], { gap: 12, align: "start" }),
+          col("Item", [box("Marca", 28, 6, { fill: ["$yellow", "$red", "$green", "$select"][i], radius: 3 }), T(title, s.card, { name: "h3", fontWeight: 700, lineHeight: 1.25 }), T(body, s.body, { color: "$muted" })], { gap: 12, align: "start" }),
         ),
-        { gap: mobile ? 28 : 40, align: "start" },
+        mobile ? ["1fr"] : ["1fr", "1fr"],
+        mobile ? 28 : 36,
       ),
     ],
     { fill: "$bg.2" },
@@ -300,9 +310,15 @@ function page(c, mobile) {
       "Passo",
       [
         row("Topo", [row("Número", [T(String(i + 1), s.body, { width: "hug", fontWeight: 800, color: "$on.red", lineHeight: 1 })], { justify: "center" }, { width: 32, height: 32, radius: 8, fill: "$red.strong" }), T(title, s.card, { name: "h3", fontWeight: 700, lineHeight: 1.25 })], { gap: 14 }),
+        ...(i === 0
+          ? [
+              row("Ação download", [button(c.downloadCta, c.downloads, true, s.body, "download")], { gap: 12, wrap: true }),
+              T(c.startOrDocker, s.small, { color: "$muted" }),
+            ]
+          : []),
         code(cmd, s.code, mobile ? 14 : 18),
       ],
-      { gap: 14 },
+      { gap: 14, align: "stretch" },
     );
   const prompt = col(
     "Prompt",
@@ -328,7 +344,7 @@ function page(c, mobile) {
   );
   const team = section(
     "Time",
-    [pattern, col("Texto", [T(c.teamTitle, s.h2, { name: "h2", fontWeight: 800, lineHeight: 1.15, letterSpacing: mobile ? -0.5 : -1, textAlign: mobile ? "left" : "center" }), T(c.teamLead, s.lead - 2, { color: "$muted", textAlign: mobile ? "left" : "center" }), button(c.teamCta, c.team, false, s.body)], { gap: 18, align: mobile ? "start" : "center" }, mobile ? {} : { width: 760 })],
+    [pattern, col("Texto", [T(c.teamTitle, s.h2, { name: "h2", fontWeight: 800, lineHeight: 1.15, letterSpacing: mobile ? -0.5 : -1, textAlign: mobile ? "left" : "center" }), T(c.teamLead, s.lead - 2, { color: "$muted", textAlign: mobile ? "left" : "center" }), row("Ações do time", [button(c.teamCta, c.team, false, s.body), button(c.exploreCta, c.explore, false, s.body)], { gap: 14, wrap: true, justify: mobile ? "start" : "center" })], { gap: 18, align: mobile ? "start" : "center" }, mobile ? {} : { width: 760 })],
     {},
   );
   team.layout.align = mobile ? "stretch" : "center";
@@ -373,13 +389,13 @@ function shareImage(c) {
       col(
         "Texto",
         [
-          { type: "image", name: "Logo", src: "$lockup", alt: "Paprika", width: 150, height: 38, fit: "contain" },
-          T(c.title, 50, { fontWeight: 800, lineHeight: 1.08, letterSpacing: -1.2 }),
+          { type: "image", name: "Logo", src: "$lockup-og", alt: "Paprika", width: 150, height: 38, fit: "contain" },
+          T(c.title, 48, { fontWeight: 800, lineHeight: 1.08, letterSpacing: -1.2 }),
           row("Frase de marca", [row("Trio", [dot("$yellow", 9), dot("$red", 9), dot("$green", 9)], { gap: 5 }, { width: "hug" }), T(c.tagline, 20, { width: "hug", color: "$red.ink", fontWeight: 600, lineHeight: 1.2 })], { gap: 12 }, { width: "hug" }),
-          T(c.trust.join("  ·  "), 18, { color: "$muted", fontWeight: 500, lineHeight: 1.3 }),
+          T(c.trust.join("  ·  "), 16, { color: "$muted", fontWeight: 500, lineHeight: 1.35 }),
         ],
-        { gap: 26, align: "start" },
-        { width: 500 },
+        { gap: 22, align: "start" },
+        { width: 510 },
       ),
       appWindow(c, 0.98),
     ],
@@ -388,7 +404,7 @@ function shareImage(c) {
 
 if (!PAGE) await call("apply_ops", { ops: [{ op: "rename_document", name: "Paprika landing page" }], label: "Nome do documento" }).catch(() => {});
 await call("set_tokens", { tokens: TOKENS });
-await call("set_assets", { assets: { lockup: ASSETS.lockup, symbol: ASSETS.symbol, "symbol-mono": ASSETS.symbolMono }, label: "Marca" });
+await call("set_assets", { assets: { lockup: ASSETS.lockup, "lockup-og": ASSETS.lockupOg, symbol: ASSETS.symbol, "symbol-mono": ASSETS.symbolMono }, label: "Marca" });
 if (MEDIA) {
   const assets = {};
   for (const name of MEDIA_ASSETS) {
@@ -402,8 +418,8 @@ if (MEDIA) {
 const roots = [
   [copy.en, false, 0, 0],
   [copy.en, true, 1400, 0],
-  [copy.pt, false, 0, 9000],
-  [copy.pt, true, 1400, 9000],
+  [copy.pt, false, 0, 14000],
+  [copy.pt, true, 1400, 14000],
 ];
 for (const [c, mobile, x, y] of roots) {
   const node = { ...page(c, mobile), x, y };

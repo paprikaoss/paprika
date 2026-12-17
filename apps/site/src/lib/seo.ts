@@ -52,7 +52,7 @@ export function softwareApplication(
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
     ...(opts?.version ? { softwareVersion: opts.version } : {}),
     downloadUrl: opts?.downloadUrl ?? `${origin}/${lang === "pt-BR" ? "pt-BR/downloads/" : "downloads/"}`,
-    softwareHelp: `${origin}/docs/`,
+    softwareHelp: `${origin}/${lang === "pt-BR" ? "docs/pt-BR/" : "docs/"}`,
     image: `${origin}/og/${lang === "pt-BR" ? "pt-BR" : "en"}.png`,
     publisher: { "@id": `${origin}/#organization` },
   };

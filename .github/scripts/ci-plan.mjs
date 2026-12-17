@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { accessSync, appendFileSync, constants } from "node:fs";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
-import { isVersionOnlyPackageDiff, planFor, planLines, planSummary } from "./ci-plan-lib.mjs";
+import { affectedLockfileImporters, isVersionOnlyPackageDiff, planFor, planLines, planSummary } from "./ci-plan-lib.mjs";
 
 const [base, head = "HEAD"] = process.argv.slice(2);
 if (!base) {
@@ -47,7 +47,18 @@ for (const file of files) {
   }
 }
 
-const plan = planFor(files, { ciFull: process.env.CI_FULL === "1", versionOnlyPackageJsons });
+let lockfileImporters = null;
+if (files.includes("pnpm-lock.yaml")) {
+  try {
+    const before = execFileSync(git, ["show", `${base}:pnpm-lock.yaml`], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+    const after = execFileSync(git, ["show", `${head}:pnpm-lock.yaml`], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+    lockfileImporters = affectedLockfileImporters(before, after);
+  } catch {
+    // New, deleted, or unreadable lockfile falls back to all JS workspace packages.
+  }
+}
+
+const plan = planFor(files, { ciFull: process.env.CI_FULL === "1", versionOnlyPackageJsons, lockfileImporters });
 
 const lines = planLines(plan);
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines);

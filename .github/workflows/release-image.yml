@@ -151,17 +151,127 @@ jobs:
             printf '%s' "$list" | sed 's/^/- `/; s/$/`/'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # QEMU only runs the arm64 image for its smoke test: the Dockerfile cross-compiles every stage.
+      # Prefer Docker Build Cloud when DOCKER_CLOUD_RELEASE_BUILDER (or DOCKER_CLOUD_BUILDER) is set
+      # (`<namespace>/<builder>`), falling back automatically to the GitHub runner if unconfigured,
+      # unreachable, or out of monthly minutes. When pushing to Docker Hub (`push == true` and
+      # DOCKERHUB_IMAGE set), authenticate with DOCKERHUB_TOKEN so the same `docker.io` session both
+      # reaches the cloud builder and has image-push permission; on dry-run or GHCR-only pushes,
+      # prefer DOCKER_CLOUD_TOKEN when set.
+      - name: Resolve Docker Build Cloud configuration
+        id: cloud
+        if: (vars.DOCKER_CLOUD_RELEASE_BUILDER || vars.DOCKER_CLOUD_BUILDER) != ''
+        env:
+          BUILDER: ${{ vars.DOCKER_CLOUD_RELEASE_BUILDER || vars.DOCKER_CLOUD_BUILDER }}
+          PUSH: ${{ steps.tag.outputs.push }}
+          DOCKERHUB_IMAGE: ${{ env.DOCKERHUB_IMAGE }}
+          CLOUD_TOKEN: ${{ secrets.DOCKER_CLOUD_TOKEN }}
+          HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          case "$BUILDER" in
+            */*/*)
+              echo "::warning::Docker Build Cloud builder must be <namespace>/<builder>; falling back to local Buildx"
+              echo "enabled=false" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+            ?*/*?) org=${BUILDER%%/*} ;;
+            *)
+              echo "::warning::Docker Build Cloud builder must be <namespace>/<builder>; falling back to local Buildx"
+              echo "enabled=false" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+          esac
+          if [ "$PUSH" = "true" ] && [ -n "$DOCKERHUB_IMAGE" ]; then
+            if [ -n "$HUB_TOKEN" ]; then
+              echo "auth=hub" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::DOCKERHUB_TOKEN is missing; falling back to local Buildx"
+              echo "enabled=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          elif [ -n "$CLOUD_TOKEN" ]; then
+            echo "auth=cloud" >> "$GITHUB_OUTPUT"
+          elif [ -n "$HUB_TOKEN" ]; then
+            echo "auth=hub" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Docker Build Cloud builder is set without DOCKER_CLOUD_TOKEN or DOCKERHUB_TOKEN; falling back to local Buildx"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "builder=$BUILDER" >> "$GITHUB_OUTPUT"
+          echo "org=$org" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to Docker Build Cloud
+        id: login-cloud
+        if: steps.cloud.outputs.auth == 'cloud'
+        continue-on-error: true
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKER_CLOUD_USERNAME || steps.cloud.outputs.org }}
+          password: ${{ secrets.DOCKER_CLOUD_TOKEN }}
+
+      - name: Log in to Docker Hub
+        id: login-hub
+        if: steps.cloud.outputs.auth == 'hub' || (steps.tag.outputs.push == 'true' && env.DOCKERHUB_IMAGE != '')
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # QEMU only runs the arm64 image for its smoke test: the Dockerfile cross-compiles locally and
+      # builds natively on the arm64 cloud node when Docker Build Cloud is active.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Built from the tag's sources only (never from shared PR/main GHA cache).
-      - name: Build
+      - name: Set up Buildx (Docker Build Cloud)
+        id: buildx-cloud
+        if: >-
+          steps.cloud.outputs.enabled == 'true' &&
+          (
+            (steps.cloud.outputs.auth == 'cloud' && steps.login-cloud.outcome == 'success') ||
+            (steps.cloud.outputs.auth == 'hub' && steps.login-hub.outcome == 'success')
+          )
+        continue-on-error: true
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: cloud
+          endpoint: ${{ steps.cloud.outputs.builder }}
+
+      # Built from the tag's sources only (never from shared PR/main cache): `no-cache: true` on
+      # Build Cloud prevents reusing layers written by PR builds while populating the freshly built
+      # tag layers so the Push step below can attach SBOM/provenance and push without recompiling.
+      - name: Build (Docker Build Cloud)
+        id: build-cloud-amd64
+        if: steps.buildx-cloud.outcome == 'success'
+        continue-on-error: true
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
+          builder: ${{ steps.buildx-cloud.outputs.name }}
           context: .
+          platforms: linux/amd64
+          load: true
+          no-cache: true
+          tags: paprika:release
+          provenance: false
+          build-args: |
+            VERSION=${{ steps.tag.outputs.version }}
+            REVISION=${{ steps.tags.outputs.revision }}
+            CREATED=${{ steps.tags.outputs.created }}
+            SOURCE_DATE_EPOCH=${{ steps.tags.outputs.epoch }}
+
+      - name: Set up Buildx (GitHub runner fallback)
+        id: buildx-local
+        if: steps.build-cloud-amd64.outcome != 'success'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build (GitHub runner fallback)
+        if: steps.build-cloud-amd64.outcome != 'success'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          builder: ${{ steps.buildx-local.outputs.name }}
+          context: .
+          platforms: linux/amd64
           load: true
           tags: paprika:release
           provenance: false
@@ -194,9 +304,35 @@ jobs:
 
       # The same image for arm64 (PAP-A-200), loaded alone because the docker exporter takes one
       # platform at a time, then the same checks under QEMU.
-      - name: Build (arm64)
+      - name: Build (arm64, Docker Build Cloud)
+        id: build-cloud-arm64
+        if: steps.buildx-cloud.outcome == 'success' && steps.build-cloud-amd64.outcome == 'success'
+        continue-on-error: true
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
+          builder: ${{ steps.buildx-cloud.outputs.name }}
+          context: .
+          platforms: linux/arm64
+          load: true
+          no-cache: true
+          tags: paprika:release-arm64
+          provenance: false
+          build-args: |
+            VERSION=${{ steps.tag.outputs.version }}
+            REVISION=${{ steps.tags.outputs.revision }}
+            CREATED=${{ steps.tags.outputs.created }}
+            SOURCE_DATE_EPOCH=${{ steps.tags.outputs.epoch }}
+
+      - name: Set up Buildx for arm64 fallback
+        id: buildx-local-arm64
+        if: steps.build-cloud-arm64.outcome == 'failure' && steps.buildx-local.outcome != 'success'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build (arm64, GitHub runner fallback)
+        if: steps.build-cloud-arm64.outcome != 'success'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          builder: ${{ steps.buildx-local.outputs.name || steps.buildx-local-arm64.outputs.name }}
           context: .
           platforms: linux/arm64
           load: true
@@ -231,13 +367,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Log in to Docker Hub
-        if: steps.tag.outputs.push == 'true' && env.DOCKERHUB_IMAGE != ''
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
       - name: Refuse overwriting an existing release tag
         if: steps.tag.outputs.push == 'true' && github.event.inputs.allow_overwrite != 'true'
         env:
@@ -248,14 +377,16 @@ jobs:
             exit 1
           fi
 
-      # Same inputs as the build above, so every stage comes from the builder's local cache: what is
-      # pushed is the image that passed the smoke test, now with an SBOM and a provenance
-      # attestation attached.
-      - name: Push
-        if: steps.tag.outputs.push == 'true'
-        id: push
+      # Same inputs as the build above, so every stage comes from the builder's freshly populated
+      # cache: what is pushed is the image that passed the smoke test, now with an SBOM and a
+      # provenance attestation attached.
+      - name: Push (Docker Build Cloud)
+        if: steps.tag.outputs.push == 'true' && steps.buildx-cloud.outcome == 'success' && steps.build-cloud-amd64.outcome == 'success' && steps.build-cloud-arm64.outcome == 'success'
+        id: push-cloud
+        continue-on-error: true
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
+          builder: ${{ steps.buildx-cloud.outputs.name }}
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
@@ -267,6 +398,63 @@ jobs:
             REVISION=${{ steps.tags.outputs.revision }}
             CREATED=${{ steps.tags.outputs.created }}
             SOURCE_DATE_EPOCH=${{ steps.tags.outputs.epoch }}
+
+      - name: Set up Buildx for push fallback
+        id: buildx-local-push
+        if: steps.tag.outputs.push == 'true' && steps.push-cloud.outcome == 'failure' && steps.buildx-local.outcome != 'success' && steps.buildx-local-arm64.outcome != 'success'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Push (GitHub runner fallback)
+        if: steps.tag.outputs.push == 'true' && steps.push-cloud.outcome != 'success'
+        id: push-local
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          builder: ${{ steps.buildx-local.outputs.name || steps.buildx-local-arm64.outputs.name || steps.buildx-local-push.outputs.name }}
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.list }}
+          provenance: mode=max
+          sbom: true
+          build-args: |
+            VERSION=${{ steps.tag.outputs.version }}
+            REVISION=${{ steps.tags.outputs.revision }}
+            CREATED=${{ steps.tags.outputs.created }}
+            SOURCE_DATE_EPOCH=${{ steps.tags.outputs.epoch }}
+
+      - name: Record Docker builders and pushed digest
+        id: push
+        env:
+          CLOUD_ENABLED: ${{ steps.cloud.outputs.enabled }}
+          CLOUD_SETUP: ${{ steps.buildx-cloud.outcome }}
+          CLOUD_AMD64: ${{ steps.build-cloud-amd64.outcome }}
+          CLOUD_ARM64: ${{ steps.build-cloud-arm64.outcome }}
+          CLOUD_PUSH: ${{ steps.push-cloud.outcome }}
+          PUSH_ENABLED: ${{ steps.tag.outputs.push }}
+          DIGEST: ${{ steps.push-cloud.outputs.digest || steps.push-local.outputs.digest }}
+        run: |
+          amd64_builder="GitHub runner"
+          arm64_builder="GitHub runner"
+          push_builder="GitHub runner"
+          [ "$CLOUD_AMD64" = "success" ] && amd64_builder="Docker Build Cloud"
+          [ "$CLOUD_ARM64" = "success" ] && arm64_builder="Docker Build Cloud"
+          [ "$CLOUD_PUSH" = "success" ] && push_builder="Docker Build Cloud"
+          if [ "$CLOUD_ENABLED" = "true" ] && { [ "$CLOUD_AMD64" != "success" ] || [ "$CLOUD_ARM64" != "success" ] || { [ "$PUSH_ENABLED" = "true" ] && [ "$CLOUD_PUSH" != "success" ]; }; }; then
+            echo "::warning::Docker Build Cloud fell back to the GitHub runner (setup=$CLOUD_SETUP, amd64=$CLOUD_AMD64, arm64=$CLOUD_ARM64, push=$CLOUD_PUSH)"
+          fi
+          {
+            echo
+            echo "### Docker builders"
+            echo
+            echo "- \`linux/amd64\`: $amd64_builder"
+            echo "- \`linux/arm64\`: $arm64_builder"
+            if [ "$PUSH_ENABLED" = "true" ]; then
+              echo "- multi-arch push: $push_builder"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$DIGEST" ]; then
+            echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Check what was pushed
         if: steps.tag.outputs.push == 'true'

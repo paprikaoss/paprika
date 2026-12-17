@@ -1,6 +1,7 @@
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { api } from "../api";
+import type { InspectedFont } from "../fonts";
 import type { FontGlyphsData, GlyphDetailData, UserFontEntry } from "@/components/frontends/settings";
 
 export const userFontsKey = ["user-fonts"] as const;
@@ -26,6 +27,10 @@ export async function fetchUserFontGlyph(fontId: string, gid: number): Promise<G
 
 export function userFontDownloadUrl(id: string): string {
   return `/api/user-fonts/${encodeURIComponent(id)}/file`;
+}
+
+export async function fetchUserFontAsset(id: string): Promise<InspectedFont> {
+  return api<InspectedFont>(`/api/user-fonts/${encodeURIComponent(id)}/asset`);
 }
 
 export function useUserFontActions() {

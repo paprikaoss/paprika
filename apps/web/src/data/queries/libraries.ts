@@ -1,3 +1,4 @@
+import type { DesignSystem } from "@paprika/core";
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { api, jsonRequest } from "../api";
@@ -24,6 +25,8 @@ export type ServerLibrary = {
   /** A library from outside (PAP-A-168): read only, with where it came from. */
   readOnly?: boolean;
   origin?: { source: string; publisher: string; keyFingerprint: string };
+  /** Published design system of the loaded version (populated for `?workspaceId=`). */
+  designSystem?: DesignSystem | null;
 };
 
 export type ServerComponentChange = { key: string; name: string };

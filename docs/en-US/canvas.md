@@ -442,6 +442,7 @@ Opening it renders a generated overview of the same data `get_design_system` ret
 
 - Token cards grouped by collection, showing a swatch per theme mode, bars for length scales, and samples for fonts.
 - Previews of every component organized into the design system's groups, each with an **Open on the canvas** button that switches to its page, selects it, and centers it.
+- Design system fonts with live specimen previews, typographic role badges (e.g. `Display`, `Body`, `Mono`), embedded/web status, and linked `$font-*` tokens. Click **Add font** to attach a font from **Settings › Fonts** (**My library**), upload a font file directly, or register a web font family in one undoable step (optionally embedding it into `doc.fonts` and creating a `fontFamily` token). Both local and inherited library fonts surface at the top of the workspace **Font** picker (`Design system` group) with their role badges, and loading or updating a library automatically brings its embedded fonts into the workspace.
 - Design rules with live finding counts for every rule that runs a check.
 
 Local rules can be edited in place. Click **Edit** to change the rule text, check kind (none, `token-only`, `scale`, `font`, `prefer-component`), and check fields, then click **Save rule** to commit a single `set_design_system` op (undoable with one `Ctrl+Z`). Rules imported from a library are read-only and display the library's badge.

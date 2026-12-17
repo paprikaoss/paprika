@@ -952,7 +952,7 @@ function tokenAlive(doc: DocumentT, name: string): boolean {
 }
 
 function designSystemEmpty(ds: NonNullable<DocumentT["designSystem"]>): boolean {
-  return ds.pages === undefined && ds.groups === undefined && ds.rules === undefined;
+  return ds.pages === undefined && ds.groups === undefined && ds.rules === undefined && ds.fonts === undefined;
 }
 
 function clearTokenMeta(doc: DocumentT, name: string) {

@@ -351,9 +351,45 @@ func (s *Store) LoadLibrary(wsID, libID string, version int64, onConflict string
 	default:
 		return out, err
 	}
+	if !dryRun {
+		if fontOps := mergeLibraryFontsOps(head.Doc, snap, false); len(fontOps) > 0 {
+			if _, _, err := s.applyIn(wsID, fontOps, "user", "load library fonts", "", true); err != nil {
+				return out, err
+			}
+		}
+	}
 	out.OnConflict = s.loadConflictPolicy(wsID, libID)
 	out.Library, err = s.LibraryInfo(libID, wsID)
 	return out, err
+}
+
+func mergeLibraryFontsOps(ws, snap *core.Document, overwrite bool) []any {
+	sf := core.Fonts(snap)
+	if sf == nil || sf.Len() == 0 {
+		return nil
+	}
+	wf := core.Fonts(ws)
+	add := jsonv.NewObject()
+	for _, k := range sf.Keys() {
+		v, ok := sf.Get(k)
+		if !ok {
+			continue
+		}
+		if wf != nil && wf.Has(k) {
+			if !overwrite {
+				continue
+			}
+			cur, _ := wf.Get(k)
+			if jsonv.Stringify(cur, "") == jsonv.Stringify(v, "") {
+				continue
+			}
+		}
+		add.Set(k, jsonv.Clone(v))
+	}
+	if add.Len() == 0 {
+		return nil
+	}
+	return []any{jsonv.NewObject("op", "set_fonts", "fonts", add)}
 }
 
 func allTokenNames(doc *core.Document) []string {
@@ -1056,6 +1092,7 @@ func (s *Store) planLibraryUpdate(wsID, libID string, version int64, onConflict 
 		ops = append(ops, jsonv.NewObject("op", "update", "id", root.Str("id"), "props", jsonv.NewObject("libraryRef", ref)))
 		res.Removed = append(res.Removed, root.Str("id"))
 	}
+	ops = append(ops, mergeLibraryFontsOps(head.Doc, snap, true)...)
 	res.Ops = ops
 	return res, nil
 }

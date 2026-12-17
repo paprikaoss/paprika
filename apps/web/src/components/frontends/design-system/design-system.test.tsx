@@ -107,6 +107,60 @@ describe("DesignSystemPage", () => {
     setup({ readOnly: true });
     expect(screen.queryByRole("button", { name: /Edit rule/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "New rule" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add font" })).toBeNull();
+  });
+
+  it("renders fonts, adds a font from My library or Web font, and deletes a local font", async () => {
+    const onAddFont = vi.fn(async () => {});
+    const onDeleteFont = vi.fn(async () => {});
+    const onLoadUserFontAsset = vi.fn(async () => ({
+      key: "roboto-regular",
+      asset: { family: "Roboto", weight: 400, italic: false, format: "ttf" as const, src: "data:font/ttf;base64,AAAA" },
+      warnings: [],
+    }));
+    const localWithFont: DsSection = {
+      ...local,
+      fonts: [{ id: "display", family: "Newsreader", role: "Display", token: "font-display", provider: "google", embedded: false, editable: true }],
+    };
+    const inheritedWithFont: DsSection = {
+      ...inherited,
+      fonts: [{ id: "lib-body", family: "Brand Sans", role: "Body", provider: "workspace", embedded: true, editable: false }],
+    };
+
+    setup({
+      sections: [inheritedWithFont, localWithFont],
+      counts: { tokens: 3, components: 1, rules: 3, localRules: 2, fonts: 2 },
+      userFonts: [{ id: "uf1", family: "Roboto", weight: 400, italic: false, format: "ttf", fileName: "Roboto-Regular.ttf", bytes: 12000 }],
+      onAddFont,
+      onDeleteFont,
+      onLoadUserFontAsset,
+    });
+
+    expect(screen.getByText(/2 fonts/)).toBeTruthy();
+    const lib = screen.getByTestId("ds-inherited-lib");
+    expect(within(lib).getByText("Brand Sans")).toBeTruthy();
+    expect(within(lib).queryByRole("button", { name: /Remove font/ })).toBeNull();
+
+    const mine = screen.getByTestId("ds-local");
+    expect(within(mine).getByText("Newsreader")).toBeTruthy();
+    await userEvent.click(within(mine).getByRole("button", { name: "Remove font Newsreader" }));
+    expect(onDeleteFont).toHaveBeenCalledWith("display");
+
+    await userEvent.click(within(mine).getByRole("button", { name: "Add font" }));
+    const dialog = screen.getByTestId("ds-font-dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Display" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add to design system" }));
+    expect(onLoadUserFontAsset).toHaveBeenCalledWith("uf1");
+    expect(onAddFont).toHaveBeenCalledWith({
+      family: "Roboto",
+      role: "Display",
+      provider: "workspace",
+      createToken: true,
+      asset: {
+        key: "roboto-regular",
+        asset: { family: "Roboto", weight: 400, italic: false, format: "ttf", src: "data:font/ttf;base64,AAAA" },
+      },
+    });
   });
 
   it("scales component preview iframes to fit the preview box with their natural dimensions", () => {

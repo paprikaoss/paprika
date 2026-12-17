@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod native_gpu;
 mod updater;
 
 use std::io::{BufRead, BufReader, Write};
@@ -476,6 +477,14 @@ fn desktop_chrome_init_script() -> &'static str {
     }
 }
 
+fn desktop_native_gpu_init_script() -> &'static str {
+    if native_gpu::enabled() {
+        r#"window.__PAPRIKA_DESKTOP_NATIVE_GPU__=true;"#
+    } else {
+        ""
+    }
+}
+
 fn show_error(app: &tauri::AppHandle, message: &str) {
     if let Some(window) = app.get_webview_window("main") {
         let js = format!(
@@ -548,6 +557,92 @@ fn desktop_quit(app: tauri::AppHandle) {
     app.exit(0);
 }
 
+#[tauri::command]
+async fn desktop_gpu_info(
+    window: tauri::WebviewWindow,
+    launch: tauri::State<'_, LaunchState>,
+    gpu: tauri::State<'_, native_gpu::DesktopGpuState>,
+) -> Result<native_gpu::DesktopGpuInfo, String> {
+    native_gpu::check_origin(&window, &launch.allowed_origin)?;
+    Ok(native_gpu::info(&gpu).await)
+}
+
+#[tauri::command]
+async fn desktop_gpu_set_scene(
+    window: tauri::WebviewWindow,
+    launch: tauri::State<'_, LaunchState>,
+    gpu: tauri::State<'_, native_gpu::DesktopGpuState>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<bool, String> {
+    native_gpu::check_origin(&window, &launch.allowed_origin)?;
+    native_gpu::set_scene(&gpu, request).await
+}
+
+#[tauri::command]
+async fn desktop_gpu_render_view(
+    window: tauri::WebviewWindow,
+    launch: tauri::State<'_, LaunchState>,
+    gpu: tauri::State<'_, native_gpu::DesktopGpuState>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    native_gpu::check_origin(&window, &launch.allowed_origin)?;
+    native_gpu::render_view(&gpu, request).await
+}
+
+#[tauri::command]
+async fn desktop_gpu_add_image(
+    window: tauri::WebviewWindow,
+    launch: tauri::State<'_, LaunchState>,
+    gpu: tauri::State<'_, native_gpu::DesktopGpuState>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    native_gpu::check_origin(&window, &launch.allowed_origin)?;
+    native_gpu::add_image(&gpu, request).await
+}
+
+#[tauri::command]
+async fn desktop_gpu_remove_image(
+    window: tauri::WebviewWindow,
+    launch: tauri::State<'_, LaunchState>,
+    gpu: tauri::State<'_, native_gpu::DesktopGpuState>,
+    id: u32,
+) -> Result<(), String> {
+    native_gpu::check_origin(&window, &launch.allowed_origin)?;
+    native_gpu::remove_image(&gpu, id).await
+}
+
+#[tauri::command]
+async fn desktop_gpu_add_font(
+    window: tauri::WebviewWindow,
+    launch: tauri::State<'_, LaunchState>,
+    gpu: tauri::State<'_, native_gpu::DesktopGpuState>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    native_gpu::check_origin(&window, &launch.allowed_origin)?;
+    native_gpu::add_font(&gpu, request).await
+}
+
+#[tauri::command]
+fn desktop_gpu_timings(
+    window: tauri::WebviewWindow,
+    launch: tauri::State<'_, LaunchState>,
+    gpu: tauri::State<'_, native_gpu::DesktopGpuState>,
+) -> Result<native_gpu::DesktopGpuTimings, String> {
+    native_gpu::check_origin(&window, &launch.allowed_origin)?;
+    Ok(native_gpu::timings(&gpu))
+}
+
+#[tauri::command]
+fn desktop_gpu_reset(
+    window: tauri::WebviewWindow,
+    launch: tauri::State<'_, LaunchState>,
+    gpu: tauri::State<'_, native_gpu::DesktopGpuState>,
+) -> Result<(), String> {
+    native_gpu::check_origin(&window, &launch.allowed_origin)?;
+    native_gpu::reset(&gpu);
+    Ok(())
+}
+
 #[cfg(target_os = "macos")]
 fn build_menu<R: tauri::Runtime>(app: &tauri::App<R>) -> tauri::Result<tauri::menu::Menu<R>> {
     let about = MenuItemBuilder::with_id("menu-about", "About Paprika").build(app)?;
@@ -608,10 +703,19 @@ fn main() {
     let launched_at = Instant::now();
     let app = tauri::Builder::default()
         .manage(Server(Mutex::new(None)))
+        .manage(native_gpu::DesktopGpuState::new())
         .invoke_handler(tauri::generate_handler![
             desktop_open_data_folder,
             desktop_retry_start,
-            desktop_quit
+            desktop_quit,
+            desktop_gpu_info,
+            desktop_gpu_set_scene,
+            desktop_gpu_render_view,
+            desktop_gpu_add_image,
+            desktop_gpu_remove_image,
+            desktop_gpu_add_font,
+            desktop_gpu_timings,
+            desktop_gpu_reset
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
@@ -646,6 +750,7 @@ fn main() {
                 .ok_or("missing main window config")?;
             let builder = WebviewWindowBuilder::from_config(app, &win_cfg)?
                 .initialization_script(desktop_chrome_init_script())
+                .initialization_script(desktop_native_gpu_init_script())
                 .on_navigation(move |url| {
                     let allowed = nav_origin.lock().unwrap().clone();
                     if is_allowed_navigation(url, &allowed) {
@@ -690,6 +795,7 @@ fn main() {
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
             let stop_started = Instant::now();
+            handle.state::<native_gpu::DesktopGpuState>().shutdown();
             if let Some((child, stdin)) = handle.state::<Server>().0.lock().unwrap().take() {
                 stop_server(child, &stdin);
                 log_timing("shutdown_ms", stop_started.elapsed().as_millis());

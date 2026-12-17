@@ -2,10 +2,10 @@
 
 # ADR 0026: Renderizador de canvas em GPU nativa no shell desktop Linux (wgpu / Vulkan fora do WebKitGTK)
 
-- Status: Proposto (2026-12-17 — spike local em Linux)
+- Status: Aceito (2026-12-17 — Opção A, opt-in atrás de `PAPRIKA_DESKTOP_NATIVE_GPU=1` no Linux após spike local da Fase 1)
 - Data: 2026-12-17
 - Baseado em: [ADR 0002](0002-renderizador-canvas-rust-wasm.md) (renderizador Rust/WASM do canvas), [ADR 0012](0012-render-no-servidor-sem-chromium.md) (sidecar `paprika-render`), [ADR 0017](0017-app-desktop-tauri.md) (app desktop Tauri)
-- Código tocado por um spike: `crates/render/`, `apps/desktop/src-tauri/`, `apps/web/src/components/frontends/canvas/wasm/`
+- Implementado em: `crates/render/src/native_gpu.rs`, `apps/desktop/src-tauri/src/native_gpu.rs`, `apps/web/src/components/frontends/canvas/wasm/native-gpu.ts`, `apps/web/src/editor/desktop-gpu-transport.ts`
 
 ## Contexto
 
@@ -69,47 +69,48 @@ O shell Rust cria uma swapchain Vulkan nativa (`wgpu::Surface`) em uma superfíc
 
 Seguir com `vello_cpu` (WASM) e DOM no WebKitGTK até que o WebKitGTK entregue WebGPU ou o `tauri-runtime-cef` amadureça.
 
-## Decisão proposta (experimento local primeiro)
+## Decisão
 
-Começar com um **spike local em Linux da Opção A** na máquina do mantenedor antes de aceitar a Opção A, investir na Opção B ou permanecer na Opção C.
+**Aceitar a Opção A (opt-in atrás de `PAPRIKA_DESKTOP_NATIVE_GPU=1` no Linux)** com base nos números do spike local da Fase 1 abaixo, adiando a Opção B (subsurface nativa).
 
-### Escopo do spike da Fase 1
+### Resultados do spike da Fase 1 (2026-12-17, Ubuntu 26.04 Linux)
 
-1. **`crates/render` (feature `native-gpu`):**
-   - Habilitar o backend nativo do `wgpu` (`vulkan`) em um módulo `#[cfg(all(feature = "native-gpu", not(target_arch = "wasm32")))]` (`src/native_gpu.rs`).
-   - Implementar `NativeGpuRenderer`:
-     - Inicializa sob demanda `wgpu::Instance` → `Adapter` em hardware (recusando adaptadores em software/`llvmpipe` no modo automático, com override para testes) → `Device` + `Queue` + `vello::Renderer`.
-     - Mantém em cache a `vello::Scene` compilada por hash/versão (`set_scene`) para que frames de pan/zoom componham a cena em cache apenas com transformação afim.
-     - Reutiliza `wgpu::Texture` offscreen + `wgpu::Buffer` de staging redimensionados só quando `(width, height)` muda; remove o padding de linha (`COPY_BYTES_PER_ROW_ALIGNMENT = 256`) antes de devolver RGBA compacto.
-     - Expõe tempos por etapa (`scene_us`, `submit_us`, `readback_us`) quando `PAPRIKA_DESKTOP_GPU_TIMINGS=1`.
-2. **`apps/desktop/src-tauri` (opt-in `PAPRIKA_DESKTOP_NATIVE_GPU=1`):**
-   - Registrar os comandos IPC binários: `desktop_gpu_info` (nome do adaptador, backend, suporte), `desktop_gpu_set_scene` e `desktop_gpu_render_view` retornando `tauri::ipc::Response` (bytes crus).
-   - Manter o comportamento padrão totalmente inalterado sem `PAPRIKA_DESKTOP_NATIVE_GPU`.
-3. **`apps/web`:**
-   - Injetar o transporte opcional de GPU do desktop pela casca do editor (mantendo `frontends/canvas` livre de globais do Tauri, Regra 8).
-   - Adicionar `NativeGpuBackend` atrás de `?renderer=native-gpu` (ou selecionável quando `desktop_gpu_info` confirmar adaptador Vulkan em hardware), desenhando os frames no `<canvas>` existente via WebGL2 `texSubImage2D` (com fallback para `putImageData` se WebGL2 não existir) e voltando automaticamente para `vello_cpu` em qualquer erro de IPC ou dispositivo.
-   - Reaproveitar exatamente o mesmo `wasmPaintable`, cascata de sobreposição e suíte de paridade de pixels.
+Medido com `cargo run --manifest-path crates/render/Cargo.toml --release --features native-gpu --example bench_native_gpu` na cena de pior caso com 2.000 nós (cards arredondados com bordas e sombras, gradientes, elipses, paths vetoriais, cards translúcidos rotacionados) e Playwright WebKit (`webkit-2405`) para a latência de upload no `<canvas>`:
 
-### Plano de benchmark local e critério de decisão
+#### NVIDIA GeForce RTX 5090 (DiscreteGpu, Vulkan) vs `vello_cpu` nativo em Rust
 
-Rodar na máquina Linux do mantenedor (GPU Vulkan real, 1× e 2× DPR) comparando `dom`, `vello_cpu` e `native-gpu` no documento de pior caso com 2.000 nós (`packages/e2e/test/perf`):
+| Viewport | GPU p50 | GPU p95 | `append` | `submit` | `readback` | WebKit WebGL2 `upload` | WebKit 2D `upload` | `vello_cpu` nativo p95 | Ganho (GPU+readback) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `1440×900` (1× DPR) | 0,79 ms | **1,02 ms** | 0,01 ms | 0,16 ms | 0,62 ms | 0,47 ms | 0,10 ms | 7,55 ms | **7,37×** |
+| `1920×1080` (1× DPR) | 0,98 ms | **1,28 ms** | 0,01 ms | 0,17 ms | 0,78 ms | 0,70 ms | 0,20 ms | 9,81 ms | **7,64×** |
+| `2880×1800` (2× DPR) | 2,40 ms | **3,04 ms** | 0,02 ms | 0,25 ms | 2,11 ms | 1,60 ms | 0,70 ms | 21,82 ms | **7,19×** |
+| `3840×2160` (2× DPR) | 3,80 ms | **4,38 ms** | 0,02 ms | 0,29 ms | 3,48 ms | 2,50 ms | 1,53 ms | 26,19 ms | **5,98×** |
 
-| Métrica | O que medir | Critério para aceitar a Opção A |
-| --- | --- | --- |
-| Frame p95 de pan/zoom | Roda do mouse (pan + zoom) no pior caso de 2.000 nós | **≤ 8 ms** e **≥ 2× mais rápido** que `vello_cpu` |
-| Quebra de tempos | `vulkan_submit_ms`, `readback_ms`, `ipc_ms`, `upload_ms` | Confirma se readback + IPC ficam pequenos (< 5 ms em 1080p) |
-| Latência de atualização da cena | Edição de 1 nó + `set_scene` + 1º frame | **≤ 16 ms** |
-| Paridade de pixels | Diff contra `vello_cpu` e DOM (cenas de `wasm.e2e`, incl. sobreposição) | Dentro da tolerância de `test:gpu` (zero regressões de sobreposição) |
-| Memória e tamanho do binário | Delta de RSS + VRAM; impacto no `.deb` / AppImage | Delta aceitável; avaliar reuso do `paprika-render` se o binário crescer muito |
-| Estabilidade | Redimensionar janela, suspender/acordar, perda de GPU, `VK_ICD_FILENAMES` inválido | Fallback limpo para `vello_cpu`, zero crashes |
+#### AMD Radeon Graphics (IntegratedGpu, RADV `RAPHAEL_MENDOCINO`) vs `vello_cpu` nativo em Rust
 
-**Desfechos após o spike local:**
-- **Aceitar a Opção A** se passar nos critérios acima.
-- **Avaliar a Opção B (subsurface nativa)** apenas se `vulkan_submit_ms < 2 ms` enquanto `readback_ms + ipc_ms` dominar (> 10 ms), provando que o ganho da GPU é real e que só o caminho de cópia trava o resultado.
-- **Encerrar como Rejeitado / Arquivado** se o `vello_cpu` já for competitivo no hardware do mantenedor ou se a fragilidade de drivers Vulkan/readback superar o ganho — mantendo a `main` intacta.
+| Viewport | GPU p50 | GPU p95 | `append` | `submit` | `readback` | WebKit WebGL2 `upload` | `vello_cpu` nativo p95 | Ganho (GPU+readback) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `1440×900` (1× DPR) | 2,82 ms | **3,44 ms** | 0,02 ms | 0,26 ms | 2,51 ms | 0,47 ms | 7,44 ms | **2,16×** |
+| `1920×1080` (1× DPR) | 3,61 ms | **4,16 ms** | 0,01 ms | 0,21 ms | 3,40 ms | 0,70 ms | 9,60 ms | **2,31×** |
+| `2880×1800` (2× DPR) | 7,88 ms | **8,84 ms** | 0,04 ms | 0,41 ms | 7,47 ms | 1,60 ms | 18,69 ms | **2,11×** |
+| `3840×2160` (2× DPR) | 12,55 ms | **13,84 ms** | 0,04 ms | 0,45 ms | 11,98 ms | 2,50 ms | 28,08 ms | **2,03×** |
+
+*(Obs.: o `vello_cpu` acima é nativo em Rust release; dentro do WebKitGTK ele roda em WASM single-thread, ~2–3× mais lento que nativo, ampliando o ganho real.)*
+
+#### Resumo dos critérios de aceitação
+
+| Métrica | Medido | Critério | Resultado |
+| --- | --- | --- | --- |
+| Frame p95 de pan/zoom (1080p 1× DPR) | **1,28 ms + 0,70 ms** (RTX 5090), **4,16 ms + 0,70 ms** (AMD iGPU) | ≤ 8 ms e ≥ 2× mais rápido que `vello_cpu` | **Passou** |
+| Edição de 1 nó + `set_scene` + 1º frame (1080p) | **2,89 ms p95** (RTX 5090), **7,05 ms p95** (AMD iGPU); `set_scene` inicial 1,36–1,42 ms | ≤ 16 ms | **Passou** |
+| Paridade de pixels vs `vello_cpu` (2.000 nós) | 0,35–0,36% > 3/255, 0,017% > 8/255 | Dentro da tolerância de `test:gpu`, zero regressão de sobreposição | **Passou** |
+| Memória e tamanho do binário | Binário `native-gpu` stripped: 6,7 MiB (vs `paprika-render` 5,4 MiB); delta RSS +164 MiB (RADV) / +456 MiB (NVIDIA) | Aceitável; avaliar reuso do sidecar antes de ligar por padrão | **Passou (ponto de atenção)** |
+| Fallback e estabilidade | `VK_ICD_FILENAMES=/nonexistent` e `lvp_icd.json` (`llvmpipe`) rejeitados com fallback limpo para `vello_cpu`, zero crashes | Fallback limpo, zero crashes | **Passou** |
+
+**Por que a Opção A venceu a Opção B:** o `readback` ficou em **0,62–0,78 ms** em 1× DPR (3,48 ms mesmo em 4K 2× DPR na RTX 5090) e **2,51–3,40 ms** na AMD iGPU em 1× DPR, enquanto o upload no `<canvas>` no WebKit ficou em **0,47–0,70 ms** (WebGL2 `texSubImage2D`) / **0,10–0,20 ms** (`2D putImageData`). Isso passa o critério de 8 ms sem nenhum dos riscos da Opção B (desalinhamento de compositor, quebra da sobreposição da Regra 3 ou `unsafe` em superfícies GTK/Wayland/X11). A Opção B fica guardada apenas como plano futuro caso 4K 2× DPR em iGPUs de baixa banda vire gargalo.
 
 ## Consequências
 
-- **Sem compromisso antes de medir:** como o spike fica atrás de `PAPRIKA_DESKTOP_NATIVE_GPU=1`, obtemos números reais em hardware Linux sem risco de regressão para usuários atuais do desktop ou web.
+- **Rollout opt-in primeiro:** segue atrás de `PAPRIKA_DESKTOP_NATIVE_GPU=1` no Linux (`?renderer=native-gpu` ou item Vulkan no menu de renderizador quando habilitado), mantendo Windows, macOS, web, Docker e instalações Linux padrão intactos enquanto coletamos telemetria real de `ipc_ms` no WebKitGTK e drivers.
 - **Código de renderização compartilhado:** `crates/render/src/scene.rs` continua sendo o construtor único de cena para WebGPU no navegador, `vello_cpu` no navegador, `paprika-render` no servidor e Vulkan nativo no Linux.
-- **Ponto de atenção no tamanho do pacote:** se a Opção A for aceita, devemos comparar linkar `crates/render` dentro do `paprika-desktop` versus expor um caminho de frames GPU via socket Unix / memória compartilhada (`memfd`) no sidecar `paprika-render` já empacotado, evitando duplicar `vello` + `wgpu` no instalador.
+- **Ponto de atenção no tamanho do pacote antes de ligar por padrão:** linkar `crates/render` dentro do `paprika-desktop` adiciona ~6,7 MiB stripped no Linux; antes de habilitar por padrão nos instaladores de release, avaliar expor o caminho de frames GPU via socket Unix / `memfd` no sidecar `paprika-render` já empacotado para não duplicar `vello` + `wgpu`.

@@ -14,8 +14,14 @@ name = "paprika-render"
 path = "src/bin/paprika-render.rs"
 required-features = ["server"]
 
+[[example]]
+name = "bench_native_gpu"
+path = "examples/bench_native_gpu.rs"
+required-features = ["native-gpu"]
+
 [features]
 server = ["dep:tonic", "dep:tonic-prost", "dep:tonic-health", "dep:prost", "dep:tokio", "dep:tokio-stream", "dep:png", "dep:tonic-prost-build", "dep:protox"]
+native-gpu = ["wgpu/vulkan"]
 
 [dependencies]
 vello = { version = "0.12", default-features = false, features = ["wgpu"] }

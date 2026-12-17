@@ -3,14 +3,14 @@ import type { ConnectorEnd, Document, Layout, Op } from "@paprika/core";
 import type { ComponentType } from "react";
 import type { CanvasCollabFeed } from "./collab";
 import type { CanvasRuntime } from "./runtime";
-import type { CanvasRendererStatus, WasmLoader } from "./wasm/types";
+import type { CanvasRendererStatus, WasmLoader, WasmMode } from "./wasm/types";
 
 export type { CanvasRuntime, CanvasRendererStatus, WasmLoader };
 
 /** The tools of the editor (the same names as the toolbar); the canvas reads the one in use and a gesture decides what it does. */
 export type CanvasTool = "select" | "frame" | "rect" | "ellipse" | "text" | "pen" | "shape" | "diamond" | "triangle" | "cylinder" | "parallelogram" | "cloud" | "note" | "connector" | "pin";
 
-export type CanvasRenderer = "dom" | "cpu" | "gpu";
+export type CanvasRenderer = "dom" | "cpu" | "gpu" | "native-gpu";
 
 export const pixelTools = ["pencil", "eraser", "bucket", "eyedropper", "line", "rect"] as const;
 export type PixelTool = (typeof pixelTools)[number];
@@ -165,7 +165,7 @@ export type CanvasProps = {
   /** Where the WASM renderer stands (loading, the backend that draws, an error); called when it changes. */
   onRendererStatus?: (status: CanvasRendererStatus) => void;
   /** The WASM renderer failed and the DOM paints again (the message is the cause). The owner tells the person and may take the choice back to DOM. */
-  onRendererError?: (message: string, mode: "cpu" | "gpu") => void;
+  onRendererError?: (message: string, mode: WasmMode) => void;
   className?: string;
 };
 

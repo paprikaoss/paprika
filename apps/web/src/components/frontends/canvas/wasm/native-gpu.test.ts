@@ -1,0 +1,265 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createNativeGpuRenderer,
+  encodeFontPacket,
+  encodeImagePacket,
+  encodeRenderViewPacket,
+  encodeScenePacket,
+  type DesktopGpuInfo,
+  type DesktopGpuTransport,
+  type NativeGpuStats,
+} from "./native-gpu";
+
+const readyInfo: DesktopGpuInfo = {
+  enabled: true,
+  supported: true,
+  adapterName: "NVIDIA GeForce RTX 5090",
+  backend: "Vulkan",
+  deviceType: "DiscreteGpu",
+  driver: "NVIDIA",
+  reason: "",
+};
+
+function makeFake2dCanvas(width = 4, height = 2) {
+  const putImageData = vi.fn();
+  const canvas = {
+    width,
+    height,
+    getContext: vi.fn((kind: string) => {
+      if (kind === "2d") return { putImageData };
+      return null;
+    }),
+  } as unknown as HTMLCanvasElement & { __paprikaNativeGpuStats?: NativeGpuStats };
+  return { canvas, putImageData };
+}
+
+function makeFakeWebGl2Canvas(width = 4, height = 2) {
+  const texImage2D = vi.fn();
+  const texSubImage2D = vi.fn();
+  const drawArrays = vi.fn();
+  const deleteTexture = vi.fn();
+  const deleteProgram = vi.fn();
+  const gl = {
+    VERTEX_SHADER: 1,
+    FRAGMENT_SHADER: 2,
+    COMPILE_STATUS: 3,
+    LINK_STATUS: 4,
+    TEXTURE_2D: 5,
+    TEXTURE_MIN_FILTER: 6,
+    TEXTURE_MAG_FILTER: 7,
+    TEXTURE_WRAP_S: 8,
+    TEXTURE_WRAP_T: 9,
+    NEAREST: 10,
+    CLAMP_TO_EDGE: 11,
+    UNPACK_ALIGNMENT: 12,
+    BLEND: 13,
+    DEPTH_TEST: 14,
+    SCISSOR_TEST: 15,
+    RGBA8: 16,
+    RGBA: 17,
+    UNSIGNED_BYTE: 18,
+    TRIANGLES: 19,
+    createShader: vi.fn(() => ({})),
+    shaderSource: vi.fn(),
+    compileShader: vi.fn(),
+    getShaderParameter: vi.fn(() => true),
+    deleteShader: vi.fn(),
+    createProgram: vi.fn(() => ({})),
+    attachShader: vi.fn(),
+    linkProgram: vi.fn(),
+    getProgramParameter: vi.fn(() => true),
+    deleteProgram,
+    createTexture: vi.fn(() => ({})),
+    bindTexture: vi.fn(),
+    texParameteri: vi.fn(),
+    pixelStorei: vi.fn(),
+    useProgram: vi.fn(),
+    getUniformLocation: vi.fn(() => ({})),
+    uniform1i: vi.fn(),
+    disable: vi.fn(),
+    isContextLost: vi.fn(() => false),
+    viewport: vi.fn(),
+    texImage2D,
+    texSubImage2D,
+    drawArrays,
+    deleteTexture,
+  };
+  const canvas = {
+    width,
+    height,
+    getContext: vi.fn((kind: string) => (kind === "webgl2" ? gl : null)),
+  } as unknown as HTMLCanvasElement & { __paprikaNativeGpuStats?: NativeGpuStats };
+  return { canvas, gl, texImage2D, texSubImage2D, drawArrays, deleteTexture, deleteProgram };
+}
+
+describe("native GPU binary packet encoders", () => {
+  it("encodes scene, image, font and renderView packets in little-endian layout matching Rust", () => {
+    const data = new Float32Array([1.5, -2.25]);
+    const images = new Uint32Array([7, 9]);
+    const scenePkt = encodeScenePacket(data, "M0 0", "t", "g", images);
+    const dv = new DataView(scenePkt.buffer);
+    expect(dv.getUint32(0, true)).toBe(2);
+    expect(dv.getFloat32(4, true)).toBeCloseTo(1.5);
+    expect(dv.getFloat32(8, true)).toBeCloseTo(-2.25);
+    expect(dv.getUint32(12, true)).toBe(4); // "M0 0"
+    expect(dv.getUint32(scenePkt.byteLength - 12, true)).toBe(2);
+    expect(dv.getUint32(scenePkt.byteLength - 8, true)).toBe(7);
+    expect(dv.getUint32(scenePkt.byteLength - 4, true)).toBe(9);
+
+    const imgPkt = encodeImagePacket(3, 2, 1, new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]));
+    const imgDv = new DataView(imgPkt.buffer);
+    expect(imgDv.getUint32(0, true)).toBe(3);
+    expect(imgDv.getUint32(4, true)).toBe(2);
+    expect(imgDv.getUint32(8, true)).toBe(1);
+    expect(imgPkt.byteLength).toBe(20);
+
+    const fontPkt = encodeFontPacket(600, new Uint8Array([9, 8, 7]));
+    expect(new DataView(fontPkt.buffer).getUint32(0, true)).toBe(600);
+    expect(fontPkt.byteLength).toBe(7);
+
+    const viewPkt = encodeRenderViewPacket(12.5, -4, 2, 320, 200, [0.1, 0.2, 0.3, 0.4]);
+    expect(viewPkt.byteLength).toBe(48);
+    const vdv = new DataView(viewPkt.buffer);
+    expect(vdv.getFloat64(0, true)).toBe(12.5);
+    expect(vdv.getFloat64(8, true)).toBe(-4);
+    expect(vdv.getFloat64(16, true)).toBe(2);
+    expect(vdv.getUint32(24, true)).toBe(320);
+    expect(vdv.getUint32(28, true)).toBe(200);
+    expect(vdv.getFloat32(44, true)).toBeCloseTo(0.4);
+  });
+});
+
+describe("createNativeGpuRenderer", () => {
+  it("uses WebGL2 texImage2D on first frame and texSubImage2D on subsequent same-size frames", async () => {
+    const { canvas, texImage2D, texSubImage2D, drawArrays, deleteTexture, deleteProgram } = makeFakeWebGl2Canvas(4, 2);
+    const order: string[] = [];
+    const transport: DesktopGpuTransport = {
+      info: vi.fn(async () => readyInfo),
+      setScene: vi.fn(async () => {
+        order.push("scene");
+        return true;
+      }),
+      renderView: vi.fn(async () => {
+        order.push("render");
+        return new Uint8Array(4 * 2 * 4).buffer;
+      }),
+      addImage: vi.fn(async () => {
+        order.push("image");
+      }),
+      removeImage: vi.fn(async () => {
+        order.push("remove");
+      }),
+      addFont: vi.fn(async () => {
+        order.push("font");
+      }),
+    };
+
+    const r = await createNativeGpuRenderer(canvas, transport);
+    expect(r.backend).toBe("native-gpu");
+    expect(r.adapterInfo).toContain("NVIDIA GeForce RTX 5090");
+    expect(r.adapterInfo).toContain("webgl2");
+
+    r.addFont(400, new Uint8Array([1, 2, 3]));
+    r.addImage(1, 1, 1, new Uint8Array([255, 0, 0, 255]));
+    r.setScene(new Float32Array(0), "", "", "", new Uint32Array([1]));
+    r.render(0, 0, 1);
+    await r.finish();
+
+    expect(order).toEqual(["font", "image", "scene", "render"]);
+    expect(texImage2D).toHaveBeenCalledTimes(1);
+    expect(texSubImage2D).toHaveBeenCalledTimes(0);
+    expect(drawArrays).toHaveBeenCalledTimes(1);
+
+    // Pan/zoom frame reuses cached scene (no extra setScene call) and uses texSubImage2D.
+    r.render(10, 20, 1.5);
+    await r.finish();
+    expect(transport.setScene).toHaveBeenCalledTimes(1);
+    expect(texImage2D).toHaveBeenCalledTimes(1);
+    expect(texSubImage2D).toHaveBeenCalledTimes(1);
+    expect(canvas.__paprikaNativeGpuStats?.frames).toBe(2);
+    expect(canvas.__paprikaNativeGpuStats?.blitter).toBe("webgl2");
+
+    r.free();
+    expect(deleteTexture).toHaveBeenCalledTimes(1);
+    expect(deleteProgram).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to 2D putImageData when WebGL2 is unavailable", async () => {
+    const { canvas, putImageData } = makeFake2dCanvas(2, 2);
+    const OrigImageData = globalThis.ImageData;
+    globalThis.ImageData = class {
+      data: Uint8ClampedArray;
+      width: number;
+      height: number;
+      constructor(data: Uint8ClampedArray, w: number, h: number) {
+        this.data = data;
+        this.width = w;
+        this.height = h;
+      }
+    } as unknown as typeof ImageData;
+    try {
+      const transport: DesktopGpuTransport = {
+        info: vi.fn(async () => readyInfo),
+        setScene: vi.fn(async () => true),
+        renderView: vi.fn(async () => new Uint8Array(2 * 2 * 4).buffer),
+        addImage: vi.fn(async () => {}),
+        removeImage: vi.fn(async () => {}),
+        addFont: vi.fn(async () => {}),
+      };
+      const r = await createNativeGpuRenderer(canvas, transport);
+      expect(r.adapterInfo).toContain("2d");
+      r.render(0, 0, 1);
+      await r.finish();
+      expect(putImageData).toHaveBeenCalledTimes(1);
+      r.free();
+    } finally {
+      globalThis.ImageData = OrigImageData;
+    }
+  });
+
+  it("coalesces rapid pan/zoom frames and surfaces IPC errors via finish() and deviceError", async () => {
+    const { canvas } = makeFakeWebGl2Canvas(2, 2);
+    let resolveFirst!: (buf: ArrayBuffer) => void;
+    let calls = 0;
+    const transport: DesktopGpuTransport = {
+      info: vi.fn(async () => readyInfo),
+      setScene: vi.fn(async () => true),
+      renderView: vi.fn(() => {
+        calls += 1;
+        if (calls === 1) {
+          return new Promise<ArrayBuffer>((res) => {
+            resolveFirst = res;
+          });
+        }
+        return Promise.reject(new Error("Vulkan device lost"));
+      }),
+      addImage: vi.fn(async () => {}),
+      removeImage: vi.fn(async () => {}),
+      addFont: vi.fn(async () => {}),
+    };
+
+    const r = await createNativeGpuRenderer(canvas, transport);
+    r.render(1, 0, 1);
+    r.render(2, 0, 1);
+    r.render(3, 0, 1); // overwrites (2, 0, 1) while (1, 0, 1) is in flight
+    resolveFirst(new Uint8Array(2 * 2 * 4).buffer);
+    await expect(r.finish()).rejects.toThrow("Vulkan device lost");
+    expect(calls).toBe(2);
+    expect(r.deviceError).toContain("Vulkan device lost");
+    expect(() => r.render(4, 0, 1)).toThrow("Vulkan device lost");
+    r.free();
+  });
+
+  it("rejects initialization cleanly when Vulkan adapter is unsupported", async () => {
+    const { canvas } = makeFakeWebGl2Canvas(2, 2);
+    const transport: DesktopGpuTransport = {
+      info: vi.fn(async () => ({ ...readyInfo, supported: false, reason: "software Vulkan adapter (llvmpipe) rejected" })),
+      setScene: vi.fn(async () => true),
+      renderView: vi.fn(async () => new ArrayBuffer(0)),
+      addImage: vi.fn(async () => {}),
+      removeImage: vi.fn(async () => {}),
+      addFont: vi.fn(async () => {}),
+    };
+    await expect(createNativeGpuRenderer(canvas, transport)).rejects.toThrow("llvmpipe");
+  });
+});

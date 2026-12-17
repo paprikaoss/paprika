@@ -71,12 +71,12 @@ export const fakeWasm = {
         fakeWasm.modes.push(mode);
         if (fakeWasm.hold) await new Promise<void>((resolve) => (fakeWasm.releaseHeld = resolve));
         if (fakeWasm.failCreate) throw new Error(fakeWasm.failCreate);
-        if (mode === "gpu" && fakeWasm.failGpu) throw new Error(fakeWasm.failGpu);
-        const backend = mode === "gpu" ? "webgpu" : "cpu";
+        if ((mode === "gpu" || mode === "native-gpu") && fakeWasm.failGpu) throw new Error(fakeWasm.failGpu);
+        const backend = mode === "gpu" ? "webgpu" : mode === "native-gpu" ? "native-gpu" : "cpu";
         const renderer: FakeRenderer = {
           canvas,
           backend,
-          adapterInfo: backend === "webgpu" ? "fake adapter" : "no adapter",
+          adapterInfo: backend === "webgpu" ? "fake adapter" : backend === "native-gpu" ? "fake Vulkan adapter" : "no adapter",
           fallbackReason: backend === "cpu" ? "forced by mode=cpu" : "",
           get deviceError() {
             return fakeWasm.deviceError;

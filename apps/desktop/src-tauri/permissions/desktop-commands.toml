@@ -1,8 +1,16 @@
 [[permission]]
 identifier = "allow-desktop-commands"
-description = "Allows Paprika desktop shell commands (open data folder, retry start, quit)."
+description = "Allows Paprika desktop shell commands (open data folder, retry start, quit, and opt-in Linux native GPU IPC)."
 commands.allow = [
   "desktop_open_data_folder",
   "desktop_retry_start",
   "desktop_quit",
+  "desktop_gpu_info",
+  "desktop_gpu_set_scene",
+  "desktop_gpu_render_view",
+  "desktop_gpu_add_image",
+  "desktop_gpu_remove_image",
+  "desktop_gpu_add_font",
+  "desktop_gpu_timings",
+  "desktop_gpu_reset",
 ]

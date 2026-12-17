@@ -201,16 +201,13 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
     [backupActions, versionInfo?.version],
   );
   useEffect(() => {
-    const onDesktopAction = (event: Event) => {
-      const action = (event as CustomEvent<{ action?: string }>).detail?.action;
-      if (action === "about") setVersionDialog("about");
-      else if (action === "updates") {
-        setVersionDialog(versionInfo?.updateAvailable && versionInfo.latest ? "update" : "about");
-      } else if (action === "connect-agent") setVersionDialog("connectAgent");
+    const onSkipped = (event: Event) => {
+      const version = (event as CustomEvent<{ version?: string }>).detail?.version;
+      if (typeof version === "string") setSkipped(version);
     };
-    window.addEventListener("paprika:desktop-action", onDesktopAction);
-    return () => window.removeEventListener("paprika:desktop-action", onDesktopAction);
-  }, [versionInfo?.latest, versionInfo?.updateAvailable]);
+    window.addEventListener("paprika:update-skipped", onSkipped);
+    return () => window.removeEventListener("paprika:update-skipped", onSkipped);
+  }, [setSkipped]);
   const mcpUrl = useMemo(() => mcpEndpoint(), []);
   const language = i18n.resolvedLanguage ?? "en";
   const auth = useAuthState();

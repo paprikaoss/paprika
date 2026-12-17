@@ -76,5 +76,7 @@ export type EditorHeaderProps = {
   /** WCAG 2.1.4: whether the one-key shortcuts are on. With `onSingleKeyShortcutsChange` the header shows the Keyboard button that turns them off. */
   singleKeyShortcuts?: boolean;
   onSingleKeyShortcutsChange?: (on: boolean) => void;
+  /** Shows the Paprika lockup mark before the path (omitted in desktop mode where the window titlebar already carries the brand mark). */
+  showBrand?: boolean;
   className?: string;
 };

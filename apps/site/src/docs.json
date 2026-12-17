@@ -835,6 +835,20 @@
       },
       {
         "title": [
+          "ADR 0026: Native GPU canvas in Linux desktop",
+          "ADR 0026: Canvas GPU nativo no desktop Linux"
+        ],
+        "src": [
+          "docs/en-US/adr/0026-desktop-native-gpu-canvas-linux.md",
+          "docs/pt-BR/adr/0026-canvas-gpu-nativo-desktop-linux.md"
+        ],
+        "out": [
+          "adr/0026-desktop-native-gpu-canvas-linux.html",
+          "adr/0026-canvas-gpu-nativo-desktop-linux.html"
+        ]
+      },
+      {
+        "title": [
           "Research: Paper MCP 0.5.19",
           "Pesquisa: MCP do Paper 0.5.19"
         ],

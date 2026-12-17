@@ -65,7 +65,8 @@ function SpriteCanvas({ doc, node, hidden }: { doc: Document; node: SpriteNode; 
     const canvas = ref.current;
     if (!canvas || sameInputs(drawn.current, inputs)) return;
     drawn.current = inputs;
-    const ctx = canvas.getContext("2d");
+    // `willReadFrequently` keeps the pixel-upload canvas in software so WebKitGTK does not promote it to an accelerated layer that overlap-promotes `[data-canvas-world]` to a 1x-rasterized backing store when zoomed.
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return;
     let raster: ReturnType<typeof spriteRaster>;
     try {

@@ -225,7 +225,7 @@ func InspectGlyph(data []byte, gid uint32) (GlyphDetail, error) {
 	if err != nil {
 		return GlyphDetail{}, err
 	}
-	if int(gid) >= numGlyphs {
+	if numGlyphs <= 0 || uint64(gid) >= uint64(numGlyphs) {
 		return GlyphDetail{}, fmt.Errorf("%w: gid %d (font has %d glyphs)", ErrGlyphNotFound, gid, numGlyphs)
 	}
 

@@ -2,6 +2,7 @@ package fonts
 
 import (
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -71,9 +72,12 @@ func TestInspectDetailsAndGlyph(t *testing.T) {
 		t.Fatalf("expected codepoint U+0041 in %+v", detail.Codepoints)
 	}
 
-	// Out-of-range GID returns ErrGlyphNotFound.
+	// Out-of-range GID (including MaxUint32) returns ErrGlyphNotFound without narrowing overflow.
 	if _, err := InspectGlyph(data, uint32(details.Metrics.GlyphCount+10)); !errors.Is(err, ErrGlyphNotFound) {
 		t.Fatalf("expected ErrGlyphNotFound for out-of-range GID, got %v", err)
+	}
+	if _, err := InspectGlyph(data, math.MaxUint32); !errors.Is(err, ErrGlyphNotFound) {
+		t.Fatalf("expected ErrGlyphNotFound for MaxUint32 GID, got %v", err)
 	}
 }
 

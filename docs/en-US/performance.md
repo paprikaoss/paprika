@@ -45,7 +45,7 @@ All budget limits live in `packages/e2e/test/perf/budgets.ts`.
 | Time until an agent-created 200-node frame is visible (heavy page of the worst case) | 1 s | 106 to 146 ms (enforced) | PAP-A-068 |
 | Slow tab ends on the latest version | always | no (481 of 485) | PAP-A-058 |
 | `spriteRaster` of one frame, 256×256 sprite, 8 layers (p95 of 24 frames) | 33 ms | 46 ms in Node (report-only; the canvas will cache composed frames) | PAP-A-112 |
-| Server time for one 200-pixel `paint` stroke on that sprite (8 layers × 24 frames) | 50 ms | about 95 ms (report-only; 300 ms before PAP-A-123) | PAP-A-124 |
+| Server time for one 200-pixel `paint` stroke on that sprite (8 layers × 24 frames) | 50 ms | 20–21 ms (enforced; was ~30 ms locally / ~95 ms on CI before PAP-A-124) | PAP-A-124 |
 | WS bytes per 200-pixel stroke (the painted cel is 98 KB) | 128 KB | 96 KB (was 18.9 MB before PAP-A-123) | PAP-A-123 |
 
 ### Measurement notes
@@ -54,7 +54,7 @@ All budget limits live in `packages/e2e/test/perf/budgets.ts`.
 - Component master write with 1,000 instances (PAP-A-060): dropped from 2.2 s to 0.29–0.34 s, and now to 27–35 ms (enforced, <= 50 ms budget) by replacing stringify-based `jsonEqual` with structural `jsonv.Equal`, reusing unchanged instance roots and leaf copies, caching parsed leaf copy templates per master edit, journaling only changed copies, keeping `ScopeIndex` across non-structural master edits, and preparing SQLite statements in `writeJournaled`. Plain-node updates stay scoped even in documents with connectors or groups inside components/slots, `RouteConnectors` iterates indexed connectors and skips paint-only edits, and `ApplyRemote` now persists via the journaled write path instead of rewriting every row.
 - Incoming write script time (PAP-A-068): 11 runs on `main` 3502274 measured 7 to 26 ms over the small document, down from about 0.1 s on the old app and 2.5 s before that (when the inspector linted the whole document on the main thread for every version).
 - Agent-created 200-node frame on the heavy page (PAP-A-068): 11 runs on `main` 3502274 finished in 106 to 146 ms, down from 0.7 to 0.97 s on the old app and 25 s before that.
-- Sprite `paint` stroke server time (PAP-A-124): the delta is one cel now, and most of the remaining time is SQLite rewriting the 2.4 MB layer row.
+- Sprite `paint` stroke server time (PAP-A-124): `sprite_layer` cels are now stored one row per cel in `sprite_cels` (migration 18) while keeping `nodes.data` stripped to `cels: {}` and preserving the exact in-memory/exported document model. A paint stroke writes only the single modified cel row (~98 KB instead of rewriting the 2.4 MB layer row + WAL), cutting end-to-end stroke time from 29.8 ms to 20.6 ms (enforced, `<= 50 ms` budget) and `undo` from 13.9 ms to 6.8 ms.
 - Sprite `paint` stroke wire size (PAP-A-123): sends the painted cel as a key patch instead of the whole document (18.9 MB before PAP-A-123).
 
 ### How budgets are checked

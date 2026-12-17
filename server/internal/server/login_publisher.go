@@ -57,26 +57,38 @@ func (l *login) handlePublisherRotate(c *gin.Context) {
 	var in struct {
 		Password string `json:"password"`
 		TOTP     string `json:"totp"`
+		KeysPath string `json:"keysPath"`
 	}
 	if !readAuthBody(c, &in) {
 		return
 	}
 	l.mu.Lock()
 	isPerson := l.personLocked(c.Request)
+	isCLISession := !isPerson && in.Password == "" && l.cliSessionOKLocked(c.Request, in.KeysPath)
 	l.mu.Unlock()
-	if !isPerson && !loopbackRemote(c.Request) {
-		send(c.Writer, http.StatusUnauthorized, errBody("sign in with the owner's password first"), "")
-		return
-	}
-	if in.Password == "" {
-		send(c.Writer, http.StatusBadRequest, errBody("send the owner's password to rotate the publisher key"), "")
-		return
-	}
-	if !l.verifyPassword(c, in.Password) {
-		return
-	}
-	if !isPerson && !l.checkLoopbackTwoFactor(c, in.TOTP) {
-		return
+	if !isPerson && !isCLISession {
+		if !loopbackRemote(c.Request) {
+			send(c.Writer, http.StatusUnauthorized, errBody("sign in with the owner's password first"), "")
+			return
+		}
+		if in.Password == "" {
+			send(c.Writer, http.StatusBadRequest, errBody("send the owner's password to rotate the publisher key"), "")
+			return
+		}
+		if !l.verifyPassword(c, in.Password) {
+			return
+		}
+		if !l.checkLoopbackTwoFactor(c, in.TOTP) {
+			return
+		}
+	} else if isPerson {
+		if in.Password == "" {
+			send(c.Writer, http.StatusBadRequest, errBody("send the owner's password to rotate the publisher key"), "")
+			return
+		}
+		if !l.verifyPassword(c, in.Password) {
+			return
+		}
 	}
 
 	l.publisherMu.Lock()

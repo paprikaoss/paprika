@@ -4,9 +4,12 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
-## Unreleased
+## 1.6.1 - 2026-12-17
 
-- **Correção do backup pré-atualização no Desktop para bancos cifrados**: corrigida a falha `sqlite3: unable to open database file` em `POST /api/backup/pre-update` quando o banco SQLite é cifrado (`--login` / VFS `adiantum`), mantendo a chave do banco no `Store` (zerada no `Close`) e passando `sqlitedriver.URI(dest, key)` para `VACUUM INTO` para gravar o snapshot `.bak` cifrado com a mesma chave.
+- **Correção do backup pré-atualização no Desktop para bancos cifrados** (#640): corrigida a falha `sqlite3: unable to open database file` em `POST /api/backup/pre-update` quando o banco SQLite é cifrado (`--login` / VFS `adiantum`), mantendo a chave do banco no `Store` (zerada no `Close`) e passando `sqlitedriver.URI(dest, key)` para `VACUUM INTO` para gravar o snapshot `.bak` cifrado com a mesma chave.
+- **Estado de erro, layout e polimento do app Desktop** (#641, #642, #643): corrigido o `UpdateDialog` para não exibir `100%` / pronto nem esconder o retry quando o backup falha, substituindo a barra de progresso por um alerta estruturado com rodapé resiliente (`flex-wrap` no `Dialog`, `outline-none` removendo a borda de foco do WebKitGTK e cursor pointer nos controles da barra de título); alinhados o padding simétrico e os cantos concêntricos do `SegmentedControl`; e ocultada a marca Paprika redundante no cabeçalho do editor quando dentro do chrome do app Desktop.
+- **Texto nítido sob zoom no canvas em WebKitGTK / WKWebView** (#645): evitada a promoção do `[data-canvas-world]` para uma camada compositada rasterizada em 1× ao dar zoom sobre painéis laterais ou sprites, mantendo o texto DOM nítido em qualquer nível de zoom.
+- **Build script no estágio WASM do Docker** (#639): copiado `crates/render/build.rs` para o estágio `wasm` do `Dockerfile`, eliminando avisos de dependência de build não utilizada no Cargo 1.100.
 
 ## 1.6.0 - 2026-12-17
 

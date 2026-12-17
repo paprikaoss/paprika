@@ -4,9 +4,12 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 1.6.1 - 2026-12-17
 
-- **Desktop pre-update backup fix for encrypted databases**: fixed `POST /api/backup/pre-update` failing with `sqlite3: unable to open database file` on encrypted SQLite databases (`--login` / `adiantum` VFS) by retaining the database key on `Store` (zeroed on `Close`) and passing `sqlitedriver.URI(dest, key)` to `VACUUM INTO`, keeping the pre-update `.bak` snapshot encrypted with the same key.
+- **Desktop pre-update backup fix for encrypted databases** (#640): fixed `POST /api/backup/pre-update` failing with `sqlite3: unable to open database file` on encrypted SQLite databases (`--login` / `adiantum` VFS) by retaining the database key on `Store` (zeroed on `Close`) and passing `sqlitedriver.URI(dest, key)` to `VACUUM INTO`, keeping the pre-update `.bak` snapshot encrypted with the same key.
+- **Desktop update dialog failure state, layout, and chrome polish** (#641, #642, #643): fixed `UpdateDialog` so a failed pre-update backup no longer shows `100%` / ready state or hides retry, replacing the progress card with a structured danger alert and resilient footer (`flex-wrap` on `Dialog` + `outline-none` eliminating the WebKitGTK focus border + pointer cursors on titlebar controls); aligned `SegmentedControl` padding and concentric corners across dialogs; and hid the redundant Paprika brand mark in the editor header when running inside the Tauri desktop chrome.
+- **Crisp zoomed canvas text in WebKitGTK / WKWebView** (#645): prevented WebKitGTK from promoting `[data-canvas-world]` to a 1×-rasterized composited layer when zooming past side panels or sprites, keeping zoomed DOM text sharp.
+- **Docker WASM stage build script** (#639): copied `crates/render/build.rs` into the `wasm` stage of `Dockerfile` to eliminate Cargo 1.100 unused build-dependency warnings.
 
 ## 1.6.0 - 2026-12-17
 

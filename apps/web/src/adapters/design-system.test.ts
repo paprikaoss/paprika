@@ -1,6 +1,6 @@
 import { applyOps, createDocument, type Document } from "@paprika/core";
 import { describe, expect, it } from "vitest";
-import { deleteRuleOp, designSystemData, hasDesignSystem, nextRuleId, ruleFindingCounts, saveRuleOp } from "./design-system";
+import { componentPreview, deleteRuleOp, designSystemData, hasDesignSystem, nextRuleId, ruleFindingCounts, saveRuleOp } from "./design-system";
 
 function build(): Document {
   const base = createDocument("DS", "d1");
@@ -59,5 +59,92 @@ describe("design system adapter", () => {
     const doc = applyOps(build(), [{ op: "create", node: { id: "raw", type: "frame", name: "Raw", width: 10, height: 10, fill: "#123456" } }]).doc;
     expect(ruleFindingCounts(doc)).toEqual({ r1: 2 });
     expect(ruleFindingCounts(createDocument("x", "d3"))).toEqual({});
+  });
+
+  it("computes laid-out preview dimensions for hug and fill components instead of 1px bounds", () => {
+    const doc = applyOps(createDocument("Auto", "d4"), [
+      {
+        op: "create",
+        node: {
+          id: "input",
+          type: "frame",
+          name: "Text Input",
+          width: 320,
+          height: "hug",
+          component: true,
+          layout: { mode: "column", gap: 6, padding: 8 },
+          fill: "#1a1d2a",
+        },
+      },
+      { op: "create", parentId: "input", node: { id: "input-label", type: "text", text: "Email", width: "fill", height: "hug", fontSize: 13 } },
+      { op: "create", parentId: "input", node: { id: "input-box", type: "frame", width: "fill", height: 40, fill: "#ffffff" } },
+      {
+        op: "create",
+        node: {
+          id: "pill",
+          type: "frame",
+          name: "Pill",
+          width: "hug",
+          height: "hug",
+          component: true,
+          layout: { mode: "row", padding: [8, 16] },
+          fill: "#2563eb",
+        },
+      },
+      { op: "create", parentId: "pill", node: { id: "pill-text", type: "text", text: "Save", width: "hug", height: "hug", fontSize: 14 } },
+      {
+        op: "create",
+        node: {
+          id: "shelf",
+          type: "frame",
+          name: "Shelf",
+          width: 400,
+          height: 200,
+          layout: { mode: "column", padding: 20 },
+        },
+      },
+      {
+        op: "create",
+        parentId: "shelf",
+        node: {
+          id: "toast",
+          type: "frame",
+          name: "Toast",
+          width: "fill",
+          height: "hug",
+          component: true,
+          layout: { mode: "column", padding: 12 },
+          fill: "#111827",
+        },
+      },
+      { op: "create", parentId: "toast", node: { id: "toast-title", type: "text", text: "Saved", width: "fill", height: "hug", fontSize: 14 } },
+      { op: "create", node: { id: "empty-fill", type: "frame", name: "Divider", width: "fill", height: 4, component: true, fill: "#cbd5e1" } },
+      { op: "create", node: { id: "empty-hug", type: "frame", name: "Empty", width: "hug", height: "hug", component: true } },
+    ]).doc;
+
+    const data = designSystemData(doc, [], true);
+    const byId = Object.fromEntries(data.sections[0]!.componentGroups.flatMap((g) => g.components).map((c) => [c.id, c]));
+
+    // Fixed width + hug height must reflect laid-out content height (padding 16 + label ~18 + gap 6 + box 40 = ~80), never 1px.
+    expect(byId.input!.preview?.width).toBe(320);
+    expect(byId.input!.preview?.height).toBeGreaterThanOrEqual(75);
+    expect(byId.input!.preview?.html).toContain("html,body{height:100%;overflow:hidden}");
+
+    // Hug × hug resolves both axes from children + padding.
+    expect(byId.pill!.preview?.width).toBeGreaterThan(40);
+    expect(byId.pill!.preview?.height).toBeGreaterThan(28);
+
+    // Fill width inside a 400px padded parent resolves to 360px, hug height resolves from children.
+    expect(byId.toast!.preview?.width).toBe(360);
+    expect(byId.toast!.preview?.height).toBeGreaterThan(35);
+
+    // Root-level empty fill component falls back to a usable fill width rather than collapsing to 1px or disappearing.
+    expect(byId["empty-fill"]!.preview).toMatchObject({ width: 200, height: 4 });
+
+    // Truly empty 0×0 hug component has no preview.
+    expect(byId["empty-hug"]!.preview).toBeUndefined();
+
+    // Direct componentPreview(doc, id) matches designSystemData without precomputed boxes.
+    expect(componentPreview(doc, "input")).toEqual(byId.input!.preview);
   });
 });

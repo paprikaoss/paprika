@@ -1,4 +1,4 @@
-import { describeDesignSystem, designLint, renderHTML, tokenValue, type DesignRule, type DesignSource, type DesignSystemView, type Document, type Op } from "@paprika/core";
+import { describeDesignSystem, designLint, layout, renderHTML, tokenValue, type DesignRule, type DesignSource, type DesignSystemView, type Document, type LayoutBox, type Op } from "@paprika/core";
 import type { DsComponent, DsComponentGroup, DsLibrary, DsRule, DsSection, DsToken, DsTokenGroup, DsTokenKind, DsRuleOptions } from "@/components/frontends/design-system";
 
 const sourceKey = (source: DesignSource) => (source === "local" ? "local" : `${source.libraryId}@${source.version}`);
@@ -40,12 +40,34 @@ export function hasDesignSystem(doc: Document | null): boolean {
 
 const componentScan = new WeakMap<object, boolean>();
 
+const FILL_PREVIEW_W = 200;
+const FILL_PREVIEW_H = 96;
+
+function previewDocument(html: string): string {
+  const css = "<style>html,body{height:100%;overflow:hidden}</style>";
+  const headEnd = html.indexOf("</head>");
+  return headEnd >= 0 ? `${html.slice(0, headEnd)}${css}${html.slice(headEnd)}` : `${css}${html}`;
+}
+
+function previewAxis(declared: unknown, laid: number | undefined, fillFallback: number): number {
+  if (typeof declared === "number") return declared;
+  if (typeof laid === "number" && laid > 0) return laid;
+  if (declared === "fill") return fillFallback;
+  return 0;
+}
+
 /** A small preview of a component: the HTML export of its subtree, drawn in a sandboxed frame by the page. */
-export function componentPreview(doc: Document, id: string): DsComponent["preview"] {
+export function componentPreview(doc: Document, id: string, box?: Pick<LayoutBox, "width" | "height">): DsComponent["preview"] {
   try {
+    const node = doc.nodes[id];
+    if (!node || node.type === "page" || node.type === "sprite_layer" || node.type === "connector") return undefined;
     const { html, bounds } = renderHTML(doc, { rootId: id, background: "transparent" });
-    if (!(bounds.width > 0 && bounds.height > 0)) return undefined;
-    return { html, width: bounds.width, height: bounds.height };
+    const needsLayout = typeof node.width !== "number" || typeof node.height !== "number";
+    const laid = needsLayout ? (box ?? layout(doc, { ids: [id] })[id]) : undefined;
+    const width = Math.ceil(needsLayout ? previewAxis(node.width, laid?.width, FILL_PREVIEW_W) : bounds.width);
+    const height = Math.ceil(needsLayout ? previewAxis(node.height, laid?.height, FILL_PREVIEW_H) : bounds.height);
+    if (!(width > 0 && height > 0)) return undefined;
+    return { html: previewDocument(html), width, height };
   } catch {
     return undefined;
   }
@@ -98,6 +120,11 @@ export function designSystemData(doc: Document, libraries: readonly DsLibrary[] 
     group.tokens.push(token);
   }
 
+  const autoIds = previews
+    ? view.components.filter((c) => typeof c.width !== "number" || typeof c.height !== "number").map((c) => c.id)
+    : [];
+  const boxes = autoIds.length > 0 ? layout(doc, { ids: autoIds }) : undefined;
+
   for (const c of view.components) {
     const s = section(c.source);
     const title = c.group ?? fallbackGroup;
@@ -114,7 +141,7 @@ export function designSystemData(doc: Document, libraries: readonly DsLibrary[] 
     };
     if (typeof c.width === "number" && typeof c.height === "number") item.size = `${Math.round(c.width)} × ${Math.round(c.height)}`;
     if (previews) {
-      const preview = componentPreview(doc, c.id);
+      const preview = componentPreview(doc, c.id, boxes?.[c.id]);
       if (preview) item.preview = preview;
     }
     group.components.push(item);

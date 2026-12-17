@@ -108,4 +108,28 @@ describe("DesignSystemPage", () => {
     expect(screen.queryByRole("button", { name: /Edit rule/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "New rule" })).toBeNull();
   });
+
+  it("scales component preview iframes to fit the preview box with their natural dimensions", () => {
+    const withPreviews: DsSection = {
+      ...local,
+      componentGroups: [
+        {
+          title: "Inputs",
+          components: [
+            { id: "inp", name: "Text Input", props: ["label: text"], slots: [], preview: { html: "<!doctype html><html><body>ok</body></html>", width: 320, height: 84 } },
+            { id: "sm", name: "Tag", props: [], slots: [], preview: { html: "<!doctype html><html><body>tag</body></html>", width: 72, height: 24 } },
+          ],
+        },
+      ],
+    };
+    setup({ sections: [withPreviews] });
+    const inpFrame = screen.getByTitle("Preview of Text Input") as HTMLIFrameElement;
+    expect(inpFrame.style.width).toBe("320px");
+    expect(inpFrame.style.height).toBe("84px");
+    expect(inpFrame.style.transform).toBe(`scale(${184 / 320})`);
+    const smFrame = screen.getByTitle("Preview of Tag") as HTMLIFrameElement;
+    expect(smFrame.style.width).toBe("72px");
+    expect(smFrame.style.height).toBe("24px");
+    expect(smFrame.style.transform).toBe("scale(1)");
+  });
 });

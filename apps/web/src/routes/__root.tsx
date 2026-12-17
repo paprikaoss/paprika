@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { AuthGate } from "./-auth-gate";
+import { DesktopActionDialogs } from "./-desktop-action-dialogs";
 import { DesktopFrame } from "./-desktop-frame";
 import { RoutedNotifications } from "./-routed-notifications";
 import { SettingsHotkey } from "./-settings-hotkey";
@@ -41,6 +42,7 @@ function RootComponent() {
               <LiveProvider>
                 <Outlet />
               </LiveProvider>
+              <DesktopActionDialogs />
               <SettingsHotkey />
             </AuthGate>
           </DesktopFrame>

@@ -212,4 +212,9 @@ describe("EditorHeader", () => {
     expect(screen.getByText("Leonardo · 2 online")).toHaveClass("sr-only");
     expect(screen.getByRole("status")).toHaveTextContent("Connected");
   });
+
+  it("stacks above the canvas stage so header chrome does not promote the zoomed world layer", () => {
+    setup();
+    expect(screen.getByRole("banner", { name: "Editor header" })).toHaveClass("relative", "z-2");
+  });
 });

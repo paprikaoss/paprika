@@ -87,7 +87,7 @@ export function DesktopTitlebar({
       data-testid="desktop-titlebar"
       data-tauri-drag-region="deep"
       className={cn(
-        "flex h-9 shrink-0 select-none items-center justify-between gap-2 border-b border-line bg-panel pe-3 text-fg print:hidden",
+        "relative z-2 flex h-9 shrink-0 select-none items-center justify-between gap-2 border-b border-line bg-panel pe-3 text-fg print:hidden",
         reserveNativeLeading ? "ps-19.5" : "ps-3",
       )}
     >

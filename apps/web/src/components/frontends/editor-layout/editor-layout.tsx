@@ -278,7 +278,8 @@ function EdgePanel({ side, id, panelRef, size, initialSize, label, children, onC
         </div>
       )}
     >
-      <aside aria-label={label} className="size-full">
+      {/* `relative z-2` paints side panels after the canvas stage (`z-index: auto`) and below the resize handles (`z-5`): in WebKitGTK, a composited ScrollArea thumb inside the left panel otherwise paints before `[data-canvas-world]` and overlap-promotes the scaled world into a 1x-rasterized layer. */}
+      <aside aria-label={label} className="relative z-2 size-full">
         {children}
       </aside>
     </ResizablePanel>

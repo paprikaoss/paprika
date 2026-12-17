@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
 import { useCanvasState } from "../region";
 import { useCanvasRuntime } from "../runtime";
-import { placeBox } from "./place";
-import { ring, tinted } from "./stroke";
+import { placeScreenBox } from "./place";
+import { screenRing, tinted } from "./stroke";
 import { useDocVersion } from "./use-doc-version";
 
-const HOVER = ring(1, tinted("--color-select-brand", 70));
+const HOVER = screenRing(1, tinted("--color-select-brand", 70));
 
 /** The outline of the node under the pointer (or the one hovered in the layers panel), unless it is selected already. */
 export function HoverOutline() {
@@ -15,7 +15,7 @@ export function HoverOutline() {
   const docVersion = useDocVersion();
   const el = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    placeBox(el.current, id === null ? null : rt.measure(id));
+    placeScreenBox(el.current, id === null ? null : rt.measure(id));
   }, [rt, id, preview, docVersion]);
   if (id === null) return null;
   return (
@@ -23,7 +23,7 @@ export function HoverOutline() {
       ref={el}
       data-hover-outline={id}
       className="pointer-events-none absolute hidden [animation:paprika-fade-in_var(--motion-fast)_var(--motion-ease-out)] motion-reduce:animate-none"
-      style={{ ...HOVER, transformOrigin: "center" }}
+      style={HOVER}
     />
   );
 }

@@ -186,6 +186,9 @@ func TestDisplayListDrawsShapedTextWhenFontsAreGiven(t *testing.T) {
 	if without.Painted["fake"] || !without.Painted["inter"] || len(without.Fonts) != 0 {
 		t.Fatalf("without fonts: %v %v", without.Painted, without.Fonts)
 	}
+	if !strings.HasPrefix(without.Texts, "400 16|") {
+		t.Fatalf("without fonts texts: %q", without.Texts)
+	}
 	if rule := StandaloneRule(r.Doc, GetNode(r.Doc, "fake")); rule == nil || rule.ID != "text-font" {
 		t.Fatalf("rule without fonts: %v", rule)
 	}
@@ -197,14 +200,14 @@ func TestDisplayListDrawsShapedTextWhenFontsAreGiven(t *testing.T) {
 		t.Fatalf("fonts: %v", with.Fonts)
 	}
 	texts := strings.Split(with.Texts, "\n")
-	if len(texts) != 2 || !strings.HasPrefix(texts[0], "g 16|") || !strings.HasPrefix(texts[1], "400 16|") {
+	if len(texts) != 2 || !strings.HasPrefix(texts[0], "g 16|") || !strings.HasPrefix(texts[1], "g 16|") {
 		t.Fatalf("texts: %q", texts)
 	}
 	if StandaloneRuleWith(r.Doc, GetNode(r.Doc, "gone"), fonts) == nil {
 		t.Fatal("a family the font set lacks still falls back")
 	}
-	if wasm := BuildDisplayList(r.Doc, boxes, "", DisplayListOptions{}); wasm.Painted["fake"] {
-		t.Fatal("the browser path is unchanged")
+	if wasm := BuildDisplayList(r.Doc, boxes, "", DisplayListOptions{}); wasm.Painted["fake"] || !strings.HasPrefix(wasm.Texts, "400 16|") {
+		t.Fatalf("the browser path is unchanged: painted=%v texts=%q", wasm.Painted, wasm.Texts)
 	}
 }
 
@@ -392,6 +395,73 @@ func TestLintDocumentWithFontsDetectsRealOverflowAndTextClip(t *testing.T) {
 	if !sawOverflow || !sawClip {
 		t.Fatalf("expected layout-overflow and text-clip with real fonts, got %+v", with)
 	}
+}
+
+func TestShapeTextKernsInterPairs(t *testing.T) {
+	fonts := newTestFonts(t)
+	inter := fonts.Face("Inter", 400, false)
+	st := ShapeStyle{family: "Inter", weight: 400, fontSize: 24, lineHeight: 1.4}
+	// Pairs whose first glyph sits beyond the first 64 glyphs of Inter's PairPos2
+	// coverage (V, T, W) were silently unkerned before go-text/typesetting#279.
+	for _, pair := range []string{"AV", "VA", "AT", "TA", "Wa", "Ty"} {
+		run := ShapeText(fonts, inter, pair, st, 0, false, "", 1)
+		if len(run.Lines) != 1 || len(run.Lines[0].Glyphs) != 2 {
+			t.Fatalf("%q: unexpected shaped run %+v", pair, run)
+		}
+		rs := []rune(pair)
+		g0, _ := inter.Face.NominalGlyph(rs[0])
+		rawAdv := float64(inter.Face.HorizontalAdvance(g0)) * 24 / float64(inter.Face.Upem())
+		gotX := run.Lines[0].Glyphs[1].X
+		if rawAdv-gotX < 0.8 {
+			t.Errorf("%q: expected negative Inter GPOS kerning, raw=%.3f shaped=%.3f", pair, rawAdv, gotX)
+		}
+	}
+}
+
+func BenchmarkDisplayListInter200(b *testing.B) {
+	inter := loadShapeFaceB(b, "inter-400", filepath.Join("..", "export", "fonts", "Inter-Regular.ttf"))
+	fonts := &testFonts{faces: map[string]*ShapeFace{"inter|400": inter}}
+	children := make([]any, 0, 200)
+	for i := range 200 {
+		children = append(children, jsonv.NewObject(
+			"type", "text",
+			"id", "t"+string(rune('a'+(i%26)))+string(rune('0'+(i/26))),
+			"text", "Row "+string(rune('A'+(i%26)))+string(rune('0'+(i/26)))+": Inter Waffle AVATAR, Type overview",
+			"fontSize", 15.0,
+			"width", "hug",
+			"height", "hug",
+		))
+	}
+	r, err := ApplyOps(CreateDocument("bench", "d"), []any{
+		jsonv.NewObject("op", "create", "node", jsonv.NewObject(
+			"type", "frame", "id", "col", "x", 0.0, "y", 0.0, "width", "hug", "height", "hug",
+			"layout", jsonv.NewObject("mode", "column", "gap", 8.0, "padding", 16.0),
+			"children", children,
+		)),
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+	boxes, err := Layout(r.Doc, LayoutOptions{})
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Run("tables", func(b *testing.B) {
+		for b.Loop() {
+			dl := BuildDisplayList(r.Doc, boxes, "", DisplayListOptions{Standalone: true})
+			if dl.Count < 200 {
+				b.Fatalf("expected >= 200 items, got %d", dl.Count)
+			}
+		}
+	})
+	b.Run("shaped", func(b *testing.B) {
+		for b.Loop() {
+			dl := BuildDisplayList(r.Doc, boxes, "", DisplayListOptions{Standalone: true, Fonts: fonts})
+			if dl.Count < 200 || len(dl.Fonts) == 0 {
+				b.Fatalf("expected >= 200 shaped items, got count=%d fonts=%v", dl.Count, dl.Fonts)
+			}
+		}
+	})
 }
 
 func BenchmarkLayoutRealFont200(b *testing.B) {

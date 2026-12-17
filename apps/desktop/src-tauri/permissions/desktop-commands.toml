@@ -1,0 +1,8 @@
+[[permission]]
+identifier = "allow-desktop-commands"
+description = "Allows Paprika desktop shell commands (open data folder, retry start, quit)."
+commands.allow = [
+  "desktop_open_data_folder",
+  "desktop_retry_start",
+  "desktop_quit",
+]

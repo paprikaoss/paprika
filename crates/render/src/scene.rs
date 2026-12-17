@@ -747,6 +747,7 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
 }
 
 pub fn parse_paths(table: &str, items: &[Item]) -> Vec<PathData> {
+    use std::collections::HashMap;
     use vello::kurbo::Cap;
     let mut boxes = vec![None; table.lines().count()];
     for it in items.iter().filter(|i| i.kind == Kind::Path) {
@@ -754,6 +755,7 @@ pub fn parse_paths(table: &str, items: &[Item]) -> Vec<PathData> {
             *b = Some((it.w, it.h));
         }
     }
+    let mut parsed: HashMap<&str, BezPath> = HashMap::new();
     table
         .lines()
         .enumerate()
@@ -761,7 +763,10 @@ pub fn parse_paths(table: &str, items: &[Item]) -> Vec<PathData> {
             let (head, d) = line.split_once('|').unwrap_or(("", line));
             let f: Vec<&str> = head.split_whitespace().collect();
             let num = |k: usize| f.get(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
-            let mut path = BezPath::from_svg(d).unwrap_or_default();
+            let mut path = parsed
+                .entry(d)
+                .or_insert_with(|| BezPath::from_svg(d).unwrap_or_default())
+                .clone();
             let (vw, vh) = (num(2), num(3));
             let mut scale = 1.0;
             if let (true, Some((w, h))) = (vw > 0.0 && vh > 0.0, boxes[i]) {

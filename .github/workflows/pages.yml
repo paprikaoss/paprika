@@ -8,8 +8,13 @@ on:
     branches: [main]
     paths:
       - apps/site/**
+      - apps/desktop/README*.md
       - docs/**
+      - package.json
       - README.md
+      - CHANGELOG.md
+      - ROADMAP.md
+      - ACCESSIBILITY.md
       - CONTRIBUTING.md
       - SECURITY.md
       - CODE_OF_CONDUCT.md

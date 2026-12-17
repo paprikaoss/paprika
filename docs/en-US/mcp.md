@@ -50,24 +50,24 @@ For agents that only speak stdio, run `paprika mcp`. The process also serves the
 
 ## Tool annotations and safe calls
 
-Every tool in `server/contract/mcp.json` is served verbatim to the agent, including its MCP annotations. All 83 tools carry four explicit boolean hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), verified by `TestEveryToolCarriesAnnotations` in Go. Clients use these hints to decide which calls need user confirmation:
+Every tool in `server/contract/mcp.json` is served verbatim to the agent, including its MCP annotations. All 87 tools carry four explicit boolean hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), verified by `TestEveryToolCarriesAnnotations` in Go. Clients use these hints to decide which calls need user confirmation:
 
 - `readOnlyHint: true`: the tool never modifies the document, workspaces, or local filesystem. `render_screenshot`, `compare_reference`, and `export_sprite` declare `readOnlyHint: false` because their optional `path` and `dir` parameters write files under the screenshot directory (viewer-scoped tokens can still call them when `path` and `dir` are omitted).
 - `destructiveHint: true`: the tool can overwrite or remove existing state, including nodes, fields, geometry, tokens, assets, a cover, the undo position, a workspace, files on disk, or existing nodes via `create_nodes` `upsert`/`prune`. Every document write can still be undone with `step_history` (`direction: "undo"`), except `delete_workspace` and `unload_library`.
 - `idempotentHint: true`: repeating the same call with identical arguments changes nothing further. `delete_workspace` and `unload_library` set `idempotentHint: false` because their confirmation tokens are single-use.
-- `openWorldHint: true`: the tool interacts with the local filesystem, the render sidecar or Chromium, external fonts outside SQLite, or remote servers (federation and Explore).
+- `openWorldHint: true`: the tool interacts with the local filesystem, the render sidecar (`paprika-render`), external fonts outside SQLite, or remote servers (federation and Explore).
 
 | Hints (`readOnly`, `destructive`, `idempotent`, `openWorld`) | Tools |
 |---|---|
-| read-only, closed-world (`T, F, T, F`) (20) | `get_design_guide`, `get_document_outline`, `get_nodes`, `get_bounds`, `find_nodes`, `path_info`, `propose_tokens`, `get_design_system`, `get_history`, `list_workspaces`, `list_workspace_ops`, `lint_design`, `export_code`, `list_pins`, `wait_for_pins`, `get_pixels`, `get_rig`, `list_libraries`, `search_components`, `get_component` |
+| read-only, closed-world (`T, F, T, F`) (22) | `get_design_guide`, `get_document_outline`, `get_nodes`, `get_bounds`, `find_nodes`, `path_info`, `propose_tokens`, `get_design_system`, `get_history`, `list_workspaces`, `list_workspace_ops`, `lint_design`, `export_code`, `list_pins`, `wait_for_pins`, `read_chat`, `wait_for_chat`, `get_pixels`, `get_rig`, `list_libraries`, `search_components`, `get_component` |
 | read-only, open-world (`T, F, T, T`) (3) | `export_image`, `analyze_image`, `search_explore` |
 | writes, destructive, idempotent, closed-world (`F, T, T, F`) (15) | `delete_nodes`, `combine_paths`, `round_path_corners`, `convert_to_path`, `normalize_paths`, `arrange_nodes`, `reveal_nodes`, `create_component`, `detach`, `set_tokens`, `set_assets`, `set_design_rules`, `set_rig`, `pose_rig`, `update_library` |
 | writes, destructive, idempotent, open-world (`F, T, T, T`) (3) | `set_workspace_cover`, `render_screenshot`, `export_sprite` |
 | writes, destructive, not idempotent, closed-world (`F, T, F, F`) (18) | `edit_path`, `create_nodes`, `update_nodes`, `move_nodes`, `group_nodes`, `outline_stroke`, `apply_ops`, `step_history`, `delete_workspace`, `draw_diagram`, `paint_pixels`, `set_palette`, `edit_frames`, `bake_rig`, `reframe_sprite`, `interpolate_rig`, `create_library`, `unload_library` |
 | writes, destructive, not idempotent, open-world (`F, T, F, T`) (3) | `compare_reference`, `fit_to_reference`, `resize_image` |
 | writes, not destructive, idempotent, closed-world (`F, F, T, F`) (4) | `manage_workspace`, `release_nodes`, `publish_library`, `load_library` |
-| writes, not destructive, idempotent, open-world (`F, F, T, T`) (2) | `follow_library`, `install_library` |
-| writes, not destructive, not idempotent, closed-world (`F, F, F, F`) (11) | `repeat_nodes`, `create_shape_path`, `create_page`, `create_instance`, `create_workspace`, `manage_folder`, `import_document`, `import_svg`, `duplicate_nodes`, `act_on_pin`, `create_sprite` |
+| writes, not destructive, idempotent, open-world (`F, F, T, T`) (3) | `import_font`, `follow_library`, `install_library` |
+| writes, not destructive, not idempotent, closed-world (`F, F, F, F`) (12) | `repeat_nodes`, `create_shape_path`, `create_page`, `create_instance`, `create_workspace`, `manage_folder`, `import_document`, `import_svg`, `duplicate_nodes`, `act_on_pin`, `post_chat`, `create_sprite` |
 | writes, not destructive, not idempotent, open-world (`F, F, F, T`) (4) | `import_html`, `import_image`, `trace_image`, `import_sprite` |
 
 Every input parameter of every tool carries a `description` (enforced by `TestEveryToolParamHasDescription`), so clients and directories like [Glama](https://glama.ai/mcp/servers/leonardo-moraes360/paprika) can inspect arguments directly from the schema.

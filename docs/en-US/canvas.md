@@ -136,7 +136,17 @@ Section heights persist per section in the browser alongside open/collapsed stat
 | Arrow keys (`Shift` = 10 px) | Nudge selection |
 | `Esc` | Select parent |
 | `Enter` | Select direct children (or arm pan if selection has no children) |
+| `Ctrl/Cmd+K` or `Ctrl/Cmd+F` | Search pages and layers |
+| `Shift+C` | Open or collapse canvas chat |
+| `Shift+P` | Open Present / Demo mode for interactive flows |
+| `Shift+A` | Open or collapse the animation timeline |
 | `Tab` / `Shift+Tab` | Cycle through siblings |
+
+Use the **Keyboard** button in the editor header to toggle **Single-key shortcuts** (on by default, WCAG 2.1.4). When turned off, single-letter shortcuts do nothing and leave tooltips and `aria-keyshortcuts`.
+
+#### Searching pages and layers
+
+The search bar at the top of the left panel (`Ctrl/Cmd+K` or `Ctrl/Cmd+F`, `Esc` to clear and return focus) filters **Pages** and **Layers** accent-insensitively by name, node type, or text content. Matching branches expand temporarily with dimmed ancestor rows without changing your saved collapse state, and matches on other loaded pages appear under **In other pages** so clicking one switches pages and centers the node.
 
 ### Selection, grouping, and layer order
 
@@ -171,6 +181,12 @@ Dragging a node over a frame or group reparents it on drop (`move` via `applyOps
 Selecting a node shows four corner handles; dragging one keeps the opposite corner fixed. Hold `Shift` to preserve the aspect ratio (the axis with the larger delta leads), or hold `Shift+Alt` to lock a 1:1 square. A hint under the size badge displays the active constraint (`Proporção · Shift` or `1:1 · Shift+Alt`). Each resize is one undo step.
 
 On a rotated node, the selection outline, corner handles, and rotate handle align with the rotated box (matching the corners from `get_bounds`). Dragging a corner stays on the node's own axes so the opposite corner stays fixed. The rotate handle sits just outside the top edge, and holding `Shift` snaps rotation to 15° increments. A marquee selection picks up a rotated node only when the rectangle touches its rotated box.
+
+#### Smart snap, alignment guides, and aspect-ratio lock
+
+Dragging or corner-resizing on the canvas snaps magnetically to sibling, parent, and page edges, centers, and equal-spacing gaps (X and Y), showing crisp red guides, anchor `×` markers, equal-gap bands, and pixel-distance pills. Hold `Ctrl`/`Cmd` to temporarily bypass snap without leaving the gesture, or use the persistent **Magnet** toggle in the zoom bar (`paprika.snap`, on by default).
+
+Holding `Shift` while drawing a new frame, rectangle, ellipse, text box, or diagram shape constrains it live to a `1:1` square/circle. Next to `W × H` in the inspector, the persistent **Lock aspect ratio** toggle (`paprika.ratioLock`) keeps proportions locked during canvas corner resizes and numeric edits (hold `Shift` to temporarily unlock, or `Shift+Alt` to force `1:1`).
 
 #### Handle previews and labels
 
@@ -241,9 +257,11 @@ Double-click any text node to edit it directly on the canvas. The inline toolbar
 
 A link without an explicit color inherits the text color and renders underlined (thickness `max(1px, 0.06em)`, offset `0.15em`, skip-ink auto), matching across the editor, canvas, screenshots, and exports. The canvas paints the same spans as HTML export. Because nested `<a>` elements are invalid HTML, when a block with an `href` also contains another link at any depth, HTML export writes the block as a `<div>` with an empty covering `<a>` as its first child (named by the node name, then its text, then the `href`) and lifts the inner links above it.
 
-#### Font family
+#### Font family and workspace fonts
 
-The inspector's **Fonte** field is a combobox (`FontPicker`) listing common font stacks, families already used in the document, and optional system fonts. Opening the dropdown never queries the OS; click **Usar fontes do sistema…** to invoke the Local Font Access API (`queryLocalFonts`) on demand in supported browsers. Each entry previews in its own typeface, and typing a name outside the list and picking **Usar "..."** (or pressing `Enter`) commits a custom `fontFamily` string.
+The inspector's **Font** field is a combobox (`FontPicker`) listing common font stacks, workspace-imported fonts (marked with a **Workspace** badge), families already used in the document, and optional system fonts. Opening the dropdown never queries the OS; click **Use system fonts…** to invoke the Local Font Access API (`queryLocalFonts`) on demand in supported browsers. Typing a name outside the list and picking **Use "..."** (or pressing `Enter`) commits a custom `fontFamily`.
+
+Click **Import fonts…** inside the picker to open the **Workspace fonts** dialog and embed `TTF`, `OTF`, `WOFF`, or `WOFF2` files in `doc.fonts` (`import_font`). Paprika inspects OpenType metadata (`family`, `weight`, `italic`) and `OS/2 fsType` licensing flags before committing; imported fonts load immediately on the canvas via `@font-face`, shape offline in `paprika-render`, subset automatically in SVG/PDF exports, and emit `@font-face` / Google Fonts declarations in code exports.
 
 #### Color fields and gradients
 
@@ -368,7 +386,7 @@ Choose the recipient in **To**:
 
 Open comments appear on the canvas as numbered pins: red for agents, or the person's color for team members. When an agent claims a pin via `claim_pin`, the pin adopts that agent's color and name; `resolve_pin` removes it from the canvas.
 
-Press `Shift+I` (or click the chip in the top bar) to open the **Comments** panel. The top-bar chip displays `"N for you"` whenever open comments are addressed to you, and the total open comment count otherwise. Inside the panel, filter by recipient (**For me**: addressed to you or everyone; **Agents**; **All**) and status (open, resolved, all). Each card shows the reply thread (human and agent messages), an editable **To** field, and actions to show on canvas, reopen, resolve, or delete. Both the pin popover and the panel composer append replies.
+Press `Shift+I` (or click the chip in the top bar) to open the **Comments** panel. The top-bar chip displays `"N for you"` whenever open comments are addressed to you, and the total open comment count otherwise. Inside the panel, filter by recipient (**For me**: addressed to you or everyone; **Agents**; **All**) and status (open, resolved, all). Each card shows the reply thread (human and agent messages), an editable **To** field, and actions to show on canvas, reopen, resolve, or delete. Both the pin popover and the panel composer append replies, and the comments panel and composer can be dragged freely around the canvas. Comments also support up to 6 external reference attachments — raster images (`PNG`, `JPEG`, `WebP`, `GIF`, up to 5 MiB via upload or `Ctrl+V` paste) and `http(s)` links with optional labels — exposed to agents via `list_pins`, `wait_for_pins`, and `act_on_pin` (`claim`).
 
 Workspace links pasted into a pin or reply render as clickable chips showing the target name (`Name +2` for multiple nodes, or the page name for a page link) and jump straight to the target. Links to other workspaces or external URLs stay plain text. Pins are separate from the design itself: they are never exported and do not enter the undo history.
 
@@ -383,6 +401,36 @@ Workspace links pasted into a pin or reply render as clickable chips showing the
 | `DELETE /api/pins/<id>` | Deletes a pin. |
 
 The WebSocket broadcasts `{type:"pins", rev}` whenever pins change.
+
+#### Chat on the canvas
+
+Press `Shift+C` (or click the floating bottom pill showing unread counts) to open the workspace **Chat** dock shared by people and connected MCP agents ([ADR 0025](adr/0025-canvas-chat.md)). Messages live in a dedicated per-workspace channel (outside undo history and document exports, synced peer to peer in team mode), support `to` routing (`""`, `"agent:<name>"`, `"people"`, `"person:<id>"`), render clickable cited-node chips that focus the camera, and show live typing and agent-answering indicators. Agents read, wait on, and reply through `read_chat`, `wait_for_chat`, and `post_chat`.
+
+#### Connect agent and visual verification overlay
+
+Click **Connect agent** in the overview sidebar, the editor header (when no agent is active), or the active agents popover footer to copy the live `/mcp` URL and ready-made snippets for Claude Code, Cursor, Codex, VS Code, or generic HTTP/stdio clients (including auth token placeholders and alternate-port notices in the desktop app).
+
+When a [visual verification](visual-verification.md) report is published for the workspace (`paprika verify publish`), verified frames display a world-space score badge pill and a pixel-aligned diff/capture overlay with an opacity slider and a **Visual verification** report panel (round switcher, contrast/pixel diagnostics, and human **Approve anyway** / **Request changes** decisions).
+
+## Prototypes, animations, and device bezels
+
+### Frame presets and device bezels
+
+Select any root frame to open **Device and preset** in the inspector:
+
+- Choose from 8 built-in screen presets (`ios-phone`, `android-phone`, `ios-tablet`, `android-tablet`, `notebook-13`, `notebook-15`, `desktop-mac`, `desktop-pc`) with one-click portrait/landscape swap.
+- Toggle decorative geometric device bezels with optional safe-area guides (rendered purely as a canvas overlay and omitted from code exports).
+- Switch to the **Custom** category to open the **Custom device bezel** dialog, upload a PNG, SVG, or WebP frame into `doc.assets`, calibrate `top`/`right`/`bottom`/`left` screen `inset` live, and reuse saved bezels across frames and in **Present / Demo** mode.
+
+### Interactive flows and Present / Demo mode
+
+In the **Interactions** inspector section, attach up to 16 interactions to any node (`click`, `hover`, `press`, `key` → `navigate`, `back`, `open-overlay`, `close-overlay`, `swap-variant`, `scroll-to`) with optional screen transitions (`instant`, `dissolve`, `slide`, `push`, `smart-animate`). Mark entry screens with `flowStart` to render toggleable curved flow arrows and clickable **Start** pills on the canvas.
+
+Press `Shift+P` (or click **Present** in the top bar) to launch the full-screen **Present / Demo** player with flow/screen switching, navigation history, overlays with click-outside dismissal, ephemeral variant swaps, hotspot highlights, and switchable device bezels.
+
+### Screen and flow animations
+
+Enable **Animation** on a frame in the inspector to author keyframe tracks (`x`, `y`, `width`, `height`, `rotation`, `opacity`, `scale`) with `linear`, `ease-out`, `ease-in`, `ease-in-out`, or `spring` easing, duration, and loop settings. Press `Shift+A` to open the collapsible bottom **Animation timeline** dock for live playback and scrubbing directly on the canvas without mutating the document. Both the timeline and **Present / Demo** mode honor `prefers-reduced-motion`.
 
 ## Design system page
 

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/paprikaoss/paprika/server/internal/core"
@@ -33,6 +34,7 @@ func TestSidecarTextInOtherFontsMatchesChromium(t *testing.T) {
 		height float64
 		nodes  []*jsonv.Object
 	}{
+		{"inter", 64, []*jsonv.Object{text("t", 12, "Inter: Waffle AVATAR, Type", "Inter", 24, 400)}},
 		{"roboto", 64, []*jsonv.Object{text("t", 12, "Roboto: Waffle AVATAR, Type", "Roboto", 24, 400)}},
 		{"serif", 64, []*jsonv.Object{text("t", 12, "Serif heading, bold", "Noto Serif", 28, 700)}},
 		{"cjk", 64, []*jsonv.Object{text("t", 12, "日本語のテキストを描く", "Noto Sans JP", 24, 400)}},
@@ -48,6 +50,9 @@ func TestSidecarTextInOtherFontsMatchesChromium(t *testing.T) {
 		sc, err := buildSidecarScene(doc, "board", side.shapeFonts(context.Background()))
 		if err != nil || len(sc.notes()) != 0 {
 			t.Fatalf("%s: %v notes %v", c.name, err, sc.notes())
+		}
+		if len(sc.list.Fonts) == 0 || !strings.HasPrefix(sc.list.Texts, "g ") {
+			t.Fatalf("%s: expected shaped glyph run, fonts=%v texts=%q", c.name, sc.list.Fonts, sc.list.Texts)
 		}
 		for _, scale := range []float64{1, 2} {
 			got, w, h, err := side.ScreenshotMode(context.Background(), doc, "board", scale, "")

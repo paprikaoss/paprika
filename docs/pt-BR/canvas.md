@@ -136,7 +136,17 @@ As alturas ficam salvas por seção no navegador, junto com o estado aberto ou r
 | Setas (`Shift` = 10 px) | Mover seleção |
 | `Esc` | Subir para o pai |
 | `Enter` | Selecionar filhos diretos (ou armar pan se não houver filhos) |
+| `Ctrl/Cmd+K` ou `Ctrl/Cmd+F` | Buscar em páginas e camadas |
+| `Shift+C` | Abrir ou recolher o chat no canvas |
+| `Shift+P` | Abrir o modo Apresentar / Demo para fluxos interativos |
+| `Shift+A` | Abrir ou recolher a timeline de animação |
 | `Tab` / `Shift+Tab` | Ciclar entre irmãos |
+
+Use o botão **Teclado** no cabeçalho do editor para ligar ou desligar os **Atalhos de tecla única** (ligados por padrão, WCAG 2.1.4). Quando desligados, teclas de um único caractere não disparam ações e saem dos tooltips e de `aria-keyshortcuts`.
+
+#### Buscar páginas e camadas
+
+A barra de busca no topo do painel esquerdo (`Ctrl/Cmd+K` ou `Ctrl/Cmd+F`, `Esc` para limpar e devolver o foco) filtra **Páginas** e **Camadas** sem diferenciar acentos, por nome, tipo do nó ou conteúdo de texto. Os ramos com correspondência se expandem temporariamente com ancestrais esmaecidos sem alterar suas preferências salvas, e resultados em outras páginas carregadas aparecem em **Em outras páginas** para ir direto ao nó com um clique.
 
 ### Seleção, agrupamento e ordem das camadas
 
@@ -171,6 +181,12 @@ Arrastar um nó sobre um frame ou grupo troca o pai ao soltar (`move` via `apply
 A seleção mostra quatro alças nos cantos; arrastar uma mantém o canto oposto fixo. Segure `Shift` para manter a proporção atual (o eixo com o maior delta lidera), ou `Shift+Alt` para travar um quadrado 1:1. Uma dica sob a medida mostra o travamento ativo (`Proporção · Shift` ou `1:1 · Shift+Alt`). Cada redimensionamento é um passo de desfazer.
 
 Em nós rotacionados, o contorno, as alças dos cantos e a alça de girar acompanham a caixa rotacionada (os mesmos cantos de `get_bounds`). Arrastar um canto segue os eixos do próprio nó para manter o canto oposto parado. A alça de girar fica logo fora da aresta superior, e segurar `Shift` trava o ângulo em incrementos de 15°. O marquee só seleciona um nó rotacionado quando o retângulo toca essa caixa rotacionada.
+
+#### Snap inteligente, guias de alinhamento e trava de proporção
+
+Arrastar ou redimensionar pelos cantos no canvas encaixa magneticamente nas bordas de irmãos, pai e página, nos centros e em espaçamentos iguais (X e Y), exibindo guias vermelhas nítidas, marcadores `×`, faixas de espaçamento igual e pílulas de distância em pixels. Segure `Ctrl`/`Cmd` para suspender o snap temporariamente durante o gesto, ou use o botão persistente **Ímã** na barra de zoom (`paprika.snap`, ligado por padrão).
+
+Segurar `Shift` ao desenhar um novo frame, retângulo, elipse, caixa de texto ou forma de diagrama trava a proporção ao vivo em `1:1`. Ao lado de `L × A` no inspetor, o botão persistente **Travar proporção** (`paprika.ratioLock`) mantém a proporção ao redimensionar pelos cantos ou editar números (segure `Shift` para destravar temporariamente, ou `Shift+Alt` para forçar `1:1`).
 
 #### Prévia e rótulos das alças
 
@@ -241,9 +257,11 @@ Dê duplo clique num nó de texto para editar direto no canvas. A barra inline a
 
 Um link sem cor própria herda a cor do texto e recebe sublinhado (espessura `max(1px, 0.06em)`, deslocamento `0.15em`, skip-ink automático), com aparência idêntica no editor, no canvas, no screenshot e nos exports. O canvas pinta os mesmos trechos da exportação HTML. Como `<a>` dentro de `<a>` é HTML inválido, quando um bloco com `href` contém outro link em qualquer profundidade, a exportação escreve o bloco como `<div>` com um `<a>` vazio cobrindo o bloco (como primeiro filho, nomeado pelo nome do nó, senão pelo texto, senão pelo `href`) e eleva os links internos acima dele.
 
-#### Família tipográfica
+#### Família tipográfica e fontes do workspace
 
-O campo **Fonte** do inspetor é um combobox (`FontPicker`) com pilhas comuns, famílias já usadas no documento e fontes do sistema sob demanda. Abrir a lista nunca consulta o sistema operacional; clique em **Usar fontes do sistema…** para chamar a Local Font Access API (`queryLocalFonts`) quando o navegador suportar. Cada opção pré-visualiza na própria fonte, e digitar um nome fora da lista e escolher **Usar "..."** (ou teclar `Enter`) grava um `fontFamily` livre.
+O campo **Fonte** do inspetor é um combobox (`FontPicker`) com pilhas comuns, fontes importadas no workspace (marcadas com o selo **Workspace**), famílias já usadas no documento e fontes do sistema sob demanda. Abrir a lista nunca consulta o sistema operacional; clique em **Usar fontes do sistema…** para chamar a Local Font Access API (`queryLocalFonts`) quando o navegador suportar. Digitar um nome fora da lista e escolher **Usar "..."** (ou teclar `Enter`) grava um `fontFamily` livre.
+
+Clique em **Importar fontes…** no seletor para abrir o diálogo **Fontes do workspace** e embutir arquivos `TTF`, `OTF`, `WOFF` ou `WOFF2` em `doc.fonts` (`import_font`). O Paprika inspeciona metadados OpenType (`family`, `weight`, `italic`) e flags de licença `OS/2 fsType` antes de salvar; as fontes importadas carregam na hora no canvas via `@font-face`, fazem shaping offline no `paprika-render`, geram subset automático em SVG/PDF e emitem declarações `@font-face` / Google Fonts nos exports de código.
 
 #### Campos de cor e gradientes
 
@@ -368,7 +386,7 @@ Escolha o destinatário em **Para**:
 
 Comentários abertos aparecem no canvas como pinos numerados: vermelhos para agentes ou na cor da pessoa para membros do time. Quando um agente pega um comentário com `claim_pin`, o pino assume a cor e o nome dele; `resolve_pin` remove o pino do canvas.
 
-Tecle `Shift+I` (ou clique no chip na barra superior) para abrir o painel **Comentários**. O chip da barra superior diz `"N para você"` enquanto houver comentários abertos direcionados a você, e mostra o total de comentários abertos nos demais casos. No painel, filtre por destinatário (**Para mim**: endereçados a você ou a todos; **Agentes**; **Todos**) e estado (abertos, resolvidos, todos). Cada card mostra o fio de respostas (pessoas e agentes), o campo **Para** editável e ações para ver no canvas, reabrir, marcar como resolvido ou apagar. Tanto o compositor do pino quanto o do painel acrescentam respostas.
+Tecle `Shift+I` (ou clique no chip na barra superior) para abrir o painel **Comentários**. O chip da barra superior diz `"N para você"` enquanto houver comentários abertos direcionados a você, e mostra o total de comentários abertos nos demais casos. No painel, filtre por destinatário (**Para mim**: endereçados a você ou a todos; **Agentes**; **Todos**) e estado (abertos, resolvidos, todos). Cada card mostra o fio de respostas (pessoas e agentes), o campo **Para** editável e ações para ver no canvas, reabrir, marcar como resolvido ou apagar. Tanto o compositor do pino quanto o do painel acrescentam respostas, e o painel e o compositor de comentários podem ser arrastados livremente pelo canvas. Comentários também aceitam até 6 referências externas anexadas — imagens raster (`PNG`, `JPEG`, `WebP`, `GIF`, até 5 MiB por upload ou `Ctrl+V`) e links `http(s)` com rótulos opcionais — acessíveis aos agentes via `list_pins`, `wait_for_pins` e `act_on_pin` (`claim`).
 
 Links deste workspace colados num pino ou resposta viram etiquetas clicáveis com o nome do nó (`Nome +2` para vários nós, ou o nome da página para links de página) e levam direto ao destino. Links de outros workspaces e endereços externos continuam texto simples. Apontamentos não fazem parte do design: não entram no export nem no histórico de desfazer.
 
@@ -383,6 +401,36 @@ Links deste workspace colados num pino ou resposta viram etiquetas clicáveis co
 | `DELETE /api/pins/<id>` | Exclui um pino. |
 
 O WebSocket envia `{type:"pins", rev}` sempre que os pinos mudam.
+
+#### Chat no canvas
+
+Tecle `Shift+C` (ou clique na pílula flutuante na base do canvas, com contador de não lidas) para abrir o dock de **Chat** do workspace, compartilhado entre pessoas e agentes MCP conectados ([ADR 0025](adr/0025-chat-no-canvas.md)). As mensagens vivem em um canal próprio por workspace (fora do histórico de desfazer e dos exports do documento, sincronizado P2P no modo time), suportam endereçamento `to` (`""`, `"agent:<nome>"`, `"people"`, `"person:<id>"`), exibem chips clicáveis de nós citados que focam a câmera e mostram indicadores de digitação e resposta de agentes. Os agentes interagem por `read_chat`, `wait_for_chat` e `post_chat`.
+
+#### Conectar agente e overlay de verificação visual
+
+Clique em **Conectar agente** no menu lateral da visão geral, no cabeçalho do editor (quando não houver agente ativo) ou no rodapé do popover de agentes ativos para copiar a URL `/mcp` ao vivo e trechos prontos para Claude Code, Cursor, Codex, VS Code ou clientes HTTP/stdio genéricos (já com placeholder de token e aviso de porta alternativa no app desktop).
+
+Quando há um relatório de [verificação visual](verificacao-visual.md) publicado para o workspace (`paprika verify publish`), os frames verificados exibem uma pílula de pontuação no canvas, overlay pixel a pixel de diff/captura com controle de opacidade e o painel **Verificação visual** (seletor de rodadas, diagnósticos de pixels/contraste e decisões humanas **Aprovar mesmo assim** / **Pedir ajustes**).
+
+## Protótipos, animações e molduras de dispositivo
+
+### Presets de tela e molduras de dispositivo
+
+Selecione qualquer frame raiz para abrir **Dispositivo e preset** no inspetor:
+
+- Escolha entre 8 presets integrados (`ios-phone`, `android-phone`, `ios-tablet`, `android-tablet`, `notebook-13`, `notebook-15`, `desktop-mac`, `desktop-pc`) com troca de orientação retrato/paisagem em um clique.
+- Ative molduras geométricas de dispositivo com guias opcionais de área segura (renderizadas apenas como overlay no canvas e omitidas nos exports de código).
+- Troque para a categoria **Personalizado** para abrir o diálogo **Moldura personalizada**, enviar uma moldura PNG, SVG ou WebP para `doc.assets`, calibrar os recuos (`top`/`right`/`bottom`/`left`) ao vivo e reutilizar molduras salvas em outros frames e no modo **Apresentar / Demo**.
+
+### Fluxos interativos e modo Apresentar / Demo
+
+Na seção **Interações** do inspetor, adicione até 16 interações a qualquer nó (`click`, `hover`, `press`, `key` → `navigate`, `back`, `open-overlay`, `close-overlay`, `swap-variant`, `scroll-to`) com transições opcionais (`instant`, `dissolve`, `slide`, `push`, `smart-animate`). Marque telas iniciais com `flowStart` para exibir setas curvas de fluxo e pílulas clicáveis **Início** no canvas.
+
+Tecle `Shift+P` (ou clique em **Apresentar** na barra superior) para abrir o player **Apresentar / Demo** em tela cheia com troca de fluxos/telas, histórico de navegação, overlays com fechamento ao clicar fora, troca efêmera de variantes, destaque de hotspots e molduras alternáveis.
+
+### Animações de tela e fluxo
+
+Ative **Animação** em um frame no inspetor para criar trilhas de keyframes (`x`, `y`, `width`, `height`, `rotation`, `opacity`, `scale`) com curvas `linear`, `ease-out`, `ease-in`, `ease-in-out` ou `spring`, duração e loop. Tecle `Shift+A` para abrir a **Timeline de animação** recolhível na base do canvas com reprodução e scrubbing ao vivo sem alterar o documento. Tanto a timeline quanto o modo **Apresentar / Demo** respeitam `prefers-reduced-motion`.
 
 ## Página de design system
 

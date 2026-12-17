@@ -2,14 +2,34 @@
 
 # Connect your agent
 
-Paprika gives your agent a set of tools over [MCP](https://modelcontextprotocol.io), the protocol most AI agents use to talk to other programs. Once connected, the agent draws on the same canvas you have open in the browser.
+Paprika gives your agent 87 tools over [MCP](https://modelcontextprotocol.io), the protocol most AI agents use to talk to other programs. Once connected, the agent draws and chats on the same canvas you have open.
 
-Start Paprika first: [Install with Docker](install.md).
+Start Paprika first: [Install Paprika](install.md) (desktop app or Docker).
 
-## Claude Code
+## Quickest way: Connect agent in the app
+
+Click **Connect agent** in the overview sidebar, in the editor header (when no agent is active), in the footer of the active agents popover, or from the desktop app's native menu (**Connect Agent (MCP)…**).
+
+The panel fills in the live `/mcp` URL automatically (including an alternate-port notice if another service is already using `:4777`) and generates ready-to-copy configs for:
+
+- **Claude Code**
+- **Cursor**
+- **Codex**
+- **VS Code**
+- Generic **HTTP** and **stdio** MCP clients
+
+When login is active (such as in the desktop app or with `PAPRIKA_LOGIN=1`), the snippet includes the `Authorization: Bearer <token>` header placeholder and a shortcut to **Settings › Agents** to create a scoped token (`admin`, `editor`, `commenter`, or `viewer`).
+
+## Claude Code (CLI)
 
 ```bash
 claude mcp add --transport http paprika http://localhost:4777/mcp
+```
+
+With login enabled, pass a token created in **Settings › Agents**:
+
+```bash
+claude mcp add --transport http paprika http://localhost:4777/mcp --header "Authorization: Bearer <YOUR_TOKEN>"
 ```
 
 Start a new session if the tools don't show up right away.
@@ -20,24 +40,23 @@ Add an MCP server of type "HTTP" (sometimes called "streamable HTTP") at `http:/
 
 ## Ask for a first design
 
-Try a prompt like *"Use Paprika to design a sign-up screen for a coffee shop app."* While it works, you'll see the agent's named cursor moving on the canvas. You can adjust anything by hand, and undo works for both of you.
+Try a prompt like *"Use Paprika to design a sign-up screen for a coffee shop app."* While it works, you'll see the agent's named cursor moving on the canvas. You can adjust anything by hand, leave comments (`I`) or chat (`Shift+C`), and undo works per author.
 
 ## Or let your agent set everything up
 
-Copy this prompt into an agent that can run terminal commands, such as Claude Code. It installs Paprika, connects itself, and draws a welcome frame.
+Copy this prompt into an agent that can run terminal commands, such as Claude Code. It starts the published Paprika Docker image, connects itself, and draws a welcome frame.
 
 ```text
 Please set up Paprika for me, a local design tool for AI agents
 (https://github.com/paprikaoss/paprika).
 
-1. Check that Docker and Docker Compose are installed and running. If they
-   aren't, stop and tell me how to install them; don't install anything
-   without asking me first.
-2. Clone the repository into a folder of my choice (ask me; default to
-   ~/paprika) and run `docker compose up -d --build` inside it. The first
-   build can take a few minutes.
-3. Wait until http://localhost:4777/api/workspaces answers, then tell me to
-   open http://localhost:4777 in my browser.
+1. Check that Docker is installed and running. If it isn't, stop and tell me
+   how to install it (or point me to https://paprikaspice.org/downloads/ for
+   the desktop app); don't install anything without asking me first.
+2. Start Paprika using the published image:
+   docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/paprikaoss/paprika:latest
+3. Wait until http://localhost:4777/api/health answers, then tell me to open
+   http://localhost:4777 in my browser.
 4. Add Paprika to yourself as an MCP server over HTTP at
    http://localhost:4777/mcp. In Claude Code:
    claude mcp add --transport http paprika http://localhost:4777/mcp
@@ -51,5 +70,5 @@ If something fails, show me the error and what you'd suggest. Keep host port
 
 ## Next steps
 
-- [MCP tools and file format](mcp.md): every tool the agent gets, plus the document format.
-- [Using the canvas](canvas.md): how to point at something on the canvas for the agent to fix.
+- [MCP tools and file format](mcp.md): all 87 tools the agent gets, plus the document format.
+- [Using the canvas](canvas.md): how to leave comments, chat with agents, preview prototypes, and use shortcuts.

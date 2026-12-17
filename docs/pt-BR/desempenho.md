@@ -45,7 +45,7 @@ Todos os limites ficam em `packages/e2e/test/perf/budgets.ts`.
 | Tempo até um frame de 200 nós criado pelo agente ficar visível (página pesada do pior caso) | 1 s | 106 a 146 ms (exigido) | PAP-A-068 |
 | A aba lenta termina sempre na última versão | sempre | não (481 de 485) | PAP-A-058 |
 | `spriteRaster` de um frame, sprite 256×256, 8 camadas (p95 de 24 frames) | 33 ms | 46 ms no Node (só relatório; o canvas vai guardar os frames compostos) | PAP-A-112 |
-| Tempo do servidor para um traço `paint` de 200 pixels nesse sprite (8 camadas × 24 frames) | 50 ms | cerca de 95 ms (só relatório; 300 ms antes do PAP-A-123) | PAP-A-124 |
+| Tempo do servidor para um traço `paint` de 200 pixels nesse sprite (8 camadas × 24 frames) | 50 ms | 20–21 ms (exigido; era ~30 ms localmente / ~95 ms na CI antes do PAP-A-124) | PAP-A-124 |
 | Bytes no WS por traço de 200 pixels (o cel pintado tem 98 KB) | 128 KB | 96 KB (eram 18,9 MB antes do PAP-A-123) | PAP-A-123 |
 
 ### Notas das medições
@@ -54,7 +54,7 @@ Todos os limites ficam em `packages/e2e/test/perf/budgets.ts`.
 - Escrita em componente-mestre com 1.000 instâncias (PAP-A-060): caiu de 2,2 s para 0,29–0,34 s, e agora para 27–35 ms (exigido, orçamento <= 50 ms) trocando `jsonEqual` via `Stringify` por `jsonv.Equal` estrutural, reaproveitando raízes e cópias-folha intactas, cacheando o template validado de folhas alteradas por edição do mestre, registrando no journal apenas as cópias alteradas, preservando o `ScopeIndex` em edições não estruturais do mestre e usando statements preparados do SQLite em `writeJournaled`. Edições de nós comuns permanecem escopadas mesmo em documentos com conectores ou grupos dentro de componentes/slots, `RouteConnectors` percorre apenas os conectores indexados e pula edições só de pintura, e `ApplyRemote` passou a persistir pelo caminho de journal em vez de regravar todas as linhas.
 - Tempo de script numa escrita recebida (PAP-A-068): 11 execuções na `main` 3502274 ficaram entre 7 e 26 ms acima do documento pequeno, abaixo de cerca de 0,1 s no app antigo e de 2,5 s antes disso (quando o inspetor rodava o lint do documento inteiro na thread principal a cada versão).
 - Frame de 200 nós criado pelo agente na página pesada (PAP-A-068): 11 execuções na `main` 3502274 levaram de 106 a 146 ms, abaixo dos 0,7 a 0,97 s no app antigo e dos 25 s antes disso.
-- Tempo do servidor num traço `paint` no sprite (PAP-A-124): o delta agora é um cel, e a maior parte do resto é o SQLite regravando a linha de 2,4 MB da camada.
+- Tempo do servidor num traço `paint` no sprite (PAP-A-124): os cels de `sprite_layer` agora ficam em uma linha por cel na tabela `sprite_cels` (migração 18), mantendo `nodes.data` enxuto com `cels: {}` e preservando exatamente o mesmo modelo em memória e nos exports. Um traço grava apenas a única linha do cel alterado (~98 KB em vez de regravar a linha inteira de 2,4 MB da camada + WAL), reduzindo o tempo ponta a ponta de 29,8 ms para 20,6 ms (exigido, orçamento `<= 50 ms`) e o `undo` de 13,9 ms para 6,8 ms.
 - Bytes no WS por traço `paint` (PAP-A-123): envia o cel pintado como patch por chave em vez do documento inteiro (18,9 MB antes do PAP-A-123).
 
 ### Como os orçamentos funcionam

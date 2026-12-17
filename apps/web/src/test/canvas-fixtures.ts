@@ -50,19 +50,19 @@ const DEFAULT_VIEWPORT = { width: 1000, height: 800 };
  * viewport), and places a node on screen through the world's `transform`, so the code that measures the DOM gets what a browser would.
  */
 export function stubLayout(viewport = DEFAULT_VIEWPORT) {
-  const original = HTMLElement.prototype.getBoundingClientRect;
+  const original = Element.prototype.getBoundingClientRect;
   const px = (value: string) => Number.parseFloat(value) || 0;
   const rect = (left: number, top: number, width: number, height: number): DOMRect => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
-  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-    if (this.dataset.testid === "viewport") return rect(0, 0, viewport.width, viewport.height);
-    if (this.dataset.paprikaId !== undefined) {
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    if (this.getAttribute("data-testid") === "viewport") return rect(0, 0, viewport.width, viewport.height);
+    if (this.getAttribute("data-paprika-id") !== null && (this instanceof HTMLElement || this instanceof SVGElement)) {
       const world = this.closest<HTMLElement>("[data-canvas-world]");
       const m = /translate\(([-\d.e]+)px(?:,\s*([-\d.e]+)px)?\)\s*scale\(([-\d.e]+)\)/.exec(world?.style.transform ?? "");
       const [tx, ty, zoom] = m ? [Number(m[1]), Number(m[2] ?? 0), Number(m[3])] : [0, 0, 1];
       // Absolute offsets up to the world (good enough for nodes placed with left/top).
       let x = 0;
       let y = 0;
-      for (let el: HTMLElement | null = this; el && el !== world; el = el.parentElement) {
+      for (let el: HTMLElement | SVGElement | null = this; el && el !== world; el = el.parentElement) {
         x += px(el.style.left);
         y += px(el.style.top);
       }
@@ -71,6 +71,6 @@ export function stubLayout(viewport = DEFAULT_VIEWPORT) {
     return original.call(this);
   };
   return () => {
-    HTMLElement.prototype.getBoundingClientRect = original;
+    Element.prototype.getBoundingClientRect = original;
   };
 }

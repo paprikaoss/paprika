@@ -4,27 +4,31 @@
     "home": "link:./",
     "other": {
       "label": "Português",
+      "short": "PT",
       "href": "link:pt-BR/"
     },
     "docs": "link:docs/",
     "downloads": "link:downloads/",
     "downloadsLabel": "Downloads",
+    "downloadCta": "Download Paprika",
     "team": "link:docs/team-sync.html",
+    "explore": "link:docs/explore.html",
+    "exploreCta": "Explore & Federation",
     "nav": [
       "Docs",
       "GitHub"
     ],
     "tagline": "Throw in a little spice",
     "title": "A design tool where you and your AI agent draw together.",
-    "lead": "Open a canvas in your browser. Your agent, Claude Code or any other that speaks MCP, creates screens, components and diagrams on it while you watch, fix things by hand and undo anything.",
+    "lead": "Run Paprika as a desktop app or in your browser. Your agent — Claude Code, Cursor, Codex, or any MCP client — builds screens, prototypes, diagrams, and pixel art on the same canvas while you chat, adjust by hand, and undo anything.",
     "cta": [
-      "Get started",
-      "Read the docs"
+      "Download Paprika",
+      "Get started"
     ],
     "trust": [
       "Open source, MIT",
-      "Runs on your computer",
-      "No account, no usage limits"
+      "Runs locally · Optional encryption",
+      "87 MCP tools · No account or limits"
     ],
     "window": {
       "file": "localhost:4777 · Bean & Co. · app",
@@ -34,27 +38,35 @@
     "makeLead": "Ask in plain words and watch it appear on the canvas.",
     "make": [
       [
-        "Screens and components",
-        "Build a screen once, turn its parts into components and reuse them as instances."
+        "Screens, components & design systems",
+        "Build screens with auto layout and grids, reuse versioned library components, and enforce workspace design rules."
+      ],
+      [
+        "Interactive prototypes & device bezels",
+        "Wire clickable flows, overlays, keyframe animations and smart-animate, then demo them in Present mode with built-in or custom bezels."
       ],
       [
         "Diagrams",
         "Boxes, decisions, sticky notes and arrows that follow the shapes when you move them."
       ],
       [
-        "Light and dark themes",
-        "Design tokens switch a whole design between themes in one go."
+        "Themes & workspace fonts",
+        "Design tokens switch themes in one go, and imported TTF/OTF/WOFF fonts render live on the canvas and in exports."
       ],
       [
-        "Code from the design",
-        "Export any frame as HTML, React, Tailwind, Angular, Svelte or SVG."
+        "Pixel art & animated sprites",
+        "Multi-layer sprites with palettes, onion skin, rigging, deterministic animation audit, engine presets and Aseprite import."
+      ],
+      [
+        "Code & exports from the design",
+        "Export any frame as HTML, React, Tailwind, CSS Modules, Angular, Svelte, SVG, PNG, JPEG, WebP, AVIF or PDF."
       ]
     ],
     "controlTitle": "You stay in control",
     "control": [
       [
         "See every agent",
-        "Each connected agent has its own cursor, name and color on the canvas."
+        "Each connected agent has its own cursor, name and color on the canvas — and you can follow it across pages."
       ],
       [
         "Undo that knows who did what",
@@ -62,21 +74,26 @@
       ],
       [
         "Point at what to fix",
-        "Press I, click a spot and leave a note. The agent picks it up and answers there."
+        "Press I, click a spot, attach reference images or links and leave a note. The agent claims it and replies there."
+      ],
+      [
+        "Chat right on the canvas",
+        "Press Shift+C to talk to connected agents and teammates in a shared channel with clickable cited nodes."
       ]
     ],
     "checkTitle": "It checks its own work",
-    "checkLead": "Before it tells you it is done, the agent looks at a screenshot of what it drew, compares it with your reference and runs 21 checks a careful designer would.",
-    "startTitle": "Get started in three steps",
-    "startLead": "You need Docker. Everything else runs inside it.",
+    "checkLead": "Before it tells you it is done, the agent inspects a screenshot of what it drew, compares it with your reference, runs 25 design checks, and can verify the live UI pixel by pixel.",
+    "startTitle": "Get started in minutes",
+    "startLead": "Install the desktop app for Linux, macOS or Windows — or run one Docker command with no build.",
+    "startOrDocker": "Or start without building using Docker (amd64 & arm64):",
     "steps": [
       [
-        "Start Paprika",
-        "git clone https://github.com/paprikaoss/paprika.git\ncd paprika && docker compose up -d --build"
+        "Download the desktop app — or run Docker",
+        "docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/paprikaoss/paprika:latest"
       ],
       [
-        "Open the canvas",
-        "http://localhost:4777"
+        "Open Paprika",
+        "http://localhost:4777   # or launch the desktop app"
       ],
       [
         "Connect your agent",
@@ -84,10 +101,10 @@
       ]
     ],
     "promptTitle": "Or let your agent set it up",
-    "promptLead": "Paste this prompt into an agent that can run terminal commands.",
+    "promptLead": "Paste this prompt into an agent that can run terminal commands — or click Connect agent inside Paprika for Cursor, Codex and VS Code.",
     "promptCta": "Copy the prompt",
-    "teamTitle": "Work as a team, without a server",
-    "teamLead": "paprika serve --team connects each person's Paprika and agents peer to peer. Invite by link or QR code; only your team's keys get in.",
+    "teamTitle": "Teams, libraries & privacy — all local first",
+    "teamLead": "paprika serve --team syncs canvases, roles and chat peer to peer over Iroh + Loro. Add optional encryption at rest, 2FA and encrypted backups, or opt into Explore and Federation to share signed libraries.",
     "teamCta": "How team sync works",
     "footer": "MIT License · This page was designed in Paprika over MCP.",
     "demosTitle": "See it work",
@@ -122,9 +139,11 @@
     "you": "You",
     "makePrompts": [
       "Make an orders dashboard and turn the button into a component",
+      "Connect the order screen to checkout with smart-animate in a phone bezel",
       "Draw the pin flow, with the lint check and the fix loop",
-      "Same sign-up card, in dark and light",
-      "Export the sign-up card as a React component with Tailwind"
+      "Same sign-up card in dark and light with our imported workspace font",
+      "Create a 4-frame idle sprite of our pepper mascot and audit the loop",
+      "Export the sign-up card as React + Tailwind and as a print-ready PDF"
     ],
     "checkSteps": [
       [
@@ -136,8 +155,12 @@
         "compare_reference"
       ],
       [
-        "Runs 21 design checks",
+        "Runs 25 design checks",
         "lint_design"
+      ],
+      [
+        "Verifies the live UI",
+        "paprika verify"
       ]
     ],
     "checkGroups": [
@@ -164,11 +187,15 @@
           [
             "covered-by-overlay",
             "No text hidden under an overlay"
+          ],
+          [
+            "missing-glyph",
+            "No characters missing from the font"
           ]
         ]
       ],
       [
-        "Tokens and themes",
+        "Tokens & system",
         "$yellow",
         [
           [
@@ -186,6 +213,10 @@
           [
             "empty-text",
             "No empty text layers"
+          ],
+          [
+            "design-rule",
+            "Workspace design-system rules pass"
           ]
         ]
       ],
@@ -200,6 +231,10 @@
           [
             "layout-overflow",
             "Row and column children fit"
+          ],
+          [
+            "text-clip",
+            "No clipped wrapped text"
           ],
           [
             "grid-span-overflow",
@@ -246,6 +281,10 @@
           [
             "overlapping-boards",
             "Boards never overlap"
+          ],
+          [
+            "dangling-slot",
+            "Every component slot resolves"
           ]
         ]
       ]
@@ -502,6 +541,23 @@
       },
       "checkDemo": {
         "body": "Fresh coffee at your door every week."
+      },
+      "proto": {
+        "start": "Start",
+        "transition": "smart-animate",
+        "present": "Shift+P Present",
+        "screen1": "Orders",
+        "cta1": "Checkout",
+        "screen2": "Confirmed",
+        "cta2": "Track",
+        "trigger": "on click",
+        "duration": "300ms spring"
+      },
+      "pixel": {
+        "title": "pepper_idle",
+        "size": "16×16 · 4f",
+        "tag": "idle → 120ms",
+        "meta": "Onion skin · Aseprite · Rig"
       }
     }
   },
@@ -510,27 +566,31 @@
     "home": "link:./",
     "other": {
       "label": "English",
+      "short": "EN",
       "href": "link:../"
     },
     "docs": "link:../docs/pt-BR/",
     "downloads": "link:downloads/",
     "downloadsLabel": "Downloads",
+    "downloadCta": "Baixar o Paprika",
     "team": "link:../docs/pt-BR/sincronizacao-time.html",
+    "explore": "link:../docs/pt-BR/explorar.html",
+    "exploreCta": "Explorar e Federação",
     "nav": [
       "Docs",
       "GitHub"
     ],
     "tagline": "Jogue um pouco de tempero",
     "title": "Uma ferramenta de design em que você e o seu agente de IA desenham juntos.",
-    "lead": "Abra um canvas no navegador. O seu agente, o Claude Code ou qualquer outro que fale MCP, cria telas, componentes e diagramas nele enquanto você acompanha, ajusta com as próprias mãos e desfaz o que quiser.",
+    "lead": "Rode o Paprika como app desktop ou no navegador. O seu agente — Claude Code, Cursor, Codex ou qualquer cliente MCP — cria telas, protótipos, diagramas e pixel art no mesmo canvas enquanto você conversa, ajusta à mão e desfaz o que quiser.",
     "cta": [
-      "Começar",
-      "Ler a documentação"
+      "Baixar o Paprika",
+      "Começar"
     ],
     "trust": [
       "Código aberto, MIT",
-      "Roda no seu computador",
-      "Sem conta, sem limite de uso"
+      "Roda local · Criptografia opcional",
+      "87 ferramentas MCP · Sem conta ou limites"
     ],
     "window": {
       "file": "localhost:4777 · Bean & Co. · app",
@@ -540,27 +600,35 @@
     "makeLead": "Peça com palavras simples e veja aparecer no canvas.",
     "make": [
       [
-        "Telas e componentes",
-        "Monte uma tela uma vez, transforme partes dela em componentes e reuse como instâncias."
+        "Telas, componentes e design systems",
+        "Monte telas com auto layout e grades, reuse bibliotecas versionadas e valide regras do design system."
+      ],
+      [
+        "Protótipos interativos e molduras",
+        "Ligue fluxos clicáveis, overlays, animações por keyframes e smart-animate, e apresente no modo Demo com molduras integradas ou personalizadas."
       ],
       [
         "Diagramas",
         "Caixas, decisões, notas adesivas e setas que acompanham as formas quando você as move."
       ],
       [
-        "Temas claro e escuro",
-        "Tokens de design trocam o design inteiro de tema de uma vez."
+        "Temas e fontes do workspace",
+        "Tokens trocam o tema inteiro de uma vez, e fontes TTF/OTF/WOFF importadas funcionam ao vivo no canvas e nos exports."
       ],
       [
-        "Código a partir do design",
-        "Exporte qualquer frame como HTML, React, Tailwind, Angular, Svelte ou SVG."
+        "Pixel art e sprites animados",
+        "Sprites em camadas com paleta, onion skin, rigging, auditoria determinística de animação, presets de engine e importação Aseprite."
+      ],
+      [
+        "Código e exports a partir do design",
+        "Exporte qualquer frame como HTML, React, Tailwind, CSS Modules, Angular, Svelte, SVG, PNG, JPEG, WebP, AVIF ou PDF."
       ]
     ],
     "controlTitle": "Você continua no controle",
     "control": [
       [
         "Veja cada agente",
-        "Cada agente conectado tem cursor, nome e cor próprios no canvas."
+        "Cada agente conectado tem cursor, nome e cor próprios no canvas — e você pode segui-lo entre páginas."
       ],
       [
         "Desfazer que sabe quem fez o quê",
@@ -568,21 +636,26 @@
       ],
       [
         "Aponte o que corrigir",
-        "Aperte I, clique num ponto e deixe um recado. O agente pega e responde ali mesmo."
+        "Aperte I, clique num ponto, anexe imagens ou links de referência e deixe um recado. O agente assume e responde ali mesmo."
+      ],
+      [
+        "Converse direto no canvas",
+        "Aperte Shift+C para falar com agentes conectados e colegas em um canal compartilhado com citações clicáveis de nós."
       ]
     ],
     "checkTitle": "Ele confere o próprio trabalho",
-    "checkLead": "Antes de dizer que terminou, o agente olha um screenshot do que desenhou, compara com a sua referência e roda 21 checagens que um designer cuidadoso faria.",
-    "startTitle": "Comece em três passos",
-    "startLead": "Você precisa do Docker. Todo o resto roda dentro dele.",
+    "checkLead": "Antes de dizer que terminou, o agente olha um screenshot do que desenhou, compara com a sua referência, roda 25 checagens de design e pode verificar a UI real pixel a pixel.",
+    "startTitle": "Comece em minutos",
+    "startLead": "Instale o app desktop para Linux, macOS ou Windows — ou rode um único comando Docker sem precisar compilar.",
+    "startOrDocker": "Ou suba sem compilar usando Docker (amd64 e arm64):",
     "steps": [
       [
-        "Suba o Paprika",
-        "git clone https://github.com/paprikaoss/paprika.git\ncd paprika && docker compose up -d --build"
+        "Baixe o app desktop — ou suba com Docker",
+        "docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/paprikaoss/paprika:latest"
       ],
       [
-        "Abra o canvas",
-        "http://localhost:4777"
+        "Abra o Paprika",
+        "http://localhost:4777   # ou abra o app desktop"
       ],
       [
         "Conecte o seu agente",
@@ -590,10 +663,10 @@
       ]
     ],
     "promptTitle": "Ou deixe o agente configurar",
-    "promptLead": "Cole este prompt num agente que consiga rodar comandos no terminal.",
+    "promptLead": "Cole este prompt num agente que consiga rodar comandos no terminal — ou clique em Conectar agente no Paprika para Cursor, Codex e VS Code.",
     "promptCta": "Copiar o prompt",
-    "teamTitle": "Trabalhe em time, sem servidor",
-    "teamLead": "paprika serve --team conecta o Paprika e os agentes de cada pessoa direto entre si. Convide por link ou QR code; só as chaves do time entram.",
+    "teamTitle": "Times, bibliotecas e privacidade — tudo local primeiro",
+    "teamLead": "paprika serve --team sincroniza canvas, papéis e chat peer to peer com Iroh + Loro. Ative criptografia em repouso, 2FA e backups criptografados, ou use Explorar e Federação para compartilhar bibliotecas assinadas.",
     "teamCta": "Como funciona o time",
     "footer": "Licença MIT · Esta página foi desenhada no Paprika, pelo MCP.",
     "demosTitle": "Veja funcionando",
@@ -628,9 +701,11 @@
     "you": "Você",
     "makePrompts": [
       "Faça um painel de pedidos e transforme o botão em componente",
+      "Ligue a tela de pedidos ao checkout com smart-animate numa moldura de celular",
       "Desenhe o fluxo do pino, com a checagem e o loop de correção",
-      "O mesmo card de cadastro, no escuro e no claro",
-      "Exporte o card de cadastro como componente React com Tailwind"
+      "O mesmo card de cadastro no escuro e no claro com nossa fonte do workspace",
+      "Crie um sprite idle de 4 frames do nosso mascote e audite o loop",
+      "Exporte o card de cadastro como React + Tailwind e como PDF"
     ],
     "checkSteps": [
       [
@@ -642,8 +717,12 @@
         "compare_reference"
       ],
       [
-        "Roda 21 checagens",
+        "Roda 25 checagens",
         "lint_design"
+      ],
+      [
+        "Verifica a UI real",
+        "paprika verify"
       ]
     ],
     "checkGroups": [
@@ -670,11 +749,15 @@
           [
             "covered-by-overlay",
             "Nenhum texto escondido sob uma camada"
+          ],
+          [
+            "missing-glyph",
+            "Nenhum caractere faltando na fonte"
           ]
         ]
       ],
       [
-        "Tokens e temas",
+        "Tokens e sistema",
         "$yellow",
         [
           [
@@ -692,6 +775,10 @@
           [
             "empty-text",
             "Nenhuma camada de texto vazia"
+          ],
+          [
+            "design-rule",
+            "Regras do design system passam"
           ]
         ]
       ],
@@ -706,6 +793,10 @@
           [
             "layout-overflow",
             "Filhos de linha e coluna cabem"
+          ],
+          [
+            "text-clip",
+            "Nenhum texto quebrado cortado"
           ],
           [
             "grid-span-overflow",
@@ -752,6 +843,10 @@
           [
             "overlapping-boards",
             "Pranchas nunca se sobrepõem"
+          ],
+          [
+            "dangling-slot",
+            "Todo slot de componente resolve"
           ]
         ]
       ]
@@ -1008,6 +1103,23 @@
       },
       "checkDemo": {
         "body": "Café fresquinho na sua porta toda semana."
+      },
+      "proto": {
+        "start": "Início",
+        "transition": "smart-animate",
+        "present": "Shift+P Demo",
+        "screen1": "Pedidos",
+        "cta1": "Pagar",
+        "screen2": "Confirmado",
+        "cta2": "Acompanhar",
+        "trigger": "ao clicar",
+        "duration": "300ms spring"
+      },
+      "pixel": {
+        "title": "pimenta_idle",
+        "size": "16×16 · 4f",
+        "tag": "idle → 120ms",
+        "meta": "Onion skin · Aseprite · Rig"
       }
     }
   }

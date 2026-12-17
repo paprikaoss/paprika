@@ -69,13 +69,18 @@ type sidecarScene struct {
 }
 
 func buildSidecarScene(doc *core.Document, rootID string, sf *shapeFonts) (*sidecarScene, error) {
+	s, _, err := buildSidecarSceneAt(doc, rootID, sf, 0)
+	return s, err
+}
+
+func buildSidecarSceneAt(doc *core.Document, rootID string, sf *shapeFonts, scale float64) (*sidecarScene, float64, error) {
 	pageID := ""
 	var roots []string
 	var page *core.Node
 	if rootID != "" {
 		n := core.GetNode(doc, rootID)
 		if n == nil {
-			return nil, fmt.Errorf(`node "%s" does not exist`, rootID)
+			return nil, 0, fmt.Errorf(`node "%s" does not exist`, rootID)
 		}
 		if n.Str("type") == "page" {
 			page, pageID = n, rootID
@@ -88,7 +93,7 @@ func buildSidecarScene(doc *core.Document, rootID string, sf *shapeFonts) (*side
 	if roots == nil {
 		var err error
 		if roots, err = core.PageRoots(doc, pageID); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
 	layoutRoot := rootID
@@ -101,7 +106,7 @@ func buildSidecarScene(doc *core.Document, rootID string, sf *shapeFonts) (*side
 	}
 	boxes, err := core.Layout(doc, core.LayoutOptions{RootID: layoutRoot, Fonts: layoutFonts})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	s := &sidecarScene{opts: core.DisplayListOptions{Standalone: true}, roots: roots, boxes: boxes, doc: doc, fonts: sf}
 	if sf != nil {
@@ -137,25 +142,24 @@ func buildSidecarScene(doc *core.Document, rootID string, sf *shapeFonts) (*side
 			}
 		}
 	}
+	if scale > 0 {
+		scale = math.Max(0.1, math.Min(scale, math.Min(maxSide/s.w, maxSide/s.h)))
+		s.opts.DeviceScale = scale
+	}
 	s.list = core.BuildDisplayListFrom(doc, boxes, roots, s.opts)
-	return s, nil
+	return s, scale, nil
 }
 
 func (c *Chrome) renderSidecar(ctx context.Context, client *render.Client, doc *core.Document, rootID string, scale float64, mode string) ([]byte, int, int, float64, error) {
 	doc = docForMode(doc, rootID, mode)
-	s, err := buildSidecarScene(doc, rootID, c.shapeFontsFor(ctx, doc))
-	if err != nil {
-		return nil, 0, 0, 0, err
-	}
 	if scale == 0 {
 		scale = 1
 	}
-	scale = math.Max(0.1, math.Min(scale, math.Min(maxSide/s.w, maxSide/s.h)))
-	pw, ph := max(1, int(math.Round(s.w*scale))), max(1, int(math.Round(s.h*scale)))
-	if scale != 1 {
-		s.opts.DeviceScale = scale
-		s.list = core.BuildDisplayListFrom(doc, s.boxes, s.roots, s.opts)
+	s, scale, err := buildSidecarSceneAt(doc, rootID, c.shapeFontsFor(ctx, doc), scale)
+	if err != nil {
+		return nil, 0, 0, 0, err
 	}
+	pw, ph := max(1, int(math.Round(s.w*scale))), max(1, int(math.Round(s.h*scale)))
 	res, err := client.Render(ctx, &renderv1.RenderRequest{
 		Items:      s.list.Data,
 		Paths:      s.list.Paths,

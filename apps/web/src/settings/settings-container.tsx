@@ -112,7 +112,7 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   if (!data || !data.login || !signedIn) {
     if (data && !data.login)
       return (
-        <main className="mx-auto flex min-h-screen max-w-xl flex-col items-start justify-center gap-3 px-4">
+        <main className="mx-auto flex min-h-(--app-height,100dvh) max-w-xl flex-col items-start justify-center gap-3 px-4">
           <h1 className="text-2xl font-semibold tracking-tight">{t("app.settings.noLoginTitle")}</h1>
           <p className="text-sm text-muted">{t("app.settings.noLoginText")}</p>
           <button type="button" onClick={onBack} className="text-sm font-semibold text-select-ink underline underline-offset-4">
@@ -123,7 +123,7 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
     return null;
   }
   return (
-    <div className="h-dvh">
+    <div className="h-(--app-height,100dvh)">
       <RegionProfiler id="settings">
         <Settings
           section={section}

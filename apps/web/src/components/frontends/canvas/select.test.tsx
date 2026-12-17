@@ -386,17 +386,17 @@ describe("rotate", () => {
     const c = centre(node(world, "btn"));
     const outline = () => overlays.querySelector<HTMLElement>("[data-selection-box='btn']") as HTMLElement;
     const turned = () => overlays.querySelector<HTMLElement>("[data-selection-handles] > div") as HTMLElement;
-    expect(outline().style.transform).toBe("");
+    expect(outline().style.transform).toBe("scale(calc(1 / var(--view-zoom, 1)))");
     down(knob(overlays), { clientX: c.x, clientY: c.y - 50 });
     move({ clientX: c.x + 50, clientY: c.y });
     expect(node(world, "btn").style.transform).toBe("rotate(90deg)");
-    expect(outline().style.transform).toBe("rotate(90deg)");
+    expect(outline().style.transform).toContain("rotate(90deg)");
     expect(turned().style.transform).toContain("rotate(90deg)");
     move({ clientX: c.x, clientY: c.y + 50 });
-    expect(outline().style.transform).toBe("rotate(180deg)");
+    expect(outline().style.transform).toContain("rotate(180deg)");
     expect(turned().style.transform).toContain("rotate(180deg)");
     fireEvent.pointerCancel(window, { pointerId: 1 });
-    expect(outline().style.transform).toBe("");
+    expect(outline().style.transform).toBe("scale(calc(1 / var(--view-zoom, 1)))");
   });
 
   it("Shift snaps to 15 degrees, also when the key goes down while the pointer rests", () => {

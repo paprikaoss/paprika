@@ -14,7 +14,7 @@ export const clock = (iso: string | undefined, language: string | undefined) =>
 
 export function AuthPage({ title, intro, before, children, labelledBy, wide }: { title: ReactNode; intro?: ReactNode; before?: ReactNode; children: ReactNode; labelledBy: string; wide?: boolean }) {
   return (
-    <main className="flex min-h-screen items-start justify-center bg-bg px-4 py-10 sm:items-center print:block print:bg-transparent print:p-0">
+    <main className="flex min-h-(--app-height,100dvh) items-start justify-center bg-bg px-4 py-10 sm:items-center print:block print:bg-transparent print:p-0">
       <section
         aria-labelledby={labelledBy}
         className={cn("flex max-w-full flex-col gap-4.5 rounded-[14px] border border-line bg-panel p-7 text-fg shadow-popover print:border-0 print:shadow-none", wide ? "w-110" : "w-100")}

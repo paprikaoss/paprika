@@ -185,8 +185,8 @@ export const BUDGETS: Record<string, Budget> = {
     unit: "ms",
     kind: "exact",
     limit: 50,
-    today: "about 95 ms end to end (300 ms before PAP-A-123): the delta is one cel now; most of the rest is SQLite rewriting the 2.4 MB layer row",
-    enforce: false,
+    today: "20–21 ms end to end (enforced; was ~30 ms locally / ~95 ms on CI before PAP-A-124 moved sprite_layer cels into per-cel SQLite rows in sprite_cels)",
+    enforce: true,
     ticket: "PAP-A-124",
   },
   spritePreviewStartMs: {

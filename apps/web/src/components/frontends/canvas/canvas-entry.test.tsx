@@ -69,7 +69,7 @@ describe("the pin tool", () => {
     expect(overlays.querySelector("[data-testid='pin-drag']")).toBeNull();
     fireEvent.pointerMove(window, { pointerId: 1, clientX: 200, clientY: 160 });
     const drag = overlays.querySelector<HTMLElement>("[data-testid='pin-drag']") as HTMLElement;
-    expect(drag.style.width).toBe(`${Math.round(100 / zoom)}px`);
+    expect(drag.style.width).toBe(`calc(${Math.round(100 / zoom)}px * var(--view-zoom, 1))`);
     expect(onPinPoint).not.toHaveBeenCalled();
     fireEvent.pointerUp(window, { pointerId: 1, clientX: 200, clientY: 160 });
     expect(onPinPoint).toHaveBeenCalledTimes(1);
@@ -100,7 +100,7 @@ describe("the pins on the canvas", () => {
     const outline = overlays.querySelector("[data-pin='1'] div") as HTMLElement;
     expect(outline.style).toMatchObject({ left: "600px", top: "80px", display: "block" });
     const area = overlays.querySelector("[data-pin='2'] div") as HTMLElement;
-    expect(area.style).toMatchObject({ left: "10px", top: "20px", width: "50px", height: "40px" });
+    expect(area.style).toMatchObject({ left: "10px", top: "20px", width: "calc(50px * var(--view-zoom, 1))", height: "calc(40px * var(--view-zoom, 1))" });
   });
 
   it("a badge is a button that names the pin and selects it without touching the selection", () => {
@@ -136,7 +136,7 @@ describe("the pins on the canvas", () => {
     act(() => collab.set({ pinDraft: { nodeId: null, region: { x: 5, y: 6, width: 70, height: 80 }, number: 4 } }));
     const draft = overlays.querySelector("[data-testid='pin-draft']") as HTMLElement;
     expect(draft).toHaveTextContent("4");
-    expect((draft.firstElementChild as HTMLElement).style).toMatchObject({ left: "5px", width: "70px" });
+    expect((draft.firstElementChild as HTMLElement).style).toMatchObject({ left: "5px", width: "calc(70px * var(--view-zoom, 1))" });
   });
 });
 

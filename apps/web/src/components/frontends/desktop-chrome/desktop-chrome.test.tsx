@@ -96,4 +96,9 @@ describe("DesktopTitlebar", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /About Paprika/i }));
     expect(props.onAbout).toHaveBeenCalledTimes(1);
   });
+
+  it("stacks above the canvas stage and below the desktop resize edges", () => {
+    render(<DesktopTitlebar {...makeProps()} />);
+    expect(screen.getByTestId("desktop-titlebar")).toHaveClass("relative", "z-2");
+  });
 });

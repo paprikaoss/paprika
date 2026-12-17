@@ -295,4 +295,14 @@ describe("EditorLayout", () => {
     expect(rightHandle()).toHaveAttribute("aria-expanded", "true");
     expect(panel("right")).not.toHaveAttribute("inert");
   });
+
+  it("stacks the side panels above the canvas stage and below the resize handles", async () => {
+    await setup();
+    const leftAside = screen.getByRole("complementary", { name: "Layers panel" });
+    const rightAside = screen.getByRole("complementary", { name: "Properties panel" });
+    expect(leftAside).toHaveClass("relative", "z-2");
+    expect(rightAside).toHaveClass("relative", "z-2");
+    expect(sep(0)).toHaveClass("z-5");
+    expect(sep(1)).toHaveClass("z-5");
+  });
 });

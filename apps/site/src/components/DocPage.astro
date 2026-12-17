@@ -1,6 +1,6 @@
 ---
 import Docs from "../layouts/Docs.astro";
-import { GROUPS, HOME, type DocEntry, type Lang } from "../docs.config";
+import { ENTRIES, GROUPS, HOME, type DocEntry, type Lang } from "../docs.config";
 import { renderDoc } from "../lib/markdown";
 import { href } from "../lib/paths";
 import { UI } from "../lib/ui";
@@ -14,7 +14,8 @@ const ui = UI[lang];
 const page = entry.out[lang];
 const isHome = entry === HOME;
 const doc = isHome ? null : renderDoc(entry.src[lang], page, lang);
-const pathTargets = [GROUPS[0].items[1], GROUPS[0].items[2], GROUPS[4].items[0]];
+const bySlug = (slug: string) => ENTRIES.find((e) => e.slug === slug)!;
+const pathTargets = [bySlug("install.html"), bySlug("connect-agent.html"), bySlug("canvas.html")];
 const colors = ["var(--yellow)", "var(--red)", "var(--green)"];
 ---
 <Docs lang={lang} entry={entry} title={doc?.title || entry.title[lang]} description={doc?.description} headings={doc?.headings} src={isHome ? undefined : entry.src[lang]}>

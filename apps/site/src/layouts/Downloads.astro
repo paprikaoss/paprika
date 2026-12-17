@@ -12,6 +12,7 @@ import {
   RELEASE_URL,
   RELEASE_VERSION,
   VERIFY_ARTIFACTS,
+  VERIFY_CMD,
 } from "../lib/releases";
 import { absoluteUrl, breadcrumbs, organization, siteOrigin, softwareApplication, website } from "../lib/seo";
 import { UI } from "../lib/ui";
@@ -27,6 +28,7 @@ const counterpart = lang === "en" ? "pt-BR/downloads/index.html" : "downloads/in
 const landing = lang === "en" ? "index.html" : "pt-BR/index.html";
 const docsHome = lang === "en" ? "docs/index.html" : "docs/pt-BR/index.html";
 const installDoc = lang === "en" ? "docs/install.html" : "docs/pt-BR/instalar.html";
+const connectDoc = lang === "en" ? "docs/connect-agent.html" : "docs/pt-BR/conectar-agente.html";
 const devDoc = lang === "en" ? "docs/development.html" : "docs/pt-BR/desenvolvimento.html";
 const signingDoc = lang === "en" ? "docs/code-signing-policy.html" : "docs/pt-BR/politica-assinatura-codigo.html";
 
@@ -193,6 +195,14 @@ const accentColor = {
         ))}
       </section>
 
+      <section class="next-box" aria-labelledby="next-heading">
+        <h2 id="next-heading">{copy.nextTitle}</h2>
+        <p>{copy.nextLead}</p>
+        <div>
+          <a class="inline-link" href={href(page, connectDoc)}>{copy.nextLink} →</a>
+        </div>
+      </section>
+
       <section class="verify-box" aria-labelledby="verify-heading">
         <div class="verify-head">
           <h2 id="verify-heading" class="verify-title">
@@ -205,6 +215,13 @@ const accentColor = {
           <a class="inline-link" href={RELEASE_URL} rel="noopener noreferrer">{copy.releaseNotes} →</a>
         </div>
         <p class="verify-lead">{copy.verifyLead}</p>
+        <div class="cmd-box">
+          <div class="cmd-top">
+            <span>bash</span>
+            <button type="button" class="cmd-copy" data-copy-cmd data-copied={copy.copied}>{copy.copy}</button>
+          </div>
+          <pre><code>{VERIFY_CMD}</code></pre>
+        </div>
         <div class="pill-row">
           {VERIFY_ARTIFACTS.map((item) => (
             <a class="pill" href={item.url} rel="noopener noreferrer">{item.label}</a>

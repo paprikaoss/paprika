@@ -6,7 +6,7 @@ A Tauri 2 shell that starts the `paprika` Go server as a sidecar and opens the w
 
 ## Build (Linux)
 
-Local packaging is how the app is tested between releases: `pnpm desktop:package` from the repository root runs the steps below. CI builds it only at a release (`.github/workflows/release-desktop.yml`: the release PR and the tag).
+Local packaging is how the app is tested between releases: `pnpm desktop:package` from the repository root runs the steps below. PRs touching `apps/desktop/src-tauri/` run the fast `Desktop shell` check (`cargo fmt`, `cargo audit`, `clippy`, `cargo test`) in `ci.yml`, while full multi-OS bundles are built once per release tag (`.github/workflows/release-desktop.yml`).
 
 Needs Go, Rust and the WebKitGTK headers (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libssl-dev`).
 

@@ -18,8 +18,8 @@ export interface WasmRenderer {
   free(): void;
 }
 
-/** What `createRenderer` is asked for: the CPU rasteriser forced, or WebGPU (an error when there is none; never a silent fallback). */
-export type WasmMode = "cpu" | "gpu";
+/** What `createRenderer` is asked for: CPU rasteriser, WebGPU, or opt-in Linux desktop native Vulkan GPU (ADR 0026). */
+export type WasmMode = "cpu" | "gpu" | "native-gpu";
 
 export type DecodedImage = { width: number; height: number; data: Uint8Array };
 
@@ -34,6 +34,6 @@ export type WasmLoader = () => Promise<WasmModule>;
 
 /**
  * Where the WASM renderer stands. `idle`: nobody asked for it yet. `loading`: the module, the adapter and the device are
- * being made. `webgpu` / `cpu`: the backend that draws. `unavailable`: this build has no renderer. `error`: it failed (the DOM paints again).
+ * being made. `webgpu` / `native-gpu` / `cpu`: the backend that draws. `unavailable`: this build has no renderer. `error`: it failed (the DOM paints again).
  */
-export type CanvasRendererStatus = { backend: "idle" | "loading" | "webgpu" | "cpu" | "unavailable" | "error"; detail: string };
+export type CanvasRendererStatus = { backend: "idle" | "loading" | "webgpu" | "native-gpu" | "cpu" | "unavailable" | "error"; detail: string };

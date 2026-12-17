@@ -42,7 +42,7 @@ afterEach(() => {
 
 const elapse = (ms = 20) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
-function mount(options: { doc?: Document; renderer?: "dom" | "cpu" | "gpu"; loader?: typeof fakeWasm.loader | null; strict?: boolean; selection?: string[] } = {}) {
+function mount(options: { doc?: Document; renderer?: "dom" | "cpu" | "gpu" | "native-gpu"; loader?: typeof fakeWasm.loader | null; strict?: boolean; selection?: string[] } = {}) {
   const feed = createCanvasFeed({ doc: options.doc ?? everyKindDocument(), pageId: "page", renderer: options.renderer ?? "cpu", selection: options.selection ?? [] });
   const statuses: CanvasRendererStatus[] = [];
   const errors: string[] = [];
@@ -689,6 +689,22 @@ describe("what a gesture shows", () => {
     expect(errors).toEqual(["no WebGPU adapter"]);
     expect(statuses.at(-1)).toEqual({ backend: "error", detail: "no WebGPU adapter" });
     expect(fakeWasm.asked).toEqual(["gpu"]);
+    expect(domPaints(node(world, "btn"))).toBe(true);
+  });
+
+  it("native-gpu boots on its own canvas, hands nodes over, and falls back to DOM on deviceError", async () => {
+    const { viewport, world, statuses, errors } = mount({ renderer: "native-gpu" });
+    await elapse();
+    expect(fakeWasm.asked).toEqual(["native-gpu"]);
+    expect(layer(viewport)).toHaveAttribute("data-mode", "native-gpu");
+    expect(layer(viewport)).toHaveAttribute("data-backend", "native-gpu");
+    expect(statuses.at(-1)?.backend).toBe("native-gpu");
+    expect(domPaints(node(world, "btn"))).toBe(false);
+
+    fakeWasm.deviceError = "Vulkan device lost";
+    fireEvent.wheel(viewport, { deltaY: 20 });
+    await elapse();
+    expect(errors).toEqual(["Vulkan device lost"]);
     expect(domPaints(node(world, "btn"))).toBe(true);
   });
 });

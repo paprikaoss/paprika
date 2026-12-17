@@ -159,6 +159,42 @@ describe("UpdateDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Install & restart" }));
     expect(onPrepareDesktopUpdate).toHaveBeenCalledWith("1.5.0");
+    expect(screen.getByText("100%")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open download page/ })).toBeInTheDocument();
+  });
+
+  it("keeps the install action and does not report 100% when pre-update backup fails", async () => {
+    const user = userEvent.setup();
+    const onPrepareDesktopUpdate = vi
+      .fn<(_: string) => Promise<void>>()
+      .mockRejectedValueOnce(new Error("creating pre-update backup: sqlite3: unable to open database file"))
+      .mockResolvedValueOnce(undefined);
+    render(
+      <UpdateDialog
+        open
+        onOpenChange={vi.fn()}
+        info={{
+          ...available,
+          version: "1.5.1",
+          install: "desktop",
+          channel: "stable",
+          latest: { version: "1.6.0", url: "https://github.com/paprikaoss/paprika/releases/tag/v1.6.0" },
+        }}
+        onSkip={vi.fn()}
+        onPrepareDesktopUpdate={onPrepareDesktopUpdate}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Install & restart" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("creating pre-update backup: sqlite3: unable to open database file");
+    expect(screen.queryByText("100%")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open download page/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Install & restart" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Install & restart" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("100%")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open download page/ })).toBeInTheDocument();
   });
 });
 

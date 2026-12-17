@@ -62,8 +62,8 @@ export function UpdateDialog({ open, onOpenChange, info, onSkip, onPrepareDeskto
                 data-pending={prepare.pending || undefined}
                 pendingAnnouncement={t("common.working")}
                 onClick={async () => {
-                  await prepare.run(() => onPrepareDesktopUpdate(latest));
-                  setBackupReady(true);
+                  const ok = await prepare.run(() => onPrepareDesktopUpdate(latest));
+                  if (ok) setBackupReady(true);
                 }}
               >
                 {t("frontends.updateNotice.update.desktopInstallAction")}

@@ -6,6 +6,8 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Correção do backup pré-atualização no Desktop para bancos cifrados**: corrigida a falha `sqlite3: unable to open database file` em `POST /api/backup/pre-update` quando o banco SQLite é cifrado (`--login` / VFS `adiantum`), mantendo a chave do banco no `Store` (zerada no `Close`) e passando `sqlitedriver.URI(dest, key)` para `VACUUM INTO` para gravar o snapshot `.bak` cifrado com a mesma chave; também corrigido o `UpdateDialog` para não exibir `100%` / pronto nem trocar o botão de ação quando o backup pré-atualização falhar.
+
 ## 1.6.0 - 2026-12-17
 
 - **Barra de janela unificada com a marca Paprika no Linux, Windows e macOS** (#632): substituiu a dupla barra nativa de título + menu GTK/Win32 no shell desktop Tauri por um chrome unificado de 36 px com o símbolo do Paprika, menus nomeados (*Arquivo*, *Editar*, *Exibir*, *Ajuda*) com chips de atalho, arraste/maximização nativa, alças de redimensionamento no Linux/Windows e integração contínua com os botões de janela no macOS.

@@ -1214,6 +1214,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		}
 		send(c.Writer, 200, out, "")
 	})
+	registerUserFontsRoutes(engine, store)
 	engine.Any("/api/sprite", func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet {
 			send(c.Writer, 405, errBody("method not allowed"), "")

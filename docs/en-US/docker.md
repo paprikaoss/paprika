@@ -209,6 +209,10 @@ docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data \
 
 The server refuses the file if other users can read it or if the instance was never set up. Whoever reads the file can unlock the data, so keep it out of backups. To revoke it, delete the file and restart. See [SECURITY.md](../../SECURITY.md#threat-model-and-scope) and [the server README](../../server/README.md#login-experimental).
 
+### Running CLI commands inside the container with login and 2FA
+
+When `PAPRIKA_LOGIN=1` and two-factor authentication (TOTP) are active, the first CLI command inside the container that accesses the encrypted database or keystore (for example `docker exec -it <container> /app/paprika backup --to /data/backups`) prompts for both the owner's password and the 6-digit 2FA code. Once authenticated while the server stays unlocked, subsequent CLI runs inside the container reuse that in-memory unlock-cycle session without prompting again until the server locks or restarts.
+
 ## Screenshots without a browser
 
 `paprika-render` draws `render_screenshot` (both renderers), `/api/screenshot`, `export_image` (PNG, JPEG, WebP, and AVIF), `compare_reference`, and `fit_to_reference` from a display list built by the Go core ([ADR 0012](adr/0012-server-render-without-chromium.md)). Results include `painter: "paprika-render"` and match Chrome at 0.997 or higher on every fixture board. Anything it does not draw is listed in `warnings`, grouped by rule.

@@ -142,20 +142,21 @@ type login struct {
 	onUnlock    func(Vault)
 	access      *accessGate
 
-	ks        *keystore.Keystore
-	encrypted bool
-	migrating bool
-	claim     *setupClaim
-	link      *setupLink
-	pending   *pendingSetup
-	sessions  map[[32]byte]*session
-	tries     map[string]*attempts
-	totpLast  int64
-	totpDraft []byte
-	argon2    chan struct{}
-	desktop   *desktop
-	docker    bool
-	wsHub     atomic.Pointer[wsHub]
+	ks         *keystore.Keystore
+	encrypted  bool
+	migrating  bool
+	claim      *setupClaim
+	link       *setupLink
+	pending    *pendingSetup
+	sessions   map[[32]byte]*session
+	cliSession *cliSession
+	tries      map[string]*attempts
+	totpLast   int64
+	totpDraft  []byte
+	argon2     chan struct{}
+	desktop    *desktop
+	docker     bool
+	wsHub      atomic.Pointer[wsHub]
 }
 
 func (l *login) closeAllWS() {
@@ -399,16 +400,16 @@ func (l *login) maybeClaimSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	value := randomToken()
 	l.claim = &setupClaim{owner: hashOf(value), from: remoteHost(r), at: l.now()}
-	setCookie(w, SetupCookie, value, int(setupWindow/time.Second))
+	setCookie(w, r, SetupCookie, value, int(setupWindow/time.Second))
 	l.logf(fmt.Sprintf("login: primeira configuração reservada para o navegador em %s (vale %s)", l.claim.from, setupWindow))
 }
 
-func setCookie(w http.ResponseWriter, name, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+func setCookie(w http.ResponseWriter, r *http.Request, name, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: cookieSecure(r), SameSite: http.SameSiteStrictMode}) //nolint:gosec // cookieSecure keeps Secure on remote/proxied/TLS requests; omitted only on direct plain-HTTP loopback for WebKitGTK/WKWebView
 }
 
-func clearCookie(w http.ResponseWriter, name string) {
-	http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+func clearCookie(w http.ResponseWriter, r *http.Request, name string) {
+	http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: cookieSecure(r), SameSite: http.SameSiteStrictMode}) //nolint:gosec // cookieSecure matches the flag used when setting the cookie
 }
 
 func (l *login) setupOwner(r *http.Request) ([32]byte, bool) {
@@ -446,7 +447,7 @@ func (l *login) issueSession(w http.ResponseWriter, r *http.Request) string {
 	if l.desktop != nil && l.windowOK(r) {
 		l.desktop.loggedOut = false
 	}
-	setCookie(w, SessionCookie, value, int(sessionMax/time.Second))
+	setCookie(w, r, SessionCookie, value, int(sessionMax/time.Second))
 	return value
 }
 
@@ -640,6 +641,7 @@ func (l *login) routes(r gin.IRoutes) {
 	l.desktopRoutes(r)
 	l.setupLinkRoutes(r)
 	l.publisherRotateRoutes(r)
+	l.cliRoutes(r)
 	r.Any("/api/auth/plain-copy/delete", l.handleDeletePlainCopy)
 	l.agentRoutes(r)
 	l.sessionRoutes(r)
@@ -779,7 +781,7 @@ func (l *login) handleConfirm(c *gin.Context) {
 	}
 	l.ks = p.ks
 	l.unlocked()
-	clearCookie(c.Writer, SetupCookie)
+	clearCookie(c.Writer, c.Request, SetupCookie)
 	l.issueSession(c.Writer, c.Request)
 	l.logf(fmt.Sprintf("login: perfil criado e chaveiro gravado em %s (de %s)", l.path, remoteHost(c.Request)))
 	send(c.Writer, http.StatusOK, jsonv.NewObject("state", StateUnlocked, "recoveryCodesLeft", float64(l.ks.CodesLeft())), "")
@@ -930,6 +932,7 @@ func (l *login) unlockWithCode(c *gin.Context, host string, in unlockInput) {
 	}
 	l.ks = ks
 	clear(l.sessions)
+	l.clearCLISessionLocked()
 	l.closeAllWS()
 	if wasLocked {
 		l.unlocked()
@@ -995,7 +998,7 @@ func (l *login) handleLogout(c *gin.Context) {
 	if hadSession {
 		l.closeSessionWS(key)
 	}
-	clearCookie(c.Writer, SessionCookie)
+	clearCookie(c.Writer, c.Request, SessionCookie)
 	send(c.Writer, http.StatusOK, jsonv.NewObject("ok", true), "")
 }
 
@@ -1024,9 +1027,10 @@ func (l *login) handleLock(c *gin.Context) {
 	}
 	l.totpDraft = nil
 	clear(l.sessions)
+	l.clearCLISessionLocked()
 	l.mu.Unlock()
 	l.closeAllWS()
-	clearCookie(c.Writer, SessionCookie)
+	clearCookie(c.Writer, c.Request, SessionCookie)
 	l.logf("login: travado a pedido do dono (de " + remoteHost(c.Request) + ")")
 	send(c.Writer, http.StatusOK, jsonv.NewObject("state", StateLocked), "")
 }
@@ -1096,6 +1100,7 @@ func (l *login) handlePassword(c *gin.Context) {
 	}
 	keep, hasKeep := l.sessionKey(c.Request)
 	l.dropOtherSessions(c.Request)
+	l.clearCLISessionLocked()
 	l.closeOtherWS(keep, hasKeep)
 	l.logf("login: senha trocada (de " + remoteHost(c.Request) + "); as outras sessões foram encerradas")
 	send(c.Writer, http.StatusOK, jsonv.NewObject("ok", true), "")

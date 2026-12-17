@@ -15,7 +15,6 @@ import (
 
 	"filippo.io/age"
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 
 	"github.com/paprikaoss/paprika/server/internal/backup"
 	"github.com/paprikaoss/paprika/server/internal/keystore"
@@ -197,20 +196,6 @@ func runBackup(o backupOptions, stdin io.Reader, stderr io.Writer) error {
 	return nil
 }
 
-func readSecret(stdin io.Reader, stderr io.Writer, prompt string) (string, error) {
-	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-		fmt.Fprint(stderr, prompt)
-		raw, err := term.ReadPassword(int(f.Fd()))
-		fmt.Fprintln(stderr)
-		return strings.TrimSpace(string(raw)), err
-	}
-	line, err := bufio.NewReader(io.LimitReader(stdin, keystore.MaxPassword+2)).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return "", err
-	}
-	return strings.TrimRight(line, "\r\n"), nil
-}
-
 func unlockSealed(sealed *keystore.Sealed, secret string) (*keystore.Keystore, bool, error) {
 	if len(keystore.NormalizeCode(secret)) == 20 {
 		if ks, _, err := sealed.UnlockCode(secret); err == nil {
@@ -222,7 +207,8 @@ func unlockSealed(sealed *keystore.Sealed, secret string) (*keystore.Keystore, b
 }
 
 func openSealed(sealed *keystore.Sealed, stdin io.Reader, stderr io.Writer) (*keystore.Keystore, bool, error) {
-	secret, err := readSecret(stdin, stderr, "Senha ou código de recuperação: ")
+	var br *bufio.Reader
+	secret, err := readPromptLine(stdin, &br, stderr, "Senha ou código de recuperação: ", true)
 	if err != nil {
 		return nil, false, err
 	}
@@ -232,6 +218,12 @@ func openSealed(sealed *keystore.Sealed, stdin io.Reader, stderr io.Writer) (*ke
 	ks, byCode, err := unlockSealed(sealed, secret)
 	if err != nil {
 		return nil, false, fmt.Errorf("a senha ou o código não abre este chaveiro: %w", err)
+	}
+	if !byCode {
+		if err := verifyLocalTOTP(ks, stdin, &br, stderr); err != nil {
+			ks.Wipe()
+			return nil, false, err
+		}
 	}
 	return ks, byCode, nil
 }
@@ -265,18 +257,12 @@ func databaseKey(dbPath string, stdin io.Reader, stderr io.Writer) ([]byte, erro
 	if err != nil || !enc {
 		return nil, err
 	}
-	sealed, err := keystore.Load(dbPath + ".keys")
+	keys, err := openVaultKeys(dbPath, []string{server.DBKey}, fmt.Sprintf("o banco %s é cifrado", dbPath), stdin, stderr)
 	if err != nil {
 		return nil, fmt.Errorf("o banco %s é cifrado e o chaveiro não abriu: %w", dbPath, err)
 	}
-	fmt.Fprintf(stderr, "o banco %s é cifrado\n", dbPath)
-	ks, _, err := openSealed(sealed, stdin, stderr)
-	if err != nil {
-		return nil, err
-	}
-	defer ks.Wipe()
-	key := ks.Key(server.DBKey)
-	if key == nil {
+	key := keys[server.DBKey]
+	if len(key) == 0 {
 		return nil, fmt.Errorf("o chaveiro %s.keys não tem a chave do banco", dbPath)
 	}
 	return key, nil
@@ -286,15 +272,19 @@ func runExportKey(o exportKeyOptions, stdin io.Reader, out, stderr io.Writer) er
 	dbPath, keyPath, _ := backupPaths(o.DB, o.Key, "")
 	var id *age.HybridIdentity
 	if o.Key == "" && keystore.Exists(dbPath+".keys") {
-		sealed, err := keystore.Load(dbPath + ".keys")
+		keys, err := openVaultKeys(dbPath, []string{backup.VaultKey}, "", stdin, stderr)
 		if err != nil {
 			return err
 		}
-		keys, err := vaultIdentity(sealed, stdin, stderr)
+		defer clearKeyMap(keys)
+		raw := keys[backup.VaultKey]
+		if len(raw) == 0 {
+			return errors.New("o chaveiro não tem chave de backup: destrave o Paprika uma vez (paprika serve --login) para criá-la")
+		}
+		id, err = backup.ParseIdentity(raw)
 		if err != nil {
 			return err
 		}
-		id = keys.id
 	} else {
 		var err error
 		if id, err = backup.LoadIdentity(keyPath); err != nil {

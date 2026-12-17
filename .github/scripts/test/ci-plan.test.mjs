@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 
-import { INFRA, PLAN_KEYS, isFullRun, planFor, planLines, planSummary } from "../ci-plan-lib.mjs";
+import { INFRA, PLAN_KEYS, isFullRun, isVersionOnlyPackageDiff, planFor, planLines, planSummary } from "../ci-plan-lib.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -22,6 +22,7 @@ const NOTHING = {
   go: false,
   rust: false,
   sync: false,
+  desktop: false,
   team_browser: false,
   gpu_browser: false,
   codeql: false,
@@ -34,7 +35,7 @@ const plan = (files) => planFor(files);
 
 function assertEverythingOn(p, why) {
   assert.equal(p.full, true, `${why}: full`);
-  for (const key of ["build", "ts", "unit", "suites", "golden", "go", "rust", "sync", "team_browser", "gpu_browser", "codeql", "docker", "site"]) {
+  for (const key of ["build", "ts", "unit", "suites", "golden", "go", "rust", "sync", "desktop", "team_browser", "gpu_browser", "codeql", "docker", "site"]) {
     assert.equal(p[key], true, `${why}: ${key}`);
   }
   assert.deepEqual(
@@ -211,10 +212,44 @@ describe("each area selects its jobs", () => {
     assert.deepEqual(JSON.parse(p.codeql_matrix), ["rust"]);
   });
 
-  it("apps/desktop/src-tauri triggers Rust CodeQL", () => {
+  it("apps/desktop/src-tauri triggers the fast desktop check and Rust CodeQL without rebuilding the app or image", () => {
     const p = plan(["apps/desktop/src-tauri/src/main.rs"]);
+    assert.equal(p.desktop, true);
     assert.equal(p.codeql, true);
     assert.deepEqual(JSON.parse(p.codeql_matrix), ["rust"]);
+    assert.equal(p.build, false);
+    assert.equal(p.docker, false);
+  });
+
+  it("pure version-only release bumps skip redundant full CI and Docker builds", () => {
+    const before = JSON.stringify({ name: "paprika", version: "1.4.0", scripts: { test: "vitest" } });
+    const afterVersionOnly = JSON.stringify({ name: "paprika", version: "1.5.0", scripts: { test: "vitest" } });
+    const afterScriptChange = JSON.stringify({ name: "paprika", version: "1.5.0", scripts: { test: "vitest run" } });
+    assert.equal(isVersionOnlyPackageDiff(before, afterVersionOnly), true);
+    assert.equal(isVersionOnlyPackageDiff(before, afterScriptChange), false);
+    assert.equal(isVersionOnlyPackageDiff(before, before), false);
+
+    const releaseFiles = [
+      "package.json",
+      "packages/core/package.json",
+      "packages/e2e/package.json",
+      "apps/web/package.json",
+      "apps/site/package.json",
+      "server.json",
+      "CHANGELOG.md",
+      "docs/pt-BR/CHANGELOG.md",
+      "ROADMAP.md",
+      "docs/pt-BR/ROADMAP.md",
+    ];
+    const versionOnlyPackageJsons = new Set(releaseFiles.filter((f) => f.endsWith("package.json")));
+    assert.deepEqual(planFor(releaseFiles, { versionOnlyPackageJsons }), NOTHING);
+    // Adding a real code change alongside a release bump still runs that area.
+    const withDesktopFix = planFor([...releaseFiles, "apps/desktop/src-tauri/src/main.rs"], { versionOnlyPackageJsons });
+    assert.equal(withDesktopFix.full, false);
+    assert.equal(withDesktopFix.desktop, true);
+    assert.equal(withDesktopFix.docker, false);
+    // ci:full still forces everything even for a pure release bump.
+    assertEverythingOn(planFor(releaseFiles, { ciFull: true, versionOnlyPackageJsons }), "ci:full release");
   });
 
   it("the team browser suite runs for the sidecar, the server, the app and its own files, with the build it needs", () => {
@@ -354,7 +389,7 @@ describe("the published interface", () => {
     const lines = planLines(plan(["docs/en-US/ci.md"]));
     assert.equal(
       lines,
-      "full=false\nbuild=false\nts=false\nunit=false\nunit_matrix=[]\nsuites=false\nsuites_matrix=[]\ngolden=false\ngo=false\nrust=false\nsync=false\nteam_browser=false\ngpu_browser=false\ncodeql=false\ncodeql_matrix=[]\ndocker=false\nsite=false\n",
+      "full=false\nbuild=false\nts=false\nunit=false\nunit_matrix=[]\nsuites=false\nsuites_matrix=[]\ngolden=false\ngo=false\nrust=false\nsync=false\ndesktop=false\nteam_browser=false\ngpu_browser=false\ncodeql=false\ncodeql_matrix=[]\ndocker=false\nsite=false\n",
     );
   });
 

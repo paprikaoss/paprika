@@ -4,6 +4,15 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- **CLI password + 2FA prompt and unlock-cycle session reuse** (PAP-A-224): when `--login` and TOTP/2FA are active, the first CLI invocation that reads an encrypted database or keystore (`paprika backup`, `list`, `export`, `import`, `lib export`, `lib rotate-key`, `backup export-key`) now requires both the owner's password and the 6-digit 2FA code (and offline commands including `paprika key-file` and password-based `paprika restore` enforce local TOTP verification too; recovery codes continue working without 2FA). Against a running unlocked local server (`POST /api/auth/cli/session` + `POST /api/auth/cli/keys`, loopback-only with `Cache-Control: no-store` and strict allowlisted operational keys), subsequent CLI runs reuse an ephemeral unlock-cycle session (`<db>.cli-session`, mode `0600`, holding no cryptographic material) without re-prompting until the server locks, restarts, changes password, enables 2FA, or unlocks with a recovery code.
+
+## 1.5.1 - 2026-12-16
+
+- **Desktop login cookie fix for WebKitGTK and WKWebView** (#626): fixed an infinite login loop on Linux desktop (WebKitGTK / `libsoup-3.0`) and prevented the same rejection on macOS (`WKWebView`) by omitting the `Secure` attribute on `paprika_session`, `paprika_setup`, `paprika_window`, and `paprika_access` cookies only for direct plain-HTTP loopback connections (`127.0.0.1` / `::1` without TLS or proxy headers), while keeping `HttpOnly`, `SameSite`, and `Secure: true` on every remote, proxied, or TLS request.
+- **Release CI workflow polish** (#623): run desktop and image release builds once on tag push instead of duplicating 4-OS builds on release PRs, authenticate to Docker Hub in CI to avoid rate limits, and add a fast `Desktop check` job for desktop PRs.
+
 ## 1.5.0 - 2026-12-16
 
 - **Playwright WebKit parity/E2E/perf suites and desktop lifecycle benchmark (`apps/desktop/scripts/perf.mjs`)** (PAP-A-140): added `packages/e2e/test/browser.ts` (`PAPRIKA_BROWSER=webkit`) and `packages/e2e/vitest.webkit.config.ts` with `pnpm test:parity:webkit`, `pnpm test:e2e:webkit`, and `pnpm test:perf:webkit` (report-only worst-case canvas budgets on WebKit); instrumented `apps/desktop/src-tauri/src/main.rs` with opt-in `PAPRIKA_DESKTOP_TIMINGS=1` logs; and added `apps/desktop/scripts/perf.mjs` (`pnpm desktop:perf`) to measure cold startup, process-tree RSS, graceful shutdown (idle and in-flight with WAL checkpoint verification), and bundle sizes.

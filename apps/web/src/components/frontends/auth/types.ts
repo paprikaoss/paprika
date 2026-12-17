@@ -54,6 +54,8 @@ export type SetupBusyScreenProps = {
   expiresAt?: string;
   /** The server runs in the Docker image: the setup link comes from `docker compose exec`. */
   docker?: boolean;
+  /** Localhost URL of this Paprika server, offered as a link to open in the default browser when not in Docker. */
+  localUrl?: string;
 };
 
 export type SetupExpiredScreenProps = {

@@ -47,6 +47,7 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(16, &goose.GoFunc{RunTx: chatMessagesTable}, nil),
 	goose.NewGoMigration(17, &goose.GoFunc{RunTx: verifyReportsTables}, nil),
 	goose.NewGoMigration(18, &goose.GoFunc{RunTx: spriteCelsTable}, nil),
+	goose.NewGoMigration(19, &goose.GoFunc{RunTx: userFontsTable}, nil),
 }
 
 type columnAdd struct{ table, column, alter string }

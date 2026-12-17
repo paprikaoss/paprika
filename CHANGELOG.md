@@ -6,6 +6,7 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **User Settings › Fonts and OpenType glyph inspector** (PAP-A-226): added a persisted user font library in SQLite (`user_fonts`, migration 19) with `/api/user-fonts` HTTP routes (`GET`, `POST` import with SHA-256 deduplication and `OS/2 fsType` inspection, `GET /:id/file` binary export, `GET /:id/glyphs` metrics/features/axes/glyph list, `GET /:id/glyphs/:gid` vector SVG outline + advance/LSB/RSB/bbox parameters, and `DELETE /:id`) and a new **Settings › Fonts** UI (`FontsSection`) featuring import (file picker + drag-and-drop), binary export, confirmed removal, searchable virtualized glyph grid, and a vector glyph preview stage with toggleable typographic metric guides.
 - **Reorder pages in a workspace (UI + MCP)** (PAP-A-225): added drag-and-drop page reordering in `PagesPanel` (`@ui-sdk/core` drag primitives with `DragOverlay`, floating drag preview, auto-scroll, and `useReorderMotion` respecting `prefers-reduced-motion`), accessible keyboard (`Alt+↑`/`Alt+↓`) and context-menu (**Move up** / **Move down**) controls with focus preservation, pinned **Design system** entry and active-search/single-page guards, single-step undoable `applyOps` `move` commits (`parentId: null`, preserving hidden system pages and syncing via `/ws` and Loro), plus TS/Go/API/E2E tests and MCP/canvas docs.
 
 ## 1.6.1 - 2026-12-17

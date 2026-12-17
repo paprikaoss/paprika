@@ -6,6 +6,7 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Configurações do usuário › Fontes e inspetor de glifos OpenType** (PAP-A-226): adicionada uma biblioteca persistida de fontes do usuário no SQLite (`user_fonts`, migração 19) com rotas HTTP `/api/user-fonts` (`GET`, `POST` importação com deduplicação por SHA-256 e inspeção `OS/2 fsType`, `GET /:id/file` exportação do binário original, `GET /:id/glyphs` métricas/features/eixos/lista de glifos, `GET /:id/glyphs/:gid` contorno vetorial SVG + parâmetros de avanço/LSB/RSB/bbox e `DELETE /:id`) e a nova seção **Configurações › Fontes** (`FontsSection`) com importação (seletor e arraste), exportação do binário, remoção com confirmação, grade virtualizada e pesquisável de glifos e palco vetorial com guias tipográficas alternáveis.
 - **Reordenar páginas no workspace (UI + MCP)** (PAP-A-225): adicionado arrastar e soltar páginas no `PagesPanel` (primitivas de arraste do `@ui-sdk/core` com `DragOverlay`, prévia flutuante, auto-scroll e `useReorderMotion` respeitando `prefers-reduced-motion`), atalhos acessíveis por teclado (`Alt+↑`/`Alt+↓`) e menu de contexto (**Mover para cima** / **Mover para baixo**) com preservação de foco, proteção para manter **Design system** fixo e desabilitar reordenação com busca ativa ou página única, gravação em 1 passo de desfazer via `applyOps` `move` (`parentId: null`, preservando páginas de sistema ocultas e sincronizando por `/ws` e Loro), além de testes TS/Go/API/E2E e documentação MCP/canvas.
 
 ## 1.6.1 - 2026-12-17

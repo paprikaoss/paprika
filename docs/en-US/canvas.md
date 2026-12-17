@@ -263,6 +263,8 @@ The inspector's **Font** field is a combobox (`FontPicker`) listing common font 
 
 Click **Import fonts…** inside the picker to open the **Workspace fonts** dialog and embed `TTF`, `OTF`, `WOFF`, or `WOFF2` files in `doc.fonts` (`import_font`). Paprika inspects OpenType metadata (`family`, `weight`, `italic`) and `OS/2 fsType` licensing flags before committing; imported fonts load immediately on the canvas via `@font-face`, shape offline in `paprika-render`, subset automatically in SVG/PDF exports, and emit `@font-face` / Google Fonts declarations in code exports.
 
+For a personal library across workspaces, open **Settings › Fonts** (`/settings?section=fonts`, backed by SQLite `user_fonts` and `/api/user-fonts`): import `TTF`, `OTF`, `WOFF`, or `WOFF2` files (deduplicated by SHA-256), export the original binary (`GET /api/user-fonts/:id/file`), remove fonts with confirmation (without disturbing copies already embedded in workspaces), and explore every glyph in a searchable, virtualized grid with vector outline preview, toggleable typographic metric guides (ascender, cap height, x-height, baseline, descender, LSB/RSB, bounding box), and OpenType parameters (`UPEM`, GID, codepoints, advance width, bearings, `GSUB`/`GPOS` feature tags, and `fvar` variable axes).
+
 #### Color fields and gradients
 
 Clicking a color swatch opens a custom picker with a saturation/value plane, hue and alpha sliders, and hex and RGB inputs. The pipette tool uses the browser's EyeDropper API when available; otherwise, the next canvas click samples the color of the node under the pointer.

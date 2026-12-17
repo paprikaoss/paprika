@@ -595,10 +595,62 @@ jobs:
           docker compose -f compose.yaml config -q
           PAPRIKA_FEDERATION_DOMAIN=fed.example docker compose -f compose.yaml --profile federation --profile explore-node config -q
           docker compose -f compose.yaml -f compose.team.yaml config -q
+      # Prefer Docker Build Cloud on non-fork, non-Dependabot PRs when DOCKER_CLOUD_BUILDER is set
+      # (`<org>/<builder>`), falling back automatically to the GitHub runner if unconfigured,
+      # unreachable, or out of monthly build minutes. Accepts a dedicated DOCKER_CLOUD_TOKEN (e.g.
+      # an org access token with `cloud-connect` + public repo read) or reuses DOCKERHUB_TOKEN.
+      - name: Resolve Docker Build Cloud configuration
+        id: cloud
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && vars.DOCKER_CLOUD_BUILDER != ''
+        env:
+          BUILDER: ${{ vars.DOCKER_CLOUD_BUILDER }}
+          CLOUD_TOKEN: ${{ secrets.DOCKER_CLOUD_TOKEN }}
+          HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          case "$BUILDER" in
+            */*/*)
+              echo "::warning::DOCKER_CLOUD_BUILDER must be <namespace>/<builder>; falling back to local Buildx"
+              echo "enabled=false" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+            ?*/*?) org=${BUILDER%%/*} ;;
+            *)
+              echo "::warning::DOCKER_CLOUD_BUILDER must be <namespace>/<builder>; falling back to local Buildx"
+              echo "enabled=false" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+          esac
+          if [ -n "$CLOUD_TOKEN" ]; then
+            echo "auth=cloud" >> "$GITHUB_OUTPUT"
+          elif [ -n "$HUB_TOKEN" ]; then
+            echo "auth=hub" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::DOCKER_CLOUD_BUILDER is set without DOCKER_CLOUD_TOKEN or DOCKERHUB_TOKEN; falling back to local Buildx"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "org=$org" >> "$GITHUB_OUTPUT"
       # Authenticate to Docker Hub on non-fork, non-Dependabot PRs when configured so anonymous runner
-      # IPs do not hit 429 Too Many Requests pulling hadolint or Dockerfile base images.
+      # IPs do not hit 429 Too Many Requests pulling hadolint or Dockerfile base images, and so Docker
+      # Build Cloud can authenticate when enabled.
+      - name: Log in to Docker Build Cloud
+        id: login-cloud
+        if: steps.cloud.outputs.auth == 'cloud'
+        continue-on-error: true
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKER_CLOUD_USERNAME || steps.cloud.outputs.org }}
+          password: ${{ secrets.DOCKER_CLOUD_TOKEN }}
       - name: Log in to Docker Hub
-        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && vars.DOCKERHUB_IMAGE != ''
+        id: login-hub
+        if: >-
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.login != 'dependabot[bot]' &&
+          (
+            steps.cloud.outputs.auth == 'hub' ||
+            (vars.DOCKERHUB_IMAGE != '' && steps.login-cloud.outcome != 'success')
+          )
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -607,29 +659,39 @@ jobs:
       # it: bump it by hand). The ignores are inline in the Dockerfile, each with its reason.
       - name: Dockerfile lint (hadolint)
         run: docker run --rm -i hadolint/hadolint@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d < Dockerfile
-      # Layer cache in the GitHub Actions cache. Without it every run rebuilt every stage from
-      # scratch (~330 s, the release build of paprika-sync alone ~340 s cold). With it a stage is
-      # rebuilt only when its inputs change: the Dockerfile compiles the dependencies of the Rust
-      # crates and of the Go server in layers of their own (inputs: Cargo.toml/Cargo.lock, go.mod/go.sum),
-      # so a PR that edits only source recompiles only the crate or the packages it touched. The `gha`
-      # backend needs the Actions runtime token, which only an action gets (not a `run:` step), hence
-      # these two official docker/* actions. The Dockerfile still pins its own inputs (base image
-      # digests, checksums, lockfiles).
-      # Read-only here: .github/workflows/docker-cache.yml writes the cache from main, which every
-      # PR can read. Writing from the PR too cost ~210 s per run (mode=max, ~90 layers) for entries
-      # only that same PR could ever read.
-      # QEMU only runs the arm64 image below: its build cross-compiles (see the Dockerfile header).
+      # QEMU only runs the arm64 image below for its smoke test: the Dockerfile cross-compiles locally
+      # and builds natively on the arm64 cloud node when Docker Build Cloud is active.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Build
+      # Docker Build Cloud uses its own persistent remote layer cache (no `cache-from: type=gha`).
+      # On any setup or build failure (such as exhausted monthly minutes or service outage), the
+      # job falls back to a local Buildx container builder on the GitHub runner backed by the
+      # read-only `type=gha,scope=docker` layer cache written on `main` by docker-cache.yml.
+      - name: Set up Buildx (Docker Build Cloud)
+        id: buildx-cloud
+        if: >-
+          steps.cloud.outputs.enabled == 'true' &&
+          (
+            (steps.cloud.outputs.auth == 'cloud' && steps.login-cloud.outcome == 'success') ||
+            (steps.cloud.outputs.auth == 'hub' && steps.login-hub.outcome == 'success')
+          )
+        continue-on-error: true
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: cloud
+          endpoint: ${{ vars.DOCKER_CLOUD_BUILDER }}
+      - name: Build (Docker Build Cloud)
+        id: build-cloud-amd64
+        if: steps.buildx-cloud.outcome == 'success'
+        continue-on-error: true
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
+          builder: ${{ steps.buildx-cloud.outputs.name }}
           context: .
+          platforms: linux/amd64
           load: true
           tags: paprika:ci
-          cache-from: type=gha,scope=docker
           build-args: |
             REVISION=${{ github.sha }}
             CREATED=${{ github.event.pull_request.updated_at }}
@@ -637,6 +699,27 @@ jobs:
           # image index, and `load: true` (docker exporter, classic image store) cannot load an index
           # ("docker exporter does not currently support exporting manifest lists"). Nothing is pushed
           # here, so there is nothing to attest.
+          provenance: false
+      - name: Set up Buildx (GitHub runner fallback)
+        id: buildx-local
+        if: steps.build-cloud-amd64.outcome != 'success'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Layer cache in the GitHub Actions cache for fallback/fork/Dependabot runs. Without it every
+      # run rebuilt every stage from scratch (~330 s, paprika-sync alone ~340 s cold). Read-only
+      # here: .github/workflows/docker-cache.yml writes the cache from main, which every PR can read.
+      - name: Build (GitHub runner fallback)
+        if: steps.build-cloud-amd64.outcome != 'success'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          builder: ${{ steps.buildx-local.outputs.name }}
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: paprika:ci
+          cache-from: type=gha,scope=docker
+          build-args: |
+            REVISION=${{ github.sha }}
+            CREATED=${{ github.event.pull_request.updated_at }}
           provenance: false
       # Hardened run (read-only root, no capabilities, no-new-privileges), non-root and no-shell checks,
       # HEALTHCHECK, paprika-sync present, render_screenshot and export_image drawn by paprika-render
@@ -682,9 +765,30 @@ jobs:
           dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
       # The arm64 image the release publishes too (PAP-A-200): built for one platform so it can be
       # loaded, then the same smoke test under QEMU, with longer waits.
-      - name: Build (arm64)
+      - name: Build (arm64, Docker Build Cloud)
+        id: build-cloud-arm64
+        if: steps.buildx-cloud.outcome == 'success' && steps.build-cloud-amd64.outcome == 'success'
+        continue-on-error: true
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
+          builder: ${{ steps.buildx-cloud.outputs.name }}
+          context: .
+          platforms: linux/arm64
+          load: true
+          tags: paprika:ci-arm64
+          build-args: |
+            REVISION=${{ github.sha }}
+            CREATED=${{ github.event.pull_request.updated_at }}
+          provenance: false
+      - name: Set up Buildx for arm64 fallback
+        id: buildx-local-arm64
+        if: steps.build-cloud-arm64.outcome == 'failure' && steps.buildx-local.outcome != 'success'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build (arm64, GitHub runner fallback)
+        if: steps.build-cloud-arm64.outcome != 'success'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          builder: ${{ steps.buildx-local.outputs.name || steps.buildx-local-arm64.outputs.name }}
           context: .
           platforms: linux/arm64
           load: true
@@ -702,7 +806,31 @@ jobs:
           docker image inspect paprika:ci-arm64 --format '{{.Architecture}}' | grep -qx arm64
           .github/scripts/docker-smoke.sh paprika:ci-arm64
       - name: Image sizes
-        run: docker image ls paprika --format '| {{.Tag}} | {{.Size}} |' | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          CLOUD_ENABLED: ${{ steps.cloud.outputs.enabled }}
+          CLOUD_SETUP: ${{ steps.buildx-cloud.outcome }}
+          CLOUD_AMD64: ${{ steps.build-cloud-amd64.outcome }}
+          CLOUD_ARM64: ${{ steps.build-cloud-arm64.outcome }}
+        run: |
+          amd64_builder="GitHub runner"
+          arm64_builder="GitHub runner"
+          [ "$CLOUD_AMD64" = "success" ] && amd64_builder="Docker Build Cloud"
+          [ "$CLOUD_ARM64" = "success" ] && arm64_builder="Docker Build Cloud"
+          if [ "$CLOUD_ENABLED" = "true" ] && { [ "$CLOUD_AMD64" != "success" ] || [ "$CLOUD_ARM64" != "success" ]; }; then
+            echo "::warning::Docker Build Cloud fell back to the GitHub runner (setup=$CLOUD_SETUP, amd64=$CLOUD_AMD64, arm64=$CLOUD_ARM64)"
+          fi
+          {
+            echo "### Docker builders"
+            echo
+            echo "- \`linux/amd64\`: $amd64_builder"
+            echo "- \`linux/arm64\`: $arm64_builder"
+            echo
+            echo "### Image sizes"
+            echo
+            echo "| Tag | Size |"
+            echo "| --- | --- |"
+            docker image ls paprika --format '| {{.Tag}} | {{.Size}} |'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------- Secrets
 

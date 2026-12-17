@@ -1,11 +1,14 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/paprikaoss/paprika/server/internal/sqlitedriver"
 )
 
 func TestVersionedBackupsListAndPreUpdateHTTP(t *testing.T) {
@@ -79,5 +82,68 @@ func TestVersionedBackupsListAndPreUpdateHTTP(t *testing.T) {
 	// Invalid version characters are rejected.
 	if status, body, _ := httpDo(t, h, "POST", "/api/backup/pre-update", nil, `{"toVersion":"../evil"}`); status != 400 || !strings.Contains(body, "invalid") {
 		t.Fatalf("traversal version should fail with 400: %d %s", status, body)
+	}
+}
+
+func TestVersionedBackupsPreUpdateEncryptedHTTP(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "paprika.db")
+	key := bytes.Repeat([]byte{0x42}, sqlitedriver.KeySize)
+
+	s, err := OpenStore(dbPath, OpenOptions{Key: key, Name: "Encrypted Workspace"})
+	if err != nil {
+		t.Fatalf("OpenStore encrypted: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+
+	t.Setenv("PAPRIKA_INSTALL", "desktop")
+	u := NewUpdateChecker(s.DB(), "1.5.1")
+	u.DataDir = dir
+
+	h, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0, Updates: u})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+
+	status, body, _ := httpDo(t, h, "POST", "/api/backup/pre-update", nil, `{"fromVersion":"1.5.1","toVersion":"1.6.0"}`)
+	if status != 201 {
+		t.Fatalf("POST /api/backup/pre-update on encrypted DB: %d %s", status, body)
+	}
+	var created VersionedBackup
+	if err := json.Unmarshal([]byte(body), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Kind != "pre-update" || created.FromVersion != "1.5.1" || created.ToVersion != "1.6.0" || created.SizeBytes == 0 {
+		t.Fatalf("unexpected created backup: %+v", created)
+	}
+
+	bakPath := filepath.Join(dir, created.File)
+	enc, err := sqlitedriver.Encrypted(bakPath)
+	if err != nil || !enc {
+		t.Fatalf("expected encrypted pre-update backup at %s, got encrypted=%v err=%v", bakPath, enc, err)
+	}
+
+	bakDB, err := OpenDBKey(bakPath, key)
+	if err != nil {
+		t.Fatalf("OpenDBKey on pre-update backup: %v", err)
+	}
+	defer bakDB.Close()
+	docs, err := ListDocuments(bakDB)
+	if err != nil || len(docs) != 1 || docs[0].Name != "Encrypted Workspace" {
+		t.Fatalf("unexpected documents in encrypted pre-update backup: docs=%+v err=%v", docs, err)
+	}
+
+	wrongKey := bytes.Repeat([]byte{0x99}, sqlitedriver.KeySize)
+	if wrongDB, err := OpenDBKey(bakPath, wrongKey); err == nil {
+		_ = wrongDB.Close()
+		t.Fatalf("expected OpenDBKey with wrong key to fail")
+	}
+
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := s.Key(); got != nil {
+		t.Fatalf("expected Store.Key() to be nil after Close, got %d bytes", len(got))
 	}
 }

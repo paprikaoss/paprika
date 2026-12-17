@@ -41,9 +41,16 @@ describe("DesktopTitlebar", () => {
     expect(screen.getByRole("button", { name: "View" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Help" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Minimize" }));
-    fireEvent.click(screen.getByRole("button", { name: "Maximize" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    const minimize = screen.getByRole("button", { name: "Minimize" });
+    const maximize = screen.getByRole("button", { name: "Maximize" });
+    const close = screen.getByRole("button", { name: "Close" });
+    expect(minimize.className).toContain("cursor-pointer");
+    expect(maximize.className).toContain("cursor-pointer");
+    expect(close.className).toContain("cursor-pointer");
+
+    fireEvent.click(minimize);
+    fireEvent.click(maximize);
+    fireEvent.click(close);
 
     expect(props.onMinimize).toHaveBeenCalledTimes(1);
     expect(props.onToggleMaximize).toHaveBeenCalledTimes(1);
@@ -88,5 +95,10 @@ describe("DesktopTitlebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /About Paprika/i }));
     expect(props.onAbout).toHaveBeenCalledTimes(1);
+  });
+
+  it("stacks above the canvas stage and below the desktop resize edges", () => {
+    render(<DesktopTitlebar {...makeProps()} />);
+    expect(screen.getByTestId("desktop-titlebar")).toHaveClass("relative", "z-2");
   });
 });

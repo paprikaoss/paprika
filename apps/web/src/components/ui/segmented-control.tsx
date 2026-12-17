@@ -7,8 +7,8 @@ import type { ComponentProps } from "react";
 import { cn, focusRing, slot } from "@/lib/utils";
 
 const sizes = {
-  md: "h-7.5",
-  sm: "h-7",
+  md: "h-8 rounded-lg p-0.75",
+  sm: "h-7 rounded-md p-0.5",
 };
 
 export type SegmentedControlProps = ComponentProps<typeof SegmentedControlPrimitive> & {
@@ -22,7 +22,7 @@ export function SegmentedControl({ className, children, size = "md", stretch = f
     <SegmentedControlPrimitive
       className={slot(
         cn(
-          `relative isolate inline-flex ${sizes[size]} items-center gap-0.5 rounded-md border border-field bg-bg p-px data-disabled:border-line data-disabled:bg-surface`,
+          `relative isolate inline-flex ${sizes[size]} items-center gap-0.5 border border-field bg-bg data-disabled:border-line data-disabled:bg-surface`,
           stretch && "flex w-full *:data-[slot=segmented-control-item]:flex-1",
         ),
         className,
@@ -54,7 +54,7 @@ export function SegmentedControlItem({ className, iconOnly = false, ...props }: 
     <SegmentedControlItemPrimitive
       className={slot(
         cn(
-          "inline-flex h-6 cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-transparent text-xs font-medium whitespace-nowrap text-muted transition-colors duration-(--motion-fast) ease-(--motion-ease-out) motion-reduce:transition-none hover:text-fg data-checked:font-semibold data-checked:text-fg data-disabled:cursor-not-allowed data-disabled:text-field data-disabled:hover:text-field [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+          "inline-flex h-full cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-transparent text-xs font-medium whitespace-nowrap text-muted transition-colors duration-(--motion-fast) ease-(--motion-ease-out) motion-reduce:transition-none hover:text-fg data-checked:font-semibold data-checked:text-fg data-disabled:cursor-not-allowed data-disabled:text-field data-disabled:hover:text-field [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
           focusRing,
           iconOnly ? "w-7" : "px-3",
         ),

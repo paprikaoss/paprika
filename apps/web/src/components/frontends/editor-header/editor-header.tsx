@@ -119,6 +119,7 @@ export function EditorHeader({
   onThemeChange,
   singleKeyShortcuts = true,
   onSingleKeyShortcutsChange,
+  showBrand = true,
   className,
 }: EditorHeaderProps) {
   const { t } = useTranslation();
@@ -140,14 +141,19 @@ export function EditorHeader({
   );
 
   return (
-    <header aria-label={t("frontends.editorHeader.region")} className={cn("flex h-12 shrink-0 items-center gap-3 bg-panel pe-3 ps-3.5", className)}>
+    <header aria-label={t("frontends.editorHeader.region")} className={cn("relative z-2 flex h-12 shrink-0 items-center gap-3 bg-panel pe-3 ps-3.5", className)}>
       <div className="flex min-w-0 items-center gap-3">
         {library ? (
-          <Library aria-hidden="true" className="size-5 shrink-0 text-select" />
-        ) : (
-          <BrandMark label={t("frontends.editorHeader.brand")} height={24} />
-        )}
-        <Divider />
+          <>
+            <Library aria-hidden="true" className="size-5 shrink-0 text-select" />
+            <Divider />
+          </>
+        ) : showBrand ? (
+          <>
+            <BrandMark label={t("frontends.editorHeader.brand")} height={24} />
+            <Divider />
+          </>
+        ) : null}
         <Breadcrumb label={t("frontends.editorHeader.path")} items={[...path]} className="min-w-0" />
         {library ? <Tag data-testid="library-badge">{t("frontends.editorHeader.library.badge")}</Tag> : null}
       </div>

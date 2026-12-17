@@ -378,4 +378,22 @@ describe("pixel edit mode", () => {
       vi.stubGlobal("ImageData", origImageData);
     }
   });
+
+  it("requests a software 2d context (willReadFrequently) for sprite canvases so WebKitGTK does not overlap-promote the zoomed world", () => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    const calls: { canvas: HTMLCanvasElement; type: string; opts: unknown }[] = [];
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, opts?: unknown) {
+      calls.push({ canvas: this, type, opts });
+      return null;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    try {
+      const m = mount(null);
+      const spriteCanvas = m.container.querySelector("[data-sprite-canvas]");
+      expect(spriteCanvas).not.toBeNull();
+      const call = calls.find((c) => c.canvas === spriteCanvas);
+      expect(call).toMatchObject({ type: "2d", opts: { willReadFrequently: true } });
+    } finally {
+      HTMLCanvasElement.prototype.getContext = orig;
+    }
+  });
 });

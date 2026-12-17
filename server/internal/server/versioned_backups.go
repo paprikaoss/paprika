@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/paprikaoss/paprika/server/internal/sqlitedriver"
 )
 
 // VersionedBackup describes a local versioned database backup created before a desktop update
@@ -97,10 +99,14 @@ func ListVersionedBackups(dbPath, rollbackBackupFile string) []VersionedBackup {
 }
 
 // CreatePreUpdateBackup takes a consistent SQLite snapshot via VACUUM INTO next to dbPath
-// named `<dbPath>.pre-update-v<from>-to-v<to>.<UTC>.bak` with mode 0600.
-func CreatePreUpdateBackup(ctx context.Context, db *sql.DB, dbPath, fromVersion, toVersion string) (VersionedBackup, error) {
+// named `<dbPath>.pre-update-v<from>-to-v<to>.<UTC>.bak` with mode 0600. When key is non-nil
+// (encrypted database using the adiantum VFS), the snapshot is written encrypted with the same key.
+func CreatePreUpdateBackup(ctx context.Context, db *sql.DB, dbPath string, key []byte, fromVersion, toVersion string) (VersionedBackup, error) {
 	if db == nil || dbPath == "" || dbPath == ":memory:" || strings.HasPrefix(dbPath, "file:") {
 		return VersionedBackup{}, errors.New("pre-update backup requires a file-backed database")
+	}
+	if err := sqlitedriver.CheckKey(key); err != nil {
+		return VersionedBackup{}, err
 	}
 	from := strings.TrimPrefix(strings.TrimSpace(fromVersion), "v")
 	to := strings.TrimPrefix(strings.TrimSpace(toVersion), "v")
@@ -117,7 +123,7 @@ func CreatePreUpdateBackup(ctx context.Context, db *sql.DB, dbPath, fromVersion,
 		}
 		dest = fmt.Sprintf("%s-%d.bak", base, i)
 	}
-	if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, dest); err != nil {
+	if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, sqlitedriver.URI(dest, key)); err != nil {
 		_ = os.Remove(dest)
 		return VersionedBackup{}, fmt.Errorf("creating pre-update backup: %w", err)
 	}

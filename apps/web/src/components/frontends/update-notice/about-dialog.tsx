@@ -108,6 +108,7 @@ export function AboutDialog({
             <p className="text-xs leading-[1.45] text-muted">{t("frontends.updateNotice.about.channelHint")}</p>
           </div>
           <SegmentedControl
+            className="shrink-0"
             aria-label={t("frontends.updateNotice.about.channelLabel")}
             value={channel}
             onValueChange={(next) => {

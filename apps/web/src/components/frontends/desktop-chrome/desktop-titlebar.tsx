@@ -34,10 +34,10 @@ export type DesktopTitlebarProps = {
 type MenuKey = "file" | "edit" | "view" | "help";
 
 const menuTriggerClass =
-  "inline-flex h-6.5 items-center rounded-md px-2 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-select data-[state=open]:bg-hover data-[state=open]:text-fg";
+  "inline-flex h-6.5 cursor-pointer items-center rounded-md px-2 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-select data-[state=open]:bg-hover data-[state=open]:text-fg";
 
 const controlHitClass =
-  "inline-flex size-5 items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-select";
+  "inline-flex size-5 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-select";
 
 const controlSwatchClass =
   "inline-flex size-3.5 items-center justify-center rounded-sm transition-[filter] duration-120 group-hover/btn:brightness-105";

@@ -41,9 +41,16 @@ describe("DesktopTitlebar", () => {
     expect(screen.getByRole("button", { name: "View" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Help" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Minimize" }));
-    fireEvent.click(screen.getByRole("button", { name: "Maximize" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    const minimize = screen.getByRole("button", { name: "Minimize" });
+    const maximize = screen.getByRole("button", { name: "Maximize" });
+    const close = screen.getByRole("button", { name: "Close" });
+    expect(minimize.className).toContain("cursor-pointer");
+    expect(maximize.className).toContain("cursor-pointer");
+    expect(close.className).toContain("cursor-pointer");
+
+    fireEvent.click(minimize);
+    fireEvent.click(maximize);
+    fireEvent.click(close);
 
     expect(props.onMinimize).toHaveBeenCalledTimes(1);
     expect(props.onToggleMaximize).toHaveBeenCalledTimes(1);

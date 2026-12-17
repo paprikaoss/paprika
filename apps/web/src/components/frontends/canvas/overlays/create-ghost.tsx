@@ -6,9 +6,10 @@ import { ghostDocument, ghostNode } from "../labels";
 import { useOverlayValue } from "../overlay-bus";
 import { useCanvasState } from "../region";
 import { useCanvasRuntime } from "../runtime";
-import { dashedRing } from "./stroke";
+import { screenBoxStyle } from "./place";
+import { screenDashedRing } from "./stroke";
 
-const DRAG_EDGE = dashedRing(1, "var(--color-select-brand)");
+const DRAG_EDGE = screenDashedRing(1, "var(--color-select-brand)");
 
 const GHOST_OPACITY = 0.45;
 /** At least this much (in both directions) is a drag: the rectangle of the drag shows. */
@@ -40,7 +41,7 @@ export function CreateGhost() {
         <div
           data-testid="create-drag"
           className="pointer-events-none absolute bg-select-brand/10"
-          style={{ left, top, width, height, ...DRAG_EDGE }}
+          style={{ ...screenBoxStyle({ x: left, y: top, width, height }), ...DRAG_EDGE }}
         >
           {locked ? (
             <svg viewBox={`0 0 ${width} ${height}`} className="size-full overflow-visible text-select-brand" fill="none">

@@ -5,6 +5,7 @@ const LAYOUT_UNIT = 64;
 const snap = (v: number) => Math.round(v * LAYOUT_UNIT) / LAYOUT_UNIT;
 
 const pixels = (value: string, fallback: number) => (value.endsWith("px") ? Number.parseFloat(value) : fallback);
+const pxNum = (value: string) => (value.endsWith("px") ? Number.parseFloat(value) : Number.NaN);
 
 /**
  * The exact box of every node in the page, in world units, read from the DOM (`[data-paprika-id]` under `world`). Positions come from the
@@ -29,15 +30,17 @@ export function measureBoxes(world: HTMLElement, zoom: number): Map<string, Box>
     return v;
   };
   const layout = new Map<Element, Box | null>([[world, { x: 0, y: 0, w: 0, h: 0 }]]);
-  const place = (el: HTMLElement): Box | null => {
+  const place = (el: HTMLElement | SVGElement): Box | null => {
     const r = el.getBoundingClientRect();
-    if (r.width === 0 && r.height === 0 && el.offsetParent === null) return null;
+    if (r.width === 0 && r.height === 0 && (el instanceof HTMLElement ? el.offsetParent === null : el.style.display === "none")) return null;
     if (!isTurned(el)) return { x: snap((r.left - wr.left) * k), y: snap((r.top - wr.top) * k), w: snap(r.width * k), h: snap(r.height * k) };
-    const w = pixels(el.style.width, el.offsetWidth);
-    const h = pixels(el.style.height, el.offsetHeight);
+    const w = pixels(el.style.width, el instanceof HTMLElement ? el.offsetWidth : 0);
+    const h = pixels(el.style.height, el instanceof HTMLElement ? el.offsetHeight : 0);
     if (!isTurned(el.parentElement)) {
+      if (!(w > 0 && h > 0)) return null;
       return { x: snap(((r.left + r.right) / 2 - wr.left) * k - w / 2), y: snap(((r.top + r.bottom) / 2 - wr.top) * k - h / 2), w, h };
     }
+    if (!(el instanceof HTMLElement)) return null;
     const parent = el.offsetParent as HTMLElement | null;
     const p = parent && box(parent);
     if (!parent || !p) return null;
@@ -58,14 +61,22 @@ export function measureBoxes(world: HTMLElement, zoom: number): Map<string, Box>
       continue;
     }
     if ((el instanceof SVGElement || el instanceof HTMLElement) && el.parentElement instanceof HTMLElement) {
+      if (el.style.display === "none") continue;
       const parent = el.parentElement;
       const p = box(parent);
-      const left = Number.parseFloat(el.style.left);
-      const top = Number.parseFloat(el.style.top);
-      const w = Number.parseFloat(el.style.width);
-      const h = Number.parseFloat(el.style.height);
-      if (!p || [left, top, w, h].some((n) => Number.isNaN(n))) continue;
-      boxes.set(el.getAttribute("data-paprika-id")!, { x: p.x + parent.clientLeft + left, y: p.y + parent.clientTop + top, w, h });
+      if (!p) continue;
+      const left = pxNum(el.style.left);
+      if (!Number.isNaN(left)) {
+        const top = pxNum(el.style.top);
+        const w = pxNum(el.style.width);
+        const h = pxNum(el.style.height);
+        if (!Number.isNaN(top) && !Number.isNaN(w) && !Number.isNaN(h)) {
+          boxes.set(el.getAttribute("data-paprika-id")!, { x: p.x + parent.clientLeft + left, y: p.y + parent.clientTop + top, w, h });
+          continue;
+        }
+      }
+      const b = place(el);
+      if (b) boxes.set(el.getAttribute("data-paprika-id")!, b);
     }
   }
   return boxes;

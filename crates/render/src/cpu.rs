@@ -17,7 +17,19 @@ fn affine(a: vello::kurbo::Affine) -> CAffine {
 }
 
 fn path(p: &vello::kurbo::BezPath) -> vello_cpu::kurbo::BezPath {
-    vello_cpu::kurbo::BezPath::from_svg(&p.to_svg()).unwrap_or_default()
+    use vello::kurbo::PathEl as Src;
+    use vello_cpu::kurbo::{PathEl as Dst, Point};
+    let pt = |q: vello::kurbo::Point| Point::new(q.x, q.y);
+    p.elements()
+        .iter()
+        .map(|el| match *el {
+            Src::MoveTo(a) => Dst::MoveTo(pt(a)),
+            Src::LineTo(a) => Dst::LineTo(pt(a)),
+            Src::QuadTo(a, b) => Dst::QuadTo(pt(a), pt(b)),
+            Src::CurveTo(a, b, c) => Dst::CurveTo(pt(a), pt(b), pt(c)),
+            Src::ClosePath => Dst::ClosePath,
+        })
+        .collect()
 }
 
 impl CpuRenderer {
@@ -116,7 +128,6 @@ impl Painter<'_> {
                         continue;
                     };
                     let bp = path(&p.path);
-                    let line = path(&it.dashed(p.path.clone(), p.scale));
                     if it.fill[3] > 0.0 {
                         self.ctx.set_fill_rule(if p.even_odd {
                             vello_cpu::peniko::Fill::EvenOdd
@@ -144,7 +155,12 @@ impl Painter<'_> {
                                 .with_join(join),
                         );
                         self.ctx.set_paint(AlphaColor::<Srgb>::new(it.stroke));
-                        self.ctx.stroke_path(&line);
+                        if it.dash[0] > 0.0 {
+                            let line = path(&it.dashed(p.path.clone(), p.scale));
+                            self.ctx.stroke_path(&line);
+                        } else {
+                            self.ctx.stroke_path(&bp);
+                        }
                     }
                 }
                 Kind::Text => {

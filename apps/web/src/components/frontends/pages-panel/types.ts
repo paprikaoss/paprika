@@ -7,6 +7,14 @@ export type PageEntry = {
   loading?: boolean;
 };
 
+export type PageDropPosition = "before" | "after";
+
+export type PageMove = {
+  id: string;
+  targetId: string;
+  position: PageDropPosition;
+};
+
 export type PagesPanelProps = {
   pages: readonly PageEntry[];
   activePageId?: string | null;
@@ -14,6 +22,8 @@ export type PagesPanelProps = {
   onCreate: () => void;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
+  /** Reorders a page relative to another page. Absent when reordering is disabled (e.g. while filtering). */
+  onReorder?: (move: PageMove) => void;
   onCopyLink?: (id: string) => void;
   /** "Move to a new library" (ADR 0007), opened on the page the menu was for. Absent in a library. */
   onMoveToLibrary?: (id: string) => void;

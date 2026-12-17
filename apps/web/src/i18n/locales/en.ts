@@ -119,6 +119,8 @@ export const en = {
       renamePage: "Page name",
       menuLabel: "Page actions",
       rename: "Rename",
+      moveUp: "Move up",
+      moveDown: "Move down",
       copyLink: "Copy page link",
       moveToLibrary: "Move to a new library…",
       deletePage: "Delete page {{name}}",

@@ -10,16 +10,19 @@ export type PageRowProps = {
   page: PageEntry;
   active: boolean;
   canDelete: boolean;
+  canReorder: boolean;
   buttons: RefObject<Map<string, HTMLButtonElement>>;
   onOpen: (id: string) => void;
   onRename: (id: string, name: string) => void;
   onRequestDelete: (page: PageEntry) => void;
+  onMoveStep: (id: string, direction: "up" | "down") => void;
 };
 
-export function PageRow({ page, active, canDelete, buttons, onOpen, onRename, onRequestDelete }: PageRowProps) {
+export function PageRow({ page, active, canDelete, canReorder, buttons, onOpen, onRename, onRequestDelete, onMoveStep }: PageRowProps) {
   const { t } = useTranslation();
   const actions = PagesPanelRegion.useRegionActions();
   const renaming = PagesPanelRegion.useRegion((s) => s.renamingId === page.id);
+  const dragging = PagesPanelRegion.useRegion((s) => s.draggingId === page.id);
   const row = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement | null>(null);
   const settled = useRef(false);
@@ -55,9 +58,19 @@ export function PageRow({ page, active, canDelete, buttons, onOpen, onRename, on
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "F2" || renaming) return;
-    event.preventDefault();
-    startRename();
+    if (renaming || event.nativeEvent.isComposing) return;
+    if (event.key === "F2") {
+      event.preventDefault();
+      startRename();
+      return;
+    }
+    if (canReorder && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.target === button.current) {
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        event.stopPropagation();
+        onMoveStep(page.id, event.key === "ArrowUp" ? "up" : "down");
+      }
+    }
   };
 
   return (
@@ -66,9 +79,11 @@ export function PageRow({ page, active, canDelete, buttons, onOpen, onRename, on
       selectRef={selectRef}
       role="listitem"
       data-page-id={page.id}
+      data-motion-key={page.id}
       name={page.name}
       active={active}
       renaming={renaming}
+      dragging={dragging}
       renameLabel={t("frontends.pagesPanel.renamePage")}
       deleteLabel={t("frontends.pagesPanel.deletePage", { name: page.name })}
       aria-busy={page.loading || undefined}

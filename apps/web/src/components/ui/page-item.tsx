@@ -12,6 +12,7 @@ export type PageItemProps = Omit<ComponentProps<"div">, "children" | "onSelect">
   /** Replaces the page icon (the Design system entry has its own). */
   icon?: ReactNode;
   renaming?: boolean;
+  dragging?: boolean;
   renameLabel: string;
   deleteLabel: string;
   selectRef?: Ref<HTMLButtonElement>;
@@ -28,6 +29,7 @@ export function PageItem({
   agents,
   icon,
   renaming = false,
+  dragging = false,
   renameLabel,
   deleteLabel,
   selectRef,
@@ -44,8 +46,9 @@ export function PageItem({
   return (
     <div
       data-active={active ? "" : undefined}
+      data-dragging={dragging ? "" : undefined}
       className={cn(
-        "group/page relative flex h-7 items-center gap-2 rounded-md pe-2 ps-3 transition-colors motion-reduce:transition-none hover:bg-surface data-active:bg-surface forced-colors:data-active:border-2 forced-colors:data-active:border-[Highlight]",
+        "group/page relative flex h-7 items-center gap-2 rounded-md pe-2 ps-3 transition-colors motion-reduce:transition-none hover:bg-surface data-active:bg-surface data-dragging:opacity-40 forced-colors:data-active:border-2 forced-colors:data-active:border-[Highlight]",
         className,
       )}
       {...props}
@@ -68,6 +71,7 @@ export function PageItem({
         <>
           <ButtonPrimitive
             ref={selectRef}
+            data-page-select=""
             pendingAnnouncement=""
             aria-current={active ? "page" : undefined}
             onClick={onSelect}
@@ -79,6 +83,7 @@ export function PageItem({
           {agents}
           {onDelete ? (
             <IconButton
+              data-page-delete=""
               aria-label={deleteLabel}
               onClick={onDelete}
               className="hidden size-5 group-focus-within/page:flex group-hover/page:flex pointer-coarse:flex [&_svg]:size-[11.25px]"

@@ -94,7 +94,7 @@ Role para fazer pan e segure `Ctrl` enquanto rola para dar zoom. Você também p
 
 #### Páginas, renomeação e idioma
 
-Use o painel "Pages" / "Páginas" à esquerda para alternar entre páginas. Clique em `+` para criar uma página (o primeiro `+` transforma o canvas atual em "Page 1" / "Página 1" no idioma ativo da UI), dê duplo clique para renomear e clique em `×` para apagar (dá para desfazer).
+Use o painel "Pages" / "Páginas" à esquerda para alternar entre páginas. Clique em `+` para criar uma página (o primeiro `+` transforma o canvas atual em "Page 1" / "Página 1" no idioma ativo da UI), dê duplo clique (ou pressione `F2`) para renomear, arraste uma página — ou use `Alt+↑`/`Alt+↓` com a página focada ou **Mover para cima** / **Mover para baixo** no menu de contexto — para reordenar páginas em um passo de desfazer (mantendo **Design system** fixo acima das páginas normais e pausando a reordenação durante busca ativa), e clique em `×` para apagar (dá para desfazer).
 
 Dê duplo clique numa camada do painel "Camadas" ou no título de um frame no canvas para renomear no lugar. Tecle `Enter` ou clique fora para confirmar, ou `Esc` para cancelar; cada renomeação é um passo de desfazer. Cópias de instância herdam o nome do componente.
 

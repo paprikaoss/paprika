@@ -4,6 +4,10 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- **Reorder pages in a workspace (UI + MCP)** (PAP-A-225): added drag-and-drop page reordering in `PagesPanel` (`@ui-sdk/core` drag primitives with `DragOverlay`, floating drag preview, auto-scroll, and `useReorderMotion` respecting `prefers-reduced-motion`), accessible keyboard (`Alt+↑`/`Alt+↓`) and context-menu (**Move up** / **Move down**) controls with focus preservation, pinned **Design system** entry and active-search/single-page guards, single-step undoable `applyOps` `move` commits (`parentId: null`, preserving hidden system pages and syncing via `/ws` and Loro), plus TS/Go/API/E2E tests and MCP/canvas docs.
+
 ## 1.6.1 - 2026-12-17
 
 - **Desktop pre-update backup fix for encrypted databases** (#640): fixed `POST /api/backup/pre-update` failing with `sqlite3: unable to open database file` on encrypted SQLite databases (`--login` / `adiantum` VFS) by retaining the database key on `Store` (zeroed on `Close`) and passing `sqlitedriver.URI(dest, key)` to `VACUUM INTO`, keeping the pre-update `.bak` snapshot encrypted with the same key.

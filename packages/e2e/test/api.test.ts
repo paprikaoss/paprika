@@ -1299,6 +1299,47 @@ describe("API: MCP", () => {
     expect(await box()).toMatchObject({ children: ["z2", "z1", "z3"] });
   });
 
+  it("move_nodes reordena páginas em rootIds (parentId: null) em um único passo de desfazer (PAP-A-225)", async () => {
+    const ws = (await call(client, "create_workspace", { name: "Reorder pages" })) as ToolResult & { structuredContent: { workspace: { id: string } } };
+    const wsId = ws.structuredContent.workspace.id;
+    const p1 = JSON.parse(textOf(await call(client, "create_page", { workspaceId: wsId, name: "Cover" }))).page as string;
+    const p2 = JSON.parse(textOf(await call(client, "create_page", { workspaceId: wsId, name: "Editor" }))).page as string;
+    const p3 = JSON.parse(textOf(await call(client, "create_page", { workspaceId: wsId, name: "Archive" }))).page as string;
+
+    const pageOrder = async () => {
+      const outline = textOf(await call(client, "get_document_outline", { workspaceId: wsId }));
+      return [...outline.matchAll(/^page#([a-z0-9-]+)/gm)].map((m) => m[1]);
+    };
+    expect(await pageOrder()).toEqual([p1, p2, p3]);
+
+    const moved = await call(client, "move_nodes", {
+      workspaceId: wsId,
+      moves: [{ id: p3, parentId: null, index: 0 }],
+      historyLabel: "Reorder Archive first",
+    });
+    expect(moved.isError, textOf(moved)).toBeFalsy();
+    expect(await pageOrder()).toEqual([p3, p1, p2]);
+
+    const movedForward = await call(client, "move_nodes", {
+      workspaceId: wsId,
+      moves: [{ id: p3, parentId: null, index: "forward" }],
+    });
+    expect(movedForward.isError, textOf(movedForward)).toBeFalsy();
+    expect(await pageOrder()).toEqual([p1, p3, p2]);
+
+    await call(client, "step_history", { workspaceId: wsId, direction: "undo" });
+    expect(await pageOrder()).toEqual([p3, p1, p2]);
+    await call(client, "step_history", { workspaceId: wsId, direction: "undo" });
+    expect(await pageOrder()).toEqual([p1, p2, p3]);
+
+    const badNest = await call(client, "move_nodes", {
+      workspaceId: wsId,
+      moves: [{ id: p1, parentId: p2, index: 0 }],
+    });
+    expect(badNest.isError).toBe(true);
+    expect(await pageOrder()).toEqual([p1, p2, p3]);
+  });
+
   it("render_screenshot devolve PNG no tamanho pedido", async () => {
     await call(client, "create_nodes", { nodes: [{ type: "rect", id: "r", width: 50, height: 40, fill: "#ff278c" }] });
     const r = await call(client, "render_screenshot", { rootId: "r", scale: 2 });

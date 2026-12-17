@@ -263,6 +263,8 @@ O campo **Fonte** do inspetor é um combobox (`FontPicker`) com pilhas comuns, f
 
 Clique em **Importar fontes…** no seletor para abrir o diálogo **Fontes do workspace** e embutir arquivos `TTF`, `OTF`, `WOFF` ou `WOFF2` em `doc.fonts` (`import_font`). O Paprika inspeciona metadados OpenType (`family`, `weight`, `italic`) e flags de licença `OS/2 fsType` antes de salvar; as fontes importadas carregam na hora no canvas via `@font-face`, fazem shaping offline no `paprika-render`, geram subset automático em SVG/PDF e emitem declarações `@font-face` / Google Fonts nos exports de código.
 
+Para manter uma biblioteca pessoal entre workspaces, abra **Configurações › Fontes** (`/settings?section=fonts`, apoiado pela tabela SQLite `user_fonts` e pelas rotas `/api/user-fonts`): importe arquivos `TTF`, `OTF`, `WOFF` ou `WOFF2` (deduplicados por SHA-256), exporte o binário original (`GET /api/user-fonts/:id/file`), remova fontes com confirmação (sem afetar cópias já embutidas em workspaces) e explore cada glifo numa grade virtualizada e pesquisável com prévia vetorial do contorno, guias tipográficas alternáveis (ascender, altura de maiúsculas, x-height, linha de base, descender, LSB/RSB e bounding box) e parâmetros OpenType (`UPEM`, GID, codepoints, largura de avanço, bearings, tags de features `GSUB`/`GPOS` e eixos variáveis `fvar`).
+
 #### Campos de cor e gradientes
 
 Clicar num swatch abre um seletor próprio com plano de saturação/valor, controles de matiz e alpha e campos hex e RGB. O conta-gotas usa a EyeDropper API quando disponível no navegador; caso contrário, o próximo clique no canvas lê a cor do nó sob o ponteiro.

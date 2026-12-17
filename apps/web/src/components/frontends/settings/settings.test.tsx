@@ -535,4 +535,149 @@ describe("Settings", () => {
     expect(screen.getByText("No other session is open.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "End the others" })).toBeDisabled();
   });
+
+  describe("Fonts section (PAP-A-226)", () => {
+    const sampleFont = {
+      id: "f1",
+      family: "Inter Display",
+      weight: 400,
+      italic: false,
+      format: "ttf",
+      fileName: "InterDisplay-Regular.ttf",
+      bytes: 319488,
+      sha256: "abc123",
+      glyphCount: 3,
+      upem: 2048,
+      warnings: [] as string[],
+      createdAt: "2026-12-17T10:00:00Z",
+    };
+    const restrictedFont = {
+      id: "f2",
+      family: "Brand Serif",
+      weight: 700,
+      italic: true,
+      format: "woff2",
+      fileName: "BrandSerif-BoldItalic.woff2",
+      bytes: 92160,
+      sha256: "def456",
+      fsType: 0x0002,
+      embedding: "restricted",
+      noSubsetting: false,
+      glyphCount: 0,
+      upem: 0,
+      warnings: ["Restricted license embedding"],
+      createdAt: "2026-12-17T11:00:00Z",
+    };
+    const glyphsPayload = {
+      font: sampleFont,
+      glyphInspectionSupported: true,
+      metrics: {
+        upem: 2048,
+        glyphCount: 3,
+        isMonospace: false,
+        ascender: 1984,
+        descender: -494,
+        lineGap: 0,
+        xHeight: 1118,
+        capHeight: 1490,
+        underlinePosition: -150,
+        underlineThickness: 100,
+      },
+      features: ["kern", "liga", "tnum"],
+      axes: [{ tag: "wght", min: 100, default: 400, max: 900 }],
+      glyphs: [
+        { gid: 0, name: ".notdef", advance: 1024, hasOutline: true },
+        { gid: 36, codepoints: [0x0041], name: "A", advance: 1366, hasOutline: true },
+        { gid: 99, codepoints: [0x2192], name: "arrowright", advance: 1200, hasOutline: true },
+      ],
+    };
+    const glyphDetailA = {
+      gid: 36,
+      codepoints: [0x0041],
+      name: "A",
+      hasOutline: true,
+      advance: 1366,
+      lsb: 42,
+      rsb: 42,
+      width: 1282,
+      height: 1490,
+      xMin: 42,
+      yMin: 0,
+      xMax: 1324,
+      yMax: 1490,
+      path: "M42 0 L683 -1490 L1324 0 Z",
+    };
+
+    it("imports fonts, shows empty state, surfaces duplicate conflicts, and renders export + delete confirmation", async () => {
+      const user = userEvent.setup();
+      const onImportFont = vi.fn(async () => ({ ok: false as const, failure: { kind: "conflict" as const } }));
+      const onDeleteFont = vi.fn(fine);
+      setup({
+        section: "fonts",
+        fonts: [],
+        onImportFont,
+        onDeleteFont,
+      });
+      expect(screen.getByText("No fonts imported yet")).toBeInTheDocument();
+      const input = screen.getByLabelText("Choose font files to import");
+      await user.upload(input, new File(["ttf"], "Test.ttf", { type: "font/ttf" }));
+      expect(onImportFont).toHaveBeenCalledTimes(1);
+      expect(await screen.findByRole("alert")).toHaveTextContent("This font is already in your library.");
+
+      cleanup();
+      setup({
+        section: "fonts",
+        fonts: [sampleFont, restrictedFont],
+        getFontExportUrl: (id) => `/api/user-fonts/${id}/file`,
+        onDeleteFont,
+        onLoadFontGlyphs: vi.fn(async () => ({ ok: true as const, value: glyphsPayload })),
+        onLoadGlyphDetail: vi.fn(async () => ({ ok: true as const, value: glyphDetailA })),
+      });
+      const exportLink = screen.getByRole("link", { name: "Export Inter Display" });
+      expect(exportLink).toHaveAttribute("href", "/api/user-fonts/f1/file");
+      expect(exportLink).toHaveAttribute("download", "InterDisplay-Regular.ttf");
+      expect(screen.getByText("Restricted")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Remove Inter Display" }));
+      const dialog = await screen.findByRole("alertdialog");
+      await user.click(within(dialog).getByRole("button", { name: "Remove font" }));
+      await waitFor(() => expect(onDeleteFont).toHaveBeenCalledWith("f1"));
+    });
+
+    it("loads OpenType metrics, filters glyphs, renders SVG outline with parameters, and falls back gracefully on WOFF2", async () => {
+      const user = userEvent.setup();
+      const onLoadFontGlyphs = vi.fn(async (id: string) => ({
+        ok: true as const,
+        value: id === "f1" ? glyphsPayload : { ...glyphsPayload, font: restrictedFont, glyphInspectionSupported: false, features: [], axes: [], glyphs: [] },
+      }));
+      const onLoadGlyphDetail = vi.fn(async (_fontId: string, gid: number) => ({
+        ok: true as const,
+        value: { ...glyphDetailA, gid, name: gid === 99 ? "arrowright" : "A", codepoints: gid === 99 ? [0x2192] : [0x0041] },
+      }));
+
+      setup({
+        section: "fonts",
+        fonts: [sampleFont, restrictedFont],
+        onLoadFontGlyphs,
+        onLoadGlyphDetail,
+      });
+
+      await waitFor(() => expect(screen.getByLabelText("Font metrics")).toHaveTextContent("UPEM 2048"));
+      expect(screen.getByLabelText("OpenType features")).toHaveTextContent("liga");
+      expect(screen.getByLabelText("Variable axes")).toHaveTextContent("wght 100–900 (400)");
+      await waitFor(() => expect(screen.getByRole("img", { name: "Outline preview for glyph #36" })).toBeInTheDocument());
+      expect(screen.getByLabelText("Glyph parameters")).toHaveTextContent("U+0041");
+      expect(screen.getByLabelText("Glyph parameters")).toHaveTextContent("1366 u");
+      expect(screen.getByLabelText("Glyph parameters")).toHaveTextContent("42 u / 42 u");
+
+      // Filter to Symbols and select U+2192
+      await user.click(screen.getByRole("button", { name: "Symbols" }));
+      await user.click(screen.getByRole("option", { name: /U\+2192/ }));
+      await waitFor(() => expect(onLoadGlyphDetail).toHaveBeenCalledWith("f1", 99));
+
+      // Switch to WOFF2 font -> shows graceful fallback message
+      await user.click(within(screen.getByRole("list", { name: "User fonts" }).querySelector('[data-font-id="f2"]') as HTMLElement).getByRole("button", { name: "Glyphs" }));
+      expect(await screen.findByText(/WOFF2 files can be stored and exported here/)).toBeInTheDocument();
+    });
+  });
 });

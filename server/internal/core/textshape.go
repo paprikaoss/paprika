@@ -102,13 +102,21 @@ func interCovers(text string) bool {
 }
 
 func primaryShapeFace(doc *Document, n *Node, fonts FontSet) (*ShapeFace, ShapeStyle, bool) {
+	return shapeFaceFor(doc, n, fonts, false)
+}
+
+func renderShapeFace(doc *Document, n *Node, fonts FontSet) (*ShapeFace, ShapeStyle, bool) {
+	return shapeFaceFor(doc, n, fonts, true)
+}
+
+func shapeFaceFor(doc *Document, n *Node, fonts FontSet, shapeInter bool) (*ShapeFace, ShapeStyle, bool) {
 	st := shapeStyleOf(doc, n)
 	if fonts == nil {
 		return nil, st, false
 	}
 	kind := TextFaceFor(st.family, float64(st.weight)).kind
 	if kind == "inter" {
-		if interCovers(n.Str("text")) {
+		if !shapeInter && interCovers(n.Str("text")) {
 			return nil, st, false
 		}
 		f := fonts.Face("Inter", st.weight, st.italic)
@@ -158,12 +166,17 @@ func (m *shapeFontmap) ResolveFace(r rune) *font.Face {
 }
 
 func ShapedRunOf(doc *Document, n *Node, boxWidth, scale float64, fonts FontSet) *ShapedRun {
-	primary, st, ok := primaryShapeFace(doc, n, fonts)
+	var m shapeMeasurer
+	return m.shapedRunOf(doc, n, boxWidth, scale, fonts)
+}
+
+func (m *shapeMeasurer) shapedRunOf(doc *Document, n *Node, boxWidth, scale float64, fonts FontSet) *ShapedRun {
+	primary, st, ok := renderShapeFace(doc, n, fonts)
 	if !ok {
 		return nil
 	}
 	w, _ := n.Get("width")
-	return ShapeText(fonts, primary, n.Str("text"), st, boxWidth, w != "hug", n.Str("textAlign"), scale)
+	return m.shape(fonts, primary, n.Str("text"), st, boxWidth, w != "hug", n.Str("textAlign"), scale)
 }
 
 func MeasureShapedText(fonts FontSet, primary *ShapeFace, text string, st ShapeStyle, maxWidth float64, wrap bool) TextMetrics {
@@ -381,6 +394,11 @@ func (m *shapeMeasurer) measure(fonts FontSet, primary *ShapeFace, text string, 
 }
 
 func ShapeText(fonts FontSet, primary *ShapeFace, text string, st ShapeStyle, boxWidth float64, wrap bool, align string, scale float64) *ShapedRun {
+	var m shapeMeasurer
+	return m.shape(fonts, primary, text, st, boxWidth, wrap, align, scale)
+}
+
+func (m *shapeMeasurer) shape(fonts FontSet, primary *ShapeFace, text string, st ShapeStyle, boxWidth float64, wrap bool, align string, scale float64) *ShapedRun {
 	if scale <= 0 {
 		scale = 1
 	}
@@ -415,9 +433,6 @@ func ShapeText(fonts FontSet, primary *ShapeFace, text string, st ShapeStyle, bo
 	ascent, descent := faceExtents(primary.Face, st.fontSize, scale)
 	content := ascent + descent
 	lh := math.Floor(st.fontSize*st.lineHeight*scale*64+1e-6) / (scale * 64)
-	shaper := &shaping.HarfbuzzShaper{}
-	var seg shaping.Segmenter
-	var wrapper shaping.LineWrapper
 	top := 0.0
 	for para := range strings.SplitSeq(text, "\n") {
 		runes := []rune(para)
@@ -430,16 +445,16 @@ func ShapeText(fonts FontSet, primary *ShapeFace, text string, st ShapeStyle, bo
 			Direction: di.DirectionLTR, Face: primary.Face, Size: size,
 			Script: language.LookupScript(runes[0]), Language: lang,
 		}
-		parts := seg.Split(input, fm)
+		parts := m.seg.Split(input, fm)
 		outs := make([]shaping.Output, len(parts))
 		for i, p := range parts {
-			outs[i] = shaper.Shape(p)
+			outs[i] = m.shaper.Shape(p)
 			fm.fixSpaces(&outs[i], runes, size)
 			if spacing != 0 {
 				addLetterSpacing(&outs[i], spacing)
 			}
 		}
-		lines, _ := wrapper.WrapParagraphF(shaping.WrapConfig{Direction: di.DirectionLTR}, maxWidth, runes, shaping.NewSliceIterator(outs))
+		lines, _ := m.wrapper.WrapParagraphF(shaping.WrapConfig{Direction: di.DirectionLTR}, maxWidth, runes, shaping.NewSliceIterator(outs))
 		for _, line := range lines {
 			ordered := make([]shaping.Output, len(line))
 			for _, o := range line {

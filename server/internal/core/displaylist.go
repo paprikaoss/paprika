@@ -541,6 +541,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 	var paths, texts, gradients, images []string
 	imageIndex := map[string]int{}
 	var fontIDs, missingGlyphs []string
+	var shaper shapeMeasurer
 	fontSlots := map[string]int{}
 	fontIndex := func(id string) int {
 		if i, ok := fontSlots[id]; ok {
@@ -975,7 +976,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 					paintShape(kindRect, n, pb, o)
 				}
 				color, ok := fieldColor(doc, n, "color", ModeOf(doc, n))
-				if shaped := ShapedRunOf(doc, n, b.Width, scale, opts.Fonts); shaped != nil {
+				if shaped := shaper.shapedRunOf(doc, n, b.Width, scale, opts.Fonts); shaped != nil {
 					if shaped.Missing > 0 {
 						missingGlyphs = append(missingGlyphs, id)
 					}

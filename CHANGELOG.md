@@ -4,6 +4,10 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- **Server-side Inter text drawn through Go HarfBuzz shaping (`paprika-render`)** (PAP-A-134): `BuildDisplayListFrom` now routes Inter text through `go-text/typesetting` shaping (reusing one `shapeMeasurer` per display list) when rendering screenshots and raster exports, bringing real OpenType GPOS kerning to Inter (`1.000` at 1× / `0.992` at 2× against Chromium on kerning-heavy text and `0.9996` / `0.9982` on `wasm-text`) while keeping the fast Inter metric tables for `Layout` and the browser WASM path. Upgraded `github.com/go-text/typesetting` past `#279` (`e8da365e47`) to fix `setDigest.addRange` dropping kerning on high-GID glyphs (also benefiting Noto/Arabic shaping) and avoided building the display list twice on non-1× screenshots (`buildSidecarSceneAt`).
+
 ## 1.5.1 - 2026-12-16
 
 - **Desktop login cookie fix for WebKitGTK and WKWebView** (#626): fixed an infinite login loop on Linux desktop (WebKitGTK / `libsoup-3.0`) and prevented the same rejection on macOS (`WKWebView`) by omitting the `Secure` attribute on `paprika_session`, `paprika_setup`, `paprika_window`, and `paprika_access` cookies only for direct plain-HTTP loopback connections (`127.0.0.1` / `::1` without TLS or proxy headers), while keeping `HttpOnly`, `SameSite`, and `Secure: true` on every remote, proxied, or TLS request.

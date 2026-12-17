@@ -1,4 +1,4 @@
-import { Check, Copy, Download, Printer } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, Printer } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -293,7 +293,7 @@ function SetupCommand({ label, command }: { label: string; command: string }) {
   );
 }
 
-export function SetupBusyScreen({ from, startedAt, expiresAt, docker }: SetupBusyScreenProps) {
+export function SetupBusyScreen({ from, startedAt, expiresAt, docker, localUrl }: SetupBusyScreenProps) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const language = i18n.resolvedLanguage;
@@ -312,6 +312,15 @@ export function SetupBusyScreen({ from, startedAt, expiresAt, docker }: SetupBus
       intro={from ? t("frontends.auth.busy.intro", { time: clock(startedAt, language), from }) : t("frontends.auth.busy.localIntro")}
     >
       {from && expiresAt ? <ClaimLine>{t("frontends.auth.busy.deadline", { time: clock(expiresAt, language) })}</ClaimLine> : null}
+      {!from && localUrl ? (
+        <div className="flex flex-col gap-1.5 border-b border-line pb-4">
+          <Button render={<a href={localUrl} target="_blank" rel="noopener noreferrer" />} className="w-full">
+            {t("frontends.auth.busy.openLocal")}
+            <ExternalLink aria-hidden="true" />
+          </Button>
+          <span className="truncate text-center font-mono text-xs text-muted">{localUrl}</span>
+        </div>
+      ) : null}
       {from ? null : <SetupCommand label={t("frontends.auth.busy.localCommand")} command={localSetupCommand} />}
       <p className="text-sm leading-[1.45] text-muted">{t("frontends.auth.restartHelp")}</p>
     </AuthPage>

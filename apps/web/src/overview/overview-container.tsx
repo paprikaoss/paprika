@@ -294,7 +294,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
   }, [versionInfo, language]);
 
   return (
-    <div className="h-dvh">
+    <div className="h-(--app-height,100dvh)">
       <RegionProfiler id="overview">
         <Overview
           workspaces={workspaces}

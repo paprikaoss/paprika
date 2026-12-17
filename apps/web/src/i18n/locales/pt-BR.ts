@@ -37,6 +37,7 @@ import { exportDialogPtBR } from "./frontends/exportDialog";
 import { canvasErrorPtBR } from "./frontends/canvasError";
 import { canvasPtBR } from "./frontends/canvas";
 import { pixelEditorPtBR } from "./frontends/pixelEditor";
+import { desktopChromePtBR } from "./frontends/desktopChrome";
 
 export const ptBR: Translation = {
   app: appPtBR,
@@ -138,6 +139,7 @@ export const ptBR: Translation = {
     canvasError: canvasErrorPtBR,
     canvas: canvasPtBR,
     pixelEditor: pixelEditorPtBR,
+    desktopChrome: desktopChromePtBR,
     overview: overviewPtBR,
   },
 };

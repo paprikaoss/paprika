@@ -55,13 +55,118 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body {
-  display: grid;
-  place-items: center;
-  padding: 24px;
+  display: flex;
+  flex-direction: column;
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   background: var(--bg);
   color: var(--fg);
   -webkit-font-smoothing: antialiased;
+}
+html[data-chrome="custom"] body {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+#chrome-bar {
+  display: none;
+  height: 36px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+  -webkit-user-select: none;
+}
+html[data-chrome="custom"] #chrome-bar,
+html[data-chrome="native-left"] #chrome-bar {
+  display: flex;
+}
+html[data-chrome="native-left"] #chrome-bar {
+  padding-inline-start: 78px;
+}
+.chrome-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.chrome-mark {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+.chrome-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: -0.01em;
+}
+.chrome-drag {
+  flex: 1;
+  align-self: stretch;
+  min-width: 24px;
+}
+.chrome-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+html[data-chrome="native-left"] .chrome-controls {
+  display: none;
+}
+.chrome-btn {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #141827;
+  cursor: pointer;
+  transition: filter 120ms ease;
+}
+.chrome-btn:hover {
+  filter: brightness(1.06);
+}
+.chrome-btn svg {
+  width: 9px;
+  height: 9px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.chrome-controls:hover .chrome-btn svg,
+.chrome-controls:focus-within .chrome-btn svg {
+  opacity: 1;
+}
+.chrome-btn--min { background: var(--brand-yellow); }
+.chrome-btn--max { background: var(--brand-green); }
+.chrome-btn--close { background: var(--brand-red); color: #FFFFFF; }
+.resize-edge {
+  display: none;
+  position: fixed;
+  z-index: 40;
+}
+html[data-resize-edges="true"] .resize-edge {
+  display: block;
+}
+.resize-n { top: 0; left: 6px; right: 6px; height: 4px; cursor: ns-resize; }
+.resize-s { bottom: 0; left: 6px; right: 6px; height: 4px; cursor: ns-resize; }
+.resize-e { top: 6px; bottom: 6px; right: 0; width: 4px; cursor: ew-resize; }
+.resize-w { top: 6px; bottom: 6px; left: 0; width: 4px; cursor: ew-resize; }
+.resize-nw { top: 0; left: 0; width: 6px; height: 6px; cursor: nwse-resize; }
+.resize-ne { top: 0; right: 0; width: 6px; height: 6px; cursor: nesw-resize; }
+.resize-sw { bottom: 0; left: 0; width: 6px; height: 6px; cursor: nesw-resize; }
+.resize-se { bottom: 0; right: 0; width: 6px; height: 6px; cursor: nwse-resize; }
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
 }
 main {
   width: 100%;
@@ -191,6 +296,41 @@ button:focus-visible {
 </style>
 </head>
 <body>
+<header id="chrome-bar" data-tauri-drag-region="deep">
+  <div class="chrome-brand" data-tauri-drag-region="deep">
+    <svg class="chrome-mark" viewBox="0 0 128 128" aria-hidden="true">
+      <g transform="scale(1.28)">
+        <path d="M47 0.899 H53 Q56.5 0.899 56.5 4.399 V10.399 Q56.5 13.899 53 13.899 H47 Q43.5 13.899 43.5 10.399 V4.399 Q43.5 0.899 47 0.899 Z" fill="var(--brand-stem)"/>
+        <path d="M19 16.4 H19 Q25.5 16.4 25.5 22.9 V22.9 Q25.5 29.4 19 29.4 H19 Q12.5 29.4 12.5 22.9 V22.9 Q12.5 16.4 19 16.4 Z M16 31.9 H22 Q25.5 31.9 25.5 35.4 V41.4 Q25.5 44.9 22 44.9 H16 Q12.5 44.9 12.5 41.4 V35.4 Q12.5 31.9 16 31.9 Z M16 47.4 H22 Q25.5 47.4 25.5 50.9 V56.9 Q25.5 60.4 22 60.4 H16 Q12.5 60.4 12.5 56.9 V50.9 Q12.5 47.4 16 47.4 Z M16 62.9 H22 Q25.5 62.9 25.5 66.4 V72.4 Q25.5 75.9 22 75.9 H16 Q12.5 75.9 12.5 72.4 V66.4 Q12.5 62.9 16 62.9 Z M19 78.4 H19 Q25.5 78.4 25.5 84.9 V84.9 Q25.5 91.4 19 91.4 H19 Q12.5 91.4 12.5 84.9 V84.9 Q12.5 78.4 19 78.4 Z" fill="var(--brand-yellow)"/>
+        <path d="M31.5 16.4 H37.5 Q41 16.4 41 19.9 V25.9 Q41 29.4 37.5 29.4 H31.5 Q28 29.4 28 25.9 V19.9 Q28 16.4 31.5 16.4 Z M47 16.4 H53 Q56.5 16.4 56.5 19.9 V25.9 Q56.5 29.4 53 29.4 H47 Q43.5 29.4 43.5 25.9 V19.9 Q43.5 16.4 47 16.4 Z M62.5 16.4 H68.5 Q72 16.4 72 19.9 V25.9 Q72 29.4 68.5 29.4 H62.5 Q59 29.4 59 25.9 V19.9 Q59 16.4 62.5 16.4 Z M47 31.9 H53 Q56.5 31.9 56.5 35.4 V41.4 Q56.5 44.9 53 44.9 H47 Q43.5 44.9 43.5 41.4 V35.4 Q43.5 31.9 47 31.9 Z M62.5 31.9 H68.5 Q72 31.9 72 35.4 V41.4 Q72 44.9 68.5 44.9 H62.5 Q59 44.9 59 41.4 V35.4 Q59 31.9 62.5 31.9 Z M31.5 47.4 H37.5 Q41 47.4 41 50.9 V56.9 Q41 60.4 37.5 60.4 H31.5 Q28 60.4 28 56.9 V50.9 Q28 47.4 31.5 47.4 Z M47 47.4 H53 Q56.5 47.4 56.5 50.9 V56.9 Q56.5 60.4 53 60.4 H47 Q43.5 60.4 43.5 56.9 V50.9 Q43.5 47.4 47 47.4 Z M62.5 47.4 H68.5 Q72 47.4 72 50.9 V56.9 Q72 60.4 68.5 60.4 H62.5 Q59 60.4 59 56.9 V50.9 Q59 47.4 62.5 47.4 Z M31.5 62.9 H37.5 Q41 62.9 41 66.4 V72.4 Q41 75.9 37.5 75.9 H31.5 Q28 75.9 28 72.4 V66.4 Q28 62.9 31.5 62.9 Z M47 62.9 H53 Q56.5 62.9 56.5 66.4 V72.4 Q56.5 75.9 53 75.9 H47 Q43.5 75.9 43.5 72.4 V66.4 Q43.5 62.9 47 62.9 Z M62.5 62.9 H68.5 Q72 62.9 72 66.4 V72.4 Q72 75.9 68.5 75.9 H62.5 Q59 75.9 59 72.4 V66.4 Q59 62.9 62.5 62.9 Z M50 78.4 H50 Q56.5 78.4 56.5 84.9 V84.9 Q56.5 91.4 50 91.4 H50 Q43.5 91.4 43.5 84.9 V84.9 Q43.5 78.4 50 78.4 Z" fill="var(--brand-red)"/>
+        <path d="M81 16.4 H81 Q87.5 16.4 87.5 22.9 V22.9 Q87.5 29.4 81 29.4 H81 Q74.5 29.4 74.5 22.9 V22.9 Q74.5 16.4 81 16.4 Z M78 31.9 H84 Q87.5 31.9 87.5 35.4 V41.4 Q87.5 44.9 84 44.9 H78 Q74.5 44.9 74.5 41.4 V35.4 Q74.5 31.9 78 31.9 Z M78 47.4 H84 Q87.5 47.4 87.5 50.9 V56.9 Q87.5 60.4 84 60.4 H78 Q74.5 60.4 74.5 56.9 V50.9 Q74.5 47.4 78 47.4 Z M78 62.9 H84 Q87.5 62.9 87.5 66.4 V72.4 Q87.5 75.9 84 75.9 H78 Q74.5 75.9 74.5 72.4 V66.4 Q74.5 62.9 78 62.9 Z M81 78.4 H81 Q87.5 78.4 87.5 84.9 V84.9 Q87.5 91.4 81 91.4 H81 Q74.5 91.4 74.5 84.9 V84.9 Q74.5 78.4 81 78.4 Z" fill="var(--brand-green)"/>
+        <path d="M31.5 31.9 H37.5 Q41 31.9 41 35.4 V41.4 Q41 44.9 37.5 44.9 H31.5 Q28 44.9 28 41.4 V35.4 Q28 31.9 31.5 31.9 Z" fill="var(--brand-glow)"/>
+      </g>
+    </svg>
+    <span class="chrome-title">Paprika</span>
+  </div>
+  <div class="chrome-drag" data-tauri-drag-region="deep"></div>
+  <div class="chrome-controls">
+    <button type="button" id="win-min" class="chrome-btn chrome-btn--min" aria-label="Minimize">
+      <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 5h6"/></svg>
+    </button>
+    <button type="button" id="win-max" class="chrome-btn chrome-btn--max" aria-label="Maximize">
+      <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="2" width="6" height="6" rx="1"/></svg>
+    </button>
+    <button type="button" id="win-close" class="chrome-btn chrome-btn--close" aria-label="Close">
+      <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.2 2.2l5.6 5.6M7.8 2.2l-5.6 5.6"/></svg>
+    </button>
+  </div>
+</header>
+<div class="resize-edge resize-n" data-resize="North"></div>
+<div class="resize-edge resize-s" data-resize="South"></div>
+<div class="resize-edge resize-e" data-resize="East"></div>
+<div class="resize-edge resize-w" data-resize="West"></div>
+<div class="resize-edge resize-nw" data-resize="NorthWest"></div>
+<div class="resize-edge resize-ne" data-resize="NorthEast"></div>
+<div class="resize-edge resize-sw" data-resize="SouthWest"></div>
+<div class="resize-edge resize-se" data-resize="SouthEast"></div>
+<div class="stage">
 <main>
   <svg class="mark" viewBox="0 0 240 240" role="img" aria-label="Paprika">
     <rect x="0.5" y="0.5" width="239" height="239" rx="56" fill="var(--brand-bg)" stroke="var(--brand-stroke)"/>
@@ -221,6 +361,7 @@ button:focus-visible {
     </div>
   </section>
 </main>
+</div>
 <script src="splash.js"></script>
 </body>
 </html>

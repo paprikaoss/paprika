@@ -163,7 +163,7 @@ Atualizações no lugar com `upsert` e `prune`:
 #### `update_nodes`, `move_nodes` e `delete_nodes`
 
 - Atualizar `d` em um path sem `width`, `height` nem `viewBox` na mesma chamada renormaliza a caixa para a tinta (`x`/`y` absorvem o deslocamento para manter o desenho no lugar); passe `normalize: false` nos props do nó para manter `d` como escrito.
-- `index` nos props de `update_nodes` ou em `move_nodes` define a ordem Z dentro do pai: um número a partir de `0` (fundo) ou `front`, `back`, `forward` ou `backward`, gravado no mesmo passo de desfazer dos demais campos.
+- `index` nos props de `update_nodes` ou em `move_nodes` define a ordem Z dentro do pai: um número a partir de `0` (fundo) ou `front`, `back`, `forward` ou `backward`, gravado no mesmo passo de desfazer dos demais campos. Em documentos com páginas, `move_nodes` com `parentId: null` reordena páginas em `doc.rootIds` em um único passo de desfazer.
 - Passar um campo objeto inteiro (`layout`, `stroke`, `outline`, `filter`, …) substitui o objeto completo. Passar `"campo.chave"` nos props de `update_nodes` altera uma única chave preservando as demais, inclusive edições simultâneas de outro autor (`"layout.align": "center"`, ou `null` para remover a chave; um nível de profundidade, sem misturar com o campo inteiro; o desfazer restaura só essas chaves). O painel de propriedades usa esse formato.
 - Para edições transversais em lote, passe `ids: [...]` no topo com `props` compartilhadas (ou entradas `{ids: [...], props}` dentro de `updates`), ou `{op: "update", ids: [...], props}` em `apply_ops` para atualizar até 500 nós em um passo de desfazer.
 

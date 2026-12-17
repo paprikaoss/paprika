@@ -119,6 +119,8 @@ export const ptBR: Translation = {
       renamePage: "Nome da página",
       menuLabel: "Ações da página",
       rename: "Renomear",
+      moveUp: "Mover para cima",
+      moveDown: "Mover para baixo",
       copyLink: "Copiar link da página",
       moveToLibrary: "Mover para biblioteca nova…",
       deletePage: "Excluir página {{name}}",

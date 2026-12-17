@@ -6,6 +6,8 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **Reorder pages in a workspace (UI + MCP)** (PAP-A-225): added drag-and-drop page reordering in `PagesPanel` (`@ui-sdk/core` drag primitives with `DragOverlay`, floating drag preview, auto-scroll, and `useReorderMotion` respecting `prefers-reduced-motion`), accessible keyboard (`Alt+↑`/`Alt+↓`) and context-menu (**Move up** / **Move down**) controls with focus preservation, pinned **Design system** entry and active-search/single-page guards, single-step undoable `applyOps` `move` commits (`parentId: null`, preserving hidden system pages and syncing via `/ws` and Loro), plus TS/Go/API/E2E tests and MCP/canvas docs.
+
 ## 1.6.0 - 2026-12-17
 
 - **Unified branded window chrome across Linux, Windows, and macOS** (#632): replaced the double native GTK/Win32 titlebar + menubar in the Tauri desktop shell with a unified 36 px Paprika-branded window chrome featuring the Paprika mark, named application menus (*File*, *Edit*, *View*, *Help*) with keyboard shortcut chips, native window drag/double-click maximize, custom resize handles on Linux/Windows, and seamless macOS overlay traffic lights.

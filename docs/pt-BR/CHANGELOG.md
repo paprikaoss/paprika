@@ -6,6 +6,8 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Reordenar páginas no workspace (UI + MCP)** (PAP-A-225): adicionado arrastar e soltar páginas no `PagesPanel` (primitivas de arraste do `@ui-sdk/core` com `DragOverlay`, prévia flutuante, auto-scroll e `useReorderMotion` respeitando `prefers-reduced-motion`), atalhos acessíveis por teclado (`Alt+↑`/`Alt+↓`) e menu de contexto (**Mover para cima** / **Mover para baixo**) com preservação de foco, proteção para manter **Design system** fixo e desabilitar reordenação com busca ativa ou página única, gravação em 1 passo de desfazer via `applyOps` `move` (`parentId: null`, preservando páginas de sistema ocultas e sincronizando por `/ws` e Loro), além de testes TS/Go/API/E2E e documentação MCP/canvas.
+
 ## 1.6.0 - 2026-12-17
 
 - **Barra de janela unificada com a marca Paprika no Linux, Windows e macOS** (#632): substituiu a dupla barra nativa de título + menu GTK/Win32 no shell desktop Tauri por um chrome unificado de 36 px com o símbolo do Paprika, menus nomeados (*Arquivo*, *Editar*, *Exibir*, *Ajuda*) com chips de atalho, arraste/maximização nativa, alças de redimensionamento no Linux/Windows e integração contínua com os botões de janela no macOS.

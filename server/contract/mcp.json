@@ -1656,7 +1656,7 @@
     {
       "name": "move_nodes",
       "title": "Move nodes",
-      "description": "Reparents or reorders up to 500 nodes in one atomic undo step.\n\nPass moves: [{id, parentId, index?}] (parentId: null moves to root on pageless documents; index accepts a 0-based number or front/back/forward/backward). Changes node hierarchy and z-order (undoable via step_history); refuses copies inside instances or cycles.\n\nUse update_nodes to change x/y coordinates or props without reparenting, and arrange_nodes to align/distribute siblings.",
+      "description": "Reparents or reorders up to 500 nodes in one atomic undo step.\n\nPass moves: [{id, parentId, index?}] (parentId: null reorders pages in doc.rootIds on paged documents, or moves to root on pageless documents; index accepts a 0-based number or front/back/forward/backward). Changes node hierarchy and z-order (undoable via step_history); refuses copies inside instances or cycles.\n\nUse update_nodes to change x/y coordinates or props without reparenting, and arrange_nodes to align/distribute siblings.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

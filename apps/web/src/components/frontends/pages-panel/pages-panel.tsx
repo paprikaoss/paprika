@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertDialog } from "@/components/ui/alert-dialog";
+import { DragOverlay } from "@/components/ui/drag-overlay";
 import { IconButton } from "@/components/ui/icon-button";
 import { Menu, MenuContent, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -10,12 +11,14 @@ import { SectionHeader } from "@/components/ui/section-header";
 import { Tooltip } from "@/components/ui/tooltip";
 import { booleanCodec } from "@/lib/persist";
 import { usePersistedState } from "@/lib/use-persisted-state";
+import { useReorderMotion } from "@/lib/use-reorder-motion";
 import { cn } from "@/lib/utils";
 import { PageItem } from "@/components/ui/page-item";
 import { DesignSystemIcon } from "@/components/ui/design-system-icon";
 import { PageRow } from "./page-row";
 import { initialPagesPanelState, PagesPanelRegion } from "./store";
 import type { PageEntry, PagesPanelProps } from "./types";
+import { usePageDrag } from "./use-page-drag";
 
 export function PagesPanel(props: PagesPanelProps) {
   return (
@@ -34,6 +37,7 @@ function PagesPanelView({
   onCreate,
   onRename,
   onDelete,
+  onReorder,
   onCopyLink,
   onMoveToLibrary,
   designSystem,
@@ -54,10 +58,17 @@ function PagesPanelView({
   const deletingId = PagesPanelRegion.useRegion((s) => s.deletingId);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const createButton = useRef<HTMLButtonElement>(null);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<PendingFocus | null>(null);
+  const pendingMoveFocus = useRef<string | null>(null);
   const [menu] = useState(() => createMenuController<string>());
   const [storedOpen, setStoredOpen] = usePersistedState(storageKey, defaultOpen, booleanCodec);
   const isOpen = open ?? storedOpen;
+  const orderKey = pages.map((page) => page.id).join("|");
+  useReorderMotion(listRef, orderKey);
+  const { onPointerDown, onClickCapture } = usePageDrag({ pages, wrapper, overlay, onReorder });
 
   const changeOpen = (next: boolean) => {
     if (open === undefined) setStoredOpen(next);
@@ -83,10 +94,27 @@ function PagesPanelView({
     (neighbour ?? createButton.current)?.focus();
   }, [pages, deletingId]);
 
+  useLayoutEffect(() => {
+    const movedId = pendingMoveFocus.current;
+    if (!movedId) return;
+    pendingMoveFocus.current = null;
+    buttons.current.get(movedId)?.focus();
+  }, [orderKey]);
+
   useEffect(() => {
     const renamingId = store.get().renamingId;
     if (renamingId !== null && !pages.some((page) => page.id === renamingId)) actions.stopRename();
   }, [pages, store, actions]);
+
+  const moveStep = (id: string, direction: "up" | "down", focusAfter = false) => {
+    if (!onReorder || pages.length < 2) return;
+    const index = pages.findIndex((page) => page.id === id);
+    if (index < 0) return;
+    const neighbour = direction === "up" ? pages[index - 1] : pages[index + 1];
+    if (!neighbour) return;
+    if (focusAfter) pendingMoveFocus.current = id;
+    onReorder({ id, targetId: neighbour.id, position: direction === "up" ? "before" : "after" });
+  };
 
   const pageIdOf = (target: EventTarget) => (target instanceof Element ? target.closest<HTMLElement>("[data-page-id]")?.dataset.pageId : undefined);
   const onContextMenu = (event: MouseEvent<HTMLElement>) => {
@@ -108,12 +136,15 @@ function PagesPanelView({
     const id = menu.getPayload();
     if (!id) return;
     if (value === "rename") actions.startRename(id);
+    else if (value === "move-up") moveStep(id, "up", true);
+    else if (value === "move-down") moveStep(id, "down", true);
     else if (value === "copy-link") onCopyLink?.(id);
     else if (value === "move-library") onMoveToLibrary?.(id);
   };
 
   const deleting = pages.find((page) => page.id === deletingId);
   const canDelete = pages.length > 1;
+  const canReorder = Boolean(onReorder) && pages.length > 1;
 
   return (
     <SectionHeader
@@ -154,43 +185,76 @@ function PagesPanelView({
         {pages.length === 0 ? (
           <p className="px-3 pb-2 text-sm text-muted">{emptyLabel ?? t("frontends.pagesPanel.empty")}</p>
         ) : (
-          <div role="list" aria-label={t("frontends.pagesPanel.pageList")} className="flex flex-col gap-0.5 pe-3.5 pb-2 ps-2" onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
-            {pages.map((page) => (
-              <PageRow
-                key={page.id}
-                page={page}
-                active={page.id === activePageId}
-                canDelete={canDelete}
-                buttons={buttons}
-                onOpen={onOpen}
-                onRename={onRename}
-                onRequestDelete={requestDelete}
-              />
-            ))}
+          <div ref={wrapper} className="relative">
+            <div
+              ref={listRef}
+              role="list"
+              aria-label={t("frontends.pagesPanel.pageList")}
+              className="flex flex-col gap-0.5 pe-3.5 pb-2 ps-2"
+              onContextMenu={onContextMenu}
+              onKeyDown={onKeyDown}
+              onPointerDown={onPointerDown}
+              onClickCapture={onClickCapture}
+            >
+              {pages.map((page) => (
+                <PageRow
+                  key={page.id}
+                  page={page}
+                  active={page.id === activePageId}
+                  canDelete={canDelete}
+                  canReorder={canReorder}
+                  buttons={buttons}
+                  onOpen={onOpen}
+                  onRename={onRename}
+                  onRequestDelete={requestDelete}
+                  onMoveStep={(id, dir) => moveStep(id, dir, false)}
+                />
+              ))}
+            </div>
+            <DragOverlay ref={overlay} className="end-3.5" />
           </div>
         )}
       </ScrollArea>
       <Menu controller={menu} pendingAnnouncement={t("common.working")} onAction={onMenuAction}>
         <MenuContent aria-label={t("frontends.pagesPanel.menuLabel")}>
-          <MenuItem value="rename" shortcut="f2">
-            {t("frontends.pagesPanel.rename")}
-          </MenuItem>
-          {onCopyLink ? (
-            <>
-              <MenuSeparator />
-              <MenuItem value="copy-link" data-testid="copy-page-link">
-                {t("frontends.pagesPanel.copyLink")}
-              </MenuItem>
-            </>
-          ) : null}
-          {onMoveToLibrary ? (
-            <>
-              <MenuSeparator />
-              <MenuItem value="move-library" data-testid="move-page-to-library">
-                {t("frontends.pagesPanel.moveToLibrary")}
-              </MenuItem>
-            </>
-          ) : null}
+          {(state: { payload?: unknown }) => {
+            const id = typeof state.payload === "string" ? state.payload : undefined;
+            const index = id === undefined ? -1 : pages.findIndex((page) => page.id === id);
+            return (
+              <>
+                <MenuItem value="rename" shortcut="f2">
+                  {t("frontends.pagesPanel.rename")}
+                </MenuItem>
+                {canReorder ? (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem value="move-up" shortcut="alt+up" disabled={index <= 0}>
+                      {t("frontends.pagesPanel.moveUp")}
+                    </MenuItem>
+                    <MenuItem value="move-down" shortcut="alt+down" disabled={index < 0 || index >= pages.length - 1}>
+                      {t("frontends.pagesPanel.moveDown")}
+                    </MenuItem>
+                  </>
+                ) : null}
+                {onCopyLink ? (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem value="copy-link" data-testid="copy-page-link">
+                      {t("frontends.pagesPanel.copyLink")}
+                    </MenuItem>
+                  </>
+                ) : null}
+                {onMoveToLibrary ? (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem value="move-library" data-testid="move-page-to-library">
+                      {t("frontends.pagesPanel.moveToLibrary")}
+                    </MenuItem>
+                  </>
+                ) : null}
+              </>
+            );
+          }}
         </MenuContent>
       </Menu>
       {deleting ? (

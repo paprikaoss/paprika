@@ -301,7 +301,8 @@ Em ordem, o `release-image.yml`:
 Configuração única nas configurações do repositório no GitHub:
 
 - Em **Secrets and variables** > **Actions** > **Variables**, defina `DOCKERHUB_IMAGE` como `<namespace>/paprika`. Sem ela, o workflow publica só no GHCR e emite um warning.
-- Em **Secrets**, cadastre `DOCKERHUB_USERNAME` e `DOCKERHUB_TOKEN` (um personal access token do Docker Hub com permissão *Read & Write* nesse repositório, não a senha da conta).
+- Em **Variables** (opcional, para o CI de PR), defina `DOCKER_CLOUD_BUILDER` como `<namespace>/<builder>` (por exemplo `paprikaoss/ci`) para rodar o job `docker` do `ci.yml` no Docker Build Cloud com fallback automático para o runner do GitHub quando estiver indisponível ou sem minutos mensais. Deixar vazia desliga o Build Cloud.
+- Em **Secrets**, cadastre `DOCKERHUB_USERNAME` e `DOCKERHUB_TOKEN` (um personal access token do Docker Hub com permissão *Read & Write* nesse repositório, não a senha da conta). Para usar privilégio mínimo no Build Cloud do CI, você pode cadastrar opcionalmente o secret `DOCKER_CLOUD_TOKEN` (um organization access token com `cloud-connect` e leitura de repositórios públicos; se ausente, o CI reutiliza `DOCKERHUB_TOKEN`) e, apenas se esse token for um PAT pessoal em vez de um OAT da organização, a variável `DOCKER_CLOUD_USERNAME` (padrão: o `<namespace>` de `DOCKER_CLOUD_BUILDER`).
 - O GHCR não precisa de secrets extras porque o `GITHUB_TOKEN` do job faz o envio. Depois do primeiro envio, mude o pacote para **Public** nas configurações do pacote (o GHCR cria como privado) para permitir pull sem login.
 
 O `cosign-release` no workflow não é uma action, então o Dependabot não o atualiza; atualize à mão junto com o instalador.
@@ -334,7 +335,7 @@ Imagens base e downloads são fixados: todo `FROM` usa `nome:tag@sha256:digest`,
 
 ## CI
 
-O job `docker` em `.github/workflows/ci.yml` roda o hadolint no `Dockerfile`, constrói a imagem usando cache de camadas no GitHub Actions, executa `.github/scripts/docker-smoke.sh` contra ela, barra CVEs `CRITICAL`/`HIGH` com correção via Trivy e grava no resumo do job uma comparação informativa do Docker Scout contra a última imagem publicada no Docker Hub (pulada em PRs de fork e do Dependabot, ou quando `DOCKERHUB_IMAGE` não está definida). Em seguida, monta a imagem arm64 e roda o mesmo smoke test sob QEMU com `SLOW=10` (dez vezes as esperas normais).
+O job `docker` em `.github/workflows/ci.yml` roda o hadolint no `Dockerfile`, constrói a imagem no Docker Build Cloud quando `DOCKER_CLOUD_BUILDER` está definida (caindo automaticamente para o runner do GitHub e o cache de camadas do GitHub Actions em PRs de fork/Dependabot, indisponibilidades ou ao esgotar a cota mensal), executa `.github/scripts/docker-smoke.sh` contra ela, barra CVEs `CRITICAL`/`HIGH` com correção via Trivy e grava no resumo do job uma comparação informativa do Docker Scout contra a última imagem publicada no Docker Hub (pulada em PRs de fork e do Dependabot, ou quando `DOCKERHUB_IMAGE` não está definida). Em seguida, monta a imagem arm64 (também preferindo o Docker Build Cloud com fallback local) e roda o mesmo smoke test sob QEMU com `SLOW=10` (dez vezes as esperas normais).
 
 O smoke test executa o container endurecido (`--read-only --cap-drop=ALL --security-opt no-new-privileges`, com limites de memória e pids) e confere:
 

@@ -9,6 +9,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+#[cfg(target_os = "macos")]
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{Manager, RunEvent, Url, WebviewWindowBuilder};
 use zeroize::Zeroize;
@@ -410,6 +411,7 @@ fn open_directory(dir: &Path) {
     let _ = Command::new("xdg-open").arg(dir).spawn();
 }
 
+#[cfg(target_os = "macos")]
 fn dispatch_desktop_action(app: &tauri::AppHandle, action: &str) {
     if let Some(window) = app.get_webview_window("main") {
         let js = format!(
@@ -417,6 +419,21 @@ fn dispatch_desktop_action(app: &tauri::AppHandle, action: &str) {
             serde_json_string(action)
         );
         let _ = window.eval(&js);
+    }
+}
+
+fn desktop_chrome_init_script() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        r#"window.__PAPRIKA_DESKTOP_CHROME__=Object.freeze({platform:"macos",customTitlebar:true,controls:"native-left",resizeEdges:false});"#
+    }
+    #[cfg(target_os = "windows")]
+    {
+        r#"window.__PAPRIKA_DESKTOP_CHROME__=Object.freeze({platform:"windows",customTitlebar:true,controls:"custom",resizeEdges:true});"#
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        r#"window.__PAPRIKA_DESKTOP_CHROME__=Object.freeze({platform:"linux",customTitlebar:true,controls:"custom",resizeEdges:true});"#
     }
 }
 
@@ -487,6 +504,12 @@ fn desktop_retry_start(app: tauri::AppHandle) {
     launch_server_async(app);
 }
 
+#[tauri::command]
+fn desktop_quit(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
+#[cfg(target_os = "macos")]
 fn build_menu<R: tauri::Runtime>(app: &tauri::App<R>) -> tauri::Result<tauri::menu::Menu<R>> {
     let about = MenuItemBuilder::with_id("menu-about", "About Paprika").build(app)?;
     let updates = MenuItemBuilder::with_id("menu-updates", "Check for Updates…").build(app)?;
@@ -548,26 +571,30 @@ fn main() {
         .manage(Server(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![
             desktop_open_data_folder,
-            desktop_retry_start
+            desktop_retry_start,
+            desktop_quit
         ])
         .setup(move |app| {
-            let menu = build_menu(app)?;
-            app.set_menu(menu)?;
-            app.on_menu_event(|handle, event| match event.id().as_ref() {
-                "menu-about" => dispatch_desktop_action(handle, "about"),
-                "menu-updates" => dispatch_desktop_action(handle, "updates"),
-                "menu-connect-agent" => dispatch_desktop_action(handle, "connect-agent"),
-                "menu-open-data-folder" => {
-                    let dir = handle.state::<LaunchState>().data_dir.clone();
-                    open_directory(&dir);
-                }
-                "menu-reload" => {
-                    if let Some(window) = handle.get_webview_window("main") {
-                        let _ = window.eval("window.location.reload()");
+            #[cfg(target_os = "macos")]
+            {
+                let menu = build_menu(app)?;
+                app.set_menu(menu)?;
+                app.on_menu_event(|handle, event| match event.id().as_ref() {
+                    "menu-about" => dispatch_desktop_action(handle, "about"),
+                    "menu-updates" => dispatch_desktop_action(handle, "updates"),
+                    "menu-connect-agent" => dispatch_desktop_action(handle, "connect-agent"),
+                    "menu-open-data-folder" => {
+                        let dir = handle.state::<LaunchState>().data_dir.clone();
+                        open_directory(&dir);
                     }
-                }
-                _ => {}
-            });
+                    "menu-reload" => {
+                        if let Some(window) = handle.get_webview_window("main") {
+                            let _ = window.eval("window.location.reload()");
+                        }
+                    }
+                    _ => {}
+                });
+            }
 
             let allowed_origin: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
             let nav_origin = allowed_origin.clone();
@@ -578,12 +605,22 @@ fn main() {
                 .first()
                 .cloned()
                 .ok_or("missing main window config")?;
-            WebviewWindowBuilder::from_config(app, &win_cfg)?
+            let builder = WebviewWindowBuilder::from_config(app, &win_cfg)?
+                .initialization_script(desktop_chrome_init_script())
                 .on_navigation(move |url| {
                     let allowed = nav_origin.lock().unwrap().clone();
                     is_allowed_navigation(url, &allowed)
-                })
-                .build()?;
+                });
+            #[cfg(target_os = "macos")]
+            let builder = builder
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(tauri::LogicalPosition::new(12.0, 20.0));
+            #[cfg(target_os = "windows")]
+            let builder = builder.decorations(false).shadow(true);
+            #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+            let builder = builder.decorations(false);
+            builder.build()?;
 
             let data_dir = app.path().app_data_dir()?;
             let web_dir = app.path().resource_dir()?.join("web");
@@ -660,5 +697,30 @@ mod tests {
             sidecar_path_in(dir, "paprika-sync"),
             dir.join(format!("paprika-sync{suffix}"))
         );
+    }
+
+    #[test]
+    fn desktop_chrome_script_exposes_platform_config() {
+        let script = desktop_chrome_init_script();
+        assert!(script.contains("__PAPRIKA_DESKTOP_CHROME__"));
+        assert!(script.contains("customTitlebar:true"));
+        #[cfg(target_os = "macos")]
+        {
+            assert!(script.contains(r#"platform:"macos""#));
+            assert!(script.contains(r#"controls:"native-left""#));
+            assert!(script.contains("resizeEdges:false"));
+        }
+        #[cfg(target_os = "windows")]
+        {
+            assert!(script.contains(r#"platform:"windows""#));
+            assert!(script.contains(r#"controls:"custom""#));
+            assert!(script.contains("resizeEdges:true"));
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            assert!(script.contains(r#"platform:"linux""#));
+            assert!(script.contains(r#"controls:"custom""#));
+            assert!(script.contains("resizeEdges:true"));
+        }
     }
 }

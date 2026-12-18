@@ -72,6 +72,18 @@ export function unionBox(boxes: readonly Box[]): Box | null {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
+/** The overlap of two boxes, or `null` when they do not meet. Preserves degenerate 0-width/0-height lines that lie inside `b`. */
+export function intersectBox(a: Box, b: Box): Box | null {
+  const left = Math.max(a.x, b.x);
+  const top = Math.max(a.y, b.y);
+  const right = Math.min(a.x + a.width, b.x + b.width);
+  const bottom = Math.min(a.y + a.height, b.y + b.height);
+  const emptyX = a.width > 0 ? right <= left : right < left;
+  const emptyY = a.height > 0 ? bottom <= top : bottom < top;
+  if (emptyX || emptyY) return null;
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
 /** The grid follows the camera; below 10 px a cell it steps to a 5x coarser grid so it never turns into a haze. */
 export function gridCell(zoom: number): number {
   let cell = GRID * zoom;
@@ -108,6 +120,8 @@ export function nodeIdOf(target: EventTarget | null): string | null {
  * an auto-layout child). It reads layout, so call it for the few nodes you need, once per frame, and read everything before you write anything.
  * A turned node: the centre of its bounding box is the centre of the node, and `offsetWidth/Height` are its own size.
  */
+const cssPx = (value: string) => (value.endsWith("px") ? Number.parseFloat(value) : 0);
+
 export function measureElement(el: HTMLElement, origin: { left: number; top: number }, v: View, rotation = 0): NodeBox {
   const r = el.getBoundingClientRect();
   const left = (r.left - origin.left - v.x) / v.zoom;
@@ -115,8 +129,8 @@ export function measureElement(el: HTMLElement, origin: { left: number; top: num
   const width = r.width / v.zoom;
   const height = r.height / v.zoom;
   if (!rotation) return { x: left, y: top, width, height, rotation: 0 };
-  const w = el.offsetWidth || width;
-  const h = el.offsetHeight || height;
+  const w = el.offsetWidth || cssPx(el.style.width) || width;
+  const h = el.offsetHeight || cssPx(el.style.height) || height;
   const cx = left + width / 2;
   const cy = top + height / 2;
   return { x: cx - w / 2, y: cy - h / 2, width: w, height: h, rotation };

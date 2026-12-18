@@ -1,5 +1,5 @@
 import { isInstance, type Document } from "@paprika/core";
-import { elementOf } from "../geometry";
+import { visibleBox } from "../overlays/visible-box";
 import type { CanvasRuntime, Box, Gesture } from "../types";
 
 /** Pixels of screen the pointer must travel before a press becomes a dragged area (a smaller one is a click). */
@@ -31,12 +31,9 @@ export function nodeUnder(rt: CanvasRuntime, doc: Document, clientX: number, cli
   return null;
 }
 
-/** The screen box of a node's element (the bounding box when it is turned) as a box in world units. */
-function worldBox(rt: CanvasRuntime, el: HTMLElement): Box {
-  const r = el.getBoundingClientRect();
-  const a = rt.toWorld(r.left, r.top);
-  const zoom = rt.view.get().zoom;
-  return { x: Math.round(a.x), y: Math.round(a.y), width: Math.round(r.width / zoom), height: Math.round(r.height / zoom) };
+/** Rounds a world box to integer coordinates for persistence. */
+function roundedBox(box: Box): Box {
+  return { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
 }
 
 /**
@@ -66,9 +63,8 @@ export const pinPlace: Gesture = {
           return;
         }
         const id = nodeUnder(rt, rt.doc(), e.clientX, e.clientY);
-        const viewport = rt.viewport();
-        const el = id && viewport ? elementOf(viewport, id) : null;
-        if (id && el) rt.pinPoint({ nodeId: id, region: worldBox(rt, el) });
+        const box = id ? visibleBox(rt, id) : null;
+        if (id && box) rt.pinPoint({ nodeId: id, region: roundedBox(box) });
         else rt.pinPoint({ nodeId: null, region: { x: Math.round(p0.x), y: Math.round(p0.y), width: 0, height: 0 } });
       },
       cancel: clear,

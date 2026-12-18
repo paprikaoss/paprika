@@ -350,3 +350,121 @@ func TestWebSocketPagesSendKeyPatchesOnlyForNodesTheTabHolds(t *testing.T) {
 		t.Fatalf("a layer entering the tab arrives whole: %s", jsonv.Stringify(nodes, ""))
 	}
 }
+
+func TestWebSocketPagesOwnAddPageAndCreateOnUnloadedPage(t *testing.T) {
+	s, _ := openTemp(t)
+	seedPages(t, s)
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	creator := dialPages(t, ctx, srv.URL)
+	bystander := dialPages(t, ctx, srv.URL)
+	for _, tab := range []*pagesConn{creator, bystander} {
+		tab.send(`{"type":"hello","renderer":"dom","pages":true,"reqId":"h"}`)
+		tab.send(`{"type":"view","pageId":"p1","reqId":"v"}`)
+		tab.next("doc")
+		tab.next("ack")
+	}
+
+	// 1. Creator adds a new page without sending an explicit `page` load request first.
+	// Its own delta must immediately include the new page in `loaded`, while another tab stays on `p1`.
+	creator.send(`{"type":"ops","reqId":"addp","label":"add page","ops":[{"op":"add_page","id":"p3","name":"Three"}]}`)
+	d := creator.next("delta")
+	if got := d.Strings("loaded"); !slices.Equal(got, []string{"p1", "p3"}) {
+		t.Fatalf("creator should have p3 loaded on add_page delta: %s", jsonv.Stringify(d, ""))
+	}
+	if a := creator.next("ack"); a.Str("reqId") != "addp" {
+		t.Fatalf("expected ack for addp: %s", jsonv.Stringify(a, ""))
+	}
+	bd := bystander.next("delta")
+	if bd.Has("loaded") {
+		t.Fatalf("bystander tab must not eagerly load creator's new page: %s", jsonv.Stringify(bd, ""))
+	}
+
+	// 2. Creator immediately creates a shape on p3; the shape must arrive in the creator's delta
+	// (so inline editing can mount immediately) and stay hidden from the bystander tab.
+	creator.send(`{"type":"ops","reqId":"mk3","label":"create","ops":[{"op":"create","parentId":"p3","node":{"id":"sh3","type":"rect","name":"Step","x":10,"y":10,"width":100,"height":60}}]}`)
+	d = creator.next("delta")
+	if set := d.Obj("nodes").Obj("set"); set == nil || !set.Has("sh3") {
+		t.Fatalf("creator must receive node created on its new page: %s", jsonv.Stringify(d, ""))
+	}
+	creator.next("ack")
+	bd = bystander.next("delta")
+	if nodes := bd.Obj("nodes"); nodes != nil && nodes.Obj("set") != nil && nodes.Obj("set").Has("sh3") {
+		t.Fatalf("bystander tab should not receive node on unloaded page p3: %s", jsonv.Stringify(bd, ""))
+	}
+
+	// 3. Creator sends a failing op targeting unloaded page p2: error must clear pending state
+	// so p2 is NOT loaded on a subsequent unrelated mutation.
+	creator.send(`{"type":"ops","reqId":"bad2","label":"bad","ops":[{"op":"create","parentId":"p2","node":{"id":"r1","type":"rect","name":"Dup","x":0,"y":0,"width":10,"height":10}}]}`)
+	if e := creator.next("error"); e.Str("reqId") != "bad2" {
+		t.Fatalf("expected error for duplicate id: %s", jsonv.Stringify(e, ""))
+	}
+	if _, err := s.Apply(parseOps(t, `[{"op":"update","id":"r1","props":{"opacity":0.5}}]`), "agent:x", "u"); err != nil {
+		t.Fatal(err)
+	}
+	d = creator.next("delta")
+	if d.Has("loaded") || (d.Obj("nodes").Obj("set") != nil && d.Obj("nodes").Obj("set").Has("r2")) {
+		t.Fatalf("failed op must not leave p2 pending: %s", jsonv.Stringify(d, ""))
+	}
+	bystander.next("delta")
+
+	// 4. Creator races ahead of `{type:"page", pageId:"p2"}` and creates a shape directly on unloaded page p2.
+	// Its delta must load p2 and deliver both the created shape and p2's existing subtree.
+	creator.send(`{"type":"ops","reqId":"mk2","label":"create","ops":[{"op":"create","parentId":"p2","node":{"id":"sh2","type":"rect","name":"Race","x":20,"y":20,"width":80,"height":40}}]}`)
+	d = creator.next("delta")
+	if got := d.Strings("loaded"); !slices.Equal(got, []string{"p1", "p3", "p2"}) {
+		t.Fatalf("creator should load p2 when creating on it: %s", jsonv.Stringify(d, ""))
+	}
+	if set := d.Obj("nodes").Obj("set"); set == nil || !set.Has("sh2") || !set.Has("f2") || !set.Has("r2") {
+		t.Fatalf("creator delta must include created shape and existing p2 nodes: %s", jsonv.Stringify(d, ""))
+	}
+	creator.next("ack")
+	bd = bystander.next("delta")
+	if bd.Has("loaded") || (bd.Obj("nodes") != nil && bd.Obj("nodes").Obj("set") != nil && bd.Obj("nodes").Obj("set").Has("sh2")) {
+		t.Fatalf("bystander tab must stay on p1: %s", jsonv.Stringify(bd, ""))
+	}
+}
+
+func TestWebSocketPagesAutoPageIDAndCreateInsideUnloadedFrame(t *testing.T) {
+	s, _ := openTemp(t)
+	seedPages(t, s)
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	tab := dialPages(t, ctx, srv.URL)
+	tab.send(`{"type":"hello","renderer":"dom","pages":true,"reqId":"h"}`)
+	tab.send(`{"type":"view","pageId":"p1","reqId":"v"}`)
+	tab.next("doc")
+	tab.next("ack")
+
+	// add_page without an explicit id: server still detects the new page in delta.nodes.Set and loads it.
+	tab.send(`{"type":"ops","reqId":"auto","label":"add page","ops":[{"op":"add_page","name":"Auto"}]}`)
+	d := tab.next("delta")
+	loaded := d.Strings("loaded")
+	if len(loaded) != 2 || loaded[0] != "p1" || loaded[1] == "p2" {
+		t.Fatalf("expected p1 + generated page in loaded: %s", jsonv.Stringify(d, ""))
+	}
+	tab.next("ack")
+
+	// create inside a nested frame f2 on unloaded page p2: server resolves pageOfNode(f2) == p2 and loads p2.
+	tab.send(`{"type":"ops","reqId":"nested","label":"create","ops":[{"op":"create","parentId":"f2","node":{"id":"child2","type":"rect","name":"Nested","x":5,"y":5,"width":40,"height":20}}]}`)
+	d = tab.next("delta")
+	if got := d.Strings("loaded"); !slices.Contains(got, "p2") {
+		t.Fatalf("expected p2 loaded when creating inside f2: %s", jsonv.Stringify(d, ""))
+	}
+	if set := d.Obj("nodes").Obj("set"); set == nil || !set.Has("child2") || !set.Has("f2") || !set.Has("r2") {
+		t.Fatalf("expected child2 and p2 subtree in delta: %s", jsonv.Stringify(d, ""))
+	}
+	tab.next("ack")
+}

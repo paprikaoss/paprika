@@ -283,7 +283,11 @@ func pushPartial(ob *outbox, pv *pageView, e ChangeEvent, undoRedo func() (bool,
 			return true
 		}
 	}
-	c := computeClosure(e.Doc, pv.wantFor(e.Doc, ""))
+	var want []string
+	if pv.docID == e.Doc.Str("id") {
+		want = pv.wantLocked(e.Doc, e.Delta)
+	}
+	c := computeClosure(e.Doc, want)
 	if ob.pushDoc(partialDocMessage(e.Doc, c, e.Version, e.Actor, e.Label, e.Kind, cu, cr), e.DocID, e.Version) {
 		pv.docID = e.Doc.Str("id")
 		pv.commitLocked(c)

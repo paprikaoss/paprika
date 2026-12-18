@@ -1826,6 +1826,12 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 			hub.mu.Lock()
 			view := hub.view[conn]
 			hub.mu.Unlock()
+			var pvPending *pageView
+			if msg.Str("type") == "ops" {
+				if pv := out.pages.Load(); pv != nil && pv.setPendingOps(msg.Arr("ops")) {
+					pvPending = pv
+				}
+			}
 			var version int64
 			var stepRes *StepResult
 			switch {
@@ -1865,6 +1871,9 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 				var head WorkspaceHead
 				_, head, err = store.StepIn(view, "user", msg.Str("type") == "redo")
 				version = head.Version
+			}
+			if pvPending != nil {
+				pvPending.clearPendingOps()
 			}
 			if err != nil {
 				fail(err.Error())

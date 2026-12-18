@@ -151,5 +151,8 @@ func (l *login) handleProfile(c *gin.Context) {
 		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
 		return
 	}
+	if l.onProfileChange != nil {
+		l.onProfileChange(name)
+	}
 	send(c.Writer, http.StatusOK, jsonv.NewObject("profile", jsonv.NewObject("name", name)), "")
 }

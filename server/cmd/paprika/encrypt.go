@@ -36,13 +36,18 @@ func (r *serverRun) restartTeam(o serveOptions, store *server.Store) server.Team
 	if !o.Team || r.teamKeys == nil {
 		return nil
 	}
+	r.keyMu.Lock()
+	r.teamOpts.Name = resolveTeamName(store, r.teamOpts.Name, true)
 	r.teamOpts.Keys = r.teamKeys.source()
-	r.teamSvc = team.NewDeferred(store, r.teamOpts, logf)
+	opts := r.teamOpts
+	r.teamSvc = team.NewDeferred(store, opts, logf)
 	r.teamHTTP = r.teamSvc
+	svc := r.teamSvc
+	r.keyMu.Unlock()
 	if v := r.currentVault(); v != nil {
-		r.teamKeys.begin(r.teamSvc, v)
+		r.teamKeys.begin(svc, v)
 	}
-	return r.teamSvc
+	return svc
 }
 
 func (r *serverRun) encryptLive(ctx context.Context, o serveOptions, dbPath string, key []byte) (*server.Store, server.TeamRoutes, string, error) {

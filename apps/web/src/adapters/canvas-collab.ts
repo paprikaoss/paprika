@@ -1,11 +1,19 @@
 import type { Document } from "@paprika/core";
-import type { CanvasAgent, CanvasBuildStep, CanvasPin } from "@/components/frontends/canvas";
+import type { CanvasAgent, CanvasBuildStep, CanvasPeerCursor, CanvasPin } from "@/components/frontends/canvas";
+import type { RawTeamStatus } from "@/data/live/protocol";
 import type { ServerPin } from "@/data/queries/pins";
 import { agentIdentities, AGENT_IDLE_MS, type PresenceLike } from "./active-agents";
 import { toneFor, toolActivity, type AgentTones } from "./agents";
 
+/** The part of a peer cursor entry (`PeerCursor` of the live store) that this adapter reads. */
+export type PeerCursorLike = { peer: string; name: string; workspaceId: string; pageId: string | null; x: number; y: number; at: number };
+
 /** How long an agent that has gone quiet is still drawn on the canvas (the old canvas' `AGENT_TTL_MS`, as the live store's). */
 export const AGENT_SHOW_MS = 120_000;
+/** How long a remote team member's cursor stays bright before fading to idle. */
+export const CURSOR_IDLE_MS = 5_000;
+/** How long a remote team member's cursor stays on screen without movement. */
+export const CURSOR_SHOW_MS = 15_000;
 
 export { AGENT_IDLE_MS };
 
@@ -47,6 +55,84 @@ export function toCanvasAgents(
     out.push(had && sameAgent(had, next) ? had : next);
   }
   return out.length === previous.length && out.every((agent, i) => agent === previous[i]) ? previous : out;
+}
+
+const sameCursor = (a: CanvasPeerCursor, b: CanvasPeerCursor) =>
+  a.id === b.id && a.name === b.name && a.tone === b.tone && a.pageId === b.pageId && a.x === b.x && a.y === b.y && a.idle === b.idle;
+
+/** Current display names of team members indexed by their public key, from raw sidecar status. */
+export function teamMemberNames(raw: RawTeamStatus | null | undefined): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  if (!raw || typeof raw !== "object") return out;
+  const team = raw.team;
+  if (team && typeof team === "object") {
+    const members = (team as Record<string, unknown>).members;
+    if (Array.isArray(members)) {
+      for (const m of members) {
+        if (!m || typeof m !== "object") continue;
+        const rec = m as Record<string, unknown>;
+        if (typeof rec.key === "string" && typeof rec.name === "string" && rec.name) out.set(rec.key, rec.name);
+      }
+    }
+  }
+  const peers = raw.peers;
+  if (Array.isArray(peers)) {
+    for (const p of peers) {
+      if (!p || typeof p !== "object") continue;
+      const rec = p as Record<string, unknown>;
+      if (typeof rec.id === "string" && typeof rec.name === "string" && rec.name && !out.has(rec.id)) out.set(rec.id, rec.name);
+    }
+  }
+  return out;
+}
+
+/** Whether the workspace is shared in a team (or peers are connected without a team file), so sending pointer coordinates makes sense. */
+export function isTeamWorkspaceShared(raw: RawTeamStatus | null | undefined, docId: string): boolean {
+  if (!raw || typeof raw !== "object" || !docId) return false;
+  const team = raw.team;
+  if (!team || typeof team !== "object") {
+    const peers = raw.peers;
+    return Array.isArray(peers) && peers.length > 0;
+  }
+  if ((team as Record<string, unknown>).member === false) return false;
+  const docs = raw.docs;
+  if (!Array.isArray(docs)) return false;
+  return docs.some((d) => d && typeof d === "object" && (d as Record<string, unknown>).id === docId);
+}
+
+/**
+ * Remote team members' live cursors on the workspace and page in view. Keeps object identity when nothing visible changed so
+ * ticks do not re-render cursors unnecessarily.
+ */
+export function toCanvasCursors(
+  cursors: readonly PeerCursorLike[],
+  docId: string,
+  pageId: string | null,
+  names: ReadonlyMap<string, string>,
+  tones: AgentTones,
+  now: number,
+  previous: readonly CanvasPeerCursor[] = [],
+): readonly CanvasPeerCursor[] {
+  if (!docId || cursors.length === 0) return previous.length === 0 ? previous : [];
+  const before = new Map(previous.map((c) => [c.id, c]));
+  const out: CanvasPeerCursor[] = [];
+  for (const cursor of cursors) {
+    if (now - cursor.at >= CURSOR_SHOW_MS) continue;
+    if (cursor.workspaceId !== docId) continue;
+    if ((cursor.pageId ?? null) !== (pageId ?? null)) continue;
+    const next: CanvasPeerCursor = {
+      id: cursor.peer,
+      name: names.get(cursor.peer) || cursor.name || cursor.peer.slice(0, 8),
+      tone: toneFor(`person:${cursor.peer}`, tones),
+      pageId: cursor.pageId ?? null,
+      x: cursor.x,
+      y: cursor.y,
+      idle: now - cursor.at > CURSOR_IDLE_MS,
+    };
+    const had = before.get(next.id);
+    out.push(had && sameCursor(had, next) ? had : next);
+  }
+  return out.length === previous.length && out.every((cursor, i) => cursor === previous[i]) ? previous : out;
 }
 
 const samePin = (a: CanvasPin, b: CanvasPin) =>

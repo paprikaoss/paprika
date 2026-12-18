@@ -2,7 +2,9 @@ package server
 
 import (
 	"net/http"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 func sessionsOf(t *testing.T, b *browser) []map[string]any {
@@ -97,5 +99,26 @@ func TestProfileNameCanBeChanged(t *testing.T) {
 	profile, _ := r.body["profile"].(map[string]any)
 	if profile["name"] != "Leo" {
 		t.Fatalf("state after rename: %s", r.raw)
+	}
+	if got := e.store.ProfileName(); got != "Leo" {
+		t.Fatalf("Store.ProfileName() = %q, want Leo", got)
+	}
+}
+
+func TestProfileRenameNotifiesCallback(t *testing.T) {
+	var renamed []string
+	s, _ := openTemp(t)
+	e := (&loginEnv{
+		store:           s,
+		keys:            filepath.Join(t.TempDir(), "paprika.db.keys"),
+		clock:           &clock{t: time.Unix(1_800_000_000, 0)},
+		onProfileChange: func(name string) { renamed = append(renamed, name) },
+	}).start(t, "")
+	owner, _ := setupOwner(t, e)
+	if r := owner.do("POST", "/api/auth/profile", map[string]string{"name": "  Ana Paula  "}); r.status != http.StatusOK {
+		t.Fatalf("rename: %d %s", r.status, r.raw)
+	}
+	if len(renamed) != 1 || renamed[0] != "Ana Paula" {
+		t.Fatalf("OnProfileChange calls = %v, want [Ana Paula]", renamed)
 	}
 }

@@ -7,6 +7,7 @@ import {
   isFullDocFrame,
   type AckMessage,
   type ClientMessage,
+  type CursorMessage,
   type DeltaMessage,
   type DocMessage,
   type NodesMessage,
@@ -47,6 +48,17 @@ export type AgentPresence = {
   at: number;
 };
 
+/** Last cursor position of a remote team member (ephemeral). */
+export type PeerCursor = {
+  peer: string;
+  name: string;
+  workspaceId: string;
+  pageId: string | null;
+  x: number;
+  y: number;
+  at: number;
+};
+
 export type LiveState = {
   doc: Document | null;
   version: number;
@@ -57,6 +69,7 @@ export type LiveState = {
   error: string | null;
   activity: Activity[];
   agents: AgentPresence[];
+  cursors: PeerCursor[];
   /** `undefined` until known, `null` without team mode, otherwise the raw sidecar status. */
   team: RawTeamStatus | null | undefined;
   workspaceNotice: WorkspaceNotice | null;
@@ -92,6 +105,8 @@ export type LiveActions = {
   setRenderer: (renderer: RendererMode) => void;
   /** Broadcasts ephemeral typing state to other viewers of the workspace chat. */
   sendChatTyping: (typing: boolean, workspaceId?: string) => void;
+  /** Broadcasts this person's pointer position in world coordinates to connected team members. */
+  sendCursor: (cursor: { workspaceId?: string; pageId?: string | null; x?: number; y?: number; left?: boolean }) => void;
   dismissWorkspaceNotice: () => void;
   clearError: () => void;
   showError: (message: string) => void;
@@ -164,6 +179,7 @@ export function untilShown(store: Store<LiveState>, version: number, timeoutMs =
   });
 }
 export const AGENT_TTL_MS = 120_000;
+export const CURSOR_TTL_MS = 15_000;
 export const MAX_ACTIVITY = 30;
 /** The workspace operations of an agent that become a notice (the adapter in `adapters/notice` has a sentence for exactly these). */
 const NOTICE_OPS: ReadonlySet<string> = new Set(["delete", "open", "rename"]);
@@ -198,6 +214,7 @@ export function initialLiveState(): LiveState {
     error: null,
     activity: [],
     agents: [],
+    cursors: [],
     team: undefined,
     workspaceNotice: null,
     pinsRev: 0,
@@ -224,11 +241,31 @@ export function applyPresence(list: AgentPresence[], message: PresenceMessage, n
   if (previous) {
     return live.map((a) =>
       a === previous
-        ? { ...a, tool: message.tool, nodes: message.nodes.length ? message.nodes : a.nodes, ...(message.nodes.length ? withPages(message.pages) : a.pages ? { pages: a.pages } : {}), at: Math.max(a.at, at) }
+        ? { ...a, actor: message.actor || a.actor, tool: message.tool, nodes: message.nodes.length ? message.nodes : a.nodes, ...(message.nodes.length ? withPages(message.pages) : a.pages ? { pages: a.pages } : {}), at: Math.max(a.at, at) }
         : a,
     );
   }
   return [...live, { agent: message.agent, actor: message.actor, tool: message.tool, nodes: message.nodes, ...withPages(message.pages), at }];
+}
+
+/** Merges a remote team member cursor frame into the cursor list, dropping stale entries and cleared peers. */
+export function applyCursor(list: PeerCursor[], message: CursorMessage, now: number): PeerCursor[] {
+  const live = list.filter((c) => now - c.at < CURSOR_TTL_MS || c.peer === message.peer);
+  if (message.left) {
+    const ws = message.workspaceId ?? "";
+    const next = live.filter((c) => c.peer !== message.peer || (ws !== "" && c.workspaceId !== ws));
+    return next.length === list.length && next.every((c, i) => c === list[i]) ? list : next;
+  }
+  if (typeof message.x !== "number" || typeof message.y !== "number" || !Number.isFinite(message.x) || !Number.isFinite(message.y)) {
+    return live.length === list.length ? list : live;
+  }
+  const workspaceId = message.workspaceId ?? "";
+  const pageId = message.pageId || null;
+  const previous = live.find((c) => c.peer === message.peer);
+  const name = message.name || previous?.name || message.peer.slice(0, 8);
+  const entry: PeerCursor = { peer: message.peer, name, workspaceId, pageId, x: message.x, y: message.y, at: now };
+  if (previous) return live.map((c) => (c === previous ? entry : c));
+  return [...live, entry];
 }
 
 type Deferred = { resolve: () => void; reject: (error: Error) => void };
@@ -260,6 +297,7 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
   let pending: string[] = [];
   /** Presence frames of the frame in progress, each with the time it arrived (`idle` counts back from it). */
   let pendingPresence: { message: PresenceMessage; at: number }[] = [];
+  let pendingCursors: { message: CursorMessage; at: number }[] = [];
   let cancelFlush: (() => void) | null = null;
   let resyncing = false;
   let staleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -436,7 +474,9 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
     pending = [];
     const presences = pendingPresence;
     pendingPresence = [];
-    if (raws.length === 0 && presences.length === 0) return;
+    const cursorsIn = pendingCursors;
+    pendingCursors = [];
+    if (raws.length === 0 && presences.length === 0 && cursorsIn.length === 0) return;
     // A full snapshot supersedes everything queued before it, unless it is of another workspace than the one asked for.
     let from = 0;
     const parsed = new Map<number, DocMessage>();
@@ -488,6 +528,11 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
         let agents = current.agents;
         for (const { message, at } of presences) agents = applyPresence(agents, message, at);
         current = { ...current, agents };
+      }
+      if (cursorsIn.length > 0) {
+        let cursors = current.cursors;
+        for (const { message, at } of cursorsIn) cursors = applyCursor(cursors, message, at);
+        current = { ...current, cursors };
       }
       return current;
     });
@@ -542,6 +587,10 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
       case "presence":
         // Not applied here: a hundred reports in one frame (an agent reading node after node) would be a hundred updates of the store.
         pendingPresence.push({ message, at: now() });
+        queueFlush();
+        break;
+      case "cursor":
+        pendingCursors.push({ message, at: now() });
         queueFlush();
         break;
       case "error":
@@ -604,6 +653,15 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
     sendChatTyping: (typing, workspaceId) => {
       if (!socket.isOpen) return;
       socket.send({ type: "chat_typing", typing, ...(workspaceId ? { workspaceId } : {}) });
+    },
+    sendCursor: (cursor) => {
+      if (!socket.isOpen) return;
+      socket.send({
+        type: "cursor",
+        ...(cursor.workspaceId ? { workspaceId: cursor.workspaceId } : {}),
+        ...(cursor.pageId ? { pageId: cursor.pageId } : {}),
+        ...(cursor.left ? { left: true } : { x: cursor.x, y: cursor.y }),
+      });
     },
     dismissWorkspaceNotice: () => set((s) => (s.workspaceNotice === null ? s : { ...s, workspaceNotice: null })),
     clearError: () => set((s) => (s.error === null ? s : { ...s, error: null })),
@@ -705,6 +763,7 @@ export function createLiveClient(options: LiveClientOptions = {}): LiveClient {
       cancelFlush = null;
       pending = [];
       pendingPresence = [];
+      pendingCursors = [];
       for (const waiter of queuedViews.splice(0)) waiter.reject(new LiveOfflineError());
       socket.stop();
       set((s) => (s.connected ? { ...s, connected: false } : s));

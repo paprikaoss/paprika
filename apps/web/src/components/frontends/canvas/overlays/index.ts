@@ -15,6 +15,7 @@ import { HoverOutline } from "./hover-outline";
 import { MarqueeBox } from "./marquee-box";
 import { MeasureOverlay } from "./measure";
 import { PathEditOverlay } from "./path-edit";
+import { PeerCursors } from "./peer-cursors";
 import { PixelEditOverlay } from "./pixel-edit";
 import { PenDraftOverlay } from "./pen-draft";
 import { PinDraft, Pins } from "./pins";
@@ -65,4 +66,5 @@ export const overlays: readonly CanvasOverlay[] = [
   // Other people and agents, and what they are building.
   { id: "build-replay", Component: BuildReplay },
   { id: "agent-cursors", Component: AgentCursors },
+  { id: "peer-cursors", Component: PeerCursors },
 ];

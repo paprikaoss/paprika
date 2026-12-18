@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Canvas, type CanvasPinPoint, type CanvasRendererStatus, type WasmMode } from "@/components/frontends/canvas";
+import { isTeamWorkspaceShared } from "@/adapters/canvas-collab";
+import { resolvePageId } from "@/adapters/pages";
 import { useLiveClient } from "@/data/live";
 import { showStatusToast } from "@/lib/notify";
 import { canvasDefaults } from "../canvas-defaults";
@@ -38,6 +40,49 @@ export function CanvasRegion() {
   const wasm = useMemo(createWasmLoader, []);
   const onSelect = useCallback((ids: readonly string[]) => editor.actions.select(ids), [editor]);
   const onHover = useCallback((id: string | null) => editor.actions.setHovered(id), [editor]);
+  const cursorDocRef = useRef<string | null>(null);
+  const onCursorMove = useCallback(
+    (point: { x: number; y: number } | null) => {
+      const { doc, team } = client.store.state;
+      if (!point) {
+        const lastDoc = cursorDocRef.current;
+        if (!lastDoc) return;
+        cursorDocRef.current = null;
+        client.actions.sendCursor({ workspaceId: lastDoc, left: true });
+        return;
+      }
+      if (!doc || !isTeamWorkspaceShared(team, doc.id)) {
+        if (cursorDocRef.current) {
+          const lastDoc = cursorDocRef.current;
+          cursorDocRef.current = null;
+          client.actions.sendCursor({ workspaceId: lastDoc, left: true });
+        }
+        return;
+      }
+      cursorDocRef.current = doc.id;
+      const pageId = resolvePageId(doc, editor.state.pageId);
+      client.actions.sendCursor({ workspaceId: doc.id, pageId, x: point.x, y: point.y });
+    },
+    [client, editor],
+  );
+  useEffect(() => {
+    const leave = () => {
+      const lastDoc = cursorDocRef.current;
+      if (!lastDoc) return;
+      cursorDocRef.current = null;
+      client.actions.sendCursor({ workspaceId: lastDoc, left: true });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") leave();
+    };
+    window.addEventListener("blur", leave);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("blur", leave);
+      document.removeEventListener("visibilitychange", onVisibility);
+      leave();
+    };
+  }, [client]);
   const onZoomChange = useCallback((zoom: number) => editor.actions.setZoom(zoom), [editor]);
   const onCameraGesture = useCallback(() => editor.actions.follow(null), [editor]);
   const onToolDone = useCallback(() => editor.actions.setTool("select"), [editor]);
@@ -165,6 +210,7 @@ export function CanvasRegion() {
         capture={capture?.id ?? null}
         onSelect={onSelect}
         onHover={onHover}
+        onCursorMove={onCursorMove}
         onZoomChange={onZoomChange}
         onCameraGesture={onCameraGesture}
         onApply={apply}

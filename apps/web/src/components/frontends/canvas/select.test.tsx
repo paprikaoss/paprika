@@ -460,6 +460,24 @@ describe("the layers menu", () => {
     expect(onCombinePaths).toHaveBeenCalledWith(["boolA", "boolB"], "union");
   });
 
+  it("Alt-drag duplicates the selected node at the dropped position and selects the clone", async () => {
+    const { feed, world, onApply, onSelect } = mount();
+    const dot = node(world, "dot");
+    act(() => feed.update({ selection: ["dot"] }));
+    fireEvent.pointerDown(dot, { button: 0, pointerId: 1, clientX: 20, clientY: 20, altKey: true });
+    fireEvent.pointerMove(dot, { pointerId: 1, clientX: 90, clientY: 60, altKey: true });
+    expect(screen.getByTestId("duplicate-drag-hint")).toBeInTheDocument();
+    fireEvent.pointerUp(dot, { pointerId: 1, clientX: 90, clientY: 60, altKey: true });
+    await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
+    const [ops, label] = onApply.mock.calls[0]!;
+    expect(label).toBe("duplicate");
+    expect(ops).toHaveLength(1);
+    expect(ops[0]).toMatchObject({ op: "create", parentId: "pair", node: { type: "ellipse" } });
+    const createdId = (ops[0] as { node: { id: string } }).node.id;
+    expect(createdId).not.toBe("dot");
+    await waitFor(() => expect(onSelect).toHaveBeenLastCalledWith([createdId]));
+  });
+
   it("clicking centre content in the menu centres the layers it was opened on, once", async () => {
     const { world, onCenterContent, viewport } = mount();
     under = [node(world, "home")];

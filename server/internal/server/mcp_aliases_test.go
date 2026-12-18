@@ -1,8 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,9 +14,28 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
+func postSDK(t *testing.T, h http.Handler, headers map[string]string, body string) (int, *jsonv.Object) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewBufferString(body))
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	v, err := jsonv.Parse(w.Body.Bytes())
+	if err != nil {
+		t.Fatalf("status=%d body=%q: %v", w.Code, w.Body.String(), err)
+	}
+	o, _ := v.(*jsonv.Object)
+	return w.Code, o
+}
+
 func TestLegacyAliasesHiddenFromToolsListAndAllWork(t *testing.T) {
 	m, s, dir := importImageSetup(t)
 	ctx := context.Background()
+	h := newSDKHTTPHandler(s, nil, nil)
 
 	expectedAliases := []string{
 		"show_all", "unlock_all",
@@ -82,16 +104,12 @@ func TestLegacyAliasesHiddenFromToolsListAndAllWork(t *testing.T) {
 		t.Fatalf("ungroup_nodes: %s", out)
 	}
 
-	// undo, redo via both legacy Handle and modern HandleModern
-	if res := m.Handle(ctx, obj("jsonrpc", "2.0", "id", 1.0, "method", "tools/call", "params", obj("name", "undo"))); res.Obj("error") != nil || res.Obj("result").Bool("isError") {
-		t.Fatalf("legacy Handle undo: %s", jsonv.Stringify(res, ""))
+	// undo, redo via both legacy and modern eras over go-sdk
+	if code, res := postSDK(t, h, nil, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"undo"}}`); code != 200 || res.Obj("error") != nil || res.Obj("result").Bool("isError") {
+		t.Fatalf("legacy undo: %d %s", code, jsonv.Stringify(res, ""))
 	}
-	modernRedo, code := m.HandleModern(ctx, obj(
-		"jsonrpc", "2.0", "id", 2.0, "method", "tools/call",
-		"params", obj("name", "redo", "_meta", obj(metaProtocolVersion, "2026-07-28", metaClientCapabilities, obj())),
-	))
-	if code != 200 || modernRedo.Obj("error") != nil || modernRedo.Obj("result").Bool("isError") {
-		t.Fatalf("modern HandleModern redo: %d %s", code, jsonv.Stringify(modernRedo, ""))
+	if code, modernRedo := postSDK(t, h, modernHeaders("tools/call", "redo"), `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"redo",`+modernMeta+`}}`); code != 200 || modernRedo.Obj("error") != nil || modernRedo.Obj("result").Bool("isError") {
+		t.Fatalf("modern redo: %d %s", code, jsonv.Stringify(modernRedo, ""))
 	}
 
 	// detach_tokens, detach_instance
@@ -216,18 +234,16 @@ func TestLegacyToolsListCursorAndUXFixes(t *testing.T) {
 	s, _ := openTemp(t)
 	m := NewMCP(s, "agent:test", nil)
 	ctx := context.Background()
+	h := newSDKHTTPHandler(s, nil, nil)
 
 	// Legacy tools/list cursor check.
-	bad := m.Handle(ctx, obj("jsonrpc", "2.0", "id", 1.0, "method", "tools/list", "params", obj("cursor", "page2")))
-	if bad.Obj("error") == nil || bad.Obj("error").Num("code") != codeInvalidParams {
+	if _, bad := postSDK(t, h, nil, `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"cursor":"page2"}}`); bad.Obj("error") == nil || bad.Obj("error").Num("code") != codeInvalidParams {
 		t.Fatalf("non-empty cursor should fail -32602: %s", jsonv.Stringify(bad, ""))
 	}
-	badType := m.Handle(ctx, obj("jsonrpc", "2.0", "id", 2.0, "method", "tools/list", "params", obj("cursor", 123.0)))
-	if badType.Obj("error") == nil || badType.Obj("error").Num("code") != codeInvalidParams {
+	if _, badType := postSDK(t, h, nil, `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"cursor":123}}`); badType.Obj("error") == nil || badType.Obj("error").Num("code") != codeInvalidParams {
 		t.Fatalf("non-string cursor should fail -32602: %s", jsonv.Stringify(badType, ""))
 	}
-	emptyCursor := m.Handle(ctx, obj("jsonrpc", "2.0", "id", 3.0, "method", "tools/list", "params", obj("cursor", "")))
-	if emptyCursor.Obj("error") != nil {
+	if _, emptyCursor := postSDK(t, h, nil, `{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{"cursor":""}}`); emptyCursor.Obj("error") != nil {
 		t.Fatalf("empty cursor should succeed: %s", jsonv.Stringify(emptyCursor, ""))
 	}
 

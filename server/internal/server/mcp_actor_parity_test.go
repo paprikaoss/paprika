@@ -50,7 +50,8 @@ func TestActorNameIsTheSameOverStdioAndHTTP(t *testing.T) {
 		t.Errorf("2026-07-28 era: stdio %q, http %q", a, b)
 	}
 
-	if a := stdioActor(t, write); a != "agent:stdio" {
+	initAnon := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"","version":"1"}}}`
+	if a := stdioActor(t, initAnon, write); a != "agent:stdio" {
 		t.Errorf("stdio without clientInfo: %q", a)
 	}
 	if b := httpActor(t, map[string]string{"User-Agent": "draw-board/2"}, write); b != "agent:draw-board" {

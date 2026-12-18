@@ -74,6 +74,7 @@ export type CanvasRuntime = {
   pixelLocked: (layerId: string, name: string) => boolean;
   confirmUnlink: (frame: number, link: number) => Promise<boolean> | null;
   startPresent: (frameId: string) => void;
+  inspectBuildCode: ((frameId: string) => void) | undefined;
 };
 
 export type RuntimeParts = {
@@ -108,6 +109,7 @@ export type RuntimeParts = {
     pixelLocked?: (layerId: string, name: string) => void;
     pixelLinked?: (frame: number, link: number) => Promise<boolean>;
     startPresent?: (frameId: string) => void;
+    inspectBuildCode?: (frameId: string) => void;
   };
 };
 
@@ -194,6 +196,9 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
     },
     confirmUnlink: (frame, link) => callbacks().pixelLinked?.(frame, link) ?? null,
     startPresent: (frameId) => callbacks().startPresent?.(frameId),
+    get inspectBuildCode() {
+      return callbacks().inspectBuildCode;
+    },
   };
 }
 

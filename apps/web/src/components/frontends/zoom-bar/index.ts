@@ -1,2 +1,2 @@
 export { ZoomBar } from "./zoom-bar";
-export type { ZoomBarProps, ZoomRenderer } from "./types";
+export type { ZoomBarProps, ZoomNudgeStep, ZoomRenderer } from "./types";

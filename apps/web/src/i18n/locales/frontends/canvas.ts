@@ -11,9 +11,11 @@
 export const canvasEn = {
   labels: { libraryShared: "Shared", libraryHidden: "Hidden (draft)" },
   flows: { startLabel: "Start demo from {{name}}" },
+  buildReplay: { code: "Code" },
   history: {
     move: "move",
     moveMany: "move {{count}} nodes",
+    duplicate: "duplicate",
     reorder: "reorder",
     reparent: "reparent",
     resize: "resize",
@@ -76,6 +78,7 @@ export const canvasEn = {
     ratioLock: "Aspect · Shift",
     ratioLockPersistent: "Locked ratio · Shift unlocks",
     ratioLockAlt: "1:1 · Shift+Alt",
+    duplicateDrag: "Duplicate · Alt",
     hint: {
       size: "Width and height · {{width}} × {{height}}",
       rotate: "Rotation · {{value}}°",
@@ -160,9 +163,11 @@ export const canvasEn = {
 export const canvasPtBR: typeof canvasEn = {
   labels: { libraryShared: "Compartilhado", libraryHidden: "Oculto (rascunho)" },
   flows: { startLabel: "Iniciar demo em {{name}}" },
+  buildReplay: { code: "Código" },
   history: {
     move: "mover",
     moveMany: "mover {{count}} nós",
+    duplicate: "duplicar",
     reorder: "reordenar",
     reparent: "reparentear",
     resize: "redimensionar",
@@ -225,6 +230,7 @@ export const canvasPtBR: typeof canvasEn = {
     ratioLock: "Proporção · Shift",
     ratioLockPersistent: "Proporção travada · Shift solta",
     ratioLockAlt: "1:1 · Shift+Alt",
+    duplicateDrag: "Duplicar · Alt",
     hint: {
       size: "Largura e altura · {{width}} × {{height}}",
       rotate: "Rotação · {{value}}°",

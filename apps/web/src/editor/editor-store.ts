@@ -1,6 +1,7 @@
 import { createRegion, shallow } from "@/components/frontends/_shared";
 import type { AgentEntry } from "@/components/frontends/agents";
 import { DEFAULT_PIXEL_ONION, type CanvasPixelEdit, type CanvasRendererStatus, type PixelOnionSettings, type PreviewPatch } from "@/components/frontends/canvas";
+import { DEFAULT_NUDGE_STEP, normalizeNudgeStep, type NudgeStep } from "./nudge-preference";
 
 /**
  * State of ONE open editor (made per instance by `EditorProvider`, never shared, never at module scope).
@@ -108,6 +109,12 @@ export type EditorState = {
   animationTimeMs: number;
   /** Ephemeral animation preview patches fed into Canvas (null when closed/idle; PAP-A-222). */
   animationPreview: Readonly<Record<string, PreviewPatch>> | null;
+  /** Hide UI chrome (header, side panels, toolbar) to focus on the canvas (Mod+\). */
+  focusMode: boolean;
+  /** Configured keyboard arrow nudge distances in px (`small` for Arrows, `big` for Shift+Arrows). */
+  nudge: NudgeStep;
+  /** Root frame id whose live JSX code panel is open during/from agent build replay (PAP-A-090). */
+  buildCodeFrameId: string | null;
 };
 
 export type PixelUnlinkAsk = { frame: number; link: number; answer: (ok: boolean) => void };
@@ -188,6 +195,10 @@ export type EditorActions = {
   toggleTimeline: () => void;
   setAnimationTime: (ms: number) => void;
   setAnimationPreview: (patches: Readonly<Record<string, PreviewPatch>> | null) => void;
+  setFocusMode: (on: boolean) => void;
+  toggleFocusMode: () => void;
+  setNudge: (next: NudgeStep) => void;
+  setBuildCodeFrame: (frameId: string | null) => void;
 };
 
 type AgentColor = AgentEntry["tone"];
@@ -246,6 +257,9 @@ export function initialEditorState(overrides: EditorStateOverrides = {}): Editor
     timelineFrameId: null,
     animationTimeMs: 0,
     animationPreview: null,
+    focusMode: false,
+    nudge: { ...DEFAULT_NUDGE_STEP },
+    buildCodeFrameId: null,
     ...rest,
   };
 }
@@ -393,6 +407,15 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
     }),
   setAnimationPreview: (animationPreview) =>
     setState((s) => (s.animationPreview === animationPreview ? s : { ...s, animationPreview })),
+  setFocusMode: (focusMode) => setState((s) => (s.focusMode === focusMode ? s : { ...s, focusMode })),
+  toggleFocusMode: () => setState((s) => ({ ...s, focusMode: !s.focusMode })),
+  setNudge: (next) =>
+    setState((s) => {
+      const nudge = normalizeNudgeStep(next);
+      return s.nudge.small === nudge.small && s.nudge.big === nudge.big ? s : { ...s, nudge };
+    }),
+  setBuildCodeFrame: (buildCodeFrameId) =>
+    setState((s) => (s.buildCodeFrameId === buildCodeFrameId ? s : { ...s, buildCodeFrameId })),
   assignAgentTones: (actors) =>
     setState((s) => {
       const fresh = actors.filter((actor, i) => !(actor in s.agentTones) && actors.indexOf(actor) === i);

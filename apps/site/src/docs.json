@@ -849,6 +849,20 @@
       },
       {
         "title": [
+          "ADR 0027: Official MCP Go SDK for transport",
+          "ADR 0027: SDK oficial de MCP em Go no transporte"
+        ],
+        "src": [
+          "docs/en-US/adr/0027-mcp-go-sdk.md",
+          "docs/pt-BR/adr/0027-mcp-go-sdk.md"
+        ],
+        "out": [
+          "adr/0027-mcp-go-sdk.html",
+          "adr/0027-mcp-go-sdk.html"
+        ]
+      },
+      {
+        "title": [
           "Research: Paper MCP 0.5.19",
           "Pesquisa: MCP do Paper 0.5.19"
         ],

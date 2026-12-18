@@ -140,6 +140,8 @@ export type CanvasProps = {
   onPixelLinked?: (frame: number, link: number) => Promise<boolean>;
   /** Launches Present / Demo mode starting at the given root frame (PAP-A-221). */
   onStartPresent?: (frameId: string) => void;
+  /** Opens the live JSX code preview panel for a frame an agent is building (PAP-A-090). */
+  onInspectBuildCode?: (frameId: string) => void;
   /** Selection chosen by a gesture. The owner stores it; the canvas sees it back through the feed. */
   onSelect: (ids: readonly string[]) => void;
   onHover?: (id: string | null) => void;

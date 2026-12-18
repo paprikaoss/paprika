@@ -30,12 +30,19 @@ export interface DisplayList {
 
 type RGBA4 = [number, number, number, number];
 
-function hasEffects(f: { blur?: unknown; saturate?: unknown; grayscale?: unknown; brightness?: unknown; sepia?: unknown; invert?: unknown; hueRotate?: unknown } | undefined): boolean {
+type FilterObj = { blur?: number | string; saturate?: number; grayscale?: number; brightness?: number; sepia?: number; invert?: number; hueRotate?: number };
+
+function hasEffects(f: FilterObj | undefined): boolean {
   return !!f && (f.blur !== undefined || f.saturate !== undefined || f.grayscale !== undefined || f.brightness !== undefined || f.sepia !== undefined || f.invert !== undefined || f.hueRotate !== undefined);
 }
 
-function colorEffects(f: { saturate?: unknown; grayscale?: unknown; brightness?: unknown; sepia?: unknown; invert?: unknown; hueRotate?: unknown } | undefined): boolean {
+function colorEffects(f: FilterObj | undefined): boolean {
   return !!f && (f.saturate !== undefined || f.grayscale !== undefined || f.brightness !== undefined || f.sepia !== undefined || f.invert !== undefined || f.hueRotate !== undefined);
+}
+
+function colorFilterTuple(f: FilterObj | undefined): [number, number, number, number, number, number] | null {
+  if (!colorEffects(f) || !f) return null;
+  return [f.saturate ?? 1, f.grayscale ?? 0, f.brightness ?? 1, f.sepia ?? 0, f.invert ?? 0, f.hueRotate ?? 0];
 }
 
 function layerBlur(doc: Document, n: Node): number {
@@ -148,7 +155,6 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   { id: "non-solid-stroke-color", reason: "stroke color is not a color the core can resolve to sRGB", blocks: (doc, n) => "stroke" in n && !!n.stroke && !solidColor(doc, n.stroke.color, modeOf(doc, n)) },
   { id: "outline", reason: "an outline on a path follows its box in CSS; the Rust renderer draws outlines on frames, rectangles, ellipses and text", blocks: (_doc, n) => n.type === "path" && !!n.outline },
   { id: "non-solid-outline-color", reason: "outline color is not a color the core can resolve to sRGB", blocks: (doc, n) => "outline" in n && !!n.outline && !solidColor(doc, n.outline.color, modeOf(doc, n)) },
-  { id: "filter", reason: "CSS filter functions other than blur (saturate, grayscale, brightness, sepia, invert, hue-rotate)", blocks: (_doc, n) => "filter" in n && colorEffects(n.filter) },
   { id: "backdrop-filter", reason: "backdrop filter functions other than blur (saturate, grayscale, brightness, sepia, invert, hue-rotate), or a backdrop filter on a path or an ellipse", blocks: (_doc, n) => "backdropFilter" in n && (colorEffects(n.backdropFilter) || ((n.type === "path" || n.type === "ellipse") && hasEffects(n.backdropFilter))) },
   { id: "inner-shadow", reason: "the Rust renderer draws inset shadows in frames, rectangles and images only", blocks: (doc, n) => n.type !== "frame" && n.type !== "rect" && !imageLike(n.type) && "shadow" in n && nodeShadows(doc, n).some((s) => s.inner) },
   { id: "path-shadow", reason: "a path shadow follows the glyph outline in CSS, not the box", blocks: (doc, n) => n.type === "path" && "shadow" in n && nodeShadows(doc, n).length > 0 },
@@ -482,14 +488,25 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const visual = placed(coverage(doc, n, b), originX, originY, rot, pivots);
     const clipped = clipTo(visual, clips);
     const blocked = !!clipped && regions.some((r) => overlaps(clipped, r));
-    const off = (n.type === "text" && opts.text === false) || !!opts.hidden?.has(id) || (opts.blur === false && (layerBlur(doc, n) > 0 || backdropBlur(doc, n) > 0));
+    const off = (n.type === "text" && opts.text === false) || !!opts.hidden?.has(id) || (opts.blur === false && (("filter" in n && hasEffects(n.filter)) || backdropBlur(doc, n) > 0));
     const onWasm = !off && wasmPaintable(doc, n) && clipped !== null && !blocked;
     if (isShape(n)) (onWasm ? painted : domPainted).add(id);
     else if (n.type === "text" && onWasm) painted.add(id);
     if (!onWasm && o > 0 && covers(doc, n) && clipped) regions.push(clipped);
     const childPivots = rot ? [{ cx: originX, cy: originY, rad: (rot * Math.PI) / 180 }, ...pivots] : pivots;
     const blur = onWasm ? layerBlur(doc, n) : 0;
-    if (blur > 0) out.push(KIND.pushFilter, ...new Array<number>(18).fill(0), blur, ...new Array<number>(DISPLAY_STRIDE - 20).fill(0));
+    const colorFx = onWasm && "filter" in n ? colorFilterTuple(n.filter) : null;
+    const pushFilter = blur > 0 || colorFx !== null;
+    if (pushFilter) {
+      const item = new Array<number>(DISPLAY_STRIDE).fill(0);
+      item[0] = KIND.pushFilter;
+      if (colorFx) {
+        item[12] = 1;
+        for (let k = 0; k < 6; k++) item[13 + k] = colorFx[k]!;
+      }
+      item[19] = blur;
+      out.push(...item);
+    }
     const pb = snapBox(b, rot);
     const backdrop = onWasm ? backdropBlur(doc, n) : 0;
     if (backdrop > 0 && isShape(n)) {
@@ -565,7 +582,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
       default:
         break;
     }
-    if (blur > 0) out.push(KIND.popClip, ...new Array<number>(DISPLAY_STRIDE - 1).fill(0));
+    if (pushFilter) out.push(KIND.popClip, ...new Array<number>(DISPLAY_STRIDE - 1).fill(0));
   };
   for (const id of pageRoots(doc, pageId)) walk(id, 1, []);
   return { data: new Float32Array(out), paths: paths.join("\n"), texts: texts.join("\n"), gradients: gradients.join("\n"), images, count: out.length / DISPLAY_STRIDE, painted, domPainted };

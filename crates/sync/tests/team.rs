@@ -670,6 +670,87 @@ async fn a_data_key_seals_a_plain_team_folder_on_start() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn unshare_stops_sync_for_the_team_and_reshare_resumes_it() {
+    let (da, db, dc) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let (a, _ea) = start(da.path(), "Ana").await;
+    let (b, mut eb) = start(db.path(), "Bruno").await;
+    let (c, _ec) = start(dc.path(), "Carla").await;
+    a.command(&json!({"t": "team.create", "name": "Estúdio"}))
+        .await
+        .unwrap();
+    invite(&a, &b).await;
+    wait_for(&mut eb, |v| v["t"] == "peer" && v["state"] == "connected").await;
+
+    // Carla joins as viewer: she cannot unshare or share.
+    let inv = a
+        .command(&json!({"t": "invite.create", "ttlSecs": 600, "role": "viewer"}))
+        .await
+        .unwrap();
+    c.command(&json!({"t": "join", "link": inv["link"]}))
+        .await
+        .unwrap();
+    until("A sees Carla", || members(&a).len() == 3).await;
+
+    a.command(&json!({"t": "share", "doc": "w1", "author": "user", "state": doc()}))
+        .await
+        .unwrap();
+    until("B receives w1", || {
+        b.status()["docs"]
+            .as_array()
+            .is_some_and(|ds| ds.iter().any(|d| d["id"] == "w1"))
+    })
+    .await;
+
+    // Viewer cannot unshare.
+    assert!(
+        c.command(&json!({"t": "unshare", "doc": "w1"}))
+            .await
+            .is_err()
+    );
+
+    // Ana unshares w1: both A and B drop it from status.docs and local edits no longer sync.
+    a.command(&json!({"t": "unshare", "doc": "w1"}))
+        .await
+        .unwrap();
+    assert_eq!(a.status()["docs"], json!([]));
+    until("B drops w1 from shared docs", || {
+        b.status()["docs"] == json!([])
+    })
+    .await;
+
+    let res = a.command(&set_text("somente local")).await.unwrap();
+    assert_eq!(res["shared"], json!(false));
+
+    // Re-sharing w1 resumes syncing cleanly without seq collision.
+    let reshare = a
+        .command(&json!({"t": "share", "doc": "w1", "author": "user", "state": doc()}))
+        .await
+        .unwrap();
+    assert_eq!(reshare["reshared"], json!(true));
+    assert!(
+        a.status()["docs"]
+            .as_array()
+            .is_some_and(|ds| ds.iter().any(|d| d["id"] == "w1"))
+    );
+    until("B sees w1 shared again", || {
+        b.status()["docs"]
+            .as_array()
+            .is_some_and(|ds| ds.iter().any(|d| d["id"] == "w1"))
+    })
+    .await;
+
+    a.command(&set_text("sincronizado de novo")).await.unwrap();
+    until("B receives new edit after reshare", || {
+        text(&b) == "sincronizado de novo"
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn member_rename_syncs_and_startup_name_updates_roster() {
     let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (a, _ea) = start(da.path(), "Ana").await;

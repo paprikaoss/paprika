@@ -88,7 +88,7 @@ export function Settings(props: SettingsProps) {
               now={now}
             />
           ) : null}
-          {section === "team" ? <TeamSection team={props.team} onOpenWorkspaces={props.onOpenWorkspaces} /> : null}
+          {section === "team" ? (props.renderTeam ? props.renderTeam() : <TeamSection team={props.team} onOpenWorkspaces={props.onOpenWorkspaces} />) : null}
           {section === "community" ? <CommunitySection
               community={props.community}
               onTurnOn={props.onCommunityTurnOn}

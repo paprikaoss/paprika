@@ -61,6 +61,7 @@ export function Header() {
   const onOpenConnectAgent = useCallback(() => openDialog("connectAgent"), [openDialog]);
   const onConnectAgentOpenChange = useCallback((open: boolean) => (open ? openDialog("connectAgent") : closeDialog("connectAgent")), [openDialog, closeDialog]);
   const onOpenAgentTokens = useCallback(() => void navigate({ to: "/settings", search: { section: "agents" } }), [navigate]);
+  const onTeamClick = useCallback(() => void navigate({ to: "/settings", search: { section: "team" } }), [navigate]);
   const mcpUrl = useMemo(() => mcpEndpoint(), []);
   const auth = useQuery({ ...authStateQuery(), enabled: connectAgentOpen });
   const authRequired = auth.data?.login === true;
@@ -68,7 +69,7 @@ export function Header() {
   const { agents, renderAgents } = useAgentsHeader(onOpenConnectAgent);
   const { pins, pinsForYou, onPinsClick } = usePinsHeader();
   const verify = useVerifyHeader();
-  const { team, onTeamClick } = useTeamHeader();
+  const { team } = useTeamHeader();
   const { library, dialog } = useLibraryHeader();
   const isLibrary = library !== null;
   const [theme, setTheme] = useThemePreference();

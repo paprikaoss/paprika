@@ -54,7 +54,7 @@ describe.skipIf(!existsSync(webDist))("E2E: hiding a side panel never scrolls th
     await toggle(/painel de propriedades/, "true");
   });
 
-  it("expands the right panel and never scrolls the document when opening or hiding the team tab", async () => {
+  it("keeps the document unscrolled when collapsing the right panel and opens Settings › Team from the team chip", async () => {
     const teamPayload = {
       id: "ME",
       name: "laptop",
@@ -87,19 +87,10 @@ describe.skipIf(!existsSync(webDist))("E2E: hiding a side panel never scrolls th
     await toggle(/painel de propriedades/, "false");
     expect(await overflow()).toEqual({ x: 0, y: 0 });
 
-    // Clicking the team chip expands the collapsed right panel and shows the team tab without scrolling the document.
+    // Team management no longer lives inside the workspace right panel: clicking the team chip opens Settings › Team.
     await chip.click();
-    await expect.poll(() => handle(/painel de propriedades/).getAttribute("aria-expanded")).toBe("true");
+    await page.waitForURL(/\/settings\?section=team/);
     await page.getByTestId("team-panel").waitFor();
-    expect(await overflow()).toEqual({ x: 0, y: 0 });
-
-    // Hiding the right panel while the team tab (with its radio group) is mounted must still keep the document unscrolled.
-    await toggle(/painel de propriedades/, "false");
-    expect(await overflow()).toEqual({ x: 0, y: 0 });
-
-    // Clicking the team chip again when already on the team tab still re-expands the right panel.
-    await chip.click();
-    await expect.poll(() => handle(/painel de propriedades/).getAttribute("aria-expanded")).toBe("true");
     expect(await overflow()).toEqual({ x: 0, y: 0 });
   });
 });

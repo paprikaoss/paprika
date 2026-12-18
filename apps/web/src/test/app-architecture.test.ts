@@ -346,7 +346,7 @@ describe("architecture of the app layers: editor regions", () => {
 
   it("fails on a missing file, a missing export and a region mounted without its profiler", () => {
     expect(checkEditorRegions({ ...ok, "pins.tsx": null }, mounted())).toEqual(["pins.tsx: missing region file"]);
-    expect(checkEditorRegions({ ...ok, "team.tsx": "export function Other() { return null; }" }, mounted())).toEqual(["team.tsx: does not export TeamPanel"]);
+    expect(checkEditorRegions({ ...ok, "notice.tsx": "export function Other() { return null; }" }, mounted())).toEqual(["notice.tsx: does not export Notice"]);
     expect(checkEditorRegions(ok, mounted("layers.tsx"))).toEqual(['editor.tsx: Layers is not mounted inside <RegionProfiler id="layers">']);
     expect(checkEditorRegions(ok, mounted().replace('<RegionProfiler id="stage">\n  <Stage />\n</RegionProfiler>', "<Stage />"))).toEqual(['editor.tsx: Stage is not mounted inside <RegionProfiler id="stage">']);
   });

@@ -15,7 +15,10 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { TextField } from "@/components/ui/text-field";
 import { cn, focusRing } from "@/lib/utils";
 import { favoriteWorkspacesCount, recentWorkspacesCount, sameView } from "./model";
+import { rootDropId } from "./use-workspace-drag";
 import type { CommunityStatus, OverviewLanguage, OverviewProfile, OverviewTheme, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
+
+const dropTargetClasses = "rounded-lg transition-colors motion-reduce:transition-none data-[drop-target=true]:bg-drop-active data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-select";
 
 export type SidebarProps = {
   view: OverviewView;
@@ -147,13 +150,15 @@ export function Sidebar({
           onValueChange={onQueryChange}
           className="mb-1.5"
         />
-        <NavItem
-          icon={<Layers />}
-          label={t("frontends.overview.sidebar.workspaces")}
-          trailing={live.length}
-          active={view.kind === "workspaces"}
-          onClick={() => onViewChange({ kind: "workspaces" })}
-        />
+        <div data-project-drop-id={rootDropId} className={dropTargetClasses}>
+          <NavItem
+            icon={<Layers />}
+            label={t("frontends.overview.sidebar.workspaces")}
+            trailing={live.length}
+            active={view.kind === "workspaces"}
+            onClick={() => onViewChange({ kind: "workspaces" })}
+          />
+        </div>
         <NavItem
           icon={<Clock />}
           label={t("frontends.overview.sidebar.recent")}
@@ -229,17 +234,19 @@ export function Sidebar({
             const expanded = open.has(project.id);
             return (
               <div key={project.id} className="flex flex-col gap-0.5">
-                <NavItem
-                  icon={<Briefcase />}
-                  label={project.name}
-                  trailing={inside.length}
-                  expanded={expanded}
-                  active={sameView(view, { kind: "project", id: project.id })}
-                  onClick={() => {
-                    toggle(project.id);
-                    onViewChange({ kind: "project", id: project.id });
-                  }}
-                />
+                <div data-project-drop-id={project.id} className={dropTargetClasses}>
+                  <NavItem
+                    icon={<Briefcase />}
+                    label={project.name}
+                    trailing={inside.length}
+                    expanded={expanded}
+                    active={sameView(view, { kind: "project", id: project.id })}
+                    onClick={() => {
+                      toggle(project.id);
+                      onViewChange({ kind: "project", id: project.id });
+                    }}
+                  />
+                </div>
                 {expanded
                   ? inside.map((workspace) => (
                       <NavItem key={workspace.id} level={1} icon={<Layers />} label={workspace.name} onClick={() => onOpen(workspace.id)} />

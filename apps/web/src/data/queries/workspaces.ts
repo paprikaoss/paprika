@@ -63,7 +63,8 @@ export function createWorkspaceActions(client: QueryClient) {
   };
   const one = (id: string) => workspacePath(id);
   return {
-    create: (name: string) => run(async () => (await api<{ workspace: ServerWorkspace }>("/api/workspaces", jsonRequest("POST", { name }))).workspace),
+    create: (name: string, folderId?: string | null) =>
+      run(async () => (await api<{ workspace: ServerWorkspace }>("/api/workspaces", jsonRequest("POST", folderId ? { name, folderId } : { name }))).workspace),
     rename: async (id: string, name: string) => {
       await client.cancelQueries({ queryKey: workspacesKey });
       const before = client.getQueriesData<WorkspaceList>({ queryKey: workspacesKey });

@@ -225,7 +225,8 @@ describe("/ against the server's routes", () => {
     await waitFor(() => expect(sent(server, "POST", "/api/folders")[0]?.body).toEqual({ name: "Studio" }));
     expect(await screen.findByRole("button", { name: /Studio/ })).toBeInTheDocument();
     await openMenu(user, "b");
-    await user.click(screen.getByRole("menuitemradio", { name: "Studio" }));
+    await user.click(screen.getByRole("menuitem", { name: "Move to project" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Studio" }));
     await waitFor(() => expect(sent(server, "POST", "/api/workspaces/b/folder")[0]?.body).toEqual({ folderId: "f1" }));
   });
 

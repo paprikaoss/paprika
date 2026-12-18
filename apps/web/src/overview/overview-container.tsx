@@ -155,7 +155,10 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
     },
     [live, navigate, t],
   );
-  const onCreate = useCallback(async (name: string) => onOpen((await actions.create(name)).id), [actions, onOpen]);
+  const onCreate = useCallback(
+    async (name: string, projectId?: string | null) => onOpen((await actions.create(name, projectId)).id),
+    [actions, onOpen],
+  );
   const onCreateLibrary = useCallback(async (name: string) => onOpen((await libraryActions.create(name)).id), [libraryActions, onOpen]);
   const onRename = useCallback((id: string, name: string) => actions.rename(id, name), [actions]);
   const onDelete = useCallback((id: string) => actions.remove(id), [actions]);

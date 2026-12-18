@@ -4958,6 +4958,32 @@ describe("API: HTTP + WebSocket", () => {
     expect((favMcp.structuredContent.workspace as Info & { favorited: boolean }).favorited).toBe(true);
     expect((await fetch(`${srv.url}/api/workspaces/${spare.id}/favorite`, { method: "DELETE" })).status).toBe(200);
     expect((await fetch(`${srv.url}/api/workspaces/nope/favorite`, { method: "POST" })).status).toBe(404);
+
+    // Create workspace directly inside a folder (PAP-A-098)
+    const mkFolder = await fetch(`${srv.url}/api/folders`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Pasta Direta" }),
+    });
+    const folderId = ((await mkFolder.json()) as { folder: { id: string } }).folder.id;
+    const inFolder = await fetch(`${srv.url}/api/workspaces`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Dentro da pasta", folderId }),
+    });
+    expect(inFolder.status).toBe(201);
+    const inFolderWs = ((await inFolder.json()) as { workspace: Info & { folderId?: string } }).workspace;
+    expect(inFolderWs.folderId).toBe(folderId);
+    expect(
+      (
+        await fetch(`${srv.url}/api/workspaces`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: "Invalido", folderId: "nope" }),
+        })
+      ).status,
+    ).toBe(404);
+    await fetch(`${srv.url}/api/workspaces/${inFolderWs.id}`, { method: "DELETE" });
   });
 
   it("bloqueia Host/Origin externos (DNS rebinding / CSRF)", async () => {

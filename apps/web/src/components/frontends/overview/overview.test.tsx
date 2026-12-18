@@ -289,16 +289,26 @@ describe("Overview", () => {
       expect(onRestore).not.toHaveBeenCalled();
     });
 
-    it("moves to a project and back to none", async () => {
+    it("moves to a project through the submenu, offers undo, and moves back to none (PAP-A-098)", async () => {
       const user = userEvent.setup();
       const { onMoveToProject } = setup();
       await openMenu(user, "w2");
-      expect(screen.getByRole("menuitemradio", { name: "North studio" })).toBeChecked();
+      await user.click(screen.getByRole("menuitem", { name: "Move to project" }));
+      expect(await screen.findByRole("menuitemradio", { name: "North studio" })).toBeChecked();
       await user.click(screen.getByRole("menuitemradio", { name: "Personal" }));
       expect(onMoveToProject).toHaveBeenLastCalledWith("w2", "p2");
-      if (!screen.queryByRole("menu")) await openMenu(user, "w2");
-      await user.click(screen.getByRole("menuitemradio", { name: "No project" }));
+
+      // Undo notice restores the previous project
+      const notice = await screen.findByRole("status");
+      expect(notice).toHaveTextContent("Moved “Site and docs” to “Personal”.");
+      await user.click(within(notice).getByRole("button", { name: "Undo" }));
+      expect(onMoveToProject).toHaveBeenLastCalledWith("w2", "p1");
+
+      await openMenu(user, "w2");
+      await user.click(screen.getByRole("menuitem", { name: "Move to project" }));
+      await user.click(await screen.findByRole("menuitemradio", { name: "No project" }));
       expect(onMoveToProject).toHaveBeenLastCalledWith("w2", null);
+      expect(await screen.findByRole("status")).toHaveTextContent("Removed “Site and docs” from its project.");
     });
 
     it("changes the cover through the file picker, removes it and accepts a dropped image", async () => {
@@ -760,6 +770,110 @@ describe("Overview", () => {
       setup({ workspaces: rich, onToggleFavorite });
       await user.click(within(card("w2")).getByRole("button", { name: "Favorite" }));
       expect(await screen.findByRole("alert")).toHaveTextContent("Could not update favorite: offline");
+    });
+  });
+
+  describe("move between projects: multi-select, drag-to-project, undo, and create project picker (PAP-A-098)", () => {
+    it("selects multiple cards (checkbox + Shift-click + Escape clear), moves them in one action, and undoes each back to its previous project", async () => {
+      const user = userEvent.setup();
+      const { onMoveToProject, onOpen } = setup();
+
+      await user.click(within(card("w1")).getByRole("button", { name: "Select App redesign" }));
+      expect(onOpen).not.toHaveBeenCalled();
+      expect(screen.getByText("1 workspace selected")).toBeInTheDocument();
+
+      // Shift+click on w3 selects range w1..w3
+      await user.keyboard("{Shift>}");
+      await user.click(within(card("w3")).getByRole("button", { name: "Flow drafts" }));
+      await user.keyboard("{/Shift}");
+      expect(onOpen).not.toHaveBeenCalled();
+      expect(screen.getByText("3 workspaces selected")).toBeInTheDocument();
+
+      // Move all 3 to Personal ("p2") from the selection action band
+      const band = screen.getByRole("region", { name: "3 workspaces selected" });
+      await user.click(within(band).getByRole("button", { name: "Move to project" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Personal" }));
+      expect(onMoveToProject).toHaveBeenCalledWith("w1", "p2");
+      expect(onMoveToProject).toHaveBeenCalledWith("w2", "p2");
+      expect(onMoveToProject).toHaveBeenCalledWith("w3", "p2");
+
+      const undoBand = await screen.findByRole("status");
+      expect(undoBand).toHaveTextContent("Moved 3 workspaces to “Personal”.");
+      onMoveToProject.mockClear();
+      await user.click(within(undoBand).getByRole("button", { name: "Undo" }));
+      expect(onMoveToProject).toHaveBeenCalledWith("w1", "p1");
+      expect(onMoveToProject).toHaveBeenCalledWith("w2", "p1");
+      expect(onMoveToProject).toHaveBeenCalledWith("w3", null);
+
+      // Escape clears selection
+      await user.click(within(card("w1")).getByRole("button", { name: "Select App redesign" }));
+      expect(screen.getByText("1 workspace selected")).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByText("1 workspace selected")).not.toBeInTheDocument();
+    });
+
+    it("drags a card (or the current multi-selection) onto a sidebar project and onto root Workspaces", async () => {
+      const user = userEvent.setup();
+      const { onMoveToProject } = setup();
+      const targetProjectEl = document.querySelector<HTMLElement>('[data-project-drop-id="p2"]')!;
+      const targetRootEl = document.querySelector<HTMLElement>('[data-project-drop-id="__none__"]')!;
+      const originalHit = document.elementFromPoint;
+      const originalHits = document.elementsFromPoint;
+      let hitTarget: Element | null = targetProjectEl;
+      document.elementFromPoint = vi.fn(() => hitTarget);
+      document.elementsFromPoint = vi.fn(() => (hitTarget ? [hitTarget] : []));
+
+      try {
+        // Select w1 and w3, then drag w1 onto Personal (p2)
+        await user.click(within(card("w1")).getByRole("button", { name: "Select App redesign" }));
+        await user.click(within(card("w3")).getByRole("button", { name: "Select Flow drafts" }));
+        const c1 = card("w1");
+        c1.setPointerCapture = vi.fn();
+        c1.releasePointerCapture = vi.fn();
+        fireEvent.pointerDown(within(c1).getByRole("button", { name: "App redesign" }), { button: 0, isPrimary: true, clientX: 200, clientY: 200, pointerId: 1, pointerType: "mouse" });
+        await act(async () => {
+          fireEvent.pointerMove(c1, { clientX: 50, clientY: 220, pointerId: 1, isPrimary: true, pointerType: "mouse", buttons: 1 });
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        expect(targetProjectEl.dataset.dropTarget).toBe("true");
+        fireEvent.pointerUp(c1, { clientX: 50, clientY: 220, pointerId: 1, isPrimary: true, pointerType: "mouse" });
+        expect(targetProjectEl.dataset.dropTarget).toBeUndefined();
+        await waitFor(() => {
+          expect(onMoveToProject).toHaveBeenCalledWith("w1", "p2");
+          expect(onMoveToProject).toHaveBeenCalledWith("w3", "p2");
+        });
+
+        // Drag single card w2 onto root Workspaces (__none__)
+        onMoveToProject.mockClear();
+        hitTarget = targetRootEl;
+        const c2 = card("w2");
+        c2.setPointerCapture = vi.fn();
+        c2.releasePointerCapture = vi.fn();
+        fireEvent.pointerDown(within(c2).getByRole("button", { name: "Site and docs" }), { button: 0, isPrimary: true, clientX: 200, clientY: 200, pointerId: 2, pointerType: "mouse" });
+        await act(async () => {
+          fireEvent.pointerMove(c2, { clientX: 40, clientY: 80, pointerId: 2, isPrimary: true, pointerType: "mouse", buttons: 1 });
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        fireEvent.pointerUp(c2, { clientX: 40, clientY: 80, pointerId: 2, isPrimary: true, pointerType: "mouse" });
+        await waitFor(() => expect(onMoveToProject).toHaveBeenCalledWith("w2", null));
+      } finally {
+        document.elementFromPoint = originalHit;
+        document.elementsFromPoint = originalHits;
+      }
+    });
+
+    it("offers a project picker in CreateForm, defaulting to the current project view", async () => {
+      const user = userEvent.setup();
+      const { onCreate } = setup();
+
+      // From a project view, New workspace defaults to that project
+      await user.click(screen.getByRole("button", { name: /^North studio/ }));
+      await user.click(screen.getByRole("button", { name: "New workspace" }));
+      const picker = screen.getByRole("combobox", { name: "Project for new workspace" });
+      expect(picker).toHaveTextContent("North studio");
+      await user.type(screen.getByRole("textbox", { name: "Workspace name" }), "Project doc");
+      await user.click(screen.getByRole("button", { name: "Create" }));
+      expect(onCreate).toHaveBeenLastCalledWith("Project doc", "p1");
     });
   });
 });

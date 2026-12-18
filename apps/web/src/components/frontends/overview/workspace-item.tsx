@@ -1,8 +1,8 @@
-import { Star } from "lucide-react";
-import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode, type RefObject } from "react";
+import { Check, Star } from "lucide-react";
+import { memo, useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { IconButton } from "@/components/ui/icon-button";
-import { MenuGroup, MenuGroupLabel, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator } from "@/components/ui/menu";
+import { MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger } from "@/components/ui/menu";
 import { WorkspaceCard } from "@/components/ui/workspace-card";
 import { cn } from "@/lib/utils";
 import { relativeTime } from "./model";
@@ -47,9 +47,13 @@ export type WorkspaceItemProps = {
   projects: readonly ProjectEntry[];
   preview?: ReactNode;
   showOpenedAt?: boolean;
+  selected?: boolean;
+  selectionActive?: boolean;
+  dragging?: boolean;
   now?: number;
   buttons: RefObject<Map<string, HTMLButtonElement>>;
   onOpen: (id: string) => void;
+  onToggleSelect?: (id: string, shiftKey: boolean) => void;
   onRename: (id: string, name: string) => void;
   onRequestDelete: (id: string) => void;
   onArchive: (id: string) => void;
@@ -66,9 +70,13 @@ export const WorkspaceItem = memo(function WorkspaceItem({
   projects,
   preview,
   showOpenedAt = false,
+  selected = false,
+  selectionActive = false,
+  dragging = false,
   now,
   buttons,
   onOpen,
+  onToggleSelect,
   onRename,
   onRequestDelete,
   onArchive,
@@ -92,6 +100,16 @@ export const WorkspaceItem = memo(function WorkspaceItem({
 
   const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
   const projectValue = workspace.projectId ?? noProject;
+
+  const handleOpenClick = (event: MouseEvent<HTMLElement>) => {
+    if (!onToggleSelect) return false;
+    if (event.metaKey || event.ctrlKey || event.shiftKey) {
+      event.preventDefault();
+      onToggleSelect(id, event.shiftKey);
+      return true;
+    }
+    return false;
+  };
 
   return (
     <li
@@ -119,6 +137,8 @@ export const WorkspaceItem = memo(function WorkspaceItem({
         preview={<CoverPreview cover={workspace.cover} name={name} custom={preview} />}
         active={workspace.active === true}
         activeLabel={t("frontends.overview.card.active")}
+        selected={selected}
+        dragging={dragging}
         archivedLabel={archived ? t("frontends.overview.card.archived") : undefined}
         dropping={dropping}
         droppingLabel={t("frontends.overview.card.dropCover")}
@@ -126,6 +146,7 @@ export const WorkspaceItem = memo(function WorkspaceItem({
         renameLabel={t("frontends.overview.card.renameLabel")}
         openRef={openRef}
         onOpen={() => onOpen(id)}
+        onOpenClick={handleOpenClick}
         onRename={finishRename}
         onRenameCancel={() => finishRename(null)}
         favoriteVisible={favorited}
@@ -134,6 +155,7 @@ export const WorkspaceItem = memo(function WorkspaceItem({
             <IconButton
               size="sm"
               bordered
+              data-card-favorite=""
               aria-pressed={favorited}
               aria-label={favorited ? t("frontends.overview.card.unfavorite") : t("frontends.overview.card.favorite")}
               onClick={(event) => {
@@ -143,6 +165,25 @@ export const WorkspaceItem = memo(function WorkspaceItem({
               className={cn(favorited ? "border-yellow bg-yellow-soft text-yellow-ink hover:bg-yellow-soft" : "bg-popover")}
             >
               <Star aria-hidden="true" className={cn(favorited && "fill-current")} />
+            </IconButton>
+          )
+        }
+        selectionVisible={selected || selectionActive}
+        selection={
+          renaming || !onToggleSelect ? null : (
+            <IconButton
+              size="sm"
+              bordered
+              data-card-select=""
+              aria-pressed={selected}
+              aria-label={selected ? t("frontends.overview.selection.deselectCard", { name }) : t("frontends.overview.selection.selectCard", { name })}
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleSelect(id, event.shiftKey);
+              }}
+              className={cn(selected ? "border-select-pill bg-select-pill text-on-select-pill hover:bg-select-pill" : "bg-popover text-muted")}
+            >
+              <Check aria-hidden="true" className={cn(!selected && "opacity-40")} />
             </IconButton>
           )
         }
@@ -160,19 +201,19 @@ export const WorkspaceItem = memo(function WorkspaceItem({
                 {projects.length > 0 ? (
                   <>
                     <MenuSeparator />
-                    <MenuGroup>
-                      <MenuGroupLabel>
-                        {t("frontends.overview.card.moveToProject")}
-                      </MenuGroupLabel>
-                      <MenuRadioGroup value={projectValue} onValueChange={(next) => onMove(id, next === noProject ? null : next)}>
-                        <MenuRadioItem value={noProject}>{t("frontends.overview.card.noProject")}</MenuRadioItem>
-                        {projects.map((project) => (
-                          <MenuRadioItem key={project.id} value={project.id}>
-                            {project.name}
-                          </MenuRadioItem>
-                        ))}
-                      </MenuRadioGroup>
-                    </MenuGroup>
+                    <MenuSub>
+                      <MenuSubTrigger>{t("frontends.overview.card.moveToProject")}</MenuSubTrigger>
+                      <MenuSubContent>
+                        <MenuRadioGroup value={projectValue} onValueChange={(next) => onMove(id, next === noProject ? null : next)}>
+                          <MenuRadioItem value={noProject} closeOnSelect>{t("frontends.overview.card.noProject")}</MenuRadioItem>
+                          {projects.map((project) => (
+                            <MenuRadioItem key={project.id} value={project.id} closeOnSelect>
+                              {project.name}
+                            </MenuRadioItem>
+                          ))}
+                        </MenuRadioGroup>
+                      </MenuSubContent>
+                    </MenuSub>
                   </>
                 ) : null}
                 <MenuSeparator />

@@ -10,6 +10,9 @@ import {
   MenuRadioGroup as MenuRadioGroupPrimitive,
   MenuRadioItem as MenuRadioItemPrimitive,
   MenuSeparator as MenuSeparatorPrimitive,
+  MenuSub as MenuSubPrimitive,
+  MenuSubContent as MenuSubContentPrimitive,
+  MenuSubTrigger as MenuSubTriggerPrimitive,
   MenuTrigger as MenuTriggerPrimitive,
 } from "@ui-sdk/react/menu";
 import { formatShortcut } from "@ui-sdk/core";
@@ -123,4 +126,34 @@ export function MenuGroup({ className, ...props }: ComponentProps<typeof MenuGro
 
 export function MenuGroupLabel({ className, ...props }: ComponentProps<typeof MenuGroupLabelPrimitive>) {
   return <MenuGroupLabelPrimitive className={slot("flex h-6 items-center px-2 text-xs font-semibold tracking-wide text-label uppercase", className)} {...props} />;
+}
+
+export const MenuSub = MenuSubPrimitive;
+
+export type MenuSubTriggerProps = ComponentProps<typeof MenuSubTriggerPrimitive>;
+
+export function MenuSubTrigger({ className, children, ...props }: MenuSubTriggerProps) {
+  return (
+    <MenuSubTriggerPrimitive className={slot(cn(popupItem, "justify-between gap-3"), className)} {...props}>
+      {(state) => (
+        <>
+          <span className="min-w-0 flex-1 truncate">{typeof children === "function" ? children(state) : children}</span>
+          <span aria-hidden="true" className="ms-auto shrink-0 text-sm leading-none text-muted">
+            ›
+          </span>
+        </>
+      )}
+    </MenuSubTriggerPrimitive>
+  );
+}
+
+export type MenuSubContentProps = ComponentProps<typeof MenuSubContentPrimitive>;
+
+export function MenuSubContent({ className, ...props }: MenuSubContentProps) {
+  return (
+    <MenuSubContentPrimitive
+      className={slot(cn(popupSurface, "min-w-48 max-h-(--available-height) overflow-y-auto"), className)}
+      {...props}
+    />
+  );
 }

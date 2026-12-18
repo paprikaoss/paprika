@@ -1594,3 +1594,14 @@ Task: draw the light and dark design boards for Chat on the canvas (`docs/en-US/
 | 368 | `hug` column wrapping nested `hug` columns with `fill`-width wrapped text | A card with `height: "hug"` containing nested `height: "hug"` columns and `width: "fill"` wrapped text under-measured total height by 36–38 px, causing `layout-overflow` and clipping bottom children until explicit heights were set (same family as #358 and #360) | Resolve wrapped `fill`-width text height recursively inside nested `hug` containers during the layout hug pass so card frames do not need hardcoded pixel heights | P2 |
 
 - Fine: `lint_design` immediately surfaced a dark-mode text contrast error (`3.05:1` on agent-2 badge) and exact px overflow deltas (`PAP-A-215`), allowing both boards to converge to 0 errors and 0 `layout-overflow` warnings in one iteration.
+
+
+## 2026-12-18 · Paprika v2.0 Zero Feature Flags boards (ADR 0028, local Paprika over MCP)
+
+Task: draw the four v2.0 UI boards (`v2-settings-community`, `v2-settings-fonts`, `v2-zoom-renderer`, `v2-connect-agent-updates`) in workspace `Paprika v2.0 · Zero Feature Flags` (`m71eod65bv`, page `"Telas v2.0"`) and export light + dark PNGs to `docs/en-US/assets/boards/v2-zero-flags/`.
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 369 | `hug` column with `layoutGrow: 1` + `width: "fill"` inside a `row` wrapping multi-line text | A column inside a `row` with `layoutGrow: 1` and `width: "fill"` (e.g., toggle copy next to a switch) computed `hug` height as a single line, clipping wrapped description text until switched to an explicit numeric width (same root cause as #368) | Propagate resolved flex-grow width into nested `hug` column text-wrap passes before finalizing `row` height | P2 |
+
+- Fine: `lint_design` reported exact `needed` vs `available` pixel deltas on all 5 `layout-overflow` nodes plus non-text contrast on input borders; after switching wrapped flex columns to explicit widths and darkening input strokes to `$muted`, all 4 boards passed `lint_design` with 0 errors and 0 warnings in both light and dark modes.

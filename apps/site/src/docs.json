@@ -863,6 +863,20 @@
       },
       {
         "title": [
+          "ADR 0028: v2.0 zero feature flags and UI-first config",
+          "ADR 0028: v2.0 sem feature flags e configuração via UI"
+        ],
+        "src": [
+          "docs/en-US/adr/0028-v2-zero-feature-flags.md",
+          "docs/pt-BR/adr/0028-v2-sem-feature-flags.md"
+        ],
+        "out": [
+          "adr/0028-v2-zero-feature-flags.html",
+          "adr/0028-v2-sem-feature-flags.html"
+        ]
+      },
+      {
+        "title": [
           "Research: Paper MCP 0.5.19",
           "Pesquisa: MCP do Paper 0.5.19"
         ],

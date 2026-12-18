@@ -1596,3 +1596,14 @@ Tarefa: desenhar as pranchas clara e escura do Chat no canvas (`docs/en-US/desig
 | 368 | Coluna `hug` envolvendo colunas `hug` aninhadas com texto quebrado `fill` | Um card com `height: "hug"` contendo colunas `height: "hug"` aninhadas e texto quebrado com `width: "fill"` subestimou a altura total em 36–38 px, gerando `layout-overflow` e recortando os filhos inferiores até receber altura explícita (mesma família do #358 e #360) | Resolver recursivamente a altura de texto quebrado `fill` dentro de contêineres `hug` aninhados durante o passe de `hug` do layout para que cards não precisem de alturas fixas em pixels | P2 |
 
 - Bom: o `lint_design` apontou imediatamente um erro de contraste no modo escuro (`3,05:1` no selo do agente 2) e os deltas exatos em px do `layout-overflow` (`PAP-A-215`), fechando as duas pranchas com 0 erros e 0 avisos de estouro em uma iteração.
+
+
+## 2026-12-18 · Pranchas do Paprika v2.0 sem feature flags (ADR 0028, Paprika local pelo MCP)
+
+Tarefa: desenhar as quatro pranchas de UI da v2.0 (`v2-settings-community`, `v2-settings-fonts`, `v2-zoom-renderer`, `v2-connect-agent-updates`) no workspace `Paprika v2.0 · Zero Feature Flags` (`m71eod65bv`, página `"Telas v2.0"`) e exportar PNGs claro + escuro em `docs/en-US/assets/boards/v2-zero-flags/`.
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 369 | Coluna `hug` com `layoutGrow: 1` + `width: "fill"` dentro de uma `row` envolvendo texto de várias linhas | Uma coluna dentro de uma `row` com `layoutGrow: 1` e `width: "fill"` (ex.: descrição ao lado de um interruptor) calculou a altura `hug` como uma única linha, recortando o texto quebrado até receber largura numérica explícita (mesma causa-raiz do #368) | Propagar a largura resolvida de `layoutGrow` para o passe de quebra de texto de colunas `hug` aninhadas antes de fechar a altura da `row` | P2 |
+
+- Bom: o `lint_design` mostrou os deltas exatos (`needed` vs `available`) nos 5 nós com `layout-overflow` e o contraste nas bordas dos campos; após trocar as colunas flex com quebra por larguras explícitas e escurecer as bordas de input para `$muted`, as 4 pranchas passaram no `lint_design` com 0 erros e 0 avisos nos modos claro e escuro.

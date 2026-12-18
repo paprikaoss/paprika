@@ -35,11 +35,8 @@ func decodeTOTPSecret(t *testing.T, body map[string]any) []byte {
 }
 
 func nextTOTPCode(secret []byte, lastStep *int64) string {
-	nowStep := totp.Step(time.Now())
-	step := nowStep
-	if *lastStep == 0 {
-		step = nowStep - 1
-	} else if *lastStep >= step {
+	step := totp.Step(time.Now())
+	if *lastStep >= step {
 		step = *lastStep + 1
 	}
 	for step > totp.Step(time.Now())+1 {
@@ -69,7 +66,7 @@ func TestCLILoginWithTOTPFirstRunPromptsAndReusesUntilLock(t *testing.T) {
 	waitFile(t, backup.PubPath(db))
 	waitFile(t, serveInfoPath(db))
 
-	// Enable 2FA/TOTP on the running server (uses step - 1).
+	// Enable 2FA/TOTP on the running server (uses step).
 	status, setupBody := owner.do("POST", "/api/auth/2fa/setup", nil)
 	if status != 200 {
 		t.Fatalf("2fa setup: %d %v", status, setupBody)
@@ -94,7 +91,7 @@ func TestCLILoginWithTOTPFirstRunPromptsAndReusesUntilLock(t *testing.T) {
 		t.Fatalf("backup with wrong 2FA should fail, got: %v", err)
 	}
 
-	// First CLI execution with password + valid 2FA succeeds (uses step) and establishes the CLI session.
+	// First CLI execution with password + valid 2FA succeeds (uses step + 1) and establishes the CLI session.
 	var errOut bytes.Buffer
 	if err := runBackup(backupOptions{DB: db, To: outDir, KeepDaily: 7, KeepWeekly: 4}, strings.NewReader(ownerPassword+"\n"+nextTOTPCode(secret, &lastStep)+"\n"), &errOut); err != nil {
 		t.Fatalf("first backup with password + 2FA: %v", err)

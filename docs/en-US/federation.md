@@ -45,7 +45,6 @@ Packages are signed with your publisher key. With login enabled, the key lives i
    - From the command line: run `paprika federation consent`, read the text, and type `entendo os riscos`.
    - Only a person can turn federation on. Requests with an `Authorization` header (an agent or a script using an access token) are refused. When login is enabled, only a signed-in browser session counts, and in team mode only an admin can enable it.
    - The database records who accepted, when, and which version of the text they agreed to. If a later version of Paprika exposes something new, that version increments and the listener stays off until you accept again.
-   - Set `PAPRIKA_FEDERATION=off` to lock federation off for an instance.
 
 2. Publish a library outside:
 
@@ -55,15 +54,9 @@ Packages are signed with your publisher key. With login enabled, the key lives i
 
    The library must be local and already published (`publish_library`). A handle takes 1 to 30 lowercase letters, digits, or `_`, so `brand` becomes `@brand@your.domain`.
 
-3. Start the federation listener:
+3. Configure your public HTTPS address in **Settings › Community**:
 
-   ```bash
-   PAPRIKA_FEDERATION_URL=https://fed.example.org paprika serve --federation-listen 127.0.0.1:4778
-   ```
-
-   You can also set the listen address with `PAPRIKA_FEDERATION_LISTEN`. `serve` refuses to start the listener without a public URL or on an address outside loopback. Without a current consent, the listener still starts and answers `503` to every request, so enabling federation in the app takes effect without a restart.
-
-   In Docker, the container binds internally (`PAPRIKA_BIND_INTERNAL=1`), and the port is reachable only through the proxy described in [Exposing it](#exposing-it).
+   Enter the public `https://` URL (and optionally override the ActivityPub listener address; default is `127.0.0.1:4778`, or `0.0.0.0:4778` inside Docker). Saving or clearing the address starts or stops the listener live without restarting the server. Outside Docker, the listener only accepts loopback addresses so a TLS reverse proxy always sits in front.
 
 4. Put TLS in front of the listener (see [Exposing it](#exposing-it)). The public URL must use `https://`, except `localhost` and `*.test` for tests.
 
@@ -90,6 +83,7 @@ The app interface calls these local endpoints:
 - `GET /api/community`
 - `POST /api/community/{explore|federation}/consent` with `{version, understood: true}`
 - `POST /api/community/{explore|federation}/off`
+- `PATCH /api/community/federation/config` with `{publicUrl, listenAddr}`
 - `POST /api/federation/{follow|unfollow|poll|publish|withdraw|block|unblock}`
 
 ## Being followed
@@ -119,7 +113,7 @@ Run `paprika federation unfollow @brand@fed.example.org` to stop following. When
 
 How new versions arrive depends on whether your instance has a public federation address:
 
-- With a public address (`serve --federation-listen` and `PAPRIKA_FEDERATION_URL`), `serve` sends a `Follow` signed by the instance actor and new versions arrive through the inbox. Paprika also reads the remote outbox once a day in case a delivery was lost.
+- With a public address configured in **Settings › Community**, `serve` sends a `Follow` signed by the instance actor and new versions arrive through the inbox. Paprika also reads the remote outbox once a day in case a delivery was lost.
 - Without a public address, nothing is sent. While `serve` runs, it reads each followed library's outbox every 30 minutes. Run `paprika federation poll` to check them all now.
 
 ### Signature verification
@@ -150,11 +144,10 @@ The optional `federation-proxy` service (Caddy, with an automatic Let's Encrypt 
 
 ```bash
 PAPRIKA_FEDERATION_DOMAIN=fed.example.org \
-PAPRIKA_FEDERATION_URL=https://fed.example.org \
-PAPRIKA_FEDERATION_LISTEN=0.0.0.0:4778 \
 docker compose --profile federation up -d
-docker compose exec paprika /app/paprika federation consent
 ```
+
+Then open **Settings › Community**, turn Federation on, and save `https://fed.example.org` as the public HTTPS address. The listener starts live on `0.0.0.0:4778` inside the Docker network.
 
 The domain must point at the host, with ports 80 and 443 open. Port 4778 is never published on the host.
 
@@ -162,7 +155,7 @@ The domain must point at the host, with ports 80 and 443 open. Port 4778 is neve
 
 If you use your own proxy, forward `https://fed.example.org/*` to `http://127.0.0.1:4778`. Keep the `Host` header so WebFinger answers for `acct:<handle>@fed.example.org`.
 
-A tunnel (Cloudflare Tunnel, Tailscale Funnel, and the like) works the same way. Set the public URL (`PAPRIKA_FEDERATION_URL`) to the tunnel's address.
+A tunnel (Cloudflare Tunnel, Tailscale Funnel, and the like) works the same way. Set the public HTTPS URL in **Settings › Community** to the tunnel's address.
 
 ### Listener limits and caching
 
@@ -173,7 +166,3 @@ The listener enforces its own limits and headers:
 - `nosniff` and `default-src 'none'` on every answer.
 
 Answers are cacheable for 5 minutes, and packages for 1 hour.
-
-### Private ranges for a local lab
-
-`PAPRIKA_FEDERATION_ALLOW_PRIVATE` takes a comma-separated list of CIDR ranges (for example, `172.16.0.0/12`) and lets the instance fetch from those private ranges. It exists for a local lab ([`server/internal/federation/lab`](../../server/internal/federation/lab)); leave it unset otherwise.

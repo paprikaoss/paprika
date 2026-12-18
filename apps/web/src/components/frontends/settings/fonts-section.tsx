@@ -9,11 +9,13 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { InlineNotice } from "@/components/ui/inline-notice";
 import { SearchField } from "@/components/ui/search-field";
+import { StatusLine } from "@/components/ui/status-line";
+import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn, focusRing } from "@/lib/utils";
 import { backupSize } from "./model";
 import { Card, useFailureText } from "./parts";
-import type { FontGlyphsData, FontMetrics, GlyphDetailData, GlyphSummary, Outcome, UserFontEntry } from "./types";
+import type { FontGlyphsData, FontMetrics, GlyphDetailData, GlyphSummary, Outcome, UserFontEntry, WebFontsSettings } from "./types";
 
 type GlyphCategory = "all" | "latin" | "symbols" | "unmapped";
 
@@ -21,6 +23,8 @@ const GLYPH_COLS = 7;
 const GLYPH_ROW_HEIGHT = 64;
 
 export type FontsSectionProps = {
+  webFonts?: WebFontsSettings;
+  onWebFontsChange?: (enabled: boolean) => Promise<Outcome>;
   fonts?: readonly UserFontEntry[];
   fontsError?: string | null;
   onImportFont?: (file: File) => Promise<Outcome<UserFontEntry>>;
@@ -84,12 +88,16 @@ function fmtNum(v: number): string {
   return Object.is(rounded, -0) ? "0" : String(rounded);
 }
 
-export function FontsSection({ fonts, fontsError, onImportFont, onDeleteFont, getFontExportUrl, onLoadFontGlyphs, onLoadGlyphDetail }: FontsSectionProps) {
+export function FontsSection({ webFonts, onWebFontsChange, fonts, fontsError, onImportFont, onDeleteFont, getFontExportUrl, onLoadFontGlyphs, onLoadGlyphDetail }: FontsSectionProps) {
   const { t } = useTranslation();
   const failureText = useFailureText();
+  const webFontsHeading = useId();
   const libraryHeading = useId();
   const inspectorHeading = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [webFontsPending, setWebFontsPending] = useState(false);
+  const [webFontsError, setWebFontsError] = useState<string | null>(null);
 
   const [fontFilter, setFontFilter] = useState("");
   const [selectedFontId, setSelectedFontId] = useState<string | null>(null);
@@ -252,8 +260,41 @@ export function FontsSection({ fonts, fontsError, onImportFont, onDeleteFont, ge
     });
   };
 
+  const toggleWebFonts = async (enabled: boolean) => {
+    if (!onWebFontsChange) return;
+    setWebFontsPending(true);
+    setWebFontsError(null);
+    const res = await onWebFontsChange(enabled);
+    setWebFontsPending(false);
+    if (!res.ok) setWebFontsError(failureText(res.failure) ?? t("frontends.settings.fonts.webFontsError"));
+  };
+
   return (
     <>
+      {webFonts ? (
+        <Card
+          labelledBy={webFontsHeading}
+          title={t("frontends.settings.fonts.webFontsTitle")}
+          description={t("frontends.settings.fonts.webFontsDescription")}
+          aside={
+            <Switch
+              aria-label={t("frontends.settings.fonts.webFontsToggle")}
+              checked={webFonts.enabled}
+              disabled={!webFonts.canChange || !onWebFontsChange || webFontsPending}
+              onCheckedChange={(checked) => void toggleWebFonts(checked === true)}
+            />
+          }
+        >
+          <div className={cn("rounded-lg border px-3.5 py-2.5", webFonts.enabled ? "border-line bg-green-soft/60" : "border-line bg-bg")}>
+            <StatusLine
+              on={webFonts.enabled}
+              text={webFonts.enabled ? t("frontends.settings.fonts.webFontsOnStatus") : t("frontends.settings.fonts.webFontsOffStatus")}
+              className="font-medium"
+            />
+          </div>
+          {webFontsError ? <InlineNotice tone="error">{webFontsError}</InlineNotice> : null}
+        </Card>
+      ) : null}
       <div
         onDragOver={(e) => {
           if (!onImportFont) return;

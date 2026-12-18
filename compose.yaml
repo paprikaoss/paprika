@@ -22,25 +22,17 @@ services:
     # Empty by default: the instance answers without a credential on the host's loopback. Set it
     # (PAPRIKA_TOKEN=... docker compose up -d) to require it on /api, /ws, /mcp and the app: agents send
     # Authorization: Bearer <token>, a browser opens http://localhost:4777/?token=<token> once. Required before publishing
-    # the port beyond 127.0.0.1. PAPRIKA_MCP_TOKEN, the old name, still works.
+    # the port beyond 127.0.0.1.
     environment:
       # Login (experimental, off by default): PAPRIKA_LOGIN=1 docker compose up -d. The first setup then asks for
       # `docker compose exec paprika /app/paprika setup-link` (see docs/en-US/docker.md, "First setup with login").
       PAPRIKA_LOGIN: ${PAPRIKA_LOGIN:-}
       PAPRIKA_TOKEN: ${PAPRIKA_TOKEN:-}
-      PAPRIKA_MCP_TOKEN: ${PAPRIKA_MCP_TOKEN:-}
       PAPRIKA_IMPORT_DIRS: ${PAPRIKA_IMPORT_DIRS:-/import}
-      # Federation (F2P, PAP-A-169), off by default: see docs/en-US/federation.md. The listener only starts after
-      # `paprika federation consent`; it listens inside the container and is reached only through the
-      # federation-proxy service below (docker compose --profile federation up -d).
-      PAPRIKA_FEDERATION_LISTEN: ${PAPRIKA_FEDERATION_LISTEN:-}
-      PAPRIKA_FEDERATION_URL: ${PAPRIKA_FEDERATION_URL:-}
-      PAPRIKA_FEDERATION: ${PAPRIKA_FEDERATION:-}
-      # Explore (Community, PAP-A-171/172), off by default: see docs/en-US/explore.md. It only joins the gossip topic
-      # after `paprika explore consent`; PAPRIKA_EXPLORE=off locks it off, PAPRIKA_EXPLORE_BOOTSTRAP lists the nodes
-      # to join through.
-      PAPRIKA_EXPLORE: ${PAPRIKA_EXPLORE:-}
-      PAPRIKA_EXPLORE_BOOTSTRAP: ${PAPRIKA_EXPLORE_BOOTSTRAP:-}
+      # Federation (F2P) and Explore (Community) are off by default and configured in Settings > Community
+      # (no environment variables). In Docker the federation listener defaults to 0.0.0.0:4778 when a public
+      # HTTPS address is saved in Settings > Community, reached through the federation-proxy service below
+      # (docker compose --profile federation up -d).
     restart: unless-stopped
     read_only: true
     tmpfs:

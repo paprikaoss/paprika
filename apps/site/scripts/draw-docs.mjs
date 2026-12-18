@@ -152,6 +152,6 @@ const roots = [
 for (const [mode, kind, mobile, x, y] of roots) {
   const node = { ...build(mode, kind, mobile), x, y };
   await call("delete_nodes", { ids: [node.id] }).catch(() => {});
-  await call("create_nodes", { nodes: [node], parentId: PAGE, label: node.name });
+  await call("create_nodes", { nodes: [node], parentId: PAGE, historyLabel: node.name });
 }
 console.log(await call("lint_design", { rootIds: roots.map(([m, k, mo]) => `docs-${k}-${m}${mo ? "-mobile" : ""}`), minSeverity: "warning" }));

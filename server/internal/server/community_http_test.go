@@ -112,21 +112,53 @@ func TestCommunityConsentHTTP(t *testing.T) {
 	}
 }
 
-func TestCommunityLockedAndTeamRoles(t *testing.T) {
+func TestCommunityConfigAndTeamRoles(t *testing.T) {
 	s, _ := openTemp(t)
-	s.SetOutside(Outside{ExploreLocked: true})
+	reconfiguredFed := 0
+	reconfiguredExp := 0
+	s.SetOutside(Outside{
+		ReconfigureFederation: func() error { reconfiguredFed++; return nil },
+		ReconfigureExplore:    func() error { reconfiguredExp++; return nil },
+	})
 	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer srv.Close()
-	status, body, _ := httpDo(t, srv, "POST", "/api/community/explore/consent", nil, `{"version":1,"understood":true}`)
-	if status != 409 || !strings.Contains(body, "PAPRIKA_EXPLORE=off") {
-		t.Fatalf("locked: %d %s", status, body)
+
+	// Federation config saves into SQLite and triggers hot-reconfigure.
+	status, body, _ := httpDo(t, srv, "PATCH", "/api/community/federation/config", nil, `{"publicUrl":"https://design.example.org","listenAddr":"127.0.0.1:4779"}`)
+	_, fed := communityState(t, body)
+	if status != 200 || fed.Str("publicUrl") != "https://design.example.org" || fed.Str("listenAddr") != "127.0.0.1:4779" || reconfiguredFed != 1 {
+		t.Fatalf("save fed config: %d %s (reconf=%d)", status, body, reconfiguredFed)
 	}
-	_, body, _ = httpDo(t, srv, "GET", "/api/community", nil, "")
-	if ex, _ := communityState(t, body); !ex.Bool("locked") || ex.Bool("on") {
-		t.Fatalf("locked state: %s", body)
+	// Non-HTTPS public URL or non-loopback listen address is rejected.
+	if status, _, _ = httpDo(t, srv, "PATCH", "/api/community/federation/config", nil, `{"publicUrl":"http://design.example.org"}`); status != 422 {
+		t.Fatalf("http public url rejected: %d", status)
+	}
+	if status, _, _ = httpDo(t, srv, "PATCH", "/api/community/federation/config", nil, `{"listenAddr":"0.0.0.0:4778"}`); status != 422 {
+		t.Fatalf("non-loopback listen rejected: %d", status)
+	}
+
+	// Explore bootstrap saves into SQLite and triggers hot-reconfigure.
+	status, body, _ = httpDo(t, srv, "PATCH", "/api/community/explore/config", nil, `{"bootstrap":"node1@127.0.0.1:4000"}`)
+	ex, _ := communityState(t, body)
+	if status != 200 || ex.Str("bootstrap") != "node1@127.0.0.1:4000" || reconfiguredExp != 1 {
+		t.Fatalf("save explore config: %d %s (reconf=%d)", status, body, reconfiguredExp)
+	}
+
+	// Web fonts setting defaults to on and toggles in SQLite.
+	status, body, _ = httpDo(t, srv, "GET", "/api/settings/fonts", nil, "")
+	if status != 200 || !strings.Contains(body, `"webFonts":true`) {
+		t.Fatalf("fonts default: %d %s", status, body)
+	}
+	status, body, _ = httpDo(t, srv, "PATCH", "/api/settings/fonts", nil, `{"webFonts":false}`)
+	if status != 200 || !strings.Contains(body, `"webFonts":false`) || WebFontsEnabled(s.db) {
+		t.Fatalf("fonts off: %d %s", status, body)
+	}
+	status, body, _ = httpDo(t, srv, "PATCH", "/api/settings/fonts", nil, `{"webFonts":true}`)
+	if status != 200 || !strings.Contains(body, `"webFonts":true`) || !WebFontsEnabled(s.db) {
+		t.Fatalf("fonts on: %d %s", status, body)
 	}
 
 	for _, c := range []struct {

@@ -37,10 +37,10 @@ var blocklistBody = z.Object(
 	z.Field{Name: "key", Schema: z.Optional(z.String().Max(200))},
 )
 
-// exploreConsented says the person turned Explore on and no env var locks it.
+// exploreConsented says the person turned Explore on.
 func (e communityEnv) exploreConsented() bool {
 	c, err := ReadExploreConsent(e.store.db)
-	return err == nil && c.Current() && !e.store.outsideHooks().ExploreLocked
+	return err == nil && c.Current()
 }
 
 // exploreReady answers 409 and returns false when Explore is off.

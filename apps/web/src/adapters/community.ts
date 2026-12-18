@@ -6,7 +6,7 @@ import type { ServerLibrary } from "@/data/queries/libraries";
 
 /** The sidebar state of Explore and Federations: "soon" without a community state (an older server). */
 export function toCommunityStatus(state: CommunityState | undefined): { explore: CommunityStatus; federation: CommunityStatus } {
-  const status = (f: { on: boolean; locked: boolean } | undefined): CommunityStatus => (!f ? "soon" : f.locked ? "locked" : f.on ? "on" : "off");
+  const status = (f: { on: boolean } | undefined): CommunityStatus => (!f ? "soon" : f.on ? "on" : "off");
   return { explore: status(state?.explore), federation: status(state?.federation) };
 }
 
@@ -17,15 +17,24 @@ export function toCommunitySummary(state: CommunityState): { explore: CommunityF
   return {
     explore: {
       on: e.on,
-      locked: e.locked,
       canChange: e.canChange,
       consent: e.consent,
       announced: (e.published ?? []).length,
       peers: e.neighbors,
+      bootstrap: e.bootstrap ?? "",
       blocklists: (e.blocklists ?? []).map((list) => ({ url: list.url, name: list.name || hostOf(list.url), entries: list.entries, fetchedAt: list.fetchedAt, lastError: list.lastError })),
       blocks: (e.blocks ?? []).filter((block) => !block.source).map((block) => ({ kind: block.kind, value: block.value, reason: block.reason })),
     },
-    federation: { on: f.on, locked: f.locked, canChange: f.canChange, consent: f.consent, listening: f.listening },
+    federation: {
+      on: f.on,
+      canChange: f.canChange,
+      consent: f.consent,
+      listening: f.listening,
+      publicUrl: f.publicUrl ?? "",
+      listenAddr: f.listenAddr ?? "",
+      defaultListenAddr: f.defaultListenAddr ?? "",
+      listenError: f.listenError ?? "",
+    },
   };
 }
 
@@ -44,7 +53,7 @@ export function toExploreAnnounced(state: CommunityState): ExploreAnnounced[] {
 
 export function toExploreInfo(state: CommunityState): ExploreInfo {
   const e = state.explore;
-  return { on: e.on, locked: e.locked, version: e.version, consent: e.consent, canChange: e.canChange, running: e.running, neighbors: e.neighbors, heard: e.heard ?? 0 };
+  return { on: e.on, version: e.version, consent: e.consent, canChange: e.canChange, running: e.running, neighbors: e.neighbors, heard: e.heard ?? 0 };
 }
 
 /** "ed25519:W33l7xOi…X9Gs" → "W33L…X9GS": enough of the key to tell publishers apart at a glance. */
@@ -76,7 +85,6 @@ export function toFederationInfo(state: CommunityState): FederationInfo {
   const f = state.federation;
   return {
     on: f.on,
-    locked: f.locked,
     version: f.version,
     consent: f.consent,
     canChange: f.canChange,

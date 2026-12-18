@@ -437,7 +437,7 @@ describe("Settings", () => {
     const user = userEvent.setup();
     const props = setup({
       section: "community",
-      community: { federation: { on: true, locked: false, canChange: true, consent: { by: "app", at: Date.UTC(2026, 11, 8, 21, 40), version: 2, current: true }, listening: "127.0.0.1:4778" } },
+      community: { federation: { on: true, canChange: true, consent: { by: "app", at: Date.UTC(2026, 11, 8, 21, 40), version: 2, current: true }, listening: "127.0.0.1:4778" } },
     });
     expect(screen.getByText(/Turned on by app on .* · terms v2/)).toBeInTheDocument();
     expect(screen.getByText("Listener on 127.0.0.1:4778")).toBeInTheDocument();
@@ -445,7 +445,7 @@ describe("Settings", () => {
     await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Turn off" }));
     await waitFor(() => expect(props.onCommunityTurnOff).toHaveBeenCalledWith("federation"));
     cleanup();
-    const off = setup({ section: "community", community: { federation: { on: false, locked: false, canChange: true, consent: null } } });
+    const off = setup({ section: "community", community: { federation: { on: false, canChange: true, consent: null } } });
     await user.click(screen.getByRole("button", { name: "See the risks and turn on…" }));
     expect(off.onCommunityTurnOn).toHaveBeenCalledWith("federation");
   });
@@ -460,7 +460,6 @@ describe("Settings", () => {
       community: {
         explore: {
           on: true,
-          locked: false,
           canChange: true,
           consent: { by: "app", at: 1, version: 1, current: true },
           announced: 1,
@@ -490,14 +489,48 @@ describe("Settings", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Follow a block list" })).not.toBeInTheDocument());
   });
 
-  it("keeps Community read only for a member who is not an admin, and says when the environment locks it", () => {
-    setup({ section: "community", community: { federation: { on: false, locked: false, canChange: false, consent: null } } });
+  it("keeps Community read only for a member who is not an admin", () => {
+    setup({ section: "community", community: { federation: { on: false, canChange: false, consent: null } } });
     expect(screen.getByText("Only a team admin changes this.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "See the risks and turn on…" })).not.toBeInTheDocument();
-    cleanup();
-    setup({ section: "community", community: { federation: { on: false, locked: true, canChange: true, consent: null } } });
-    expect(screen.getByText("Locked off on this instance by PAPRIKA_FEDERATION=off.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "See the risks and turn on…" })).not.toBeInTheDocument();
+  });
+
+  it("saves Federation and Explore configuration in Community settings", async () => {
+    const user = userEvent.setup();
+    const onSaveFederationConfig = vi.fn(fine);
+    const onSaveExploreConfig = vi.fn(fine);
+    setup({
+      section: "community",
+      community: {
+        explore: { on: true, canChange: true, consent: null, announced: 0, peers: 0, bootstrap: "" },
+        federation: { on: true, canChange: true, consent: null, listening: "", publicUrl: "", listenAddr: "", defaultListenAddr: "127.0.0.1:4778" },
+      },
+      onSaveFederationConfig,
+      onSaveExploreConfig,
+    });
+    await user.type(screen.getByRole("textbox", { name: /Bootstrap addresses/ }), "node1@127.0.0.1:4000");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSaveExploreConfig).toHaveBeenCalledWith("node1@127.0.0.1:4000"));
+
+    await user.type(screen.getByRole("textbox", { name: "Public HTTPS address" }), "https://design.example.org");
+    await user.type(screen.getByRole("textbox", { name: /ActivityPub listener address/ }), "127.0.0.1:4779");
+    await user.click(screen.getByRole("button", { name: "Save configuration" }));
+    await waitFor(() => expect(onSaveFederationConfig).toHaveBeenCalledWith("https://design.example.org", "127.0.0.1:4779"));
+  });
+
+  it("toggles Google Fonts preference in Settings > Fonts", async () => {
+    const user = userEvent.setup();
+    const onWebFontsChange = vi.fn(fine);
+    setup({
+      section: "fonts",
+      webFonts: { enabled: true, canChange: true },
+      onWebFontsChange,
+      fonts: [],
+    });
+    const toggle = screen.getByRole("switch", { name: "Download Google Fonts automatically" });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    await user.click(toggle);
+    await waitFor(() => expect(onWebFontsChange).toHaveBeenCalledWith(false));
   });
 
   it("shows empty moderation states, terms-changed notice, and restores focus after removing a list", async () => {
@@ -509,7 +542,6 @@ describe("Settings", () => {
       community: {
         explore: {
           on: true,
-          locked: false,
           canChange: true,
           consent: { by: "app", at: 1, version: 1, current: true },
           announced: 1,
@@ -519,7 +551,6 @@ describe("Settings", () => {
         },
         federation: {
           on: false,
-          locked: false,
           canChange: true,
           consent: { by: "app", at: 1, version: 1, current: false },
         },

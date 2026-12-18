@@ -38,7 +38,7 @@ const exploreRisks = `Explorar (Comunidade): o que você liga
 - Retirar (paprika explore withdraw) para de anunciar; entradas que já saíram expiram em até 7 dias.
 - As listas de bloqueio que você assina (paprika explore blocklist add), e a do projeto quando ela existir,
   são buscadas por https a cada 24 horas: o servidor da lista vê o seu endereço IP. Dá para remover qualquer uma.
-- Para desligar: paprika explore off (o nó sai do tópico em segundos) ou PAPRIKA_EXPLORE=off.
+- Para desligar: Configurações > Comunidade ou paprika explore off (o nó sai do tópico em segundos).
 `
 
 type exploreOptions struct {
@@ -160,8 +160,6 @@ func newExploreCmd(h handlers) *cobra.Command {
 	return cmd
 }
 
-func exploreLocked() bool { return strings.EqualFold(os.Getenv("PAPRIKA_EXPLORE"), "off") }
-
 func runExplore(o exploreOptions, stdin io.Reader, stdout, stderr io.Writer) error {
 	if o.Action == "blocklist-sign" {
 		return signBlocklist(o, stdout, stderr)
@@ -198,7 +196,11 @@ func runExplore(o exploreOptions, stdin io.Reader, stdout, stderr io.Writer) err
 		if c != nil {
 			consent = jsonv.NewObject("by", c.By, "at", float64(c.At), "version", float64(c.Version), "current", c.Current())
 		}
-		out := jsonv.NewObject("on", c.Current() && !exploreLocked(), "locked", exploreLocked(), "consent", consent,
+		bootstrap, err := server.ReadExploreBootstrap(conn)
+		if err != nil {
+			return err
+		}
+		out := jsonv.NewObject("on", c.Current(), "consent", consent, "bootstrap", bootstrap,
 			"published", jsonv.FromGo(pubs), "entries", float64(len(entries)))
 		_, err = fmt.Fprintln(stdout, jsonv.Stringify(out, "  "))
 		return err
@@ -337,9 +339,6 @@ func signBlocklist(o exploreOptions, stdout, stderr io.Writer) error {
 }
 
 func exploreConsent(conn *sql.DB, o exploreOptions, stdin io.Reader, stderr io.Writer) error {
-	if exploreLocked() {
-		return errors.New("o Explorar está travado desligado nesta instância (PAPRIKA_EXPLORE=off)")
-	}
 	fmt.Fprint(stderr, exploreRisks)
 	if !o.Yes {
 		fmt.Fprintf(stderr, "\nPara ligar, digite %q: ", consentPhrase)
@@ -364,20 +363,37 @@ func exploreConsent(conn *sql.DB, o exploreOptions, stdin io.Reader, stderr io.W
 	return nil
 }
 
-// startExplore runs Explore beside the server: idle until a current consent, then on the gossip topic through a
-// paprika-sync sidecar in Explore mode. PAPRIKA_EXPLORE_BOOTSTRAP lists the nodes to join through (endpoint ids or
-// addresses as JSON, separated by spaces), in place of the defaults ("default" keeps them).
-func (r *serverRun) startExplore() {
-	if exploreLocked() {
-		return
+func (r *serverRun) stopExplore() {
+	r.exploreMu.Lock()
+	stop := r.exploreStop
+	r.exploreStop = nil
+	r.exploreBootstrap = ""
+	r.exploreMu.Unlock()
+	if stop != nil {
+		stop()
 	}
-	src := r.federationSource()
-	var base string
-	if raw := os.Getenv("PAPRIKA_FEDERATION_URL"); raw != "" && r.federation != nil {
-		if u, err := ap.ParseBase(raw); err == nil {
-			base = u.String()
+	r.keyMu.Lock()
+	r.explore = nil
+	r.keyMu.Unlock()
+}
+
+// startExplore runs Explore beside the server: idle until a current consent, then on the gossip topic through a
+// paprika-sync sidecar in Explore mode using bootstrap nodes configured in SQLite (or project defaults).
+func (r *serverRun) startExplore() {
+	r.exploreMu.Lock()
+	defer r.exploreMu.Unlock()
+	r.startExploreLocked("")
+}
+
+func (r *serverRun) startExploreLocked(bootstrapRaw string) {
+	if bootstrapRaw == "" {
+		if s := r.unlockedStore(); s != nil {
+			if raw, err := server.ReadExploreBootstrap(s.DB()); err == nil {
+				bootstrapRaw = raw
+			}
 		}
 	}
+	src := r.federationSource()
 	svc := &explore.Service{
 		DB: func() *sql.DB {
 			s := r.unlockedStore()
@@ -386,9 +402,11 @@ func (r *serverRun) startExplore() {
 			}
 			return s.DB()
 		},
-		Locked:    exploreLocked,
 		Publisher: func() (ed25519.PrivateKey, []libpkg.Rotation, error) { return src.Publisher() },
 		Actor: func(id string) string {
+			r.fedMu.Lock()
+			base := r.federationURL
+			r.fedMu.Unlock()
 			if base == "" {
 				return ""
 			}
@@ -401,9 +419,7 @@ func (r *serverRun) startExplore() {
 		},
 		Sidecar: team.Options{
 			DataDir:   strings.TrimSuffix(r.dbPath, filepath.Ext(r.dbPath)) + ".explore",
-			NoRelay:   os.Getenv("PAPRIKA_EXPLORE_NO_RELAY") == "1",
-			Bind:      os.Getenv("PAPRIKA_EXPLORE_BIND"),
-			Bootstrap: explore.Bootstrap(os.Getenv("PAPRIKA_EXPLORE_BOOTSTRAP")),
+			Bootstrap: explore.Bootstrap(bootstrapRaw),
 			Stderr:    os.Stderr,
 		},
 		Log:               logf,
@@ -415,6 +431,7 @@ func (r *serverRun) startExplore() {
 	r.keyMu.Unlock()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
+	r.exploreBootstrap = bootstrapRaw
 	r.exploreStop = func() {
 		cancel()
 		select {
@@ -428,6 +445,35 @@ func (r *serverRun) startExplore() {
 	}()
 }
 
+// reconfigureExplore hot-restarts the Explore sidecar when custom bootstrap nodes change, or nudges it after consent changes.
+func (r *serverRun) reconfigureExplore() error {
+	r.exploreMu.Lock()
+	defer r.exploreMu.Unlock()
+	s := r.unlockedStore()
+	if s == nil {
+		return nil
+	}
+	bootstrapRaw, err := server.ReadExploreBootstrap(s.DB())
+	if err != nil {
+		return err
+	}
+	if r.exploreStop != nil && r.exploreBootstrap == bootstrapRaw {
+		r.keyMu.Lock()
+		svc := r.explore
+		r.keyMu.Unlock()
+		if svc != nil {
+			go svc.Tick(context.Background())
+		}
+		return nil
+	}
+	if r.exploreStop != nil {
+		r.exploreStop()
+		r.exploreStop = nil
+	}
+	r.startExploreLocked(bootstrapRaw)
+	return nil
+}
+
 func mustFederated(r *serverRun) []server.FederatedLibrary {
 	r.keyMu.Lock()
 	s := r.store
@@ -439,15 +485,9 @@ func mustFederated(r *serverRun) []server.FederatedLibrary {
 	return libs
 }
 
-// blocklistFetcher fetches subscribed block lists over https, from public addresses only, as federation does
-// (PAPRIKA_FEDERATION_ALLOW_PRIVATE opens private ranges for a lab).
+// blocklistFetcher fetches subscribed block lists over https, from public addresses only.
 func blocklistFetcher() func(ctx context.Context, url string) ([]byte, error) {
-	allow, err := ap.ParseAllow(os.Getenv("PAPRIKA_FEDERATION_ALLOW_PRIVATE"))
-	if err != nil {
-		logf("explorar: PAPRIKA_FEDERATION_ALLOW_PRIVATE: " + err.Error())
-		allow = nil
-	}
-	c := &ap.Client{HTTP: ap.NewHTTPClient(allow, nil), UserAgent: "Paprika/" + server.Version + " (+https://paprikaspice.org)"}
+	c := &ap.Client{HTTP: ap.NewHTTPClient(nil, nil), UserAgent: "Paprika/" + server.Version + " (+https://paprikaspice.org)"}
 	return func(ctx context.Context, url string) ([]byte, error) {
 		raw, _, err := c.Get(ctx, url, "application/json", server.MaxBlocklist)
 		return raw, err

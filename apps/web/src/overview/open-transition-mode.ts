@@ -1,24 +1,15 @@
-import { readPersisted, writePersisted } from "@/lib/persist";
-
 /**
  * How the overview → canvas passage is animated.
  * - `view`: View Transitions (the card becomes the canvas, the canvas grows out of the card).
  * - `simple`: no View Transitions; the brand pattern (plain CSS opacity) covers a slow load, then the route opens.
- * `auto` picks `view` with hardware graphics and `simple` without them (software GL, no WebGL): WebKitGTK under
- * software rendering crashes taking the view transition snapshots (desktop spike, F1).
+ * Picks `view` with hardware graphics and `simple` without them (software GL, no WebGL, or the desktop shell flagging
+ * software rendering on Linux): WebKitGTK under software rendering crashes taking View Transition snapshots.
  */
 export type OpenTransitionMode = "view" | "simple";
-export type OpenTransitionFlag = OpenTransitionMode | "auto";
 
-const key = "open-transition";
-
-export function parseOpenTransitionFlag(value: string | null): OpenTransitionFlag | null {
-  return value === "auto" || value === "view" || value === "simple" ? value : null;
-}
-
-export function resolveOpenTransitionMode(flag: OpenTransitionFlag, hardwareGraphics: boolean): OpenTransitionMode {
-  if (flag === "auto") return hardwareGraphics ? "view" : "simple";
-  return flag;
+export function resolveOpenTransitionMode(hardwareGraphics: boolean, desktopSoftwareRendering = false): OpenTransitionMode {
+  if (desktopSoftwareRendering) return "simple";
+  return hardwareGraphics ? "view" : "simple";
 }
 
 type GraphicsProbe = {
@@ -62,19 +53,11 @@ export function hasHardwareGraphics(probe: GraphicsProbe = browserProbe()): bool
   return !software;
 }
 
-/**
- * `?transition=auto|view|simple` wins and is kept, so a shell that opens the app once with it (the desktop app) keeps
- * it across navigations; then the saved flag; then `auto`. Never throws.
- */
-export function readOpenTransitionFlag(search: string = typeof window === "undefined" ? "" : window.location.search): OpenTransitionFlag {
-  try {
-    const fromUrl = parseOpenTransitionFlag(new URLSearchParams(search).get("transition"));
-    if (fromUrl) {
-      writePersisted(key, fromUrl === "auto" ? null : fromUrl);
-      return fromUrl;
-    }
-  } catch {
-    // fall through to the saved flag
-  }
-  return parseOpenTransitionFlag(readPersisted(key)) ?? "auto";
+type DesktopChromeGlobal = {
+  __PAPRIKA_DESKTOP_CHROME__?: { softwareRendering?: boolean };
+};
+
+export function readOpenTransitionMode(probe: GraphicsProbe = browserProbe()): OpenTransitionMode {
+  const desktopSoftware = Boolean((globalThis as DesktopChromeGlobal).__PAPRIKA_DESKTOP_CHROME__?.softwareRendering);
+  return resolveOpenTransitionMode(!desktopSoftware && hasHardwareGraphics(probe), desktopSoftware);
 }

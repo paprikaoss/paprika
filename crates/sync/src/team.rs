@@ -133,6 +133,16 @@ pub struct RolesSince {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DocShare {
+    pub doc: String,
+    pub shared: bool,
+    pub by: String,
+    pub at: u64,
+    pub sig: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NameChange {
     pub key: String,
     pub name: String,
@@ -155,6 +165,8 @@ pub struct TeamFile {
     pub roles: Vec<RoleGrant>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub handovers: Vec<Handover>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shares: Vec<DocShare>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub renames: Vec<NameChange>,
     #[serde(
@@ -192,11 +204,16 @@ pub struct Roster {
     pub left: HashMap<PublicKey, (MemberEntry, Left)>,
     pub founders: Vec<PublicKey>,
     pub roles: HashMap<PublicKey, Role>,
+    pub unshared: HashSet<String>,
     pub names: HashMap<PublicKey, String>,
     history: HashMap<PublicKey, Vec<(Role, Upto)>>,
 }
 
 impl Roster {
+    pub fn is_unshared(&self, doc: &str) -> bool {
+        self.unshared.contains(crate::store::base_doc(doc))
+    }
+
     pub fn founder(&self) -> Option<&PublicKey> {
         self.founders.last()
     }
@@ -331,6 +348,22 @@ fn since_bytes(team: &str, by: &str, at: u64) -> Vec<u8> {
     .join(&b'\n')
 }
 
+fn doc_share_bytes(team: &str, doc: &str, shared: bool, by: &str, at: u64) -> Vec<u8> {
+    [
+        b"paprika-doc-share/1".as_slice(),
+        team.as_bytes(),
+        doc.as_bytes(),
+        if shared {
+            b"1".as_slice()
+        } else {
+            b"0".as_slice()
+        },
+        by.as_bytes(),
+        at.to_string().as_bytes(),
+    ]
+    .join(&b'\n')
+}
+
 fn rename_bytes(team: &str, key: &str, name: &str, at: u64) -> Vec<u8> {
     [
         b"paprika-rename/1".as_slice(),
@@ -385,6 +418,18 @@ impl Handover {
                 &self.sig,
             )
             && keys::parse_public(&self.to).is_ok()
+    }
+}
+
+impl DocShare {
+    fn verifies(&self, team: &str) -> bool {
+        !is_subdoc(&self.doc)
+            && crate::store::check_doc_id(&self.doc).is_ok()
+            && signed_by(
+                &self.by,
+                &doc_share_bytes(team, &self.doc, self.shared, &self.by, self.at),
+                &self.sig,
+            )
     }
 }
 
@@ -569,6 +614,7 @@ impl TeamFile {
             rotations: vec![],
             roles: vec![],
             handovers: vec![],
+            shares: vec![],
             renames: vec![],
             roles_since: None,
         };
@@ -587,6 +633,7 @@ impl TeamFile {
             .chain(self.rotations.iter().map(|x| x.at))
             .chain(self.roles.iter().map(|x| x.at))
             .chain(self.handovers.iter().map(|x| x.at))
+            .chain(self.shares.iter().map(|x| x.at))
             .chain(self.renames.iter().map(|x| x.at))
             .chain(self.roles_since.iter().map(|x| x.at))
             .max()
@@ -711,6 +758,7 @@ impl TeamFile {
             }
         }
         let chain: HashSet<&str> = auth.chain.iter().map(|(k, _)| k.as_str()).collect();
+        let mut role_timeline: HashMap<PublicKey, (Role, Vec<(u64, Role)>)> = HashMap::new();
         for (k, e) in valid {
             let ks = k.to_string();
             let role = if auth.founder() == ks
@@ -753,6 +801,8 @@ impl TeamFile {
                 .flat_map(|l| auth.grants.get(l).into_iter().flatten().copied())
                 .collect();
             all.sort_by_key(|g| g.at);
+            let timeline: Vec<(u64, Role)> = all.iter().map(|g| (g.at, g.role)).collect();
+            role_timeline.insert(k, (base, timeline));
             let mut current = base;
             for g in all {
                 steps.push((current, g.upto.clone()));
@@ -774,6 +824,44 @@ impl TeamFile {
                 None => {
                     r.members.insert(k, e);
                 }
+            }
+        }
+        let mut latest_share: HashMap<&str, &DocShare> = HashMap::new();
+        for x in &self.shares {
+            if !x.verifies(&self.id) {
+                continue;
+            }
+            let Ok(by_pk) = keys::parse_public(&x.by) else {
+                continue;
+            };
+            if auth.ended.get(&x.by).is_some_and(|end| x.at > *end) {
+                continue;
+            }
+            let can_edit = auth.admin_at(&x.by, x.at)
+                || role_timeline.get(&by_pk).is_some_and(|(base, grants)| {
+                    let mut role = *base;
+                    for (at, next) in grants {
+                        if *at <= x.at {
+                            role = *next;
+                        }
+                    }
+                    role >= Role::Editor
+                });
+            if !can_edit {
+                continue;
+            }
+            latest_share
+                .entry(x.doc.as_str())
+                .and_modify(|cur| {
+                    if (x.at, &x.sig) > (cur.at, &cur.sig) {
+                        *cur = x;
+                    }
+                })
+                .or_insert(x);
+        }
+        for (doc, entry) in latest_share {
+            if !entry.shared {
+                r.unshared.insert(doc.to_string());
             }
         }
         r
@@ -922,6 +1010,15 @@ impl TeamFile {
                 changed = true;
             }
         }
+        for x in &other.shares {
+            if self.shares.len() >= MAX_TEAM_LOG {
+                break;
+            }
+            if !self.shares.contains(x) && x.verifies(&self.id) {
+                self.shares.push(x.clone());
+                changed = true;
+            }
+        }
         for x in &other.renames {
             if self.renames.len() >= MAX_TEAM_LOG {
                 break;
@@ -947,6 +1044,47 @@ impl TeamFile {
             });
         }
         Ok(changed)
+    }
+
+    pub fn set_doc_share(
+        &mut self,
+        by: &SecretKey,
+        doc: &str,
+        shared: bool,
+    ) -> Result<Option<DocShare>> {
+        crate::store::check_doc_id(doc)?;
+        if is_subdoc(doc) {
+            bail!(
+                "change sharing on the workspace {}, not its comments or versions",
+                crate::store::base_doc(doc)
+            );
+        }
+        let key = by.public();
+        let r = self.roster();
+        if !r.members.contains_key(&key) {
+            bail!("only a team member can change shared workspaces");
+        }
+        if !r.role(&key).is_some_and(|role| role >= Role::Editor) {
+            bail!("only an editor or admin can change shared workspaces");
+        }
+        let currently_unshared = r.is_unshared(doc);
+        if (!shared && currently_unshared) || (shared && !currently_unshared) {
+            return Ok(None);
+        }
+        let (b, at) = (key.to_string(), self.stamp());
+        let sig = hex::encode(
+            by.sign(&doc_share_bytes(&self.id, doc, shared, &b, at))
+                .to_bytes(),
+        );
+        let x = DocShare {
+            doc: doc.to_string(),
+            shared,
+            by: b,
+            at,
+            sig,
+        };
+        self.shares.push(x.clone());
+        Ok(Some(x))
     }
 
     pub fn rename(&mut self, me: &SecretKey, name: &str) -> Result<Option<NameChange>> {

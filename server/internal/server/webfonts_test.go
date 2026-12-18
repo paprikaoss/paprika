@@ -162,12 +162,13 @@ func TestUnicodeRangeParsing(t *testing.T) {
 }
 
 func TestWebFontsCanBeTurnedOff(t *testing.T) {
-	t.Setenv("PAPRIKA_WEB_FONTS", "off")
-	if NewWebFonts(t.TempDir()) != nil {
-		t.Fatal("PAPRIKA_WEB_FONTS=off")
-	}
-	var wf *WebFonts
+	wf := NewWebFonts(t.TempDir())
+	wf.Enabled = func() bool { return false }
 	if css, notes := wf.Faces(context.Background(), fontDoc(t), "", ""); css != "" || notes != nil {
+		t.Fatal("disabled WebFonts")
+	}
+	var nilWF *WebFonts
+	if css, notes := nilWF.Faces(context.Background(), fontDoc(t), "", ""); css != "" || notes != nil {
 		t.Fatal("nil WebFonts")
 	}
 }

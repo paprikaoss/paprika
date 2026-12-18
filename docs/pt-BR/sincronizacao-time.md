@@ -28,7 +28,7 @@ server/bin/paprika serve --team --team-name Ana
 
 | Flag | Padrão | Significado |
 | --- | --- | --- |
-| `--team` | desligado | Sobe o sidecar e ativa o modo time. Sem essa flag (ou sem o binário), o servidor roda só localmente. |
+| `--team` | desligado | Sobe o sidecar logo na inicialização. Sem essa flag, se o binário `paprika-sync` existir ao lado do `paprika` (ou via `PAPRIKA_SYNC`), o modo time é ativado sob demanda na primeira vez em que você cria ou entra em um time em **Configurações › Time** (e reconecta automaticamente nas próximas inicializações quando `team.json` existir). Sem o binário, o servidor roda só localmente. |
 | `--team-dir` | `<db>.team/` | Pasta da chave de membro (`key`, modo `0600`; com `serve --login`, a chave fica no keystore), arquivo de time, convites e logs de operações. |
 | `--team-name` | `$USER` (ou nome do perfil do dono) | Nome exibido para os outros membros. Quando há nome configurado no perfil do dono (com `--login` ou salvo em Configurações › Perfil), ele tem prioridade e sincroniza com o time ao ser alterado. |
 | `--team-no-relay` | desligado | Desativa relays públicos e busca de endereço por DNS; restringe as conexões a loopback e rede local (usado em testes). |
@@ -36,22 +36,22 @@ server/bin/paprika serve --team --team-name Ana
 
 A imagem Docker já inclui o `paprika-sync` ao lado do `paprika`. No Docker Compose, acrescente `compose.team.yaml` (veja [docker.md](docker.md#modo-time)).
 
-## No canvas
+## Em Configurações e no canvas
 
-Quando o servidor roda com `--team`, a barra superior exibe um chip com o pior estado entre os peers (`só neste dispositivo`, `conectando`, `N online · sincronizado`, `via relay`, `offline` ou `chave rejeitada`). O painel direito ganha a aba **Time** ao lado do Inspector (`apps/web/src/editor/regions/team.tsx`).
+O gerenciamento do time fica em **Configurações › Time** (`apps/web/src/settings/settings-container.tsx`, acessível com `Ctrl+,` ou pela barra lateral da tela inicial mesmo sem `--login`). Quando esta instância está em um time, a barra superior do editor exibe um chip compacto de status (`Nome · N online`) e, nos workspaces compartilhados onde seu papel não edita, o selo de somente leitura / só comentários; clicar no chip abre **Configurações › Time**.
 
 ### Criar, entrar e compartilhar
 
-- Antes de entrar em um time, a aba **Time** permite criar um time novo ou entrar em um time existente com um link.
-- Em **Entrar**, você cola o link de convite e vê uma prévia (nome do time, impressão digital e sua chave local) antes de confirmar. Links vencidos ou já usados mostram erros diretos.
-- Dentro de um time, a aba mostra o estado geral de conexão e sincronização, um botão para compartilhar o workspace aberto e a rota de cada pessoa (direta com RTT, via relay ou offline).
+- Antes de entrar em um time, **Configurações › Time** permite criar um time novo ou colar um link de convite (`paprika://join/…`) diretamente na tela para conferir a prévia (nome do time, impressão digital, validade e sua chave local) e entrar. Links vencidos ou já usados mostram erros diretos.
+- Dentro de um time, **Configurações › Time** mostra o estado geral de conexão e sincronização, o cartão **Compartilhado com o time** listando seus workspaces e bibliotecas com chaves individuais para ligar ou desligar o compartilhamento, e a rota de cada pessoa (direta com RTT, via relay ou offline).
+- Desligar o compartilhamento de um workspace ou biblioteca assina uma entrada `paprika-doc-share/1` no arquivo de time e interrompe a sincronização de novas alterações no time, mantendo uma cópia local independente em cada dispositivo; ligar novamente retoma a sincronização. Apenas editores e administradores podem alterar o que é compartilhado; bibliotecas externas somente leitura não podem ser compartilhadas.
 - Os agentes que rodam na instância de cada pessoa aparecem sob a linha dela, agentes remotos exibem cursores ao vivo no canvas com o rótulo `nome @ pessoa`, e membros remotos que estão no mesmo workspace compartilhado e página exibem o cursor do mouse ao vivo com o nome configurado.
 
 ### Convites, papéis e chaves
 
 - Em **Convidar** (só admins), você gera um link de uso único e QR code, escolhe o papel com que a pessoa entra, define a validade (`15 min`, `1 h`, `24 h` ou `7 dias`) com contagem regressiva, lê em voz alta a impressão digital do time para conferência ou revoga links ativos.
 - Admins usam o menu **…** na linha de uma pessoa para mudar o papel (reduzir permissões pede confirmação), passar a fundação para outro admin (só quem fundou) ou clicar em **Remover do time**.
-- A sua própria linha tem o seletor **Seus agentes podem** para limitar as permissões dos seus agentes locais. Se você não fundou o time, sua linha também mostra **Sair do time**, que assina a sua própria remoção.
+- O cartão **Seus agentes sem token podem** limita as permissões dos seus agentes locais (agentes com token usam o escopo do token). Quem não fundou o time também vê **Sair do time** no cartão de resumo, que assina a própria remoção.
 - **Chaves do time** lista as chaves dos membros, quem adicionou cada uma, os agentes de cada pessoa, membros removidos e operações rejeitadas. Também exibe **Gerar nova chave** na sua linha e **Remover** nas demais (só quem fundou), cada ação com confirmação.
 - Uma instância removida exibe um aviso e para de oferecer convites.
 
@@ -187,7 +187,8 @@ O sidecar sela cada linha de `docs/*.log`, `team.json` e `invites.json` com XCha
 | `DELETE /api/team/invites` | Revoga todos os convites ativos. |
 | `POST /api/team/invites/inspect` `{link}` | Mostra a prévia de um link (time, quem convida, impressão digital, validade). |
 | `POST /api/team/join` `{link}` | Entra em um time usando um link de convite. |
-| `POST /api/team/share` `{doc}` | Compartilha um workspace com o time. |
+| `POST /api/team/share` `{doc}` | Compartilha (ou volta a compartilhar) um workspace ou biblioteca com o time (editores e admins). |
+| `DELETE /api/team/share/{doc}` | Para de compartilhar um workspace ou biblioteca com o time (editores e admins), mantendo uma cópia local independente em cada peer. |
 | `DELETE /api/team/members/{key}` | Remove um membro (só admins; quem fundou não pode ser removido). |
 | `PUT /api/team/members/{key}/role` `{role}` | Muda o papel de um membro (só admins). |
 | `POST /api/team/handover` `{key}` | Passa a fundação para um admin (só quem fundou). |
@@ -215,7 +216,8 @@ O servidor Go escreve um objeto JSON por linha no stdin do sidecar e lê um obje
 | `invite.revoke` | | Revoga todos os convites ativos. |
 | `invite.inspect` | `link` | `{team, name, inviter, inviterFingerprint, fingerprint, expiresAt, expired}` com a prévia do link antes de entrar. |
 | `join` | `link` | Entra no time do convite; os workspaces compartilhados chegam depois como eventos `remote`. |
-| `share` | `doc`, `state`, `author` | Começa a compartilhar um workspace, transformando o estado atual no primeiro envelope. |
+| `share` | `doc`, `state`, `author` | Começa (ou retoma) o compartilhamento de um workspace ou biblioteca, transformando o estado atual em envelopes e espalhando pela rede. |
+| `unshare` | `doc` | Só editores e admins: assina uma entrada `paprika-doc-share/1` no arquivo de time, espalha pela rede e para de sincronizar `doc` mantendo a cópia local de cada peer. |
 | `local` | `doc`, `author`, `changes` | Envia uma transação local gravada como conjunto de mudanças. |
 | `member.remove` | `key` | Só admins (quem fundou não pode ser removido): assina a remoção desse membro e espalha pela rede. Retorna `{removed}`. |
 | `member.leave` | | Assina a saída deste membro e espalha pela rede. Retorna `{left}`. Quem fundou não pode sair. |

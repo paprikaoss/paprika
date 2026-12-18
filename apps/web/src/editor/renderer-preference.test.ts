@@ -10,18 +10,13 @@ afterEach(() => {
 
 describe("parseRenderer", () => {
   it("knows the supported modes and nothing else", () => {
-    expect(parseRenderer("dom", false)).toBe("dom");
-    expect(parseRenderer("cpu", false)).toBe("cpu");
-    expect(parseRenderer("gpu", false)).toBe("gpu");
-    expect(parseRenderer("native-gpu", false)).toBe("native-gpu");
-    expect(parseRenderer("auto", true)).toBeNull();
-    expect(parseRenderer(null, true)).toBeNull();
-  });
-
-  it("reads the legacy wasm as gpu where there is WebGPU, cpu where there is not, and cpu in a capture", () => {
-    expect(parseRenderer("wasm", true)).toBe("gpu");
-    expect(parseRenderer("wasm", false)).toBe("cpu");
-    expect(parseRenderer("wasm", true, true)).toBe("cpu");
+    expect(parseRenderer("dom")).toBe("dom");
+    expect(parseRenderer("cpu")).toBe("cpu");
+    expect(parseRenderer("gpu")).toBe("gpu");
+    expect(parseRenderer("native-gpu")).toBe("native-gpu");
+    expect(parseRenderer("wasm")).toBeNull();
+    expect(parseRenderer("auto")).toBeNull();
+    expect(parseRenderer(null)).toBeNull();
   });
 
   it("gpu from the URL stays gpu without WebGPU: the canvas tells the person and goes to the CPU", () => {
@@ -29,9 +24,9 @@ describe("parseRenderer", () => {
   });
 
   it("a capture is cpu whatever was asked", () => {
-    expect(parseRenderer("gpu", true, true)).toBe("cpu");
-    expect(parseRenderer("native-gpu", true, true)).toBe("cpu");
-    expect(parseRenderer("cpu", true, true)).toBe("cpu");
+    expect(parseRenderer("gpu", true)).toBe("cpu");
+    expect(parseRenderer("native-gpu", true)).toBe("cpu");
+    expect(parseRenderer("cpu", true)).toBe("cpu");
   });
 });
 
@@ -66,14 +61,11 @@ describe("readRendererPreference", () => {
     }
   });
 
-  it("the server's ?renderer=wasm&capture=... is cpu", () => {
-    go("?renderer=wasm&capture=n1");
-    expect(readRendererPreference()).toBe("cpu");
-  });
-
-  it("a saved legacy wasm and an invalid URL value are read without throwing", () => {
+  it("ignores legacy wasm and invalid values without throwing", () => {
     window.localStorage.setItem("paprika.renderer", "wasm");
     go("?renderer=bogus");
-    expect(readRendererPreference()).toBe("cpu");
+    expect(readRendererPreference()).toBe("dom");
+    go("?renderer=wasm");
+    expect(readRendererPreference()).toBe("dom");
   });
 });

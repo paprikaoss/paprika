@@ -69,6 +69,8 @@ export function Settings(props: SettingsProps) {
           {section === "agents" ? <AgentsSection agents={props.agents} agentsError={props.agentsError} onCreateAgent={props.onCreateAgent} onRevokeAgent={props.onRevokeAgent} mcpUrl={props.mcpUrl} now={now} /> : null}
           {section === "fonts" ? (
             <FontsSection
+              webFonts={props.webFonts}
+              onWebFontsChange={props.onWebFontsChange}
               fonts={props.fonts}
               fontsError={props.fontsError}
               onImportFont={props.onImportFont}
@@ -88,15 +90,19 @@ export function Settings(props: SettingsProps) {
               now={now}
             />
           ) : null}
-          {section === "team" ? <TeamSection team={props.team} onOpenWorkspaces={props.onOpenWorkspaces} /> : null}
-          {section === "community" ? <CommunitySection
+          {section === "team" ? (props.renderTeam ? props.renderTeam() : <TeamSection team={props.team} onOpenWorkspaces={props.onOpenWorkspaces} />) : null}
+          {section === "community" ? (
+            <CommunitySection
               community={props.community}
               onTurnOn={props.onCommunityTurnOn}
               onTurnOff={props.onCommunityTurnOff}
+              onSaveFederationConfig={props.onSaveFederationConfig}
+              onSaveExploreConfig={props.onSaveExploreConfig}
               onBlocklistAdd={props.onBlocklistAdd}
               onBlocklistRemove={props.onBlocklistRemove}
               onExploreUnblock={props.onExploreUnblock}
-            /> : null}
+            />
+          ) : null}
         </div>
       </main>
     </div>

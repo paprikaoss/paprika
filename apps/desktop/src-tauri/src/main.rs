@@ -65,23 +65,15 @@ fn software_rendering() -> bool {
 }
 
 fn start_url(base: Url) -> Url {
-    let mut url = match std::env::var("PAPRIKA_DESKTOP_PATH") {
-        Ok(path) => match base.join(&path) {
-            Ok(joined) if joined.origin() == base.origin() => joined,
-            _ => base,
-        },
-        Err(_) => base,
-    };
-    let has_flag = url.query_pairs().any(|(k, _)| k == "transition");
-    if !has_flag {
-        let mode = if software_rendering() {
-            "simple"
-        } else {
-            "auto"
-        };
-        url.query_pairs_mut().append_pair("transition", mode);
+    #[cfg(debug_assertions)]
+    if let Ok(path) = std::env::var("PAPRIKA_DESKTOP_PATH") {
+        if let Ok(joined) = base.join(&path) {
+            if joined.origin() == base.origin() {
+                return joined;
+            }
+        }
     }
-    url
+    base
 }
 
 fn validate_server_url(raw: &str) -> Result<Url, String> {
@@ -507,18 +499,25 @@ fn dispatch_desktop_action(app: &tauri::AppHandle, action: &str) {
     }
 }
 
-fn desktop_chrome_init_script() -> &'static str {
+fn desktop_chrome_init_script() -> String {
+    let sw = software_rendering();
     #[cfg(target_os = "macos")]
     {
-        r#"window.__PAPRIKA_DESKTOP_CHROME__=Object.freeze({platform:"macos",customTitlebar:true,controls:"native-left",resizeEdges:false});"#
+        format!(
+            r#"window.__PAPRIKA_DESKTOP_CHROME__=Object.freeze({{platform:"macos",customTitlebar:true,controls:"native-left",resizeEdges:false,softwareRendering:{sw}}});"#
+        )
     }
     #[cfg(target_os = "windows")]
     {
-        r#"window.__PAPRIKA_DESKTOP_CHROME__=Object.freeze({platform:"windows",customTitlebar:true,controls:"custom",resizeEdges:true});"#
+        format!(
+            r#"window.__PAPRIKA_DESKTOP_CHROME__=Object.freeze({{platform:"windows",customTitlebar:true,controls:"custom",resizeEdges:true,softwareRendering:{sw}}});"#
+        )
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        r#"window.__PAPRIKA_DESKTOP_CHROME__=Object.freeze({platform:"linux",customTitlebar:true,controls:"custom",resizeEdges:true});"#
+        format!(
+            r#"window.__PAPRIKA_DESKTOP_CHROME__=Object.freeze({{platform:"linux",customTitlebar:true,controls:"custom",resizeEdges:true,softwareRendering:{sw}}});"#
+        )
     }
 }
 
@@ -1017,6 +1016,7 @@ mod tests {
         let script = desktop_chrome_init_script();
         assert!(script.contains("__PAPRIKA_DESKTOP_CHROME__"));
         assert!(script.contains("customTitlebar:true"));
+        assert!(script.contains("softwareRendering:"));
         #[cfg(target_os = "macos")]
         {
             assert!(script.contains(r#"platform:"macos""#));

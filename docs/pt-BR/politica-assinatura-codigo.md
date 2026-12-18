@@ -26,7 +26,7 @@ Este programa não transfere nenhuma informação para outros sistemas em rede, 
 
 O Paprika é uma aplicação local-first que guarda os designs em um banco SQLite local e escuta em loopback (`127.0.0.1`) por padrão, sem contas, analytics nem telemetria. Conexões de rede de saída só acontecem nos casos explícitos documentados em [SECURITY.md](SECURITY.md):
 
-- Download de arquivos de fonte no Google Fonts quando um documento usa uma família além da Inter (desativável com `PAPRIKA_WEB_FONTS=off`).
+- Download de arquivos de fonte no Google Fonts quando um documento usa uma família além da Inter (desativável em **Configurações › Fontes**).
 - Consulta à API pública de releases do GitHub quando o usuário ativa manualmente o aviso de nova versão (desligado por padrão, anônimo e sem dados de workspaces).
 - Sincronização P2P de time ([Sincronização do time](sincronizacao-time.md)), [Federação](federacao.md) e [Explorar](explorar.md), todos estritamente opt-in e inativos enquanto não forem habilitados pelo usuário.
 

@@ -48,7 +48,6 @@ type serveOptions struct {
 	BackupTo    string
 	BackupEvery time.Duration
 	KeyFile     string
-	Federation  string
 }
 
 type mcpOptions struct {
@@ -93,9 +92,8 @@ func newServeCmd(h handlers) *cobra.Command {
 	_ = cmd.Flags().MarkHidden("desktop-stdin")
 	addInsecureFlag(cmd, &o.Insecure)
 	cmd.Flags().BoolVar(&o.Login, "login", os.Getenv("PAPRIKA_LOGIN") == "1", "Experimental: exige o perfil do dono com senha (chaveiro <db>.keys); a API fica travada (423) até destravar ($PAPRIKA_LOGIN=1)")
-	cmd.Flags().StringVar(&o.BackupTo, "backup-to", defaultBackupDir(), "Backup automático para uma pasta ou s3://bucket/pasta; o padrão vem de $PAPRIKA_BACKUP_TO ($PAPRIKA_BACKUP_DIR)")
+	cmd.Flags().StringVar(&o.BackupTo, "backup-to", defaultBackupDir(), "Backup automático para uma pasta ou s3://bucket/pasta; o padrão vem de $PAPRIKA_BACKUP_TO")
 	cmd.Flags().DurationVar(&o.BackupEvery, "backup-every", 24*time.Hour, "Intervalo do backup automático (0 desliga)")
-	cmd.Flags().StringVar(&o.Federation, "federation-listen", os.Getenv("PAPRIKA_FEDERATION_LISTEN"), "Liga o listener de federação ActivityPub neste endereço (ex.: 127.0.0.1:4778), com $PAPRIKA_FEDERATION_URL; só depois de paprika federation consent ($PAPRIKA_FEDERATION_LISTEN)")
 	cmd.Flags().StringVar(&o.KeyFile, "key-file", os.Getenv("PAPRIKA_KEY_FILE"), "Sobe destravado com o arquivo de chave de paprika key-file (0600; só instância configurada, com --login); o navegador ainda pede a senha ($PAPRIKA_KEY_FILE)")
 	return cmd
 }
@@ -123,20 +121,22 @@ func newMCPCmd(h handlers) *cobra.Command {
 }
 
 type serverRun struct {
-	store    *server.Store
-	shot     *server.Chrome
-	teamSvc  *team.Service
-	teamHTTP server.TeamRoutes
-	teamOpts team.Options
-	http     *server.RunningServer
-	host     string
-	port     int
-	web      string
-	token    string
-	login    *server.LoginOptions
-	backup   *backup.Schedule
-	dbPath   string
-	doc      string
+	store       *server.Store
+	shot        *server.Chrome
+	teamSvc     *team.Service
+	teamHTTP    server.TeamRoutes
+	teamOpts    team.Options
+	teamEnabled bool
+	teamLazy    bool
+	http        *server.RunningServer
+	host        string
+	port        int
+	web         string
+	token       string
+	login       *server.LoginOptions
+	backup      *backup.Schedule
+	dbPath      string
+	doc         string
 
 	teamKeys *teamKeys
 	vault    server.Vault
@@ -144,9 +144,16 @@ type serverRun struct {
 	keyMu sync.Mutex
 	dbKey []byte
 
-	federation     *ap.Listener
-	federationStop context.CancelFunc
-	exploreStop    func()
+	fedMu               sync.Mutex
+	federation          *ap.Listener
+	federationURL       string
+	federationListenCfg string
+	federationErr       string
+	federationStop      context.CancelFunc
+
+	exploreMu        sync.Mutex
+	exploreStop      func()
+	exploreBootstrap string
 
 	// fed and explore back the MCP tools for libraries from outside (follow_library, install_library); read under keyMu.
 	fed     *server.Federation
@@ -173,7 +180,7 @@ func (r *serverRun) startUI() error {
 	r.keyMu.Lock()
 	r.http = srv
 	r.keyMu.Unlock()
-	logf(accessLine(r.token, r.host, r.teamHTTP != nil))
+	logf(accessLine(r.token, r.host, r.teamEnabled && !r.teamLazy))
 	if r.login != nil {
 		writeServeInfo(r.dbPath, r.http.Port)
 		line := loginLine(r.login.KeysPath, r.login.VaultKey != nil)
@@ -195,17 +202,11 @@ func (r *serverRun) startUI() error {
 const shutdownGrace = 5 * time.Second
 
 func (r *serverRun) shutdown() {
-	if r.exploreStop != nil {
-		r.exploreStop()
-	}
+	r.stopExplore()
 	if r.federationStop != nil {
 		r.federationStop()
 	}
-	if r.federation != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
-		_ = r.federation.Shutdown(ctx)
-		cancel()
-	}
+	r.stopFederationListener()
 	if r.http != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 		if err := r.http.Shutdown(ctx); err != nil {
@@ -241,13 +242,25 @@ func openRun(db, doc, host, web string, port int) (*serverRun, string, error) {
 
 func newRun(db, doc, host, web string, port int) (*serverRun, string) {
 	dbPath, _ := filepath.Abs(db)
-	shot := &server.Chrome{Fonts: server.NewWebFonts(filepath.Join(filepath.Dir(dbPath), "font-cache")), Shapes: fonts.FromEnv(filepath.Dir(dbPath)), Log: logf}
+	r := &serverRun{host: host, port: port, web: web, dbPath: dbPath, doc: doc}
+	wf := server.NewWebFonts(filepath.Join(filepath.Dir(dbPath), "font-cache"))
+	wf.Enabled = func() bool {
+		s := r.unlockedStore()
+		return s == nil || server.WebFontsEnabled(s.DB())
+	}
+	shapes := fonts.FromEnv(filepath.Dir(dbPath))
+	shapes.IsOffline = func() bool {
+		s := r.unlockedStore()
+		return s != nil && !server.WebFontsEnabled(s.DB())
+	}
+	shot := &server.Chrome{Fonts: wf, Shapes: shapes, Log: logf}
 	if bin, err := render.FindBinary(); err == nil {
 		shot.Render = render.New(bin)
 		shot.Render.Stderr = os.Stderr
 		shot.Render.FontData = shot.FontData
 	}
-	return &serverRun{shot: shot, host: host, port: port, web: web, dbPath: dbPath, doc: doc}, dbPath
+	r.shot = shot
+	return r, dbPath
 }
 
 func refuseEncrypted(dbPath string) error {
@@ -303,10 +316,7 @@ func encryptedMode(dbPath string, login bool) (bool, error) {
 
 func runServe(o serveOptions) error {
 	var stdin io.Reader = os.Stdin
-	token, err := envToken()
-	if err != nil {
-		return err
-	}
+	token := envToken()
 	var (
 		desk  *server.DesktopOptions
 		shell *shellKeychain
@@ -316,6 +326,7 @@ func runServe(o serveOptions) error {
 	}
 	if o.TokenStdin {
 		buffered := bufio.NewReader(os.Stdin)
+		var err error
 		if token, err = readTokenLine(buffered); err != nil {
 			return err
 		}
@@ -348,8 +359,13 @@ func runServe(o serveOptions) error {
 		r.login = &server.LoginOptions{KeysPath: dbPath + ".keys", OnUnlock: func(v server.Vault) { r.unlocked(v, dbPath) }, VaultKey: vaultKey, Desktop: desk}
 	}
 	if o.Team {
-		if err := r.setupTeam(o, dbPath, encrypted); err != nil {
+		if err := r.setupTeam(o, dbPath, encrypted, false); err != nil {
 			return err
+		}
+	} else if _, err := team.FindBinary(); err == nil {
+		lazy := !teamExists(teamDirFor(o, dbPath))
+		if err := r.setupTeam(o, dbPath, encrypted, lazy); err != nil {
+			logf("time: desativado (" + err.Error() + ")")
 		}
 	}
 	if encrypted {
@@ -383,15 +399,11 @@ func runServe(o serveOptions) error {
 	if err := r.startUI(); err != nil {
 		return err
 	}
-	if o.Federation != "" {
-		if err := r.startFederation(o.Federation, encrypted); err != nil {
-			r.shutdown()
-			return err
-		}
-	} else if err := r.startFollowWorker(); err != nil {
+	if err := r.startFollowWorker(); err != nil {
 		r.shutdown()
 		return err
 	}
+	_ = r.reconfigureFederation()
 	r.startExplore()
 	<-ctx.Done()
 	stop()
@@ -401,11 +413,45 @@ func runServe(o serveOptions) error {
 	return nil
 }
 
+func teamExists(dir string) bool {
+	st, err := os.Stat(filepath.Join(dir, "team.json"))
+	return err == nil && !st.IsDir()
+}
+
 func teamDirFor(o serveOptions, dbPath string) string {
 	if o.TeamDir != "" {
 		return o.TeamDir
 	}
 	return strings.TrimSuffix(dbPath, filepath.Ext(dbPath)) + ".team"
+}
+
+func (r *serverRun) wireTeamOnDemand(svc *team.Service, dir string, loginMode bool) {
+	svc.SetOnDemand(func(ctx context.Context) error {
+		r.keyMu.Lock()
+		keys := r.teamKeys
+		v := r.vault
+		r.keyMu.Unlock()
+		if loginMode {
+			if v == nil || keys == nil {
+				return team.ErrNotStarted
+			}
+			if err := keys.beginErr(ctx, svc, v); err != nil {
+				return err
+			}
+			r.keyMu.Lock()
+			r.teamLazy = false
+			r.keyMu.Unlock()
+			return nil
+		}
+		if err := svc.Begin(ctx); err != nil {
+			return err
+		}
+		r.keyMu.Lock()
+		r.teamLazy = false
+		r.keyMu.Unlock()
+		logf(fmt.Sprintf("time: chave %s · dados em %s", svc.Sidecar().ID, dir))
+		return nil
+	})
 }
 
 func resolveTeamName(store *server.Store, cliName string, loginMode bool) string {
@@ -419,11 +465,20 @@ func resolveTeamName(store *server.Store, cliName string, loginMode bool) string
 	return cliName
 }
 
-func (r *serverRun) setupTeam(o serveOptions, dbPath string, encrypted bool) error {
+func (r *serverRun) setupTeam(o serveOptions, dbPath string, encrypted, lazy bool) error {
 	dir := teamDirFor(o, dbPath)
 	topts := team.Options{DataDir: dir, Name: o.TeamName, NoRelay: o.TeamNoRelay, Bind: o.TeamBind, Stderr: os.Stderr}
+	r.teamEnabled = true
+	r.teamLazy = lazy
 	if r.login == nil {
 		topts.Name = resolveTeamName(r.store, o.TeamName, false)
+		r.teamOpts = topts
+		if lazy {
+			svc := team.NewDeferred(r.store, topts, logf)
+			r.wireTeamOnDemand(svc, dir, false)
+			r.teamSvc, r.teamHTTP = svc, svc
+			return nil
+		}
 		svc, err := team.New(context.Background(), r.store, topts, logf)
 		if err != nil {
 			r.store.Close()
@@ -438,13 +493,18 @@ func (r *serverRun) setupTeam(o serveOptions, dbPath string, encrypted bool) err
 	topts.Keys = keys.source()
 	r.teamOpts = topts
 	if !encrypted {
-		r.teamSvc = team.NewDeferred(r.store, topts, logf)
-		r.teamHTTP = r.teamSvc
+		svc := team.NewDeferred(r.store, topts, logf)
+		if lazy {
+			r.wireTeamOnDemand(svc, dir, true)
+		}
+		r.teamSvc = svc
+		r.teamHTTP = svc
 	}
 	r.login.OnUnlock = func(v server.Vault) {
 		r.unlocked(v, dbPath)
 		r.keyMu.Lock()
 		svc := r.teamSvc
+		isLazy := r.teamLazy
 		store := r.store
 		fallback := r.teamOpts.Name
 		r.keyMu.Unlock()
@@ -455,7 +515,9 @@ func (r *serverRun) setupTeam(o serveOptions, dbPath string, encrypted bool) err
 				r.keyMu.Unlock()
 				svc.SetOptionName(name)
 			}
-			keys.begin(svc, v)
+			if !isLazy || teamExists(dir) {
+				keys.begin(svc, v)
+			}
 		}
 	}
 	r.login.OnProfileChange = func(name string) {
@@ -472,7 +534,9 @@ func (r *serverRun) setupTeam(o serveOptions, dbPath string, encrypted bool) err
 			logf("time: não foi possível atualizar o nome no time: " + err.Error())
 		}
 	}
-	logf("time: sobe quando o dono destravar (a chave do membro fica no chaveiro)")
+	if !lazy {
+		logf("time: sobe quando o dono destravar (a chave do membro fica no chaveiro)")
+	}
 	return nil
 }
 
@@ -481,15 +545,18 @@ func (r *serverRun) openEncrypted(o serveOptions, dbPath string, key []byte) (*s
 	if err != nil {
 		return nil, nil, err
 	}
-	if !o.Team {
+	if !r.teamEnabled {
 		return store, nil, nil
 	}
 	r.keyMu.Lock()
 	r.teamOpts.Name = resolveTeamName(store, r.teamOpts.Name, true)
 	opts := r.teamOpts
-	r.teamSvc = team.NewDeferred(store, opts, logf)
-	r.teamHTTP = r.teamSvc
-	svc := r.teamSvc
+	svc := team.NewDeferred(store, opts, logf)
+	if r.teamLazy {
+		r.wireTeamOnDemand(svc, teamDirFor(o, dbPath), true)
+	}
+	r.teamSvc = svc
+	r.teamHTTP = svc
 	r.keyMu.Unlock()
 	return store, svc, nil
 }
@@ -503,6 +570,8 @@ func (r *serverRun) unlocked(v server.Vault, dbPath string) {
 	if r.backup != nil {
 		r.backup.Wake()
 	}
+	_ = r.reconfigureFederation()
+	_ = r.reconfigureExplore()
 }
 
 func (r *serverRun) scheduleBackup(o serveOptions, dbPath string, encrypted bool) error {
@@ -557,7 +626,7 @@ func mcpProxyURL(o mcpOptions) (string, error) {
 func runMCPProxy(url string, stdin io.Reader, stdout io.Writer) error {
 	token := strings.TrimSpace(os.Getenv("PAPRIKA_AGENT_TOKEN"))
 	if token == "" {
-		token, _ = envToken()
+		token = envToken()
 	}
 	if token == "" {
 		return fmt.Errorf("este Paprika tem login: crie um token para o agente (Configurações › Agentes, ou POST /api/auth/agents) e defina PAPRIKA_AGENT_TOKEN; o MCP vai para %s", url)
@@ -576,10 +645,7 @@ func runMCP(o mcpOptions) error {
 	if url != "" {
 		return runMCPProxy(url, os.Stdin, os.Stdout)
 	}
-	token, err := envToken()
-	if err != nil {
-		return err
-	}
+	token := envToken()
 	if !o.NoUI {
 		if err := checkExposure(o.Host, token, o.Insecure); err != nil {
 			return err
@@ -621,16 +687,8 @@ func isLoopback(host string) bool {
 	return host == "127.0.0.1" || host == "localhost" || host == "::1"
 }
 
-func envToken() (string, error) {
-	token := strings.TrimSpace(os.Getenv("PAPRIKA_TOKEN"))
-	legacy := strings.TrimSpace(os.Getenv("PAPRIKA_MCP_TOKEN"))
-	if token != "" && legacy != "" && token != legacy {
-		return "", fmt.Errorf("PAPRIKA_TOKEN e PAPRIKA_MCP_TOKEN têm valores diferentes; defina só PAPRIKA_TOKEN")
-	}
-	if token == "" {
-		token = legacy
-	}
-	return token, nil
+func envToken() string {
+	return strings.TrimSpace(os.Getenv("PAPRIKA_TOKEN"))
 }
 
 func readTokenLine(r *bufio.Reader) (string, error) {

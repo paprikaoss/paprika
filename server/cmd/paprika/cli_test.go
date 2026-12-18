@@ -22,15 +22,7 @@ func fixedEnv(t *testing.T) {
 	t.Helper()
 	t.Setenv("PAPRIKA_DB", "")
 	t.Setenv("PAPRIKA_BACKUP_TO", "")
-	t.Setenv("PAPRIKA_BACKUP_DIR", "")
 	t.Setenv("USER", "tester")
-	t.Setenv("PAPRIKA_FEDERATION_LISTEN", "")
-	t.Setenv("PAPRIKA_FEDERATION", "")
-	t.Setenv("PAPRIKA_FEDERATION_ALLOW_PRIVATE", "")
-	t.Setenv("PAPRIKA_EXPLORE", "")
-	t.Setenv("PAPRIKA_EXPLORE_BOOTSTRAP", "")
-	t.Setenv("PAPRIKA_EXPLORE_BIND", "")
-	t.Setenv("PAPRIKA_EXPLORE_NO_RELAY", "")
 }
 
 func checkGolden(t *testing.T, name, got string) {
@@ -469,7 +461,7 @@ func TestBackupNeedsATarget(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "--to") || rec.command != "" {
 		t.Fatalf("err = %v, rec = %+v", err, rec)
 	}
-	t.Setenv("PAPRIKA_BACKUP_DIR", "/from/env")
+	t.Setenv("PAPRIKA_BACKUP_TO", "/from/env")
 	root = newRootCmd(recordingHandlers(&rec))
 	root.SetArgs([]string{"backup"})
 	if err := root.Execute(); err != nil {

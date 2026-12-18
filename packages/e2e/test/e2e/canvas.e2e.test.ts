@@ -111,7 +111,7 @@ describe("E2E: canvas + agente via MCP", () => {
       name: "create_nodes",
       arguments: {
         parentId: "plano",
-        label: "adicionar nota de rodapé",
+        historyLabel: "adicionar nota de rodapé",
         nodes: [{ type: "text", id: "rodape", text: "Cancele quando quiser.", color: "$muted", fontSize: 13, width: "fill", height: "hug" }],
       },
     });
@@ -131,7 +131,7 @@ describe("E2E: canvas + agente via MCP", () => {
       name: "create_nodes",
       arguments: {
         nodes: [{ type: "rect", id: "act025", x: 20, y: 20, width: 12, height: 12, fill: "#3b82f6" }],
-        label: "retângulo atividade",
+        historyLabel: "retângulo atividade",
       },
     });
     const list = page.getByRole("list", { name: "Atividade", exact: true });
@@ -1939,7 +1939,7 @@ describe("E2E: canvas + agente via MCP", () => {
       name: "create_nodes",
       arguments: {
         parentId,
-        label: "retângulo para redimensionar",
+        historyLabel: "retângulo para redimensionar",
         nodes: [{ type: "rect", id, name: "Resize me", x: 40, y: 40, width: 160, height: 100, fill: "#d9d4cf" }],
       },
     });
@@ -1976,7 +1976,7 @@ describe("E2E: canvas + agente via MCP", () => {
       name: "create_nodes",
       arguments: {
         parentId,
-        label: "frame com espaço",
+        historyLabel: "frame com espaço",
         nodes: [
           {
             type: "frame",
@@ -1998,7 +1998,7 @@ describe("E2E: canvas + agente via MCP", () => {
       name: "create_nodes",
       arguments: {
         parentId: "space-frame",
-        label: "filhos do frame",
+        historyLabel: "filhos do frame",
         nodes: [
           { type: "rect", id: "space-a", width: 80, height: 60, fill: "#d9d4cf" },
           { type: "rect", id: "space-b", width: 80, height: 60, fill: "#c43d27" },
@@ -2078,7 +2078,7 @@ describe("E2E: canvas + agente via MCP", () => {
       name: "create_nodes",
       arguments: {
         parentId,
-        label: "retângulo rotacionado",
+        historyLabel: "retângulo rotacionado",
         nodes: [{ type: "rect", id, name: "Spin", x: 700, y: 40, width: 220, height: 48, rotation: 32, fill: "#d9d4cf" }],
       },
     });

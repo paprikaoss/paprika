@@ -128,8 +128,8 @@ describe("collaboration regions with a document of 5 000 nodes", () => {
   it("the team status and the workspace notice commit only their own region", async () => {
     const view = await openEditor();
     view.rig.push({ type: "team", status: { id: "me", name: "laptop", fingerprint: "A", team: { id: "t", name: "Team", members: [], removed: [], member: true, canRemove: false }, peers: [], docs: [], rejected: 0 } });
-    // The header shows the pill, and the properties panel gets its tabs in the header slot. The team tab is not open, so the team panel is not mounted.
-    for (const id of editorRegionIds) expect(view.log.commits(id), id).toBe(id === "header" || id === "properties" ? 1 : 0);
+    // Only the header shows the team pill; team management moved to Settings so the properties panel never commits.
+    for (const id of editorRegionIds) expect(view.log.commits(id), id).toBe(id === "header" ? 1 : 0);
     expect(view.log.commits("team")).toBe(0);
     view.log.reset();
     view.rig.push({ type: "workspaceOp", op: { at: 1, actor: "agent:claude", op: "open", workspaceId: "other", workspaceName: "Other", detail: {} } });

@@ -17,6 +17,6 @@ Opções:
       --keep-weekly int   Quantas semanas guardar (o backup mais recente de cada semana) (default 4)
       --key string        Arquivo da chave de backup (age); sem ele, <db>.backup-key
       --team-dir string   Pasta do time; sem ela, <db>.team/
-      --to string         Destino: uma pasta ou s3://bucket/pasta (S3 compatível); o padrão vem de $PAPRIKA_BACKUP_TO ($PAPRIKA_BACKUP_DIR)
+      --to string         Destino: uma pasta ou s3://bucket/pasta (S3 compatível); o padrão vem de $PAPRIKA_BACKUP_TO
 
 Use "paprika backup [comando] --help" para saber mais sobre um comando.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { headerTeam, secondsToMs, toInvitePreview, toTeamInvite, toTeamStatus, voiceFingerprint } from "./team";
+import { headerTeam, secondsToMs, toInvitePreview, toTeamInvite, toTeamSharedItems, toTeamStatus, voiceFingerprint } from "./team";
 
 /** A status as `crates/sync/src/node.rs` builds it (the sidecar is not available in this environment: this shape is copied from the code and `docs/en-US/team-sync.md`). */
 const raw = (over: Record<string, unknown> = {}) => ({
@@ -143,5 +143,26 @@ describe("helpers", () => {
     expect(headerTeam(null)).toBeNull();
     expect(headerTeam(toTeamStatus(raw({ team: null }), { docId: "d" }))).toBeNull();
     expect(headerTeam(toTeamStatus(raw(), { docId: "d" }))).toEqual({ name: "North Studio", online: 3 });
+  });
+
+  it("maps workspaces and libraries with shared status, hiding unshared archived entries", () => {
+    const items = toTeamSharedItems(
+      raw({ docs: [{ id: "w1", envelopes: 10 }, { id: "w-arch-shared", envelopes: 3 }, { id: "lib1", envelopes: 4 }] }),
+      [
+        { id: "w1", name: "Checkout", nodes: 42, updatedAt: 1, active: true, cover: null, archived: false, folderId: "", preview: [] },
+        { id: "w-arch", name: "Old", nodes: 5, updatedAt: 1, active: false, cover: null, archived: true, folderId: "", preview: [] },
+        { id: "w-arch-shared", name: "Old Shared", nodes: 8, updatedAt: 1, active: false, cover: null, archived: true, folderId: "", preview: [] },
+      ],
+      [
+        { id: "lib1", name: "Design System", description: "", components: 12, version: 2, publishedAt: 1, unpublishedChanges: false, loadedBy: 1, loaded: false, loadedVersion: 0, updatedAt: 1, active: false, archived: false, cover: null, preview: [] },
+        { id: "lib2", name: "Community Kit", description: "", components: 4, version: 1, publishedAt: 1, unpublishedChanges: false, loadedBy: 0, loaded: false, loadedVersion: 0, updatedAt: 1, active: false, archived: false, cover: null, preview: [], readOnly: true },
+      ],
+    );
+    expect(items).toEqual([
+      { id: "w1", name: "Checkout", kind: "workspace", shared: true, envelopes: 10, nodes: 42 },
+      { id: "w-arch-shared", name: "Old Shared", kind: "workspace", shared: true, envelopes: 3, nodes: 8, archived: true },
+      { id: "lib1", name: "Design System", kind: "library", shared: true, envelopes: 4, components: 12, version: 2 },
+      { id: "lib2", name: "Community Kit", kind: "library", shared: false, envelopes: 0, components: 4, version: 1, readOnly: true },
+    ]);
   });
 });

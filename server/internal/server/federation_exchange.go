@@ -35,8 +35,22 @@ type Federation struct {
 	Log    func(string)
 	Now    func() time.Time
 
+	apMu        sync.RWMutex
 	failedKeyMu sync.Mutex
 	failedKeys  map[string]time.Time
+}
+
+func (f *Federation) apHandler() *ap.Handler {
+	f.apMu.RLock()
+	h := f.AP
+	f.apMu.RUnlock()
+	return h
+}
+
+func (f *Federation) SetAP(h *ap.Handler) {
+	f.apMu.Lock()
+	f.AP = h
+	f.apMu.Unlock()
 }
 
 const (
@@ -78,14 +92,15 @@ func (f *Federation) db() (*sql.DB, error) { return f.Source.db() }
 // client returns the HTTP client, signing its GETs as the instance actor when there is a public address.
 func (f *Federation) client(db *sql.DB) (*ap.Client, error) {
 	c := *f.Client
-	if f.AP == nil {
+	h := f.apHandler()
+	if h == nil {
 		return &c, nil
 	}
 	key, err := actorKey(db, "instance")
 	if err != nil {
 		return nil, err
 	}
-	c.Signer = &httpsig.Signer{KeyID: f.AP.InstanceURL() + "#main-key", Key: key}
+	c.Signer = &httpsig.Signer{KeyID: h.InstanceURL() + "#main-key", Key: key}
 	return &c, nil
 }
 
@@ -358,10 +373,11 @@ func (f *Federation) Receive(ctx context.Context, a ap.Activity) error {
 }
 
 func (f *Federation) handleOf(actorURL string) string {
-	if f.AP == nil {
+	h := f.apHandler()
+	if h == nil {
 		return ""
 	}
-	return f.AP.HandleOf(actorURL)
+	return h.HandleOf(actorURL)
 }
 
 func (f *Federation) receiveFollow(ctx context.Context, db *sql.DB, a ap.Activity) error {
@@ -391,7 +407,11 @@ func (f *Federation) receiveFollow(ctx context.Context, db *sql.DB, a ap.Activit
 		return err
 	}
 	follow := map[string]any{"id": a.ID, "type": "Follow", "actor": a.Actor, "object": a.ObjectID()}
-	return f.enqueue(ctx, db, lib.ID, ra.Inbox, ap.Accept(f.AP.ActorURL(handle), follow))
+	h := f.apHandler()
+	if h == nil {
+		return nil
+	}
+	return f.enqueue(ctx, db, lib.ID, ra.Inbox, ap.Accept(h.ActorURL(handle), follow))
 }
 
 func (f *Federation) enqueue(ctx context.Context, db *sql.DB, actor, inbox string, body map[string]any) error {
@@ -517,7 +537,8 @@ func libraryProfile(db *sql.DB, id string) (string, error) {
 // with the LibraryVersion for Paprika, with the Note for the others), an Update when its name or description
 // changed, and a Delete when it was withdrawn.
 func (f *Federation) announce(ctx context.Context, db *sql.DB) error {
-	if f.AP == nil {
+	h := f.apHandler()
+	if h == nil {
 		return nil
 	}
 	type pending struct {
@@ -550,7 +571,7 @@ func (f *Federation) announce(ctx context.Context, db *sql.DB) error {
 		if err != nil {
 			return err
 		}
-		actor := f.AP.ActorURL(p.handle)
+		actor := h.ActorURL(p.handle)
 		if p.withdrawn {
 			for _, fl := range fls {
 				if err := f.enqueue(ctx, db, p.id, fl.inbox, ap.Delete(actor)); err != nil {
@@ -577,7 +598,7 @@ func (f *Federation) announce(ctx context.Context, db *sql.DB) error {
 			continue
 		}
 		if profile != p.profile {
-			doc := f.AP.ActorDocument(lib)
+			doc := h.ActorDocument(lib)
 			for _, fl := range fls {
 				if err := f.enqueue(ctx, db, p.id, fl.inbox, ap.Update(doc, profile)); err != nil {
 					return err
@@ -594,7 +615,7 @@ func (f *Federation) announce(ctx context.Context, db *sql.DB) error {
 				continue
 			}
 			for _, fl := range fls {
-				if err := f.enqueue(ctx, db, p.id, fl.inbox, f.AP.VersionActivity(lib, v, !fl.paprika)); err != nil {
+				if err := f.enqueue(ctx, db, p.id, fl.inbox, h.VersionActivity(lib, v, !fl.paprika)); err != nil {
 					return err
 				}
 			}
@@ -635,10 +656,11 @@ func (f *Federation) sendFollows(ctx context.Context, db *sql.DB) error {
 	}(); err != nil {
 		return err
 	}
+	h := f.apHandler()
 	for _, r := range todo {
 		if r.state == followUndo {
-			if f.AP != nil && r.followID != "" {
-				undo := ap.Undo(f.AP.InstanceURL(), ap.Follow(r.followID, f.AP.InstanceURL(), r.actor))
+			if h != nil && r.followID != "" {
+				undo := ap.Undo(h.InstanceURL(), ap.Follow(r.followID, h.InstanceURL(), r.actor))
 				if err := f.enqueue(ctx, db, "instance", r.inbox, undo); err != nil {
 					return err
 				}
@@ -648,14 +670,14 @@ func (f *Federation) sendFollows(ctx context.Context, db *sql.DB) error {
 			}
 			continue
 		}
-		if f.AP == nil {
+		if h == nil {
 			if _, err := db.ExecContext(ctx, `UPDATE federation_following SET state = ? WHERE actor = ?`, followPolling, r.actor); err != nil {
 				return err
 			}
 			continue
 		}
-		id := f.AP.InstanceURL() + "#follows/" + randomID()
-		if err := f.enqueue(ctx, db, "instance", r.inbox, ap.Follow(id, f.AP.InstanceURL(), r.actor)); err != nil {
+		id := h.InstanceURL() + "#follows/" + randomID()
+		if err := f.enqueue(ctx, db, "instance", r.inbox, ap.Follow(id, h.InstanceURL(), r.actor)); err != nil {
 			return err
 		}
 		if _, err := db.ExecContext(ctx, `UPDATE federation_following SET state = ?, follow_id = ? WHERE actor = ?`, followPending, id, r.actor); err != nil {
@@ -673,7 +695,8 @@ func backoff(attempts int) time.Duration {
 // deliver posts the deliveries that are due, signed by their actor's key, and plans the next attempt of those that
 // fail. A permanent refusal (a 4xx other than 408 and 429), or the tenth failure, drops the delivery.
 func (f *Federation) deliver(ctx context.Context, db *sql.DB) error {
-	if f.AP == nil {
+	h := f.apHandler()
+	if h == nil {
 		return nil
 	}
 	type row struct {
@@ -701,13 +724,13 @@ func (f *Federation) deliver(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	for _, r := range due {
-		keyID := f.AP.InstanceURL() + "#main-key"
+		keyID := h.InstanceURL() + "#main-key"
 		if r.actor != "instance" {
 			if r.handle == "" {
 				_, _ = db.ExecContext(ctx, `DELETE FROM federation_deliveries WHERE id = ?`, r.id)
 				continue
 			}
-			keyID = f.AP.ActorURL(r.handle) + "#main-key"
+			keyID = h.ActorURL(r.handle) + "#main-key"
 		}
 		key, err := actorKey(db, r.actor)
 		if err != nil {

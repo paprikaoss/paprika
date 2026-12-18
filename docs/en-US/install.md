@@ -98,7 +98,7 @@ Once turned on:
 - **Skip this version** hides the notice until the next release.
 - Paprika never downloads or installs updates on its own.
 
-To control this for every browser, set `PAPRIKA_UPDATE_CHECK=on` or `off` on the server. That locks the checkbox in the app. Development builds (`dev`) have no version to compare, so they never check.
+Development builds (`dev`) have no version to compare, so they never check.
 
 ## Good to know
 

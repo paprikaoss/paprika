@@ -217,7 +217,7 @@ func TestProposeTokensDoesNotWrite(t *testing.T) {
 	if body.Str("format") != "css" || len(body.Arr("proposals")) != 2 {
 		t.Fatalf("result %s", out)
 	}
-	applied, isErr := callText(t, m, "apply_ops", obj("ops", body.Arr("proposals"), "label", "from css"))
+	applied, isErr := callText(t, m, "apply_ops", obj("ops", body.Arr("proposals"), "historyLabel", "from css"))
 	if isErr {
 		t.Fatal(applied)
 	}

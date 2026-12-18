@@ -50,7 +50,6 @@ const release020 = `{"tag_name":"v0.2.0","html_url":"https://github.com/paprikao
 func newChecker(t *testing.T, current, url string) *UpdateChecker {
 	t.Helper()
 	s, _ := openTemp(t)
-	t.Setenv("PAPRIKA_UPDATE_CHECK", "")
 	u := NewUpdateChecker(s.DB(), current)
 	u.API = url
 	return u
@@ -191,17 +190,6 @@ func TestUpdateCheckLocks(t *testing.T) {
 	if dev.Locked() != "dev" || dev.Enabled() || !errors.Is(dev.SetEnabled(true), ErrUpdateDev) {
 		t.Fatal("a dev build cannot turn the check on")
 	}
-	s, _ := openTemp(t)
-	t.Setenv("PAPRIKA_UPDATE_CHECK", "on")
-	on := NewUpdateChecker(s.DB(), "0.1.0")
-	if on.Locked() != "env" || !on.Enabled() || !errors.Is(on.SetEnabled(false), ErrUpdateLocked) {
-		t.Fatal("PAPRIKA_UPDATE_CHECK=on forces the check on")
-	}
-	t.Setenv("PAPRIKA_UPDATE_CHECK", "off")
-	off := NewUpdateChecker(s.DB(), "0.1.0")
-	if off.Enabled() || off.Locked() != "env" {
-		t.Fatal("PAPRIKA_UPDATE_CHECK=off forces the check off")
-	}
 }
 
 func TestUpdateInstallKind(t *testing.T) {
@@ -225,7 +213,6 @@ func TestUpdateChannelAndDesktopRollbackHTTP(t *testing.T) {
 	})
 	s, dbPath := openTemp(t)
 	t.Setenv("PAPRIKA_INSTALL", "desktop")
-	t.Setenv("PAPRIKA_UPDATE_CHECK", "")
 	u := NewUpdateChecker(s.DB(), "1.4.0")
 	u.API = srv.URL
 	u.DataDir = filepath.Dir(dbPath)
@@ -271,7 +258,6 @@ func TestUpdateChannelAndDesktopRollbackHTTP(t *testing.T) {
 func TestUpdateCheckHTTP(t *testing.T) {
 	srv, _ := releaseServer(t, release020, 200)
 	s, _ := openTemp(t)
-	t.Setenv("PAPRIKA_UPDATE_CHECK", "")
 	u := NewUpdateChecker(s.DB(), "0.1.0")
 	u.API = srv.URL
 	h, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0, Updates: u})

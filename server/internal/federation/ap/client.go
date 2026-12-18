@@ -35,7 +35,7 @@ type Client struct {
 }
 
 // NewHTTPClient builds the http.Client for Client. allow lists ranges that are reachable even though they are not
-// public (PAPRIKA_FEDERATION_ALLOW_PRIVATE, for a lab); roots replaces the system CAs when not nil.
+// public (for tests or a local lab); roots replaces the system CAs when not nil.
 func NewHTTPClient(allow []netip.Prefix, roots *x509.CertPool) *http.Client {
 	dialer := &net.Dialer{
 		Timeout: 10 * time.Second,

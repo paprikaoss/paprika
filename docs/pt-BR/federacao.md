@@ -45,7 +45,6 @@ Os pacotes são assinados com a sua chave de publicador. Com login ativado, ela 
    - Pela linha de comando: rode `paprika federation consent`, leia o texto e digite `entendo os riscos`.
    - Só uma pessoa pode ligar a federação. Pedidos com cabeçalho `Authorization` (um agente ou um script com o token de acesso) são recusados. Com login ativado, só vale uma sessão autenticada no navegador, e no modo time só um admin pode ligar.
    - O banco registra quem aceitou, quando e qual versão do texto foi aceita. Se uma versão futura do Paprika expuser algo novo, essa versão sobe e o listener fica desligado até você aceitar de novo.
-   - Defina `PAPRIKA_FEDERATION=off` para travar a federação desligada em uma instância.
 
 2. Publique uma biblioteca fora:
 
@@ -55,15 +54,9 @@ Os pacotes são assinados com a sua chave de publicador. Com login ativado, ela 
 
    A biblioteca precisa ser local e já estar publicada (`publish_library`). O handle aceita de 1 a 30 letras minúsculas, dígitos ou `_`, então `marca` vira `@marca@seu.dominio`.
 
-3. Suba o listener de federação:
+3. Configure o endereço público HTTPS em **Configurações › Comunidade**:
 
-   ```bash
-   PAPRIKA_FEDERATION_URL=https://fed.exemplo.org paprika serve --federation-listen 127.0.0.1:4778
-   ```
-
-   Você também pode definir o endereço de escuta com `PAPRIKA_FEDERATION_LISTEN`. O `serve` se recusa a subir o listener sem a URL pública ou em um endereço fora do loopback. Sem um aceite em vigor, ele sobe mesmo assim e responde `503` para tudo, então ligar a federação no app passa a valer sem reiniciar.
-
-   No Docker, o bind do próprio contêiner é interno (`PAPRIKA_BIND_INTERNAL=1`), e a porta só é alcançada pelo proxy descrito em [Expor](#expor).
+   Informe a URL pública `https://` (e, se quiser, ajuste o endereço de escuta do listener ActivityPub; padrão `127.0.0.1:4778`, ou `0.0.0.0:4778` no Docker). Salvar ou limpar o endereço sobe ou derruba o listener na hora, sem reiniciar o servidor. Fora do Docker, o listener aceita apenas loopback para exigir proxy reverso com TLS na frente.
 
 4. Coloque TLS na frente do listener (veja [Expor](#expor)). A URL pública precisa usar `https://`, a não ser `localhost` e `*.test`, para testes.
 
@@ -90,6 +83,7 @@ A interface do app usa estas rotas locais:
 - `GET /api/community`
 - `POST /api/community/{explore|federation}/consent` com `{version, understood: true}`
 - `POST /api/community/{explore|federation}/off`
+- `PATCH /api/community/federation/config` com `{publicUrl, listenAddr}`
 - `POST /api/federation/{follow|unfollow|poll|publish|withdraw|block|unblock}`
 
 ## Ser seguido
@@ -119,7 +113,7 @@ Rode `paprika federation unfollow @marca@fed.exemplo.org` para deixar de seguir.
 
 O modo como novas versões chegam depende de a sua instância ter ou não um endereço público:
 
-- Com endereço público (`serve --federation-listen` e `PAPRIKA_FEDERATION_URL`), o `serve` envia um `Follow` assinado pelo ator da instância e as versões novas chegam pela inbox. O Paprika também lê o outbox uma vez por dia, caso alguma entrega se perca.
+- Com endereço público configurado em **Configurações › Comunidade**, o `serve` envia um `Follow` assinado pelo ator da instância e as versões novas chegam pela inbox. O Paprika também lê o outbox uma vez por dia, caso alguma entrega se perca.
 - Sem endereço público, nada é enviado. Enquanto o `serve` roda, ele lê o outbox de cada biblioteca seguida a cada 30 minutos. Rode `paprika federation poll` para ler todos agora.
 
 ### Verificação de assinatura
@@ -150,11 +144,10 @@ O serviço opcional `federation-proxy` (Caddy, com certificado automático da Le
 
 ```bash
 PAPRIKA_FEDERATION_DOMAIN=fed.exemplo.org \
-PAPRIKA_FEDERATION_URL=https://fed.exemplo.org \
-PAPRIKA_FEDERATION_LISTEN=0.0.0.0:4778 \
 docker compose --profile federation up -d
-docker compose exec paprika /app/paprika federation consent
 ```
+
+Em seguida, abra **Configurações › Comunidade**, ligue a Federação e salve `https://fed.exemplo.org` como endereço público HTTPS. O listener sobe a quente em `0.0.0.0:4778` dentro da rede Docker.
 
 O domínio precisa apontar para o host, com as portas 80 e 443 abertas. A porta 4778 nunca é publicada no host.
 
@@ -162,7 +155,7 @@ O domínio precisa apontar para o host, com as portas 80 e 443 abertas. A porta 
 
 Se usar seu próprio proxy, encaminhe `https://fed.exemplo.org/*` para `http://127.0.0.1:4778`. Mantenha o cabeçalho `Host`, para o WebFinger responder por `acct:<handle>@fed.exemplo.org`.
 
-Um túnel (Cloudflare Tunnel, Tailscale Funnel e afins) funciona do mesmo jeito. Use o endereço do túnel como URL pública (`PAPRIKA_FEDERATION_URL`).
+Um túnel (Cloudflare Tunnel, Tailscale Funnel e afins) funciona do mesmo jeito. Informe o endereço do túnel como endereço público HTTPS em **Configurações › Comunidade**.
 
 ### Limites e cache do listener
 
@@ -173,7 +166,3 @@ O listener aplica limites e cabeçalhos próprios:
 - `nosniff` e `default-src 'none'` em toda resposta.
 
 As respostas podem ficar em cache por 5 minutos, e os pacotes por uma hora.
-
-### Faixas privadas para lab local
-
-`PAPRIKA_FEDERATION_ALLOW_PRIVATE` recebe uma lista de faixas CIDR separadas por vírgula (por exemplo, `172.16.0.0/12`) e deixa a instância buscar nessas faixas privadas. Existe para um lab local ([`server/internal/federation/lab`](../../server/internal/federation/lab)); fora disso, deixe sem valor.

@@ -31,13 +31,12 @@ import { previewFor } from "./workspace-preview";
 import { showOpenFailure } from "./open-failure";
 import { OverviewNotice } from "./overview-notice";
 import { openWithTransition } from "./open-transition";
-import { hasHardwareGraphics, type OpenTransitionMode, readOpenTransitionFlag, resolveOpenTransitionMode } from "./open-transition-mode";
+import { type OpenTransitionMode, readOpenTransitionMode } from "./open-transition-mode";
 
 const librariesView = { kind: "libraries" } as const;
 
 function openTransitionMode(): OpenTransitionMode {
-  const flag = readOpenTransitionFlag();
-  return resolveOpenTransitionMode(flag, flag === "auto" && hasHardwareGraphics());
+  return readOpenTransitionMode();
 }
 
 /** Resolves `true` once the live store shows workspace `id`, `false` after `ms` or when the server refuses the `view`. */
@@ -300,7 +299,11 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
       ) : null,
     [federationInfo, publishable, communityActions, onTurnOnFederation, owner?.profile?.name, exploreInfo, exploreCards, exploreQuery.isError, exploreQuery.error, exploreSearch, onTurnOnExplore, t, exploreAnnounced, onAnnounce],
   );
-  const onOpenSettings = useCallback(() => void navigate({ to: "/settings" }), [navigate]);
+  const canOpenSettings = Boolean(owner) || auth.data?.login === false;
+  const onOpenSettings = useCallback(
+    () => void navigate({ to: "/settings", search: owner ? {} : { section: "team" } }),
+    [navigate, owner],
+  );
   const onOpenAgentTokens = useCallback(() => void navigate({ to: "/settings", search: { section: "agents" } }), [navigate]);
   const profile = useMemo(
     () => (owner?.profile ? { name: owner.profile.name, detail: t("app.overview.owner"), initials: initialsOf(owner.profile.name) } : undefined),
@@ -355,7 +358,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
           onOpenSuggestion={onOpenSuggestion}
           onOpenConnectAgent={onOpenConnectAgent}
           profile={profile}
-          onOpenSettings={owner ? onOpenSettings : undefined}
+          onOpenSettings={canOpenSettings ? onOpenSettings : undefined}
           community={community}
           onOpenCommunity={setConsenting}
           renderCommunity={renderCommunity}

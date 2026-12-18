@@ -1563,7 +1563,7 @@ describe("API: MCP", () => {
       html: '<div style="display:flex; gap:8px; padding:12px; background:#fbf8f4; width:200px"><div style="width:40px; height:40px; background:#c43d27; border-radius:8px"></div><div style="flex:1; height:40px; border:2px solid #1d1a1f"></div></div>',
       x: 0,
       y: 100,
-      label: "colar HTML",
+      historyLabel: "colar HTML",
     });
     expect(textOf(html)).toMatch(/"created": \[/);
     const htmlOut = jsonOf(html);
@@ -2412,7 +2412,7 @@ describe("API: MCP", () => {
     expect((await nodeOf("fit-bar")).x).toBe(112);
     expect((await nodeOf("fit-disc")).width).toBe(52);
 
-    const r = (await c.callTool({ name: "fit_to_reference", arguments: { rootId: "fitf", ids: ["fit-disc", "fit-bar"], reference, label: "fit the drawing" } })) as ToolResult & { structuredContent?: any };
+    const r = (await c.callTool({ name: "fit_to_reference", arguments: { rootId: "fitf", ids: ["fit-disc", "fit-bar"], reference, historyLabel: "fit the drawing" } })) as ToolResult & { structuredContent?: any };
     expect(r.isError, textOf(r)).toBeFalsy();
     const sc = r.structuredContent!;
     assertOutput("fit_to_reference", sc);
@@ -2482,7 +2482,7 @@ describe("API: MCP", () => {
         expect(node).toMatchObject({ type: "image", width: 4, height: 3 });
         expect(node.src).toBe(`data:image/${want.format};base64,${readFileSync(join(allowed, file)).toString("base64")}`);
       }
-      const shrunk = await call(c, "import_image", { src: "pixel.png", width: 2, fit: "contain", x: 5, y: 6, label: "logo" });
+      const shrunk = await call(c, "import_image", { src: "pixel.png", width: 2, fit: "contain", x: 5, y: 6, historyLabel: "logo" });
       expect(shrunk.isError, textOf(shrunk)).toBeFalsy();
       const [small] = JSON.parse(textOf(await call(c, "get_nodes", { ids: jsonOf(shrunk).ids }))).nodes;
       expect(small).toMatchObject({ width: 2, height: 1.5, fit: "contain", x: 5, y: 6 });
@@ -2560,7 +2560,7 @@ describe("API: MCP", () => {
   it("modos de tema: set_tokens com mode, frame com mode, export com variáveis CSS", async () => {
     const c = client;
     expect((await call(c, "set_tokens", { tokens: { tela: "#ffffff", tinta: "#1e2336", corpo: 16 } })).isError).toBeFalsy();
-    expect((await call(c, "set_tokens", { mode: "escuro", tokens: { tela: "#14161f", tinta: "#f2f2f2" }, label: "modo escuro" })).isError).toBeFalsy();
+    expect((await call(c, "set_tokens", { mode: "escuro", tokens: { tela: "#14161f", tinta: "#f2f2f2" }, historyLabel: "modo escuro" })).isError).toBeFalsy();
     const bad = await call(c, "set_tokens", { mode: "sem espaço", tokens: { tela: "#000" } });
     expect(bad.isError).toBe(true);
     expect(textOf(bad)).toContain("mode name must be");
@@ -2617,7 +2617,7 @@ describe("API: MCP", () => {
     });
     expect(json.isError, textOf(json)).toBeFalsy();
     expect(jsonOf(json).proposals[0].tokens).toEqual({ "color.bg": "#000000", size: 16 });
-    const applied = await call(c, "apply_ops", { ops: out.proposals, label: "tokens from css" });
+    const applied = await call(c, "apply_ops", { ops: out.proposals, historyLabel: "tokens from css" });
     expect(applied.isError, textOf(applied)).toBeFalsy();
     const outline = textOf(await call(c, "get_document_outline", {}));
     expect(outline).toContain("$color-bg=#ffffff");

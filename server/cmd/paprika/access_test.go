@@ -43,23 +43,15 @@ func TestCheckExposure(t *testing.T) {
 }
 
 func TestEnvToken(t *testing.T) {
-	for _, c := range []struct{ token, legacy, want string }{
-		{"", "", ""},
-		{"a", "", "a"},
-		{"", "b", "b"},
-		{"a", "a", "a"},
-		{" a ", "", "a"},
+	for _, c := range []struct{ token, want string }{
+		{"", ""},
+		{"a", "a"},
+		{" a ", "a"},
 	} {
 		t.Setenv("PAPRIKA_TOKEN", c.token)
-		t.Setenv("PAPRIKA_MCP_TOKEN", c.legacy)
-		if got, err := envToken(); err != nil || got != c.want {
-			t.Errorf("%+v: %q %v", c, got, err)
+		if got := envToken(); got != c.want {
+			t.Errorf("%+v: %q", c, got)
 		}
-	}
-	t.Setenv("PAPRIKA_TOKEN", "a")
-	t.Setenv("PAPRIKA_MCP_TOKEN", "b")
-	if _, err := envToken(); err == nil {
-		t.Error("two different tokens were accepted")
 	}
 }
 
@@ -88,7 +80,7 @@ func TestServeTakesTheTokenFromStdin(t *testing.T) {
 	}
 	db := filepath.Join(t.TempDir(), "p.db")
 	cmd := exec.Command(os.Args[0], "-test.run=^TestServeTakesTheTokenFromStdin$")
-	cmd.Env = append(os.Environ(), "PAPRIKA_HELPER_TOKEN_STDIN=1", "PAPRIKA_HELPER_DB="+db, "PAPRIKA_TOKEN=", "PAPRIKA_MCP_TOKEN=")
+	cmd.Env = append(os.Environ(), "PAPRIKA_HELPER_TOKEN_STDIN=1", "PAPRIKA_HELPER_DB="+db, "PAPRIKA_TOKEN=")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -153,7 +145,6 @@ func TestServeTakesTheTokenFromStdin(t *testing.T) {
 
 func TestServeRefusesAnExposedBindWithoutToken(t *testing.T) {
 	t.Setenv("PAPRIKA_TOKEN", "")
-	t.Setenv("PAPRIKA_MCP_TOKEN", "")
 	t.Setenv("PAPRIKA_BIND_INTERNAL", "")
 	var stderr strings.Builder
 	code := execute([]string{"serve", "--host", "0.0.0.0", "--port", "0", "--db", filepath.Join(t.TempDir(), "p.db")}, io.Discard, &stderr)

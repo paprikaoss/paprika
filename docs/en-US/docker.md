@@ -77,9 +77,9 @@ PAPRIKA_TEAM_NAME=Ana docker compose -f compose.yaml -f compose.team.yaml up -d 
 
 ### Federation (opt-in)
 
-`compose.yaml` passes `PAPRIKA_FEDERATION_LISTEN`, `PAPRIKA_FEDERATION_URL`, and `PAPRIKA_FEDERATION` to the server. It also defines an optional `federation-proxy` service (Caddy, `caddy:2.11.9-alpine` pinned by digest, running non-root) that runs only with `--profile federation` and puts TLS in front of the federation listener (TCP 4778 inside the Docker network, never published on the host; team sync's UDP 4778 is a separate socket). Set `PAPRIKA_FEDERATION_DOMAIN` (empty refuses to start) and set `PAPRIKA_TOKEN` or `PAPRIKA_LOGIN=1` before enabling `--profile federation`. Nothing federates until you run `docker compose exec paprika /app/paprika federation consent`. See [federation](federation.md) for steps and risks.
+`compose.yaml` defines an optional `federation-proxy` service (Caddy, `caddy:2.11.9-alpine` pinned by digest, running non-root) that runs only with `--profile federation` and puts TLS in front of the federation listener (TCP 4778 inside the Docker network, never published on the host; team sync's UDP 4778 is a separate socket). Set `PAPRIKA_FEDERATION_DOMAIN` (empty refuses to start) and set `PAPRIKA_TOKEN` or `PAPRIKA_LOGIN=1` before enabling `--profile federation`. Nothing federates until you turn Federation on and save your public HTTPS address in **Settings › Community** (in Docker the listener defaults to `0.0.0.0:4778` and starts live without restarting the container). See [federation](federation.md) for steps and risks.
 
-`compose.yaml` also passes `PAPRIKA_EXPLORE` and `PAPRIKA_EXPLORE_BOOTSTRAP` (Explore stays off until `paprika explore consent`) and includes an optional `explore-node` service enabled only with `--profile explore-node`. That service runs a standing Explore node (`paprika-sync --explore --node`) from the same image, with UDP 4779 published, its own volume, no database, and no API. Build the image first (`docker compose build`). See [explore](explore.md#running-a-standing-node).
+`compose.yaml` also includes an optional `explore-node` service enabled only with `--profile explore-node`. Explore is configured 100% in **Settings › Community** (no environment variables). That service runs a standing Explore node (`paprika-sync --explore --node`) from the same image, with UDP 4779 published, its own volume, no database, and no API. Build the image first (`docker compose build`). See [explore](explore.md#running-a-standing-node).
 
 ### Data, port, exposure
 
@@ -97,9 +97,8 @@ Inside the container, the server binds `0.0.0.0` so Docker port forwarding works
 | `PAPRIKA_WEB_ROOT` | `/app/web` | Directory serving the web app. |
 | `PAPRIKA_SYNC` | `/app/paprika-sync` | Path to the team sync sidecar (found next to the binary). |
 | `PAPRIKA_RENDER` | `/app/paprika-render` | Path to the render sidecar (found next to the binary). |
-| `PAPRIKA_TOKEN` | empty | Requires a token on `/api`, `/ws`, `/mcp`, and the web app. Agents send `Authorization: Bearer <token>`; browsers open `http://localhost:4777/?token=<token>` once ([mcp](mcp.md#connecting-an-agent)). `compose.yaml` passes this through, along with the legacy `PAPRIKA_MCP_TOKEN`. |
+| `PAPRIKA_TOKEN` | empty | Requires a token on `/api`, `/ws`, `/mcp`, and the web app. Agents send `Authorization: Bearer <token>`; browsers open `http://localhost:4777/?token=<token>` once ([mcp](mcp.md#connecting-an-agent)). `compose.yaml` passes this through. |
 | `PAPRIKA_IMPORT_DIRS` | `/import` | Directories MCP tools may read local files from (defaults to the read-only `/import` directory, never `/data`). |
-| `PAPRIKA_UPDATE_CHECK` | unset | Set to `on` or `off` to toggle the new version notice for every browser and lock the choice in the app ([update](install.md#update)). |
 | `PAPRIKA_INSTALL` | `docker` | Set by the image so the update notice shows Docker steps. |
 
 ## Import, export and stdio
@@ -223,7 +222,7 @@ Text in a family other than Inter uses that family's font file ([ADR 0016](adr/0
 
 Generic names map to Noto fonts: `serif` uses Noto Serif and `monospace` uses Noto Sans Mono.
 
-For offline rendering, put TTF or OTF files in `/data/fonts/local` or in the folders listed in `PAPRIKA_FONT_DIRS`. Files are matched by the family name inside the font. Set `PAPRIKA_WEB_FONTS=off` to stop downloads.
+For offline rendering, put TTF or OTF files in `/data/fonts/local` or in the folders listed in `PAPRIKA_FONT_DIRS`. Files are matched by the family name inside the font. Turn off Google Fonts downloads in **Settings › Fonts**.
 
 `warnings` reports any family that could not be loaded (with the reason and target folder) and characters no font covers (drawn as empty boxes). Rich runs and links are not drawn yet; box sizes (`hug` and wrapped text) use real metrics from the loaded font (PAP-A-133) and fall back to the shared estimate only when a font cannot be loaded.
 

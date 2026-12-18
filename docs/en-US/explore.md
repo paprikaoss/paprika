@@ -46,7 +46,6 @@ In **Settings › Community**, you can view and unblock your own blocks, remove 
 1. Accept the risks by running `paprika explore consent`. It shows the disclosure text and asks you to type `entendo os riscos`.
    - The database records who accepted, when, and which version of the text (`explore.consent`). This stays separate from federation consent, so accepting one never turns the other on.
    - If a later version exposes something new, the text version increases and Explore stays off until you accept again.
-   - Setting `PAPRIKA_EXPLORE=off` locks Explore off for an instance.
 2. Run `paprika serve`. It joins the topic within seconds and logs `explorar: no tópico como <node id>`. Running `paprika explore off` makes it leave at the next check (every 10 seconds).
 3. Announce a local, published library (`publish_library`):
 
@@ -130,14 +129,7 @@ Results carry `untrusted: true`, and the MCP guide tells agents that external te
 
 A node only hears what its neighbors pass on, so it must reach at least one node already on the topic. The built-in list will hold the project's bootstrap node once it runs; today the built-in list is empty.
 
-`PAPRIKA_EXPLORE_BOOTSTRAP` replaces the built-in list with one or more node ids (or addresses as JSON), separated by spaces. Include the word `default` among them to keep the built-in nodes as well.
-
-| Variable | Meaning |
-| --- | --- |
-| `PAPRIKA_EXPLORE` | `off` locks Explore off |
-| `PAPRIKA_EXPLORE_BOOTSTRAP` | Nodes to join through, separated by spaces, in place of the built-in list (`default` keeps it) |
-| `PAPRIKA_EXPLORE_BIND` | Local UDP address of the sidecar (default: any) |
-| `PAPRIKA_EXPLORE_NO_RELAY` | `1` turns off Iroh's relays (direct connections only; the IP is always seen) |
+To override or add custom bootstrap nodes, open **Settings › Community** and enter one or more node IDs (or addresses as JSON), separated by spaces. Include the word `default` among them to keep the built-in nodes as well. Saving restarts the Explore sidecar live without stopping the server.
 
 ## Running a standing node
 
@@ -147,7 +139,7 @@ A standing node holds and passes on entries for everyone, so newcomers have a no
 paprika-sync --explore --node --data /var/lib/paprika-explore --bind 0.0.0.0:4779
 ```
 
-On startup, it prints its address once as `{"t":"ready","mode":"explore-node","id":…,"addr":…}`, which others pass in `PAPRIKA_EXPLORE_BOOTSTRAP`. It keeps its key and entries in `--data` and stops on SIGINT or SIGTERM. It has no database, canvas, or API; its only port is Iroh's UDP port.
+On startup, it prints its address once as `{"t":"ready","mode":"explore-node","id":…,"addr":…}`, which others can paste into **Settings › Community › Explore (Advanced)**. It keeps its key and entries in `--data` and stops on SIGINT or SIGTERM. It has no database, canvas, or API; its only port is Iroh's UDP port.
 
 In Docker, run `docker compose build && docker compose --profile explore-node up -d explore-node` (UDP 4779 published), then run `docker compose logs explore-node` to read its address.
 
@@ -162,7 +154,8 @@ In Docker, run `docker compose build && docker compose --profile explore-node up
 | `POST /api/explore/{publish,withdraw}` | Announces or withdraws a library |
 | `POST /api/explore/{block,unblock}` | Adds or removes a local block |
 | `POST /api/explore/blocklists/{subscribe,unsubscribe}` | Subscribes to or unsubscribes from a signed block list |
-| `GET /api/community` | Returns announced libraries, blocks, subscribed block lists, and how many entries were heard |
+| `PATCH /api/community/explore/config` | Saves custom bootstrap nodes and hot-restarts the Explore sidecar |
+| `GET /api/community` | Returns announced libraries, blocks, subscribed block lists, bootstrap config, and how many entries were heard |
 
 Searching and installing require Explore to be on (`409` otherwise). Announcing libraries and managing blocks or block lists are user settings (`403` for access tokens and non-admins). These endpoints, library installation, the MCP tools, and the app views correspond to PAP-A-173 to PAP-A-175.
 

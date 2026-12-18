@@ -34,7 +34,7 @@ func (s *served) stop() {
 func serveHelper(t *testing.T, db string, env ...string) *served {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestEncryptedServeHelper$")
-	cmd.Env = append(os.Environ(), "PAPRIKA_HELPER_ENCRYPTED=1", "PAPRIKA_LOGIN=1", "PAPRIKA_HELPER_DB="+db, "PAPRIKA_TOKEN=", "PAPRIKA_MCP_TOKEN=", "PAPRIKA_KEY_FILE=")
+	cmd.Env = append(os.Environ(), "PAPRIKA_HELPER_ENCRYPTED=1", "PAPRIKA_LOGIN=1", "PAPRIKA_HELPER_DB="+db, "PAPRIKA_TOKEN=", "PAPRIKA_KEY_FILE=")
 	cmd.Env = append(cmd.Env, env...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

@@ -44,11 +44,43 @@ export type AboutDialogProps = {
   onOpenSuggestion?: () => void;
 };
 
+export type DesktopUpdaterMode = "signed" | "manual";
+
+export type DesktopUpdaterPhase =
+  | "idle"
+  | "backing-up"
+  | "checking"
+  | "downloading"
+  | "verifying"
+  | "installing"
+  | "restarting"
+  | "backup-ready"
+  | "rollout-deferred"
+  | "up-to-date"
+  | "error";
+
+export type DesktopUpdaterState = {
+  mode: DesktopUpdaterMode;
+  unavailableReason?: string | null;
+  phase: DesktopUpdaterPhase;
+  percent: number;
+  downloaded?: number;
+  total?: number | null;
+  error?: string | null;
+  errorStage?: "backup" | "update";
+};
+
 export type UpdateDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   info: VersionInfo;
   onSkip: (version: string) => void;
-  /** Optional desktop pre-update action (creates a versioned backup before opening the signed release/updater). */
+  /** Controlled desktop updater state when wired to the Tauri updater bridge. */
+  desktopUpdater?: DesktopUpdaterState;
+  /** Starts the desktop update flow (versioned backup + signed OTA install when supported). */
+  onDesktopUpdate?: (targetVersion: string) => Promise<unknown>;
+  /** Resets transient desktop updater error/completion state when the dialog closes. */
+  onDesktopReset?: () => void;
+  /** Optional legacy pre-update backup callback when no controlled desktopUpdater state is supplied. */
   onPrepareDesktopUpdate?: (targetVersion: string) => Promise<unknown>;
 };

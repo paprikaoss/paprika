@@ -13,4 +13,7 @@ commands.allow = [
   "desktop_gpu_add_font",
   "desktop_gpu_timings",
   "desktop_gpu_reset",
+  "desktop_updater_capabilities",
+  "desktop_updater_check",
+  "desktop_updater_install",
 ]

@@ -206,10 +206,25 @@ jobs:
         working-directory: apps/desktop/src-tauri
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          PAPRIKA_UPDATER_PUBKEY: ${{ vars.PAPRIKA_UPDATER_PUBKEY }}
           npm_config_ignore_scripts: "true"
         run: |
+          cfg="$(jq -nc --arg v "$VERSION" --arg pk "${PAPRIKA_UPDATER_PUBKEY:-}" --argjson sign "$([ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] && echo true || echo false)" '
+            {version: $v}
+            + (if $sign then {bundle: {createUpdaterArtifacts: true}} else {} end)
+            + (if ($pk | length) > 0 then {plugins: {updater: {pubkey: $pk}}} else {} end)
+          ')"
           npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --bundles deb,appimage \
-            --config "$(jq -nc --arg v "$VERSION" '{version: $v}')" -- --locked
+            --config "$cfg" -- --locked
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            for deb in target/release/bundle/deb/*.deb; do
+              if [ -f "$deb" ] && [ ! -f "${deb}.sig" ]; then
+                npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" signer sign "$deb"
+              fi
+            done
+          fi
 
       # Install, start under Xvfb, a fresh install waits for the first setup (login is on in the app) with the release version,
       # and killing the shell leaves no server behind (paprika serve --exit-on-stdin-close).
@@ -243,9 +258,13 @@ jobs:
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
         run: |
+          shopt -s nullglob
           out="$RUNNER_TEMP/paprika-desktop-$VERSION"
           mkdir -p "$out"
           cp apps/desktop/src-tauri/target/release/bundle/deb/*.deb apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage "$out/"
+          for sig in apps/desktop/src-tauri/target/release/bundle/deb/*.deb.sig apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage.sig; do
+            cp "$sig" "$out/"
+          done
           (cd "$out" && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
           {
             echo "### Paprika desktop $VERSION (Linux)"
@@ -326,9 +345,15 @@ jobs:
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
           TRIPLE: aarch64-apple-darwin
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          PAPRIKA_UPDATER_PUBKEY: ${{ vars.PAPRIKA_UPDATER_PUBKEY }}
           npm_config_ignore_scripts: "true"
         run: |
-          cfg="$(jq -nc --arg v "$VERSION" '{version: $v, mainBinaryName: "paprika-desktop", bundle: {macOS: {signingIdentity: "-"}}}')"
+          cfg="$(jq -nc --arg v "$VERSION" --arg pk "${PAPRIKA_UPDATER_PUBKEY:-}" --argjson sign "$([ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] && echo true || echo false)" '
+            {version: $v, mainBinaryName: "paprika-desktop", bundle: ({macOS: {signingIdentity: "-"}} + (if $sign then {createUpdaterArtifacts: true} else {} end))}
+            + (if ($pk | length) > 0 then {plugins: {updater: {pubkey: $pk}}} else {} end)
+          ')"
           ok=0
           for attempt in 1 2 3 4; do
             if npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --target "$TRIPLE" --bundles app,dmg --config "$cfg" -- --locked; then
@@ -382,9 +407,16 @@ jobs:
           VERSION: ${{ needs.resolve.outputs.version }}
           TRIPLE: aarch64-apple-darwin
         run: |
+          shopt -s nullglob
           out="$RUNNER_TEMP/paprika-desktop-$VERSION-macos-aarch64"
           mkdir -p "$out"
           cp apps/desktop/src-tauri/target/"$TRIPLE"/release/bundle/dmg/*.dmg "$out/"
+          for tar in apps/desktop/src-tauri/target/"$TRIPLE"/release/bundle/macos/*.app.tar.gz; do
+            cp "$tar" "$out/Paprika_${VERSION}_aarch64.app.tar.gz"
+            if [ -f "${tar}.sig" ]; then
+              cp "${tar}.sig" "$out/Paprika_${VERSION}_aarch64.app.tar.gz.sig"
+            fi
+          done
           (cd "$out" && shasum -a 256 -- * > SHA256SUMS && cat SHA256SUMS)
           echo "dir=$out" >> "$GITHUB_OUTPUT"
 
@@ -407,12 +439,18 @@ jobs:
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
           TRIPLE: x86_64-apple-darwin
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          PAPRIKA_UPDATER_PUBKEY: ${{ vars.PAPRIKA_UPDATER_PUBKEY }}
           npm_config_ignore_scripts: "true"
         run: |
           for vol in /Volumes/*Paprika* /Volumes/dmg.*; do
             [ -e "$vol" ] && hdiutil detach -force "$vol" || true
           done
-          cfg="$(jq -nc --arg v "$VERSION" '{version: $v, mainBinaryName: "paprika-desktop", bundle: {macOS: {signingIdentity: "-"}}}')"
+          cfg="$(jq -nc --arg v "$VERSION" --arg pk "${PAPRIKA_UPDATER_PUBKEY:-}" --argjson sign "$([ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] && echo true || echo false)" '
+            {version: $v, mainBinaryName: "paprika-desktop", bundle: ({macOS: {signingIdentity: "-"}} + (if $sign then {createUpdaterArtifacts: true} else {} end))}
+            + (if ($pk | length) > 0 then {plugins: {updater: {pubkey: $pk}}} else {} end)
+          ')"
           ok=0
           for attempt in 1 2 3 4; do
             if npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --target "$TRIPLE" --bundles app,dmg --config "$cfg" -- --locked; then
@@ -465,9 +503,16 @@ jobs:
           VERSION: ${{ needs.resolve.outputs.version }}
           TRIPLE: x86_64-apple-darwin
         run: |
+          shopt -s nullglob
           out="$RUNNER_TEMP/paprika-desktop-$VERSION-macos-x64"
           mkdir -p "$out"
           cp apps/desktop/src-tauri/target/"$TRIPLE"/release/bundle/dmg/*.dmg "$out/"
+          for tar in apps/desktop/src-tauri/target/"$TRIPLE"/release/bundle/macos/*.app.tar.gz; do
+            cp "$tar" "$out/Paprika_${VERSION}_x64.app.tar.gz"
+            if [ -f "${tar}.sig" ]; then
+              cp "${tar}.sig" "$out/Paprika_${VERSION}_x64.app.tar.gz.sig"
+            fi
+          done
           (cd "$out" && shasum -a 256 -- * > SHA256SUMS && cat SHA256SUMS)
           echo "dir=$out" >> "$GITHUB_OUTPUT"
 
@@ -529,10 +574,18 @@ jobs:
         working-directory: apps/desktop/src-tauri
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          PAPRIKA_UPDATER_PUBKEY: ${{ vars.PAPRIKA_UPDATER_PUBKEY }}
           npm_config_ignore_scripts: "true"
         run: |
+          cfg="$(jq -nc --arg v "$VERSION" --arg pk "${PAPRIKA_UPDATER_PUBKEY:-}" --argjson sign "$([ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] && echo true || echo false)" '
+            {version: $v, mainBinaryName: "paprika-desktop"}
+            + (if $sign then {bundle: {createUpdaterArtifacts: true}} else {} end)
+            + (if ($pk | length) > 0 then {plugins: {updater: {pubkey: $pk}}} else {} end)
+          ')"
           npx --yes "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --target x86_64-pc-windows-msvc --bundles nsis \
-            --config "$(jq -nc --arg v "$VERSION" '{version: $v, mainBinaryName: "paprika-desktop"}')" -- --locked
+            --config "$cfg" -- --locked
 
       # Install for the current user (silent), start it, a fresh install waits for the first setup with the release
       # version, and killing the shell leaves no server behind.
@@ -565,9 +618,13 @@ jobs:
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
         run: |
+          shopt -s nullglob
           out="$RUNNER_TEMP/paprika-desktop-$VERSION-windows-x64"
           mkdir -p "$out"
           cp apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe "$out/"
+          for sig in apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe.sig; do
+            cp "$sig" "$out/"
+          done
           (cd "$out" && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
           echo "dir=$out" >> "$GITHUB_OUTPUT"
 
@@ -598,6 +655,19 @@ jobs:
           pattern: paprika-desktop-${{ needs.resolve.outputs.version }}-*
           path: dist-all
           merge-multiple: true
+
+      - name: Generate signed updater manifest (latest.json)
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          node apps/desktop/scripts/make-updater-manifest.mjs \
+            --dir dist-all \
+            --version "$VERSION" \
+            --tag "$TAG" \
+            --repo "$REPO" \
+            --out dist-all/latest.json
 
       - name: Generate SPDX SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4

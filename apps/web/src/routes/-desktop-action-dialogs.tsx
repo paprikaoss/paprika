@@ -6,6 +6,7 @@ import { toVersionInfo } from "@/adapters/version";
 import { ConnectAgentDialog } from "@/components/frontends/connect-agent";
 import { SuggestionDialog, type SuggestionEnvironment } from "@/components/frontends/suggestion";
 import { AboutDialog, UpdateDialog } from "@/components/frontends/update-notice";
+import { useDesktopUpdater } from "@/data/desktop-updater";
 import { authStateQuery, mcpEndpoint, useBackupActions } from "@/data/queries/auth";
 import { useVersion, useVersionActions } from "@/data/queries/version";
 import { paprikaRepository } from "@/lib/issue-url";
@@ -95,12 +96,7 @@ function DesktopActionDialogsHost({
     writePersisted("update.skipped", version);
     window.dispatchEvent(new CustomEvent("paprika:update-skipped", { detail: { version } }));
   }, []);
-  const onPrepareDesktopUpdate = useCallback(
-    async (targetVersion: string) => {
-      await backupActions.createPreUpdate(targetVersion, versionInfo?.version);
-    },
-    [backupActions, versionInfo?.version],
-  );
+  const { desktopUpdater, onDesktopUpdate, onDesktopReset } = useDesktopUpdater(versionInfo, backupActions);
   const onOpenAgentTokens = useCallback(() => void navigate({ to: "/settings", search: { section: "agents" } }), [navigate]);
 
   const suggestionEnvironment = useMemo<SuggestionEnvironment>(() => {
@@ -134,7 +130,9 @@ function DesktopActionDialogsHost({
           onOpenChange={onUpdateChange}
           info={versionInfo}
           onSkip={onSkip}
-          onPrepareDesktopUpdate={versionInfo.install === "desktop" ? onPrepareDesktopUpdate : undefined}
+          desktopUpdater={versionInfo.install === "desktop" ? desktopUpdater : undefined}
+          onDesktopUpdate={versionInfo.install === "desktop" ? onDesktopUpdate : undefined}
+          onDesktopReset={versionInfo.install === "desktop" ? onDesktopReset : undefined}
         />
       ) : null}
       <SuggestionDialog open={dialog === "suggest"} onOpenChange={onSuggestionChange} repository={paprikaRepository} environment={suggestionEnvironment} />

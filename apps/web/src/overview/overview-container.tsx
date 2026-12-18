@@ -16,6 +16,7 @@ import { useLiveClient, type LiveClient } from "@/data/live";
 import { useLibraries, useLibraryActions } from "@/data/queries/libraries";
 import { openWorkspace, useWorkspaceActions, useWorkspaces, useWorkspacesFollow, type PreviewShape } from "@/data/queries/workspaces";
 import { useVersion, useVersionActions } from "@/data/queries/version";
+import { useDesktopUpdater } from "@/data/desktop-updater";
 import { mcpEndpoint, useAuthState, useBackupActions } from "@/data/queries/auth";
 import { paprikaRepository } from "@/lib/issue-url";
 import { usePersistedState } from "@/lib/use-persisted-state";
@@ -194,12 +195,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
   const onConnectAgentChange = useCallback((open: boolean) => {
     if (!open) setVersionDialog((current) => (current === "connectAgent" ? null : current));
   }, []);
-  const onPrepareDesktopUpdate = useCallback(
-    async (targetVersion: string) => {
-      await backupActions.createPreUpdate(targetVersion, versionInfo?.version);
-    },
-    [backupActions, versionInfo?.version],
-  );
+  const { desktopUpdater, onDesktopUpdate, onDesktopReset } = useDesktopUpdater(versionInfo, backupActions);
   useEffect(() => {
     const onSkipped = (event: Event) => {
       const version = (event as CustomEvent<{ version?: string }>).detail?.version;
@@ -354,7 +350,9 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
           onOpenChange={onUpdateChange}
           info={versionInfo}
           onSkip={setSkipped}
-          onPrepareDesktopUpdate={versionInfo.install === "desktop" ? onPrepareDesktopUpdate : undefined}
+          desktopUpdater={versionInfo.install === "desktop" ? desktopUpdater : undefined}
+          onDesktopUpdate={versionInfo.install === "desktop" ? onDesktopUpdate : undefined}
+          onDesktopReset={versionInfo.install === "desktop" ? onDesktopReset : undefined}
         />
       ) : null}
       <SuggestionDialog open={versionDialog === "suggest"} onOpenChange={onSuggestionChange} repository={paprikaRepository} environment={suggestionEnvironment} />

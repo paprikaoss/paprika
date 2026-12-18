@@ -2566,6 +2566,28 @@ func (s *Store) CreateWorkspace(name, actor string) (WorkspaceInfo, error) {
 	return s.CreateWorkspaceWithPage(name, "", actor)
 }
 
+func (s *Store) CreateWorkspaceInFolder(name, folderID, actor string) (WorkspaceInfo, error) {
+	folderID = strings.TrimSpace(folderID)
+	if folderID != "" {
+		var n int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM folders WHERE id = ?`, folderID).Scan(&n); err != nil {
+			return WorkspaceInfo{}, err
+		}
+		if n == 0 {
+			return WorkspaceInfo{}, ErrNoFolder
+		}
+	}
+	info, err := s.CreateWorkspaceWithPage(name, "", actor)
+	if err != nil || folderID == "" {
+		return info, err
+	}
+	if _, err := s.db.Exec(`UPDATE documents SET folder_id = ? WHERE id = ?`, folderID, info.ID); err != nil {
+		return WorkspaceInfo{}, err
+	}
+	s.logWorkspaceOp(actor, "move", info.ID, info.Name, map[string]any{"folderId": folderID})
+	return s.workspaceInfo(info.ID)
+}
+
 func (s *Store) CreateWorkspaceWithPage(name, page, actor string) (WorkspaceInfo, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {

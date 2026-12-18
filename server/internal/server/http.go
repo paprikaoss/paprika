@@ -232,7 +232,10 @@ var apiOpsBody = z.Object(
 	z.Field{Name: "actor", Schema: z.Optional(z.String().Max(100))},
 )
 
-var workspaceBody = z.Object(z.Field{Name: "name", Schema: z.Optional(z.String().Max(120))})
+var workspaceBody = z.Object(
+	z.Field{Name: "name", Schema: z.Optional(z.String().Max(120))},
+	z.Field{Name: "folderId", Schema: z.Optional(z.Nullable(z.String().Max(64)))},
+)
 var folderBody = z.Object(z.Field{Name: "name", Schema: z.String().Min(1).Max(120)})
 var moveFolderBody = z.Object(z.Field{Name: "folderId", Schema: z.Nullable(z.String().Max(64))})
 
@@ -789,7 +792,17 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 			if !ok {
 				return
 			}
-			info, err := store.CreateWorkspace(parsed.Str("name"), "user")
+			folderID := ""
+			if v, has := parsed.Get("folderId"); has && v != nil {
+				if s, ok := v.(string); ok {
+					folderID = s
+				}
+			}
+			info, err := store.CreateWorkspaceInFolder(parsed.Str("name"), folderID, "user")
+			if errors.Is(err, ErrNoFolder) {
+				send(c.Writer, 404, errBody(`folder "`+strings.TrimSpace(folderID)+`" does not exist`), "")
+				return
+			}
 			if err != nil {
 				send(c.Writer, 500, errBody(err.Error()), "")
 				return

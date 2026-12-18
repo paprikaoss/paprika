@@ -1,11 +1,12 @@
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { Archive, Clock, Star } from "lucide-react";
+import { Archive, Check, ChevronDown, Clock, FolderInput, Star } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { EmptyIllustration } from "@/components/ui/empty-illustration";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { errorMessageOr } from "@/lib/use-async-action";
 import { NoticeCard } from "@/components/ui/notice-card";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
@@ -19,6 +20,7 @@ import { LibraryItem } from "./library-item";
 import { Sidebar } from "./sidebar";
 import { initialOverviewState, OverviewRegion } from "./store";
 import type { ActionResult, LibraryEntry, OverviewFilter, OverviewProps, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
+import { useWorkspaceDrag } from "./use-workspace-drag";
 import { WorkspaceItem } from "./workspace-item";
 
 export function Overview(props: OverviewProps) {
@@ -32,6 +34,8 @@ export function Overview(props: OverviewProps) {
 type FailureKind = "create" | "createLibrary" | "rename" | "delete" | "archive" | "restore" | "favorite" | "cover" | "move" | "project";
 type PendingFocus = { removedId: string; targetId: string | null };
 type DeletingEntry = DeleteDialogProps["workspace"];
+type MoveUndoEntry = { id: string; name: string; projectId: string | null };
+type MoveNotice = { entries: readonly MoveUndoEntry[]; toProjectId: string | null };
 
 const staleFocusMs = 1000;
 const noProjects: readonly ProjectEntry[] = [];
@@ -94,6 +98,9 @@ function OverviewView({
   const [projectFilter, setProjectFilter] = useState<OverviewFilter>("all");
   const [query, setQuery] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [moveNotice, setMoveNotice] = useState<MoveNotice | null>(null);
+  const lastSelectedId = useRef<string | null>(null);
   const requestedView = controlledView ?? innerView;
   const view = requestedView.kind === "libraries" && libraries === undefined ? workspacesView : requestedView;
   const libraryView = view.kind === "libraries";
@@ -123,13 +130,22 @@ function OverviewView({
   useEffect(() => () => clearTimeout(staleFocus.current), []);
   const headingId = useId();
 
+  const clearSelection = useCallback(() => {
+    setSelectedIds((current) => (current.size === 0 ? current : new Set()));
+    lastSelectedId.current = null;
+  }, []);
+
   const changeView = (next: OverviewView) => {
-    if (!sameView(view, next)) setProjectFilter("all");
+    if (!sameView(view, next)) {
+      setProjectFilter("all");
+      clearSelection();
+    }
     if (controlledView === undefined) setInnerView(next);
     if (!sameView(view, next)) onViewChange?.(next);
   };
 
   const changeFilter = (next: OverviewFilter) => {
+    clearSelection();
     if (projectView) {
       setProjectFilter(next);
       return;
@@ -161,8 +177,8 @@ function OverviewView({
   const libraryCount = useMemo(() => (libraries === undefined ? undefined : libraries.filter((library) => library.archived !== true).length), [libraries]);
   // The cards are memoized: what they receive must keep its identity while their own data does not change, so the owner's
   // callbacks are read through a ref and the handlers below depend only on `run`.
-  const owner = useRef({ onRename, onArchive, onRestore, onToggleFavorite, onChangeCover, onMoveToProject });
-  owner.current = { onRename, onArchive, onRestore, onToggleFavorite, onChangeCover, onMoveToProject };
+  const owner = useRef({ onRename, onArchive, onRestore, onToggleFavorite, onChangeCover, onMoveToProject, workspaces });
+  owner.current = { onRename, onArchive, onRestore, onToggleFavorite, onChangeCover, onMoveToProject, workspaces };
   const visibleRef = useRef<readonly { id: string }[]>(visible);
   const renameCard = useCallback((id: string, name: string) => void run("rename", () => owner.current.onRename(id, name)), [run]);
   const archiveCard = useCallback((id: string) => void run("archive", () => owner.current.onArchive(id)), [run]);
@@ -176,7 +192,74 @@ function OverviewView({
   const favoriteHandler = onToggleFavorite ? toggleFavoriteCard : undefined;
   const dropCover = useCallback((id: string, file: File) => void run("cover", () => owner.current.onChangeCover(id, file)), [run]);
   const removeCover = useCallback((id: string) => void run("cover", () => owner.current.onChangeCover(id, null)), [run]);
-  const moveCard = useCallback((id: string, projectId: string | null) => void run("move", () => owner.current.onMoveToProject(id, projectId)), [run]);
+
+  const moveWorkspaces = useCallback(
+    async (ids: readonly string[], targetProjectId: string | null, recordUndo = true) => {
+      const byId = new Map(owner.current.workspaces.map((w) => [w.id, w]));
+      const entries: MoveUndoEntry[] = [];
+      for (const id of ids) {
+        const ws = byId.get(id);
+        if (!ws) continue;
+        const prev = ws.projectId ?? null;
+        if (prev === targetProjectId) continue;
+        entries.push({ id: ws.id, name: ws.name, projectId: prev });
+      }
+      if (entries.length === 0) return;
+      const ok = await run("move", async () => {
+        for (const entry of entries) {
+          await owner.current.onMoveToProject(entry.id, targetProjectId);
+        }
+      });
+      if (!ok) return;
+      clearSelection();
+      if (recordUndo) setMoveNotice({ entries, toProjectId: targetProjectId });
+    },
+    [clearSelection, run],
+  );
+
+  const moveCard = useCallback((id: string, projectId: string | null) => void moveWorkspaces([id], projectId, true), [moveWorkspaces]);
+
+  const undoMove = useCallback(async () => {
+    if (!moveNotice) return;
+    const batch = moveNotice;
+    setMoveNotice(null);
+    await run("move", async () => {
+      for (const entry of batch.entries) {
+        await owner.current.onMoveToProject(entry.id, entry.projectId);
+      }
+    });
+  }, [moveNotice, run]);
+
+  const toggleSelectCard = useCallback((id: string, shiftKey: boolean) => {
+    const anchor = lastSelectedId.current;
+    lastSelectedId.current = id;
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (shiftKey && anchor) {
+        const list = visibleRef.current;
+        const from = list.findIndex((item) => item.id === anchor);
+        const to = list.findIndex((item) => item.id === id);
+        if (from >= 0 && to >= 0) {
+          const [start, end] = from < to ? [from, to] : [to, from];
+          for (let i = start; i <= end; i += 1) next.add(list[i]!.id);
+          return next;
+        }
+      }
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const canSelectOrDrag = !libraryView && !communityView && projects.length > 0;
+  const selectHandler = canSelectOrDrag ? toggleSelectCard : undefined;
+  const { draggingIds, onPointerDown: onDragPointerDown, onClickCapture: onDragClickCapture } = useWorkspaceDrag({
+    root,
+    selectedIds,
+    canDrag: canSelectOrDrag,
+    dragLabel: (n) => t("frontends.overview.selection.dragCount", { count: n }),
+    onDropMove: (ids, targetProjectId) => void moveWorkspaces(ids, targetProjectId, true),
+  });
   const archivedLibraries = useMemo(
     () => (archivedView && libraries ? libraries.filter((library) => library.archived === true && matchesLibrary(library, query)) : noLibraries),
     [archivedView, libraries, query],
@@ -190,6 +273,19 @@ function OverviewView({
   const deleting = found ?? (deletingEntry.current?.id === deletingId ? deletingEntry.current : undefined);
 
   useHotkey("Mod+K", () => searchRef.current?.focus(), { target: root });
+  useHotkey("Escape", clearSelection, { target: root, enabled: selectedIds.size > 0 && !creating && deletingId === null });
+
+  useEffect(() => {
+    if (selectedIds.size === 0) return;
+    const present = new Set(visible.map((w) => w.id));
+    let changed = false;
+    const pruned = new Set<string>();
+    for (const id of selectedIds) {
+      if (present.has(id)) pruned.add(id);
+      else changed = true;
+    }
+    if (changed) setSelectedIds(pruned);
+  }, [visible, selectedIds]);
 
   useLayoutEffect(() => {
     if (creating || !returnToCreate.current) return;
@@ -323,11 +419,30 @@ function OverviewView({
       {newLabel}
     </Button>
   ) : null;
-  const submitCreate = (name: string) =>
-    libraryView && onCreateLibrary ? run("createLibrary", () => onCreateLibrary(name)) : run("create", () => onCreate(name));
+  const submitCreate = (name: string, projectId?: string | null) =>
+    libraryView && onCreateLibrary ? run("createLibrary", () => onCreateLibrary(name)) : run("create", () => (projectId ? onCreate(name, projectId) : onCreate(name)));
+
+  const moveNoticeText = useMemo(() => {
+    if (!moveNotice) return null;
+    const targetName = moveNotice.toProjectId ? (projects.find((p) => p.id === moveNotice.toProjectId)?.name ?? moveNotice.toProjectId) : null;
+    if (moveNotice.entries.length === 1) {
+      const only = moveNotice.entries[0]!;
+      return targetName
+        ? t("frontends.overview.moveNotice.movedOne", { name: only.name, project: targetName })
+        : t("frontends.overview.moveNotice.movedOneRoot", { name: only.name });
+    }
+    return targetName
+      ? t("frontends.overview.moveNotice.movedMany", { count: moveNotice.entries.length, project: targetName })
+      : t("frontends.overview.moveNotice.movedManyRoot", { count: moveNotice.entries.length });
+  }, [moveNotice, projects, t]);
 
   return (
-    <div ref={root} className={cn("flex h-full min-h-0 bg-bg text-fg", className)}>
+    <div
+      ref={root}
+      onPointerDown={onDragPointerDown}
+      onClickCapture={onDragClickCapture}
+      className={cn("flex h-full min-h-0 bg-bg text-fg", className)}
+    >
       <Sidebar
         view={view}
         workspaces={workspaces}
@@ -401,8 +516,10 @@ function OverviewView({
               {creating ? (
                 <CreateForm
                   kind={libraryView ? "library" : "workspace"}
-                  onSubmit={async (name) => {
-                    const ok = await submitCreate(name);
+                  projects={libraryView ? undefined : projects}
+                  defaultProjectId={project?.id ?? null}
+                  onSubmit={async (name, projectId) => {
+                    const ok = await submitCreate(name, projectId);
                     if (ok) closeCreate();
                     return ok;
                   }}
@@ -430,6 +547,59 @@ function OverviewView({
           />
         ) : null}
         {failure ? <NoticeCard variant="band" status="danger" role="alert" title={failure} /> : null}
+        {moveNotice && moveNoticeText ? (
+          <NoticeCard
+            variant="band"
+            status="neutral"
+            role="status"
+            leading={<FolderInput aria-hidden="true" className="size-4 shrink-0 text-muted" />}
+            title={moveNoticeText}
+            closeLabel={t("frontends.overview.moveNotice.dismiss")}
+            onClose={() => setMoveNotice(null)}
+            actions={
+              <Button size="sm" variant="secondary" onClick={() => void undoMove()}>
+                {t("frontends.overview.moveNotice.undo")}
+              </Button>
+            }
+          />
+        ) : null}
+        {selectedIds.size > 0 && canSelectOrDrag ? (
+          <NoticeCard
+            variant="band"
+            status="info"
+            role="region"
+            aria-label={t("frontends.overview.selection.count", { count: selectedIds.size })}
+            leading={<Check aria-hidden="true" className="size-4 shrink-0" />}
+            title={t("frontends.overview.selection.count", { count: selectedIds.size })}
+            actions={
+              <>
+                <Menu pendingAnnouncement={t("common.working")}>
+                  <MenuTrigger
+                    render={
+                      <Button size="sm" variant="secondary">
+                        {t("frontends.overview.selection.moveToProject")}
+                        <ChevronDown aria-hidden="true" className="size-3.5" />
+                      </Button>
+                    }
+                  />
+                  <MenuContent align="end" className="w-56">
+                    <MenuItem onSelect={() => void moveWorkspaces([...selectedIds], null, true)}>
+                      {t("frontends.overview.card.noProject")}
+                    </MenuItem>
+                    {projects.map((entry) => (
+                      <MenuItem key={entry.id} onSelect={() => void moveWorkspaces([...selectedIds], entry.id, true)}>
+                        {entry.name}
+                      </MenuItem>
+                    ))}
+                  </MenuContent>
+                </Menu>
+                <Button size="sm" variant="ghost" onClick={clearSelection}>
+                  {t("frontends.overview.selection.clear")}
+                </Button>
+              </>
+            }
+          />
+        ) : null}
         {loading ? (
           <div role="status" aria-label={t("frontends.overview.states.loadingList")} className={gridClasses}>
             {[0, 1, 2].map((index) => (
@@ -462,9 +632,13 @@ function OverviewView({
                   projects={projects}
                   preview={renderPreview?.(workspace)}
                   showOpenedAt={recentView}
+                  selected={selectedIds.has(workspace.id)}
+                  selectionActive={selectedIds.size > 0}
+                  dragging={draggingIds.has(workspace.id)}
                   now={nowProp}
                   buttons={buttons}
                   onOpen={onOpen}
+                  onToggleSelect={selectHandler}
                   onRename={renameCard}
                   onRequestDelete={requestDelete}
                   onArchive={archiveCard}

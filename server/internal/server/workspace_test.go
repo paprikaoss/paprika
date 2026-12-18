@@ -837,3 +837,52 @@ func TestHTTPAndMCPWorkspaceFavorite(t *testing.T) {
 		t.Fatalf("MCP unfavorite failed: %v %s", r, text)
 	}
 }
+
+func TestHTTPCreateWorkspaceInFolder(t *testing.T) {
+	s, _ := openTemp(t)
+	folder, err := s.CreateFolder("Studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	// Unknown folder must 404 without creating an orphan workspace.
+	before, _ := s.ListWorkspaces()
+	resp, err := http.Post(srv.URL+"/api/workspaces", "application/json", strings.NewReader(`{"name":"Orphan","folderId":"nope"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Fatalf("unknown folder status = %d", resp.StatusCode)
+	}
+	afterBad, _ := s.ListWorkspaces()
+	if len(afterBad) != len(before) {
+		t.Fatalf("failed create left an orphan workspace: %d -> %d", len(before), len(afterBad))
+	}
+
+	// Valid folder creates directly inside that folder.
+	resp, err = http.Post(srv.URL+"/api/workspaces", "application/json", strings.NewReader(`{"name":"Inside","folderId":"`+folder.ID+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 201 {
+		t.Fatalf("create in folder status = %d", resp.StatusCode)
+	}
+	ws, _ := s.ListWorkspaces()
+	var found *WorkspaceInfo
+	for i := range ws {
+		if ws[i].Name == "Inside" {
+			found = &ws[i]
+			break
+		}
+	}
+	if found == nil || found.FolderID != folder.ID {
+		t.Fatalf("expected Inside in folder %s, got %+v", folder.ID, found)
+	}
+}

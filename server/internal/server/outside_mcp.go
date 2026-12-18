@@ -20,8 +20,7 @@ import (
 // a feature off these tools say so and how a person turns it on. Everything that came from outside is marked
 // untrusted: true.
 
-// Outside reaches the parts of paprika serve that talk to other servers. A nil function means that part does not run
-// on this instance (locked off with PAPRIKA_FEDERATION=off or PAPRIKA_EXPLORE=off, or not started).
+// Outside reaches the parts of paprika serve that talk to other servers.
 type Outside struct {
 	// Follow follows a library on another server by handle (@name@host) or actor URL.
 	Follow func(ctx context.Context, acct string) (FollowedLibrary, int, error)
@@ -31,8 +30,10 @@ type Outside struct {
 	Poll func(ctx context.Context, actor string) (int, error)
 	// Status says how the listener and the Explore node are running, for the app.
 	Status func() RuntimeStatus
-	// ExploreLocked and FederationLocked mean PAPRIKA_EXPLORE=off or PAPRIKA_FEDERATION=off lock the feature off.
-	ExploreLocked, FederationLocked bool
+	// ReconfigureFederation hot-reloads the ActivityPub listener after consent or config changes.
+	ReconfigureFederation func() error
+	// ReconfigureExplore hot-reloads the Explore sidecar after consent or bootstrap changes.
+	ReconfigureExplore func() error
 }
 
 var outsideMu sync.Mutex

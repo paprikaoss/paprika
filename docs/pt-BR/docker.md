@@ -77,9 +77,9 @@ PAPRIKA_TEAM_NAME=Ana docker compose -f compose.yaml -f compose.team.yaml up -d 
 
 ### Federação (opt-in)
 
-O `compose.yaml` repassa `PAPRIKA_FEDERATION_LISTEN`, `PAPRIKA_FEDERATION_URL` e `PAPRIKA_FEDERATION` ao servidor. Ele também traz um serviço opcional `federation-proxy` (Caddy, `caddy:2.11.9-alpine` fixado por digest, rodando sem root) que sobe só com `--profile federation` e coloca TLS na frente do listener de federação (TCP 4778 dentro da rede Docker, nunca publicado no host; o UDP 4778 do modo time usa outro socket). Defina `PAPRIKA_FEDERATION_DOMAIN` (vazio recusa iniciar) e ative `PAPRIKA_TOKEN` ou `PAPRIKA_LOGIN=1` antes de usar `--profile federation`. Nada federa até você rodar `docker compose exec paprika /app/paprika federation consent`. Veja os passos e riscos em [federação](federacao.md).
+O `compose.yaml` traz um serviço opcional `federation-proxy` (Caddy, `caddy:2.11.9-alpine` fixado por digest, rodando sem root) que sobe só com `--profile federation` e coloca TLS na frente do listener de federação (TCP 4778 dentro da rede Docker, nunca publicado no host; o UDP 4778 do modo time usa outro socket). Defina `PAPRIKA_FEDERATION_DOMAIN` (vazio recusa iniciar) e ative `PAPRIKA_TOKEN` ou `PAPRIKA_LOGIN=1` antes de usar `--profile federation`. Nada federa até você ligar a Federação e salvar seu endereço público HTTPS em **Configurações › Comunidade** (no Docker o listener usa `0.0.0.0:4778` por padrão e sobe a quente sem reiniciar o container). Veja os passos e riscos em [federação](federacao.md).
 
-O arquivo também repassa `PAPRIKA_EXPLORE` e `PAPRIKA_EXPLORE_BOOTSTRAP` (o Explorar fica desligado até `paprika explore consent`) e inclui o serviço opcional `explore-node`, ativo só com `--profile explore-node`. Esse serviço roda um nó permanente do Explorar (`paprika-sync --explore --node`) usando a mesma imagem, com UDP 4779 publicada, volume próprio, sem banco e sem API. Construa a imagem antes com `docker compose build`. Veja [explorar](explorar.md#rodando-um-nó-permanente).
+O arquivo também inclui o serviço opcional `explore-node`, ativo só com `--profile explore-node`. O Explorar é configurado 100% em **Configurações › Comunidade** (sem variáveis de ambiente). Esse serviço roda um nó permanente do Explorar (`paprika-sync --explore --node`) usando a mesma imagem, com UDP 4779 publicada, volume próprio, sem banco e sem API. Construa a imagem antes com `docker compose build`. Veja [explorar](explorar.md#rodando-um-nó-permanente).
 
 ### Dados, porta, exposição
 
@@ -99,7 +99,6 @@ Dentro do container, o servidor escuta em `0.0.0.0` para que o encaminhamento de
 | `PAPRIKA_RENDER` | `/app/paprika-render` | Caminho do sidecar de renderização (encontrado ao lado do binário). |
 | `PAPRIKA_TOKEN` | vazio | Exige credencial em `/api`, `/ws`, `/mcp` e no app web. Agentes enviam `Authorization: Bearer <token>`; navegadores abrem `http://localhost:4777/?token=<token>` uma vez ([mcp](mcp.md#conectar-um-agente)). O `compose.yaml` repassa essa variável. |
 | `PAPRIKA_IMPORT_DIRS` | `/import` | Diretórios de onde ferramentas MCP podem ler arquivos locais (padrão `/import` somente leitura, nunca `/data`). |
-| `PAPRIKA_UPDATE_CHECK` | sem valor | Defina `on` ou `off` para ligar ou desligar o aviso de versão nova em todos os navegadores e travar a escolha no app ([atualizar](instalar.md#atualizar)). |
 | `PAPRIKA_INSTALL` | `docker` | Definida pela imagem para o aviso mostrar os passos de atualização no Docker. |
 
 ## Importar, exportar e stdio
@@ -223,7 +222,7 @@ Texto em famílias diferentes da Inter usa o arquivo de fonte da própria famíl
 
 Nomes genéricos usam fontes Noto: `serif` usa Noto Serif e `monospace` usa Noto Sans Mono.
 
-Para uso offline, coloque arquivos TTF ou OTF em `/data/fonts/local` ou nas pastas listadas em `PAPRIKA_FONT_DIRS`. O casamento usa o nome da família salvo dentro do arquivo. Defina `PAPRIKA_WEB_FONTS=off` para desligar os downloads.
+Para uso offline, coloque arquivos TTF ou OTF em `/data/fonts/local` ou nas pastas listadas em `PAPRIKA_FONT_DIRS`. O casamento usa o nome da família salvo dentro do arquivo. Desligue os downloads do Google Fonts em **Configurações › Fontes**.
 
 O campo `warnings` informa qualquer família que não carregou (com o motivo e a pasta a usar) e os caracteres sem cobertura em nenhuma fonte, desenhados como caixas vazias. Runs de rich text e links ainda não são desenhados; o tamanho das caixas (texto `hug` e quebrado) usa métricas reais da fonte carregada (PAP-A-133) e volta para a estimativa compartilhada apenas quando a fonte não pode ser carregada.
 

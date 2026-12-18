@@ -174,15 +174,13 @@ func TestLocalFolderWinsAndWorksOffline(t *testing.T) {
 
 func TestFromEnv(t *testing.T) {
 	t.Setenv("PAPRIKA_FONT_DIRS", "")
-	t.Setenv("PAPRIKA_WEB_FONTS", "")
 	s := FromEnv("/data")
 	if s.CacheDir != filepath.Join("/data", "fonts", "cache") || len(s.Dirs) != 1 || s.Dirs[0] != filepath.Join("/data", "fonts", "local") || s.Offline {
 		t.Fatalf("defaults: %+v", s)
 	}
 	t.Setenv("PAPRIKA_FONT_DIRS", "/a"+string(os.PathListSeparator)+"/b")
-	t.Setenv("PAPRIKA_WEB_FONTS", "off")
 	s = FromEnv("/data")
-	if len(s.Dirs) != 2 || s.Dirs[1] != "/b" || !s.Offline {
+	if len(s.Dirs) != 2 || s.Dirs[1] != "/b" || s.Offline {
 		t.Fatalf("env: %+v", s)
 	}
 }

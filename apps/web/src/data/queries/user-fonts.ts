@@ -1,10 +1,23 @@
 import { queryOptions, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { api } from "../api";
+import { api, jsonRequest } from "../api";
 import type { InspectedFont } from "../fonts";
 import type { FontGlyphsData, GlyphDetailData, UserFontEntry } from "@/components/frontends/settings";
 
 export const userFontsKey = ["user-fonts"] as const;
+export const fontSettingsKey = ["font-settings"] as const;
+
+export type FontSettingsResponse = {
+  webFonts: boolean;
+  canChange: boolean;
+};
+
+export const fontSettingsQuery = () =>
+  queryOptions({
+    queryKey: fontSettingsKey,
+    queryFn: () => api<FontSettingsResponse>("/api/settings/fonts"),
+    staleTime: 30_000,
+  });
 
 export const userFontsQuery = () =>
   queryOptions({
@@ -57,5 +70,14 @@ export function useUserFontActions() {
     [client],
   );
 
-  return { importFont, deleteFont };
+  const setWebFonts = useCallback(
+    async (webFonts: boolean): Promise<FontSettingsResponse> => {
+      const next = await api<FontSettingsResponse>("/api/settings/fonts", jsonRequest("PATCH", { webFonts }));
+      client.setQueryData(fontSettingsKey, next);
+      return next;
+    },
+    [client],
+  );
+
+  return { importFont, deleteFont, setWebFonts };
 }

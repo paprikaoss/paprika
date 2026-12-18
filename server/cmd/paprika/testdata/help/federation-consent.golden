@@ -1,5 +1,5 @@
 Mostra o que a federação expõe e pede que você digite "entendo os riscos". O aceite fica registrado
-no banco (quem, quando e a versão do texto); só então serve --federation-listen sobe o listener.
+no banco (quem, quando e a versão do texto); configure o endereço público em Configurações > Comunidade.
 
 Uso:
   paprika federation consent [flags]

@@ -21,10 +21,10 @@ import { RegionProfiler } from "@/perf";
 import { ConsentDialog } from "@/components/frontends/community";
 import { useCommunity, useCommunityActions, type CommunityFeature } from "@/data/queries/community";
 import { toCommunitySummary } from "@/adapters/community";
-import { fetchUserFontGlyph, fetchUserFontGlyphs, userFontDownloadUrl, userFontsQuery, useUserFontActions } from "@/data/queries/user-fonts";
+import { fetchUserFontGlyph, fetchUserFontGlyphs, fontSettingsQuery, userFontDownloadUrl, userFontsQuery, useUserFontActions } from "@/data/queries/user-fonts";
 
 const recoveryCodesTotal = 6;
-const fontsOnlySections: readonly SettingsSection[] = ["fonts"];
+const noLoginSections: readonly SettingsSection[] = ["fonts", "community"];
 
 async function outcome<T>(run: () => Promise<T>): Promise<Outcome<T>> {
   try {
@@ -56,12 +56,13 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   const { t } = useTranslation();
   const auth = useAuthState();
   const signedIn = auth.data?.login === true && auth.data.state === "unlocked" && auth.data.authenticated;
-  const canUseFonts = signedIn || auth.data?.login === false;
+  const canUsePublicSettings = signedIn || auth.data?.login === false;
   const agents = useQuery({ ...agentsQuery(), enabled: signedIn });
   const sessions = useQuery({ ...sessionsQuery(), enabled: signedIn && section === "security" });
   const team = useQuery({ ...settingsTeamQuery(), enabled: signedIn });
   const backup = useQuery({ ...backupStatusQuery(), enabled: signedIn });
-  const userFonts = useQuery({ ...userFontsQuery(), enabled: canUseFonts && section === "fonts" });
+  const userFonts = useQuery({ ...userFontsQuery(), enabled: canUsePublicSettings && section === "fonts" });
+  const fontSettings = useQuery({ ...fontSettingsQuery(), enabled: canUsePublicSettings && section === "fonts" });
   const fontActions = useUserFontActions();
   const actions = useSettingsActions();
   const backupActions = useBackupActions();
@@ -70,14 +71,18 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   const teamSummary = useMemo(() => (team.isSuccess ? toTeamSummary(team.data) : undefined), [team.isSuccess, team.data]);
   const fingerprint = team.data && typeof team.data.fingerprint === "string" && team.data.fingerprint ? team.data.fingerprint : undefined;
   const mcpUrl = useMemo(() => mcpEndpoint(), []);
-  const community = useCommunity(signedIn && section === "community");
+  const community = useCommunity(canUsePublicSettings && section === "community");
   const communityActions = useCommunityActions();
   const [consenting, setConsenting] = useState<CommunityFeature | null>(null);
   const communitySummary = useMemo(() => (community.data ? toCommunitySummary(community.data) : undefined), [community.data]);
   const onCommunityTurnOff = useCallback((feature: CommunityFeature) => done(() => communityActions.turnOff(feature)), [communityActions]);
+  const onSaveFederationConfig = useCallback((publicUrl: string, listenAddr: string) => done(() => communityActions.saveFederationConfig(publicUrl, listenAddr)), [communityActions]);
+  const onSaveExploreConfig = useCallback((bootstrap: string) => done(() => communityActions.saveExploreConfig(bootstrap)), [communityActions]);
   const onBlocklistAdd = useCallback((url: string, key: string) => done(() => communityActions.subscribeBlocklist(url, key)), [communityActions]);
   const onBlocklistRemove = useCallback((url: string) => done(() => communityActions.unsubscribeBlocklist(url)), [communityActions]);
   const onExploreUnblock = useCallback((kind: "publisher" | "library", value: string) => done(() => communityActions.exploreUnblock(kind, value)), [communityActions]);
+  const onWebFontsChange = useCallback((enabled: boolean) => done(() => fontActions.setWebFonts(enabled)), [fontActions]);
+  const webFonts = useMemo(() => (fontSettings.data ? { enabled: fontSettings.data.webFonts, canChange: fontSettings.data.canChange } : undefined), [fontSettings.data]);
   const onConsentChange = useCallback((open: boolean) => {
     if (!open) setConsenting(null);
   }, []);
@@ -118,7 +123,7 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
       void tauriInvoke("desktop_open_data_folder");
     };
   }, []);
-  if (!data || (!signedIn && !(data.login === false && section === "fonts"))) {
+  if (!data || (!signedIn && !(data.login === false && (section === "fonts" || section === "community")))) {
     if (data && !data.login)
       return (
         <main className="mx-auto flex min-h-(--app-height,100dvh) max-w-xl flex-col items-start justify-center gap-3 px-4">
@@ -131,18 +136,21 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
             <button type="button" onClick={() => onSectionChange("fonts")} className="text-sm font-semibold text-select-ink underline underline-offset-4">
               {t("frontends.settings.sections.fonts")}
             </button>
+            <button type="button" onClick={() => onSectionChange("community")} className="text-sm font-semibold text-select-ink underline underline-offset-4">
+              {t("frontends.settings.sections.community")}
+            </button>
           </div>
         </main>
       );
     return null;
   }
-  const fontsOnly = !signedIn;
+  const publicOnly = !signedIn;
   return (
     <div className="h-(--app-height,100dvh)">
       <RegionProfiler id="settings">
         <Settings
           section={section}
-          {...(fontsOnly ? { visibleSections: fontsOnlySections } : {})}
+          {...(publicOnly ? { visibleSections: noLoginSections } : {})}
           onSectionChange={onSectionChange}
           onBack={onBack}
           profileName={data.login ? (data.profile?.name ?? "") : ""}
@@ -183,9 +191,13 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
           community={communitySummary}
           onCommunityTurnOn={setConsenting}
           onCommunityTurnOff={onCommunityTurnOff}
+          onSaveFederationConfig={onSaveFederationConfig}
+          onSaveExploreConfig={onSaveExploreConfig}
           onBlocklistAdd={onBlocklistAdd}
           onBlocklistRemove={onBlocklistRemove}
           onExploreUnblock={onExploreUnblock}
+          webFonts={webFonts}
+          onWebFontsChange={onWebFontsChange}
           fonts={userFonts.data}
           fontsError={userFonts.isError ? errorText(userFonts.error) : null}
           onImportFont={onImportFont}

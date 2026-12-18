@@ -7,7 +7,7 @@ import { ExplorePage, toTag, topTags } from "./explore";
 import { FederationsPage, handleFor } from "./federations";
 import type { ExploreCard, ExplorePageProps, FeatureInfo, FederationInfo, FederationsPageProps } from "./types";
 
-const off: FeatureInfo = { on: false, locked: false, version: 2, consent: null, canChange: true };
+const off: FeatureInfo = { on: false, version: 2, consent: null, canChange: true };
 
 const on: FederationInfo = {
   ...off,
@@ -70,14 +70,10 @@ describe("ConsentDialog", () => {
     expect(screen.getByText(/has no public address/)).toBeInTheDocument();
   });
 
-  it("only shows the state to a member who is not an admin, and when locked by the environment", () => {
+  it("only shows the state to a member who is not an admin", () => {
     render(<ConsentDialog feature="explore" open onOpenChange={vi.fn()} info={{ ...off, canChange: false }} onAccept={vi.fn()} />);
     expect(screen.getByText("Only a team admin turns this on.")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-    cleanup();
-    render(<ConsentDialog feature="explore" open onOpenChange={vi.fn()} info={{ ...off, locked: true }} onAccept={vi.fn()} />);
-    expect(screen.getByText(/PAPRIKA_EXPLORE=off locks Explore off/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Turn on Explore" })).not.toBeInTheDocument();
   });
 
   it("asks again when the terms changed", () => {
@@ -156,7 +152,7 @@ describe("FederationsPage", () => {
     expect(handleFor("  ")).toBe("");
   });
 
-  it("shows empty states for following and blocks and locked warning when locked by environment", async () => {
+  it("shows empty states for following and blocks and off state", async () => {
     const user = userEvent.setup();
     page({ info: { ...on, listening: "", following: [], blocks: [], queued: 0 }, libraries: [] });
     const followingEmpty = document.querySelector<HTMLElement>("[data-empty-state]")!;
@@ -170,9 +166,9 @@ describe("FederationsPage", () => {
     expect(blocksEmpty).toHaveTextContent("Nothing blocked.");
     expect(blocksEmpty.querySelector("svg[data-kind=empty]")).toBeInTheDocument();
     cleanup();
-    page({ info: { ...on, on: false, locked: true } });
-    expect(screen.getByText("Off by the environment")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "See the risks and turn on…" })).not.toBeInTheDocument();
+    page({ info: { ...on, on: false } });
+    expect(screen.getByText("Off on this instance")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "See the risks and turn on…" })).toBeInTheDocument();
   });
 });
 
@@ -293,15 +289,11 @@ describe("ExplorePage", () => {
     expect(topTags([card("a", "A", ["x", "y"]), card("b", "B", ["y"])])).toEqual(["y", "x"]);
   });
 
-  it("uses plural '0 pares' in pt-BR and shows locked warning when locked by environment", async () => {
+  it("uses plural '0 pares' in pt-BR", async () => {
     await i18n.changeLanguage("pt-BR");
     try {
       explore({ info: { ...off, version: 1, on: true, running: true, neighbors: 0, heard: 0 }, entries: [] });
       expect(screen.getByText("0 pares")).toBeInTheDocument();
-      cleanup();
-      explore({ info: { ...off, version: 1, on: false, locked: true, running: false, neighbors: 0, heard: 0 } });
-      expect(screen.getByText("Desligado pelo ambiente")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Ver os riscos e ligar…" })).not.toBeInTheDocument();
     } finally {
       await i18n.changeLanguage("en");
     }

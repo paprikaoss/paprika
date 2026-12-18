@@ -2,7 +2,7 @@ export type UpdateInstall = "desktop" | "compose" | "image" | "source";
 
 export type UpdateChannel = "stable" | "beta";
 
-export type UpdateLock = "" | "env" | "dev";
+export type UpdateLock = "" | "dev";
 
 export type DesktopSidecars = {
   render: boolean;

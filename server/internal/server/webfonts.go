@@ -40,6 +40,7 @@ type WebFonts struct {
 	FileHosts []string
 	Client    *http.Client
 	Timeout   time.Duration
+	Enabled   func() bool
 
 	mu     sync.Mutex
 	failed map[string]webFontFailure
@@ -57,9 +58,6 @@ type fontUse struct {
 }
 
 func NewWebFonts(dir string) *WebFonts {
-	if v := strings.ToLower(strings.TrimSpace(os.Getenv("PAPRIKA_WEB_FONTS"))); v == "off" || v == "0" || v == "false" {
-		return nil
-	}
 	return &WebFonts{Dir: dir}
 }
 
@@ -404,7 +402,7 @@ func (w *WebFonts) faceCSS(ctx context.Context, u *fontUse) (string, error) {
 var errUnknownFamily = errors.New("not on Google Fonts")
 
 func (w *WebFonts) Faces(ctx context.Context, doc *core.Document, rootID, mode string) (string, []string) {
-	if w == nil {
+	if w == nil || (w.Enabled != nil && !w.Enabled()) {
 		return "", nil
 	}
 	uses := usedFonts(doc, rootID, mode)
@@ -449,7 +447,7 @@ func (w *WebFonts) Faces(ctx context.Context, doc *core.Document, rootID, mode s
 }
 
 func (w *WebFonts) Notes(doc *core.Document, rootID, mode string) []string {
-	if w == nil {
+	if w == nil || (w.Enabled != nil && !w.Enabled()) {
 		return nil
 	}
 	var notes []string

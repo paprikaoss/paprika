@@ -77,17 +77,31 @@ export type GlyphDetailData = {
 /** One opt-in community feature in Settings > Community (ADR 0020 section 7). */
 export type CommunityFeatureSummary = {
   on: boolean;
-  locked: boolean;
   canChange: boolean;
   consent: { by: string; at: number; version: number; current: boolean } | null;
-  /** Federation: the listener's address ("" without one). */
+  /** Federation: the active listener address ("" when stopped). */
   listening?: string;
+  /** Federation: configured public HTTPS URL ("" when none). */
+  publicUrl?: string;
+  /** Federation: configured listen address override ("" = default). */
+  listenAddr?: string;
+  /** Federation: default listen address used when listenAddr is empty. */
+  defaultListenAddr?: string;
+  /** Federation: last listener startup error, if any. */
+  listenError?: string;
   /** Explore: how many libraries this instance announces and how many peers it talks to. */
   announced?: number;
   peers?: number;
+  /** Explore: custom bootstrap peers ("" = default). */
+  bootstrap?: string;
   /** Explore: the signed block lists followed, and the person's own blocks. */
   blocklists?: readonly CommunityBlocklist[];
   blocks?: readonly CommunityBlock[];
+};
+
+export type WebFontsSettings = {
+  enabled: boolean;
+  canChange: boolean;
 };
 
 export type CommunityBlocklist = { url: string; name: string; entries: number; fetchedAt?: number; lastError?: string };
@@ -206,10 +220,17 @@ export type SettingsProps = {
   /** Opens the consent screen of a feature. */
   onCommunityTurnOn: (feature: "explore" | "federation") => void;
   onCommunityTurnOff: (feature: "explore" | "federation") => Promise<Outcome>;
+  /** Saves federation public URL & listen address (hot-reloads the listener). */
+  onSaveFederationConfig?: (publicUrl: string, listenAddr: string) => Promise<Outcome>;
+  /** Saves Explore custom bootstrap list (hot-restarts the sidecar). */
+  onSaveExploreConfig?: (bootstrap: string) => Promise<Outcome>;
   /** Explore's block lists and the person's own blocks (admin only in team mode). */
   onBlocklistAdd?: (url: string, key: string) => Promise<Outcome>;
   onBlocklistRemove?: (url: string) => Promise<Outcome>;
   onExploreUnblock?: (kind: "publisher" | "library", value: string) => Promise<Outcome>;
+  /** Web fonts (Google Fonts) toggle in Settings > Fonts. */
+  webFonts?: WebFontsSettings;
+  onWebFontsChange?: (enabled: boolean) => Promise<Outcome>;
   /** User font library in Settings > Fonts (PAP-A-226). */
   fonts?: readonly UserFontEntry[];
   fontsError?: string | null;

@@ -36,7 +36,12 @@ describe.skipIf(!existsSync(webDist))(
 
     beforeAll(async () => {
       session = await openSeededCanvas("paprika-text-bounds-", {
-        env: { PAPRIKA_FONT_DIRS: fixtureFontsDir, PAPRIKA_WEB_FONTS: "off" },
+        env: { PAPRIKA_FONT_DIRS: fixtureFontsDir },
+      });
+      await fetch(`${session.url}/api/settings/fonts`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ webFonts: false }),
       });
       page = session.page;
       agent = await connectAgent(session.url, "e2e-text", clients);

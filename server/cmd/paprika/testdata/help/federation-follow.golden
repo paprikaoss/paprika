@@ -1,6 +1,6 @@
 Acha o ator pelo WebFinger, traz a versão mais nova pelo outbox (só leitura, checada pela assinatura)
-e passa a receber as próximas: por Follow, quando serve --federation-listen está ligado com endereço
-público, ou lendo o outbox a cada 30 minutos enquanto serve roda, sem endereço público.
+e passa a receber as próximas: por Follow quando o endereço público está configurado em Configurações > Comunidade,
+ou lendo o outbox a cada 30 minutos enquanto serve roda, sem endereço público.
 
 Uso:
   paprika federation follow @HANDLE@SERVIDOR [flags]

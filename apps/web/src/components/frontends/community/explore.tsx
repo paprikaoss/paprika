@@ -117,21 +117,15 @@ export function ExplorePage(props: ExplorePageProps) {
       </div>
       {!info.on ? (
         <div className="flex flex-col gap-3.5 rounded-xl border border-line bg-panel p-5">
-          {info.locked ? (
-            <InlineNotice tone="warning">{t("frontends.community.explore.lockedStatus")}</InlineNotice>
-          ) : (
-            <div className="rounded-lg border border-line bg-bg px-3.5 py-2.5">
-              <StatusLine on={false} text={t("frontends.community.explore.offStatus")} className="font-medium" />
-            </div>
-          )}
+          <div className="rounded-lg border border-line bg-bg px-3.5 py-2.5">
+            <StatusLine on={false} text={t("frontends.community.explore.offStatus")} className="font-medium" />
+          </div>
           <p className="text-sm leading-[1.45] text-muted">{t("frontends.community.explore.offText")}</p>
-          {!info.locked ? (
-            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3.5">
-              <Button size="sm" onClick={props.onTurnOn}>
-                {t("frontends.community.seeRisks")}
-              </Button>
-            </div>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3.5">
+            <Button size="sm" onClick={props.onTurnOn}>
+              {t("frontends.community.seeRisks")}
+            </Button>
+          </div>
         </div>
       ) : (
         <>

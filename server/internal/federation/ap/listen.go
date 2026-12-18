@@ -18,7 +18,7 @@ type Listener struct {
 	Addr string
 }
 
-// ParseBase checks the public base URL (PAPRIKA_FEDERATION_URL): https, a host, no path, query or credentials.
+// ParseBase checks the public base URL: https, a host, no path, query or credentials.
 // Plain http is accepted only for a host that cannot be reached from outside (localhost, *.localhost, *.test), for tests
 // and the local lab.
 func ParseBase(raw string) (*url.URL, error) {

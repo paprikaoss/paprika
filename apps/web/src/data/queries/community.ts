@@ -8,7 +8,6 @@ export type CommunityConsent = { by: string; at: number; version: number; curren
 
 type FeatureState = {
   on: boolean;
-  locked: boolean;
   /** The version of the consent text in force: the consent screen sends it back. */
   version: number;
   consent: CommunityConsent | null;
@@ -74,6 +73,7 @@ export type CommunityState = {
   explore: FeatureState & {
     running: boolean;
     neighbors: number;
+    bootstrap?: string;
     published?: AnnouncedInExplore[];
     blocks?: ExploreBlockEntry[];
     blocklists?: BlocklistEntry[];
@@ -83,6 +83,9 @@ export type CommunityState = {
   federation: FeatureState & {
     listening: string;
     publicUrl: string;
+    listenAddr?: string;
+    defaultListenAddr?: string;
+    listenError?: string;
     published: PublishedOutside[];
     following: FollowedOutside[];
     blocks: FederationBlockEntry[];
@@ -142,6 +145,10 @@ export function useCommunityActions() {
       consent: async (feature: CommunityFeature, version: number) =>
         store(await api<CommunityState>(`/api/community/${feature}/consent`, jsonRequest("POST", { version, understood: true }))),
       turnOff: async (feature: CommunityFeature) => store(await api<CommunityState>(`/api/community/${feature}/off`, jsonRequest("POST"))),
+      saveFederationConfig: async (publicUrl: string, listenAddr: string) =>
+        store(await api<CommunityState>("/api/community/federation/config", jsonRequest("PATCH", { publicUrl, listenAddr }))),
+      saveExploreConfig: async (bootstrap: string) =>
+        store(await api<CommunityState>("/api/community/explore/config", jsonRequest("PATCH", { bootstrap }))),
       follow: async (acct: string) => {
         const res = await api<{ following: FollowedOutside; versions: number }>("/api/federation/follow", jsonRequest("POST", { acct }));
         await Promise.all([refresh(), client.invalidateQueries({ queryKey: librariesKey })]);

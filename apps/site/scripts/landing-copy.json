@@ -27,7 +27,7 @@
     ],
     "trust": [
       "Open source, MIT",
-      "Runs locally · Optional encryption",
+      "Runs locally · Encrypted by default",
       "87 MCP tools · No account or limits"
     ],
     "window": {
@@ -92,19 +92,19 @@
         "docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/paprikaoss/paprika:latest"
       ],
       [
-        "Open Paprika",
-        "http://localhost:4777   # or launch the desktop app"
+        "Create your local vault",
+        "docker exec paprika /app/paprika setup-link   # or launch the desktop app"
       ],
       [
-        "Connect your agent",
-        "claude mcp add --transport http paprika http://localhost:4777/mcp"
+        "Connect your agent (with a token from Settings › Agents)",
+        "claude mcp add --transport http paprika http://localhost:4777/mcp --header \"Authorization: Bearer $PAPRIKA_AGENT_TOKEN\""
       ]
     ],
     "promptTitle": "Or let your agent set it up",
     "promptLead": "Paste this prompt into an agent that can run terminal commands — or click Connect agent inside Paprika for Cursor, Codex and VS Code.",
     "promptCta": "Copy the prompt",
     "teamTitle": "Teams, libraries & privacy — all local first",
-    "teamLead": "paprika serve --team syncs canvases, roles and chat peer to peer over Iroh + Loro. Add optional encryption at rest, 2FA and encrypted backups, or opt into Explore and Federation to share signed libraries.",
+    "teamLead": "Manage teams in Settings › Team to sync canvases, roles and chat peer to peer over Iroh + Loro. Owner login, Adiantum encryption at rest and encrypted backups are always on, with optional 2FA and UI-controlled Explore and Federation.",
     "teamCta": "How team sync works",
     "footer": "MIT License · This page was designed in Paprika over MCP.",
     "demosTitle": "See it work",
@@ -589,7 +589,7 @@
     ],
     "trust": [
       "Código aberto, MIT",
-      "Roda local · Criptografia opcional",
+      "Roda local · Criptografado por padrão",
       "87 ferramentas MCP · Sem conta ou limites"
     ],
     "window": {
@@ -654,19 +654,19 @@
         "docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/paprikaoss/paprika:latest"
       ],
       [
-        "Abra o Paprika",
-        "http://localhost:4777   # ou abra o app desktop"
+        "Crie o seu cofre local",
+        "docker exec paprika /app/paprika setup-link   # ou abra o app desktop"
       ],
       [
-        "Conecte o seu agente",
-        "claude mcp add --transport http paprika http://localhost:4777/mcp"
+        "Conecte o seu agente (com um token de Configurações › Agentes)",
+        "claude mcp add --transport http paprika http://localhost:4777/mcp --header \"Authorization: Bearer $PAPRIKA_AGENT_TOKEN\""
       ]
     ],
     "promptTitle": "Ou deixe o agente configurar",
     "promptLead": "Cole este prompt num agente que consiga rodar comandos no terminal — ou clique em Conectar agente no Paprika para Cursor, Codex e VS Code.",
     "promptCta": "Copiar o prompt",
     "teamTitle": "Times, bibliotecas e privacidade — tudo local primeiro",
-    "teamLead": "paprika serve --team sincroniza canvas, papéis e chat peer to peer com Iroh + Loro. Ative criptografia em repouso, 2FA e backups criptografados, ou use Explorar e Federação para compartilhar bibliotecas assinadas.",
+    "teamLead": "Gerencie times em Configurações › Time para sincronizar canvas, papéis e chat peer to peer com Iroh + Loro. Login do dono, criptografia Adiantum em repouso e backups cifrados já vêm sempre ativos, com 2FA opcional e Explorar e Federação controlados pela interface.",
     "teamCta": "Como funciona o time",
     "footer": "Licença MIT · Esta página foi desenhada no Paprika, pelo MCP.",
     "demosTitle": "Veja funcionando",

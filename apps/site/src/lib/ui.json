@@ -39,7 +39,7 @@
     ],
     "llms": {
       "intro": [
-        "Paprika is an open source (MIT) design canvas that runs on your own computer as a desktop app (Linux, macOS, Windows) or in Docker. People and AI agents draw on the same canvas: agents connect over the Model Context Protocol (MCP, 87 tools) at http://127.0.0.1:4777/mcp to build screens, components, design systems, interactive prototypes, animations, diagrams and animated pixel art, chat on the canvas, run 25 design checks and visual verification, sync peer-to-peer with teams and export HTML, React, Tailwind, CSS Modules, Angular, Svelte, SVG, PNG, JPEG, WebP, AVIF and PDF.",
+        "Paprika is an open source (MIT) design canvas that runs on your own computer as a desktop app (Linux, macOS, Windows) or in Docker, with owner login and Adiantum SQLite encryption at rest always on. People and AI agents draw on the same canvas: agents connect over the Model Context Protocol (MCP, 87 tools) at http://127.0.0.1:4777/mcp with a scoped per-agent bearer token (ppk_… via PAPRIKA_AGENT_TOKEN) to build screens, components, design systems, interactive prototypes, animations, diagrams and animated pixel art, chat on the canvas, run 25 design checks and visual verification, sync peer-to-peer with teams and export HTML, React, Tailwind, CSS Modules, Angular, Svelte, SVG, PNG, JPEG, WebP, AVIF and PDF.",
         "Every link below points to the Markdown version of a docs page. The same pages are available as HTML by replacing `.md` with `.html`."
       ],
       "optional": "Optional",
@@ -91,7 +91,7 @@
     ],
     "llms": {
       "intro": [
-        "O Paprika é um canvas de design de código aberto (MIT) que roda no seu computador como app desktop (Linux, macOS, Windows) ou no Docker. Pessoas e agentes de IA desenham no mesmo canvas: o agente se conecta pelo Model Context Protocol (MCP, 87 ferramentas) em http://127.0.0.1:4777/mcp para criar telas, componentes, design systems, protótipos interativos, animações, diagramas e pixel art animado, conversar no chat do canvas, rodar 25 checagens de design e verificação visual, sincronizar em time peer-to-peer e exportar HTML, React, Tailwind, CSS Modules, Angular, Svelte, SVG, PNG, JPEG, WebP, AVIF e PDF.",
+        "O Paprika é um canvas de design de código aberto (MIT) que roda no seu computador como app desktop (Linux, macOS, Windows) ou no Docker, com login do dono e criptografia SQLite Adiantum em repouso sempre ativos. Pessoas e agentes de IA desenham no mesmo canvas: o agente se conecta pelo Model Context Protocol (MCP, 87 ferramentas) em http://127.0.0.1:4777/mcp com um token bearer por agente com escopo (ppk_… via PAPRIKA_AGENT_TOKEN) para criar telas, componentes, design systems, protótipos interativos, animações, diagramas e pixel art animado, conversar no chat do canvas, rodar 25 checagens de design e verificação visual, sincronizar em time peer-to-peer e exportar HTML, React, Tailwind, CSS Modules, Angular, Svelte, SVG, PNG, JPEG, WebP, AVIF e PDF.",
         "Cada link abaixo aponta para a versão em Markdown de uma página da documentação. As mesmas páginas existem em HTML trocando `.md` por `.html`."
       ],
       "optional": "Opcional",

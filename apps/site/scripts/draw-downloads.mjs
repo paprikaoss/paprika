@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const URL_ = process.env.PAPRIKA_MCP ?? "http://127.0.0.1:4790/mcp";
-const AUTH = process.env.PAPRIKA_AUTH ?? null;
+const AUTH = process.env.PAPRIKA_AUTH ?? (process.env.PAPRIKA_AGENT_TOKEN ? `Bearer ${process.env.PAPRIKA_AGENT_TOKEN}` : null);
 const PAGE = process.env.PAPRIKA_PAGE ?? null;
 const WORKSPACE = process.env.PAPRIKA_WORKSPACE ?? null;
 const SHOT_DIR = process.env.PAPRIKA_SHOT_DIR ?? null;

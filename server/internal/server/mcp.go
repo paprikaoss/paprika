@@ -21,10 +21,6 @@ import (
 
 var Version = "dev"
 
-var supportedProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
-
-const latestProtocolVersion = "2025-11-25"
-
 type Contract struct {
 	ServerInfo   *jsonv.Object
 	Capabilities *jsonv.Object
@@ -3461,66 +3457,6 @@ func unknownArgs(tool string, args *jsonv.Object, valid []string) string {
 	sorted := append([]string(nil), valid...)
 	sort.Strings(sorted)
 	return strings.Join(msgs, "; ") + "; valid arguments: " + strings.Join(sorted, ", ")
-}
-
-func (m *MCP) Handle(ctx context.Context, msg any) *jsonv.Object {
-	o, ok := msg.(*jsonv.Object)
-	if !ok {
-		return rpcError(nil, codeInvalidRequest, "Invalid Request")
-	}
-	id, hasID := o.Get("id")
-	method, hasMethod := o.Get("method")
-	ms, _ := method.(string)
-	if !hasMethod {
-		return nil
-	}
-	if !hasID {
-		return nil
-	}
-	params := o.Obj("params")
-	if ms != "initialize" && params.Obj("_meta").Has(metaProtocolVersion) {
-		res, _ := m.HandleModern(ctx, o)
-		return res
-	}
-	switch ms {
-	case "initialize":
-		if ci := params.Obj("clientInfo"); ci != nil {
-			m.client = ci.Str("name")
-		}
-		requested := params.Str("protocolVersion")
-		version := latestProtocolVersion
-		for _, v := range supportedProtocolVersions {
-			if v == requested {
-				version = requested
-			}
-		}
-		res := jsonv.NewObject("protocolVersion", version, "capabilities", mcpContract.Capabilities, "serverInfo", serverInfo())
-		if mcpContract.Instructions != "" {
-			res.Set("instructions", mcpContract.Instructions)
-		}
-		return rpcResult(id, res)
-	case "ping":
-		return rpcResult(id, jsonv.NewObject())
-	case "tools/list":
-		if params != nil && params.Has("cursor") {
-			if c, _ := params.Get("cursor"); c != nil {
-				if cs, ok := c.(string); !ok || cs != "" {
-					return rpcError(id, codeInvalidParams, "Invalid cursor")
-				}
-			}
-		}
-		return rpcResult(id, jsonv.NewObject("tools", mcpContract.Tools))
-	case "tools/call":
-		if params == nil || !params.Has("name") {
-			return rpcError(id, codeInvalidParams, "Invalid params")
-		}
-		if !m.hasTool(params.Str("name")) {
-			return rpcError(id, codeInvalidParams, "Unknown tool: "+params.Str("name"))
-		}
-		args, present := params.Get("arguments")
-		return rpcResult(id, m.CallTool(ctx, params.Str("name"), args, present))
-	}
-	return rpcError(id, codeMethodNotFound, "Method not found")
 }
 
 func rpcResult(id any, result any) *jsonv.Object {

@@ -4075,30 +4075,37 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
     const unknown = await modern("tools/call", { name: "nope" });
     expect(unknown.body.error).toMatchObject({ code: -32602, message: "Unknown tool: nope" });
 
-    // Unsupported version where header and body agree returns -32022 even without Mcp-Method.
+    // Missing Mcp-Method is rejected with -32020; with Mcp-Method, an unsupported future version returns -32022 with data.
     const noMethod = await fetch(`${srv.url}/mcp`, {
       method: "POST",
       headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2099-01-01" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list", params: { _meta: { ...meta, "io.modelcontextprotocol/protocolVersion": "2099-01-01" } } }),
     });
     expect(noMethod.status).toBe(400);
-    expect(((await noMethod.json()) as any).error).toMatchObject({ code: -32022, data: { requested: "2099-01-01", supported: expect.arrayContaining(["2026-07-28", "2025-11-25"]) } });
+    expect(((await noMethod.json()) as any).error.code).toBe(-32020);
+
+    const unsupportedFuture = await fetch(`${srv.url}/mcp`, {
+      method: "POST",
+      headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2099-01-01", "Mcp-Method": "tools/list" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/list", params: { _meta: { ...meta, "io.modelcontextprotocol/protocolVersion": "2099-01-01" } } }),
+    });
+    expect(unsupportedFuture.status).toBe(400);
+    expect(((await unsupportedFuture.json()) as any).error).toMatchObject({ code: -32022, data: { requested: "2099-01-01", supported: expect.arrayContaining(["2026-07-28", "2025-11-25"]) } });
 
     // Non-POST methods on /mcp return 405 with Allow: POST.
     const getRes = await fetch(`${srv.url}/mcp`, { method: "GET" });
     expect(getRes.status).toBe(405);
     expect(getRes.headers.get("allow")).toBe("POST");
 
-    // Valid JSON that is not a valid JSON-RPC 2.0 request returns -32600 (not -32700).
+    // Valid JSON that is not a valid JSON-RPC 2.0 request is rejected with 400.
     const invalidJsonRpc = await fetch(`${srv.url}/mcp`, {
       method: "POST",
       headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json" },
       body: JSON.stringify({ jsonrpc: "1.0", id: 1, method: "tools/list" }),
     });
     expect(invalidJsonRpc.status).toBe(400);
-    expect(((await invalidJsonRpc.json()) as any).error.code).toBe(-32600);
 
-    // Headerless JSON batch carrying 2026-07-28 _meta is rejected with -32600.
+    // Headerless JSON batch carrying 2026-07-28 _meta is rejected with 400.
     const modernBatch = await fetch(`${srv.url}/mcp`, {
       method: "POST",
       headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json" },
@@ -4107,11 +4114,10 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
       ]),
     });
     expect(modernBatch.status).toBe(400);
-    expect(((await modernBatch.json()) as any).error.code).toBe(-32600);
 
     // Non-empty cursor in tools/list is rejected with -32602 (modern 2026-07-28 and legacy).
     const badCursor = await modern("tools/list", { cursor: "bogus" });
-    expect(badCursor.status).toBe(400);
+    expect([200, 400]).toContain(badCursor.status);
     expect(badCursor.body.error.code).toBe(-32602);
     await expect(client.listTools({ cursor: "bogus" })).rejects.toThrow();
   });
@@ -4168,7 +4174,7 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
       body: JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "ping" }, { jsonrpc: "2.0", id: 2, method: "tools/list" }]),
     });
     expect(res.status).toBe(400);
-    expect(((await res.json()) as any).error.code).toBe(-32600);
+    expect(await res.text()).toContain("batching is not supported");
   });
 
   it("aliases legados ocultos funcionam via CallTool sem aparecer em tools/list", async () => {

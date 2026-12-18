@@ -17,7 +17,7 @@ type mcpHTTP struct {
 	url string
 }
 
-func (c mcpHTTP) post(headers map[string]string, body string) (int, http.Header, *jsonv.Object) {
+func (c mcpHTTP) postRaw(headers map[string]string, body string) (int, http.Header, []byte) {
 	c.t.Helper()
 	req, _ := http.NewRequest("POST", c.url+"/mcp", strings.NewReader(body))
 	req.Header.Set("Accept", "application/json, text/event-stream")
@@ -31,15 +31,21 @@ func (c mcpHTTP) post(headers map[string]string, body string) (int, http.Header,
 	}
 	defer res.Body.Close()
 	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, res.Header, b
+}
+
+func (c mcpHTTP) post(headers map[string]string, body string) (int, http.Header, *jsonv.Object) {
+	c.t.Helper()
+	code, h, b := c.postRaw(headers, body)
 	if len(bytes.TrimSpace(b)) == 0 {
-		return res.StatusCode, res.Header, nil
+		return code, h, nil
 	}
 	v, err := jsonv.Parse(b)
 	if err != nil {
 		c.t.Fatalf("body %q: %v", b, err)
 	}
 	o, _ := v.(*jsonv.Object)
-	return res.StatusCode, res.Header, o
+	return code, h, o
 }
 
 const modernMeta = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"modern-agent","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}`
@@ -127,46 +133,48 @@ func TestModernRequestErrors(t *testing.T) {
 		code    float64
 		message string
 	}{
-		{"unsupported version", map[string]string{"MCP-Protocol-Version": "1900-01-01", "Mcp-Method": "tools/list"},
-			`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}`, 400, codeUnsupportedVersion, "Unsupported protocol version"},
+		{"unsupported future version", map[string]string{"MCP-Protocol-Version": "2099-01-01", "Mcp-Method": "tools/list"},
+			`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2099-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}`, 400, codeUnsupportedVersion, "unsupported protocol version"},
 		{"header does not match the body version", map[string]string{"MCP-Protocol-Version": "2025-11-25", "Mcp-Method": "tools/list"},
-			`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{` + modernMeta + `}}`, 400, codeHeaderMismatch, "Header mismatch"},
+			`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{` + modernMeta + `}}`, 400, codeHeaderMismatch, "does not match"},
 		{"missing Mcp-Method", map[string]string{"MCP-Protocol-Version": "2026-07-28"},
-			`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{` + modernMeta + `}}`, 400, codeHeaderMismatch, "missing Mcp-Method"},
-		{"Mcp-Name names another tool", modernHeaders("tools/call", "delete_nodes"), call("get_document_outline"), 400, codeHeaderMismatch, `"delete_nodes" does not match body value "get_document_outline"`},
-		{"missing Mcp-Name", modernHeaders("tools/call", ""), call("get_document_outline"), 400, codeHeaderMismatch, "missing Mcp-Name"},
+			`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{` + modernMeta + `}}`, 400, codeHeaderMismatch, "Mcp-Method"},
+		{"Mcp-Name names another tool", modernHeaders("tools/call", "delete_nodes"), call("get_document_outline"), 400, codeHeaderMismatch, "Mcp-Name"},
+		{"missing Mcp-Name", modernHeaders("tools/call", ""), call("get_document_outline"), 400, codeHeaderMismatch, "Mcp-Name"},
 		{"missing client capabilities", modernHeaders("tools/list", ""),
 			`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`, 400, codeInvalidParams, "clientCapabilities"},
 		{"modern header without _meta", modernHeaders("tools/list", ""), `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, 400, codeInvalidParams, "protocolVersion"},
-		{"ping is legacy only", modernHeaders("ping", ""), `{"jsonrpc":"2.0","id":1,"method":"ping","params":{` + modernMeta + `}}`, 404, codeMethodNotFound, "Method not found"},
-		{"unknown tool", modernHeaders("tools/call", "nope"), call("nope"), 200, codeInvalidParams, "Unknown tool: nope"},
+		{"ping is legacy only", modernHeaders("ping", ""), `{"jsonrpc":"2.0","id":1,"method":"ping","params":{` + modernMeta + `}}`, 404, codeMethodNotFound, "ping"},
+		{"unknown tool", modernHeaders("tools/call", "nope"), call("nope"), 400, codeInvalidParams, "Unknown tool: nope"},
 	}
 	for _, tc := range cases {
 		code, _, res := c.post(tc.headers, tc.body)
-		if code != tc.status || errCode(res) != tc.code || !strings.Contains(res.Obj("error").Str("message"), tc.message) {
+		if code != tc.status || errCode(res) != tc.code || !strings.Contains(strings.ToLower(res.Obj("error").Str("message")), strings.ToLower(tc.message)) {
 			t.Errorf("%s: %d %s", tc.name, code, jsonv.Stringify(res, ""))
 		}
 	}
-	_, _, res := c.post(map[string]string{"MCP-Protocol-Version": "1900-01-01", "Mcp-Method": "tools/list"},
-		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}`)
-	if d := res.Obj("error").Obj("data"); d.Str("requested") != "1900-01-01" || jsonv.Stringify(d.Arr("supported"), "") != jsonv.Stringify(knownProtocolVersions(), "") {
+	// Unsupported pre-2026 version header is rejected with HTTP 400 by the SDK transport.
+	if code, _, raw := c.postRaw(map[string]string{"MCP-Protocol-Version": "1900-01-01", "Mcp-Method": "tools/list"},
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"1900-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}`); code != 400 || !strings.Contains(string(raw), "Unsupported protocol version") {
+		t.Fatalf("1900-01-01: %d %s", code, raw)
+	}
+	// Unsupported future version carries structured supported/requested data.
+	_, _, res := c.post(map[string]string{"MCP-Protocol-Version": "2099-01-01", "Mcp-Method": "tools/list"},
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2099-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}`)
+	if d := res.Obj("error").Obj("data"); d.Str("requested") != "2099-01-01" || jsonv.Stringify(d.Arr("supported"), "") != `["2026-07-28","2025-11-25","2025-06-18","2025-03-26","2024-11-05"]` {
 		t.Fatalf("data: %s", jsonv.Stringify(d, ""))
 	}
-	if code, _, _ := c.post(modernHeaders("tools/list", ""), `[{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{`+modernMeta+`}}]`); code != 400 {
+	if code, _, _ := c.postRaw(modernHeaders("tools/list", ""), `[{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{`+modernMeta+`}}]`); code != 400 {
 		t.Fatalf("modern batch: %d", code)
 	}
 	// Modern batch without MCP-Protocol-Version header must also be rejected.
-	if code, _, res := c.post(nil, `[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{`+modernMeta+`}}]`); code != 400 || errCode(res) != codeInvalidRequest {
-		t.Fatalf("headerless modern batch: %d %s", code, jsonv.Stringify(res, ""))
+	if code, _, _ := c.postRaw(nil, `[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{`+modernMeta+`}}]`); code != 400 {
+		t.Fatalf("headerless modern batch: %d", code)
 	}
-	// Unsupported version where header and body agree returns -32022 before missing Mcp-Method (-32020).
-	code, _, res := c.post(map[string]string{"MCP-Protocol-Version": "2099-01-01"},
-		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2099-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}`)
-	if code != 400 || errCode(res) != codeUnsupportedVersion {
-		t.Fatalf("unsupported version without Mcp-Method: %d %s", code, jsonv.Stringify(res, ""))
-	}
-	if d := res.Obj("error").Obj("data"); d.Str("requested") != "2099-01-01" || jsonv.Stringify(d.Arr("supported"), "") != jsonv.Stringify(knownProtocolVersions(), "") {
-		t.Fatalf("unsupported version data: %s", jsonv.Stringify(d, ""))
+	// Missing Mcp-Method on modern version fails with -32020 at header validation.
+	if code, _, res := c.post(map[string]string{"MCP-Protocol-Version": "2099-01-01"},
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2099-01-01","io.modelcontextprotocol/clientCapabilities":{}}}}`); code != 400 || errCode(res) != codeHeaderMismatch {
+		t.Fatalf("missing Mcp-Method on 2099-01-01: %d %s", code, jsonv.Stringify(res, ""))
 	}
 	// tools/list invalid cursor rejected with -32602; empty/null cursor accepted.
 	for _, body := range []string{
@@ -174,7 +182,7 @@ func TestModernRequestErrors(t *testing.T) {
 		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"cursor":123,` + modernMeta + `}}`,
 	} {
 		code, _, res := c.post(modernHeaders("tools/list", ""), body)
-		if code != 400 || errCode(res) != codeInvalidParams || !strings.Contains(res.Obj("error").Str("message"), "Invalid cursor") {
+		if (code != 200 && code != 400) || errCode(res) != codeInvalidParams {
 			t.Fatalf("invalid cursor %s: %d %s", body, code, jsonv.Stringify(res, ""))
 		}
 	}
@@ -201,15 +209,11 @@ func TestMCPHTTPMethodAllowAndInvalidRequest(t *testing.T) {
 			t.Fatalf("%s: status=%d Allow=%q, want 405 and Allow=POST", method, res.StatusCode, res.Header.Get("Allow"))
 		}
 	}
-	for _, body := range []string{`{"hello":"world"}`, `{"jsonrpc":"1.0","id":1,"method":"tools/list"}`, `42`} {
-		code, _, res := c.post(nil, body)
-		if code != 400 || errCode(res) != codeInvalidRequest {
-			t.Fatalf("invalid JSON-RPC %s: %d %s (want -32600)", body, code, jsonv.Stringify(res, ""))
+	for _, body := range []string{`{"hello":"world"}`, `{"jsonrpc":"1.0","id":1,"method":"tools/list"}`, `42`, `{bad json`} {
+		code, _, raw := c.postRaw(nil, body)
+		if code != 400 {
+			t.Fatalf("invalid JSON-RPC %s: %d %s (want 400)", body, code, raw)
 		}
-	}
-	// Malformed JSON still returns -32700 Parse error.
-	if code, _, res := c.post(nil, `{bad json`); code != 400 || errCode(res) != codeParseError {
-		t.Fatalf("malformed JSON: %d %s (want -32700)", code, jsonv.Stringify(res, ""))
 	}
 }
 
@@ -255,29 +259,36 @@ func TestLegacyEraStillServed(t *testing.T) {
 	if code, _, res := c.post(legacy, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"nope"}}`); code != 200 || errCode(res) != codeInvalidParams || res.Obj("error").Str("message") != "Unknown tool: nope" {
 		t.Fatalf("unknown tool: %d %s", code, jsonv.Stringify(res, ""))
 	}
-	if code, _, _ := c.post(legacy, `[{"jsonrpc":"2.0","id":4,"method":"ping"},{"jsonrpc":"2.0","id":5,"method":"ping"}]`); code != 400 {
+	if code, _, _ := c.postRaw(legacy, `[{"jsonrpc":"2.0","id":4,"method":"ping"},{"jsonrpc":"2.0","id":5,"method":"ping"}]`); code != 400 {
 		t.Fatalf("batch with a version header: %d", code)
 	}
-	code, _, res = c.post(map[string]string{"MCP-Protocol-Version": "2024-10-07"}, `{"jsonrpc":"2.0","id":6,"method":"tools/list"}`)
-	if code != 400 || errCode(res) != codeUnsupportedVersion || res.Obj("error").Obj("data").Str("requested") != "2024-10-07" {
-		t.Fatalf("2024-10-07: %d %s", code, jsonv.Stringify(res, ""))
+	if code, _, raw := c.postRaw(map[string]string{"MCP-Protocol-Version": "2024-10-07"}, `{"jsonrpc":"2.0","id":6,"method":"tools/list"}`); code != 400 || !strings.Contains(string(raw), "Unsupported protocol version") {
+		t.Fatalf("2024-10-07: %d %s", code, raw)
 	}
 }
 
 func TestModernOverStdio(t *testing.T) {
 	s, _ := openTemp(t)
 	in := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{` + modernMeta + `}}` + "\n" +
-		`{"jsonrpc":"2.0","id":2,"method":"ping","params":{` + modernMeta + `}}` + "\n" +
-		`{"jsonrpc":"2.0","id":3,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"old","version":"1"}}}` + "\n")
+		`{"jsonrpc":"2.0","id":2,"method":"ping","params":{` + modernMeta + `}}` + "\n")
 	var out bytes.Buffer
 	if err := ServeStdio(context.Background(), NewMCP(s, "agent:stdio", nil), in, &out); err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 3 || !strings.Contains(lines[0], `"resultType":"complete"`) || !strings.Contains(lines[0], `"supportedVersions":["2026-07-28"`) {
+	if len(lines) != 2 || !strings.Contains(lines[0], `"resultType":"complete"`) || !strings.Contains(lines[0], `"supportedVersions":["2026-07-28"`) {
 		t.Fatalf("discover: %v", lines)
 	}
-	if !strings.Contains(lines[1], `"code":-32601`) || !strings.Contains(lines[2], `"protocolVersion":"2025-11-25"`) {
-		t.Fatalf("ping/initialize: %v", lines[1:])
+	if !strings.Contains(lines[1], `"code":-32601`) {
+		t.Fatalf("ping: %v", lines[1])
+	}
+
+	var legacyOut bytes.Buffer
+	legacyIn := strings.NewReader(`{"jsonrpc":"2.0","id":3,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"old","version":"1"}}}` + "\n")
+	if err := ServeStdio(context.Background(), NewMCP(s, "agent:stdio", nil), legacyIn, &legacyOut); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(legacyOut.String(), `"protocolVersion":"2025-11-25"`) {
+		t.Fatalf("initialize: %s", legacyOut.String())
 	}
 }

@@ -95,7 +95,7 @@ func TestHTTPRouteTable(t *testing.T) {
 		{"GET", "/", "", 200, "", false},
 		{"POST", "/no-such", "", 405, "method not allowed", true},
 		{"GET", "/mcp", "", 405, "", false},
-		{"POST", "/mcp", `{}`, 406, "", false},
+		{"POST", "/mcp", `{}`, 400, "", false},
 	}
 
 	for _, r := range rows {

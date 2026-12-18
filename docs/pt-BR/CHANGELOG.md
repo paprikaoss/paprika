@@ -4,6 +4,8 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## Unreleased
+
 ## 2.0.0 - 2026-12-18
 
 - **Breaking — Login e criptografia em repouso (SQLite Adiantum) como único modo de execução** (ADR 0028, #679, #685): toda instância do Paprika agora roda nativamente com autenticação do dono, banco SQLite cifrado e tokens por agente com escopo (`ppk_…` via `PAPRIKA_AGENT_TOKEN`). Removidos `--login`, `PAPRIKA_LOGIN`, `--insecure-no-auth`, `--token-stdin`, `PAPRIKA_TOKEN`, `?token=` e `paprika mcp --no-ui`; `paprika mcp` passou a ser um proxy stdio→HTTP autenticado por `PAPRIKA_AGENT_TOKEN`, e inicialização headless destrava via `--key-file` / `PAPRIKA_KEY_FILE`. Veja [Atualizando para a v2.0](atualizando-v2.md) para os passos de migração.

@@ -58,11 +58,12 @@ docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.i
 
 Também publicada no Docker Hub (`paprikaoss/paprika:latest`, `linux/amd64` e `linux/arm64`). Quando subir:
 
-1. Abra **http://localhost:4777** no navegador (ou abra o app desktop). Dê um clique duplo num workspace para abrir o canvas.
-2. Clique em **Conectar agente** no app para copiar a configuração pronta para Claude Code, Cursor, Codex, VS Code ou qualquer cliente MCP — ou rode:
+1. No Docker, rode `docker exec paprika /app/paprika setup-link` e abra o link exibido no navegador para criar a senha do dono (no app desktop, basta abrir o app). Dê um clique duplo num workspace para abrir o canvas.
+2. Clique em **Conectar agente** no app (ou **Configurações › Agentes**) para criar um token por agente com escopo (`ppk_…`) e copiar a configuração pronta para Claude Code, Cursor, Codex, VS Code ou qualquer cliente MCP — ou rode:
 
    ```bash
-   claude mcp add --transport http paprika http://localhost:4777/mcp
+   claude mcp add --transport http paprika http://localhost:4777/mcp \
+     --header "Authorization: Bearer $PAPRIKA_AGENT_TOKEN"
    ```
 
 3. Peça alguma coisa ao agente, como *"Use o Paprika para desenhar uma tela de cadastro para o app de uma cafeteria."*
@@ -84,11 +85,13 @@ agentes de IA (https://github.com/paprikaoss/paprika).
    para o app desktop); não instale nada sem me perguntar antes.
 2. Suba o Paprika usando a imagem publicada:
    docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/paprikaoss/paprika:latest
-3. Espere até http://localhost:4777/api/health responder e então me diga para
-   abrir http://localhost:4777 no navegador.
+3. Espere até http://localhost:4777/api/health responder, rode
+   `docker exec paprika /app/paprika setup-link` e me mostre o link impresso
+   para eu criar a senha do dono no navegador e gerar um token de agente em
+   Configurações › Agentes (exportando em PAPRIKA_AGENT_TOKEN).
 4. Adicione o Paprika a você mesmo como servidor MCP por HTTP em
-   http://localhost:4777/mcp. No Claude Code:
-   claude mcp add --transport http paprika http://localhost:4777/mcp
+   http://localhost:4777/mcp com o token bearer. No Claude Code:
+   claude mcp add --transport http paprika http://localhost:4777/mcp --header "Authorization: Bearer $PAPRIKA_AGENT_TOKEN"
    Se precisar reiniciar ou abrir uma sessão nova para ver as ferramentas,
    me avise.
 5. Quando as ferramentas aparecerem, chame `get_design_guide` com
@@ -110,8 +113,8 @@ host: o servidor só aceita essa porta.
 - Compartilhar componentes por **bibliotecas** versionadas, dar ao workspace um **design system** conferido pelo `lint_design` (25 checagens) e, opcionalmente, compartilhar ou descobrir bibliotecas pelo **Explorar** e pela **Federação**.
 - Desenhar e animar **pixel art**: sprites com camadas, frames, paleta, rigging, auditoria determinística de animação e importação do Aseprite.
 - Colaborar com **cada agente conectado** por cursores ao vivo, **chat no canvas** (`Shift+C`), comentários com referências de imagens/links (`I`) e **verificação visual** (`paprika verify`).
-- Trabalhar **em time sem servidor**: `paprika serve --team` conecta o Paprika e os agentes de cada pessoa peer to peer (Iroh + CRDT Loro), com papéis, chat sincronizado e convite por link ou QR ([Sincronização de time](sincronizacao-time.md)).
-- Proteger seus dados localmente com **login do dono, criptografia em repouso, 2FA, tokens por agente com escopo e backups criptografados** (ativados por padrão no app desktop).
+- Trabalhar **em time sem servidor**: gerencie times em **Configurações › Time** (`Ctrl+,`) ou com `paprika serve --team` para conectar o Paprika e os agentes de cada pessoa peer to peer (Iroh + CRDT Loro), com papéis, compartilhamento por workspace, chat sincronizado, cursores de membros ao vivo e convite por link ou QR ([Sincronização de time](sincronizacao-time.md)).
+- Proteger seus dados por padrão com **login do dono, criptografia em repouso (SQLite Adiantum), 2FA opcional, tokens por agente com escopo (`ppk_…`) e backups criptografados com `age`**.
 
 A lista completa de ferramentas e atalhos está em [Usando o canvas](canvas.md).
 

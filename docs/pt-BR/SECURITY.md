@@ -4,14 +4,14 @@
 
 ## Versões suportadas
 
-As correções de segurança entram na `main` e saem no próximo lançamento da linha 1.x mais nova: um patch (`1.0.1`) quando a correção não pode esperar a próxima minor. Versões anteriores não recebem patch; não há branches de release mantidas. Atualizar dentro da 1.x mantém seus dados e o contrato do MCP ([estabilidade do contrato](mcp.md#estabilidade-do-contrato-1x)).
+As correções de segurança entram na `main` e saem no próximo lançamento da linha 2.x mais nova: um patch (`2.0.1`) quando a correção não pode esperar a próxima minor. Versões anteriores não recebem patch; não há branches de release mantidas. Atualizar dentro da 2.x mantém seus dados e o contrato do MCP ([estabilidade do contrato](mcp.md#estabilidade-do-contrato-2x)).
 
 | Versão | Suportada |
 |---|---|
-| lançamento `1.x` mais novo | ✅ |
+| lançamento `2.x` mais novo | ✅ |
 | `main` | ✅ |
-| lançamentos `1.x` anteriores | ❌ (atualize para o mais novo) |
-| `0.x` | ❌ |
+| lançamentos `2.x` anteriores | ❌ (atualize para o mais novo) |
+| `1.x` e `0.x` | ❌ |
 
 ## Como reportar uma vulnerabilidade
 
@@ -42,7 +42,7 @@ Depois da correção, o problema é divulgado por um GitHub Security Advisory. V
 
 ## Modelo de ameaça e escopo
 
-O Paprika é uma ferramenta **local**: um dono, uma instância, numa máquina que o dono controla. A partir da v2.0, o login do dono e a criptografia em repouso estão sempre ativos ([ADR 0028](adr/0028-remocao-flags-v2.md)).
+O Paprika é uma ferramenta **local**: um dono, uma instância, numa máquina que o dono controla. A partir da v2.0, o login do dono e a criptografia em repouso estão sempre ativos ([ADR 0028](adr/0028-v2-sem-feature-flags.md)).
 
 | | Modelo de segurança sempre ativo (v2.0) |
 |---|---|
@@ -54,9 +54,9 @@ O Paprika é uma ferramenta **local**: um dono, uma instância, numa máquina qu
 
 - **Rede.** O servidor faz bind em `127.0.0.1` por padrão e valida os cabeçalhos `Host` e `Origin` para bloquear DNS rebinding e CSRF de páginas abertas no navegador. Toda superfície (`/api/*`, `/ws`, `/mcp` e o app) exige uma sessão destravada do dono ou um token por agente com escopo no `/mcp`.
 - **Login** ([README do servidor](../../server/README.pt-BR.md#login-e-criptografia-em-repouso), [ADR 0015](adr/0015-acesso-criptografia-backups.md), [ADR 0021](adr/0021-conta-chaves-backups.md)). O servidor sobe travado (a menos que `--key-file` / `PAPRIKA_KEY_FILE` seja passado para reinícios sem teclado). O dono destrava com a senha (e código TOTP de 6 dígitos quando o 2FA está ativo, ou um código de recuperação de uso único) e recebe um cookie de sessão `HttpOnly` e `SameSite=Strict`. Depois de 5 erros as tentativas ficam mais lentas. A primeira configuração fica reservada ao primeiro navegador do loopback por 30 minutos (ou por um link de uso único via `paprika setup-link`). Agentes usam tokens próprios (`ppk_…`, guardados como hash) cujo escopo (leitor, comentarista, editor, admin) é checado em toda chamada MCP. Travar encerra todas as sessões de navegador e da CLI e para os agentes.
-- **Sessões da CLI** (PAP-A-224). Com login e 2FA ativos, comandos locais da CLI que leem dados cifrados ou chaves do chaveiro exigem senha + TOTP na primeira execução. Enquanto o servidor local permanece destravado, um token aleatório efêmero de sessão da CLI (hash só na memória do servidor, salvo em `<db>.cli-session` com modo `0600` e sem nenhuma chave do cofre ou do banco) permite que as execuções seguintes reutilizem chaves operacionais permitidas (`db`, `publisher`, `backup`) pelo loopback sem pedir novamente. Travar o servidor, reiniciar, trocar a senha, ativar 2FA ou usar um código de recuperação invalida e apaga o token na hora. A chave mestra do cofre (`paprika key-file`) nunca é servida por HTTP.
+- **Sessões da CLI** (PAP-A-224). Com 2FA ativo, comandos locais da CLI que leem dados cifrados ou chaves do chaveiro exigem senha + TOTP na primeira execução. Enquanto o servidor local permanece destravado, um token aleatório efêmero de sessão da CLI (hash só na memória do servidor, salvo em `<db>.cli-session` com modo `0600` e sem nenhuma chave do cofre ou do banco) permite que as execuções seguintes reutilizem chaves operacionais permitidas (`db`, `publisher`, `backup`) pelo loopback sem pedir novamente. Travar o servidor, reiniciar, trocar a senha, ativar 2FA ou usar um código de recuperação invalida e apaga o token na hora. A chave mestra do cofre (`paprika key-file`) nunca é servida por HTTP.
 - **Chaveiro** (`<db>.keys`, modo `0600`). Chaves aleatórias (banco, identidade do time, dados do time, backup) ficam num cofre cifrado com XChaCha20-Poly1305. A chave do cofre é embrulhada pelo Argon2id(senha) e por cada um dos 6 códigos de recuperação. A senha nunca é a chave em si, então trocá-la não recifra os dados.
-- **Banco em repouso.** Com login, uma instância nova cria o banco SQLite por uma VFS que cifra ([Adiantum](https://github.com/ncruces/go-sqlite3/tree/main/vfs/adiantum)): o arquivo principal, o journal e o WAL são cifrados, e tabelas temporárias ficam na memória. O Adiantum preserva o tamanho e é determinístico: esconde o conteúdo, mas quem guarda várias cópias do arquivo vê quais blocos de 4 KiB mudaram, e ele **não** detecta adulteração (um bloco alterado vira lixo ao decifrar, em vez de falhar).
+- **Banco em repouso.** Uma instância nova cria o banco SQLite por uma VFS que cifra ([Adiantum](https://github.com/ncruces/go-sqlite3/tree/main/vfs/adiantum)): o arquivo principal, o journal e o WAL são cifrados, e tabelas temporárias ficam na memória. O Adiantum preserva o tamanho e é determinístico: esconde o conteúdo, mas quem guarda várias cópias do arquivo vê quais blocos de 4 KiB mudaram, e ele **não** detecta adulteração (um bloco alterado vira lixo ao decifrar, em vez de falhar).
 - **Pasta do time em repouso.** No modo cifrado o sidecar sela o log de operações, o `team.json` e o `invites.json` com XChaCha20-Poly1305 sob a chave `team.data`, amarrada ao nome do arquivo. Uma linha alterada é recusada.
 - **Backups.** Os arquivos são cifrados com `age` para a chave pública de backup e levam o chaveiro selado, então abrem com a senha ou com um código de recuperação. O `age` não prova quem fez o arquivo: quem tem a chave pública (`<db>.backup-pub`) consegue gerar um, então restaure só backups que você fez.
 - **Arquivo de chave** (`paprika key-file`, `serve --key-file`). Guarda a chave do cofre, para o servidor subir destravado sem ninguém no teclado (o navegador ainda pede a senha). Só é aceito numa instância já configurada com banco cifrado, e só com modo `0600` (ou mais restrito). Quem lê o arquivo abre tudo o que o chaveiro protege: ele troca a proteção em repouso por reinícios sem ninguém. Deixe-o fora dos backups e longe da pasta do banco. Trocar a senha não o revoga; apague o arquivo.

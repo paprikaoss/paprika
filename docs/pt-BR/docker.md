@@ -114,20 +114,21 @@ docker run --rm --no-healthcheck -v paprika-data:/data paprika export > design.p
 docker run --rm --no-healthcheck -v paprika-data:/data paprika list
 ```
 
-Para agentes que só falam stdio:
+Para agentes que só falam stdio, `paprika mcp` faz proxy de stdio para o container HTTP em execução e destravado usando um token por agente (`PAPRIKA_AGENT_TOKEN` criado em **Configurações › Agentes**):
 
 ```json
 {
   "mcpServers": {
     "paprika": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "--no-healthcheck", "--read-only", "--tmpfs", "/tmp:size=256m,mode=1777,noexec,nosuid,nodev", "--cap-drop=ALL", "-v", "paprika-data:/data", "paprika", "mcp", "--no-ui"]
+      "args": ["exec", "-i", "-e", "PAPRIKA_AGENT_TOKEN", "paprika", "/app/paprika", "mcp", "--url", "http://127.0.0.1:4777/mcp"],
+      "env": {
+        "PAPRIKA_AGENT_TOKEN": "ppk_..."
+      }
     }
   }
 }
 ```
-
-Pare o container HTTP antes se os dois puderem escrever no mesmo volume ao mesmo tempo.
 
 ### Importar arquivos por caminho
 

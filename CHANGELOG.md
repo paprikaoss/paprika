@@ -4,6 +4,8 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
 ## 2.0.0 - 2026-12-18
 
 - **Breaking — Login and Adiantum SQLite encryption at rest as the only runtime mode** (ADR 0028, #679, #685): every Paprika instance now runs with owner authentication, encrypted SQLite storage, and per-agent scoped bearer tokens (`ppk_…` via `PAPRIKA_AGENT_TOKEN`) out of the box. Removed `--login`, `PAPRIKA_LOGIN`, `--insecure-no-auth`, `--token-stdin`, `PAPRIKA_TOKEN`, `?token=`, and `paprika mcp --no-ui`; `paprika mcp` is now a stdio-to-HTTP proxy authenticated by `PAPRIKA_AGENT_TOKEN`, and headless startup unlocks via `--key-file` / `PAPRIKA_KEY_FILE`. See [Upgrading to v2.0](docs/en-US/upgrading-v2.md) for migration steps.

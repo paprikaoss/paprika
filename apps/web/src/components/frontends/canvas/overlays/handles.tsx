@@ -9,6 +9,7 @@ import { useCanvasRuntime } from "../runtime";
 import { isTransformable } from "../target";
 import type { Box, NodeBox } from "../types";
 import { UI_PATH_EDIT, type PathEditUi } from "../vector/ui";
+import { UI_DUPLICATE_DRAG } from "../gestures/move";
 import { UI_MEASURING } from "./measure";
 import { cornerCursor, useHandleHint } from "./handle-hint";
 import { useDocVersion } from "./use-doc-version";
@@ -38,8 +39,9 @@ export function SelectionHandlesOverlay() {
   const selection = useCanvasState((s) => s.selection);
   const preview = useCanvasState((s) => s.preview);
   const lock = useOverlayValue<Lock>("lock");
+  const duplicateDrag = useOverlayValue<boolean>(UI_DUPLICATE_DRAG) === true;
   // Alt measuring puts its values where the size sits: the size steps aside meanwhile.
-  const measuring = useOverlayValue<boolean>(UI_MEASURING) === true;
+  const measuring = useOverlayValue<boolean>(UI_MEASURING) === true && !duplicateDrag;
   // The points of a path, and the editor of a text, a shape or an arrow, are drawn over the node: its resize corners and turning knob would sit on them. The size stays.
   const editingPath = useOverlayValue<PathEditUi>(UI_PATH_EDIT) !== null;
   const editingContent = useCanvasState((s) => s.editingId !== null && EDITED_TYPES.has(rt.doc().nodes[s.editingId]?.type ?? ""));
@@ -143,6 +145,14 @@ export function SelectionHandlesOverlay() {
               className="[animation:paprika-hint-in_var(--motion-fast)_var(--motion-ease-out)] motion-reduce:animate-none"
             >
               {rt.text(lock === "square" ? "select.ratioLockAlt" : rt.ratioLocked() ? "select.ratioLockPersistent" : "select.ratioLock")}
+            </SelectionSize>
+          ) : null}
+          {duplicateDrag ? (
+            <SelectionSize
+              data-testid="duplicate-drag-hint"
+              className="[animation:paprika-hint-in_var(--motion-fast)_var(--motion-ease-out)] motion-reduce:animate-none"
+            >
+              {rt.text("select.duplicateDrag")}
             </SelectionSize>
           ) : null}
         </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { elementOf, emptyView, fitView, focusView, gridCell, gridStyle, measureElement, nodeIdOf, toLocal, toScreen, toWorld, unionBox, wheelPan, wheelZoom, zoomAround } from "./geometry";
+import { elementOf, emptyView, fitView, focusView, gridCell, gridStyle, intersectBox, measureElement, nodeIdOf, toLocal, toScreen, toWorld, unionBox, wheelPan, wheelZoom, zoomAround } from "./geometry";
 
 describe("camera math", () => {
   it("zoomAround keeps the world point under the screen point", () => {
@@ -58,6 +58,13 @@ describe("camera math", () => {
     expect(unionBox([{ x: 0, y: 0, width: 10, height: 10 }, { x: 20, y: -5, width: 5, height: 5 }])).toEqual({ x: 0, y: -5, width: 25, height: 15 });
   });
 
+  it("intersectBox clips overlapping boxes, rejects disjoint ones, and preserves zero-thickness lines inside the clip", () => {
+    expect(intersectBox({ x: -80, y: -46, width: 520, height: 420 }, { x: 0, y: 74, width: 1440, height: 534 })).toEqual({ x: 0, y: 74, width: 440, height: 300 });
+    expect(intersectBox({ x: -100, y: 0, width: 50, height: 50 }, { x: 0, y: 0, width: 100, height: 100 })).toBeNull();
+    expect(intersectBox({ x: 0, y: 0, width: 10, height: 10 }, { x: 10, y: 0, width: 10, height: 10 })).toBeNull();
+    expect(intersectBox({ x: -10, y: 20, width: 100, height: 0 }, { x: 0, y: 0, width: 50, height: 50 })).toEqual({ x: 0, y: 20, width: 50, height: 0 });
+  });
+
   it("the grid is 20 px at 100 % and steps to a coarser one instead of turning into a haze", () => {
     expect(gridCell(1)).toBe(20);
     expect(gridCell(2)).toBe(40);
@@ -86,5 +93,11 @@ describe("the DOM side", () => {
     Object.defineProperty(el, "offsetWidth", { value: 40 });
     Object.defineProperty(el, "offsetHeight", { value: 10 });
     expect(measureElement(el, { left: 100, top: 50 }, view, 30)).toEqual({ x: 10 + 25 - 20, y: 5 + 12.5 - 5, width: 40, height: 10, rotation: 30 });
+    // SVG elements lack offsetWidth/offsetHeight: fall back to inline pixel size before the rotated AABB.
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg") as unknown as HTMLElement;
+    svg.style.width = "40px";
+    svg.style.height = "10px";
+    svg.getBoundingClientRect = () => ({ ...rect, right: 230, bottom: 130, x: 130, y: 80, toJSON: () => ({}) });
+    expect(measureElement(svg, { left: 100, top: 50 }, view, 30)).toEqual({ x: 10 + 25 - 20, y: 5 + 12.5 - 5, width: 40, height: 10, rotation: 30 });
   });
 });

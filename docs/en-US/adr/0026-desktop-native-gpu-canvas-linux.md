@@ -2,7 +2,7 @@
 
 # ADR 0026: Native GPU canvas renderer inside the Linux desktop shell (wgpu / Vulkan outside WebKitGTK)
 
-- Status: Accepted (2026-12-17 — Option A, opt-in behind `PAPRIKA_DESKTOP_NATIVE_GPU=1` on Linux after Phase 1 local spike)
+- Status: Accepted (2026-12-18 — Option A, enabled by default in the Linux desktop shell after Phase 1 spike and resize/menu polish)
 - Date: 2026-12-17
 - Builds on: [ADR 0002](0002-canvas-renderer-rust-wasm.md) (Rust/WASM canvas renderer), [ADR 0012](0012-server-render-without-chromium.md) (`paprika-render` sidecar), [ADR 0017](0017-desktop-app-tauri.md) (Tauri desktop app)
 - Implemented in: `crates/render/src/native_gpu.rs`, `apps/desktop/src-tauri/src/native_gpu.rs`, `apps/web/src/components/frontends/canvas/wasm/native-gpu.ts`, `apps/web/src/editor/desktop-gpu-transport.ts`
@@ -71,7 +71,7 @@ Rely on `vello_cpu` (WASM) and DOM in WebKitGTK until WebKitGTK ships WebGPU or 
 
 ## Decision
 
-**Accept Option A (opt-in behind `PAPRIKA_DESKTOP_NATIVE_GPU=1` on Linux)** based on the Phase 1 local Linux spike measurements below, and defer Option B (native subsurface).
+**Accept Option A (enabled by default in the Linux desktop shell)** based on the Phase 1 local Linux spike measurements below, and defer Option B (native subsurface).
 
 ### Phase 1 spike results (2026-12-17, Ubuntu 26.04 Linux)
 
@@ -111,6 +111,6 @@ Measured with `cargo run --manifest-path crates/render/Cargo.toml --release --fe
 
 ## Consequences
 
-- **Opt-in rollout first:** remains gated behind `PAPRIKA_DESKTOP_NATIVE_GPU=1` on Linux (`?renderer=native-gpu` or the Vulkan entry in the renderer menu when enabled), keeping Windows, macOS, web, Docker, and default Linux installs untouched while collecting real-world WebKitGTK `ipc_ms` and driver telemetry.
+- **Enabled by default on Linux desktop (no env var):** the Linux Tauri shell exposes the native Vulkan GPU bridge automatically (`window.__PAPRIKA_DESKTOP_NATIVE_GPU__ = true`), the zoom-bar renderer menu shows **Vulkan** only in the Linux desktop shell and **WebGPU** only outside it (preventing a disabled WebGPU row on Linux desktop), and `NativeGpuBackend` defers `<canvas>` backing-buffer resizing until each async frame blits (with `preserveDrawingBuffer: true`) so resizing side panels never clears the canvas. Windows, macOS, web, and Docker keep their existing WebGPU/`vello_cpu`/DOM behavior untouched, and systems without hardware Vulkan fall back cleanly to `vello_cpu`.
 - **Shared renderer code:** `crates/render/src/scene.rs` stays the single scene builder for browser WebGPU, browser `vello_cpu`, server `paprika-render`, and Linux native Vulkan.
 - **Binary size watch-item before default-on:** linking `crates/render` into `paprika-desktop` adds ~6.7 MiB stripped on Linux; before enabling by default in release installers, evaluate routing GPU frames over a local Unix socket / `memfd` through the already-bundled `paprika-render` sidecar so `vello` + `wgpu` are not shipped twice.

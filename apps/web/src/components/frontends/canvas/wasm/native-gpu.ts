@@ -1,4 +1,4 @@
-import type { WasmRenderer } from "./types";
+import type { CanvasPlacement, WasmRenderer } from "./types";
 
 export interface DesktopGpuInfo {
   enabled: boolean;
@@ -162,7 +162,8 @@ function tryWebGl2Blitter(canvas: HTMLCanvasElement): CanvasBlitter | null {
       antialias: false,
       depth: false,
       stencil: false,
-      preserveDrawingBuffer: false,
+      // Keep the last blitted frame visible while async IPC renders a resized viewport.
+      preserveDrawingBuffer: true,
     });
   } catch {
     return null;
@@ -260,7 +261,7 @@ export function createCanvasBlitter(canvas: HTMLCanvasElement): CanvasBlitter {
 type CanvasWithStats = HTMLCanvasElement & { __paprikaNativeGpuStats?: NativeGpuStats };
 
 /**
- * Native Vulkan offscreen GPU backend for Linux desktop (ADR 0026, Phase 1 spike).
+ * Native Vulkan offscreen GPU backend for Linux desktop (ADR 0026).
  * Plugs into the exact `WasmRenderer` interface consumed by `WasmLayer`.
  */
 export async function createNativeGpuRenderer(canvas: HTMLCanvasElement, transport: DesktopGpuTransport): Promise<WasmRenderer> {
@@ -282,6 +283,8 @@ export async function createNativeGpuRenderer(canvas: HTMLCanvasElement, transpo
 
   let width = Math.max(1, canvas.width);
   let height = Math.max(1, canvas.height);
+  let placement: CanvasPlacement | null = null;
+  let appliedPlacement = "";
   let background: [number, number, number, number] = [0, 0, 0, 0];
   let freed = false;
   let deviceError = "";
@@ -289,12 +292,44 @@ export async function createNativeGpuRenderer(canvas: HTMLCanvasElement, transpo
   // Pending ordered mutations (fonts, images) and latest scene packet flushed before the next view render.
   let pendingOps: Array<() => Promise<void>> = [];
   let pendingScene: Uint8Array | null = null;
-  let pendingView: { tx: number; ty: number; zoom: number; width: number; height: number; bg: [number, number, number, number] } | null = null;
+  let pendingView: {
+    tx: number;
+    ty: number;
+    zoom: number;
+    width: number;
+    height: number;
+    placement: CanvasPlacement | null;
+    bg: [number, number, number, number];
+  } | null = null;
   let inflight: Promise<void> | null = null;
 
   const adapterLabel = `${info.adapterName || "Vulkan"} (${info.deviceType || "GPU"}, ${info.driver || info.backend || "Vulkan"} · ${blitter.kind})`;
 
   const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+  const placementKey = (p: CanvasPlacement) => `${p.left},${p.top},${p.width},${p.height}`;
+
+  const applyCanvasSize = (nextW: number, nextH: number, nextPlacement: CanvasPlacement | null) => {
+    if (canvas.width !== nextW || canvas.height !== nextH) {
+      canvas.width = nextW;
+      canvas.height = nextH;
+    }
+    if (nextPlacement) {
+      const key = placementKey(nextPlacement);
+      if (key !== appliedPlacement) {
+        appliedPlacement = key;
+        const s = canvas.style;
+        if (s) {
+          s.left = `${nextPlacement.left}px`;
+          s.top = `${nextPlacement.top}px`;
+          s.right = "auto";
+          s.bottom = "auto";
+          s.width = `${nextPlacement.width}px`;
+          s.height = `${nextPlacement.height}px`;
+        }
+      }
+    }
+  };
 
   const pump = (): Promise<void> => {
     if (inflight) return inflight;
@@ -329,14 +364,15 @@ export async function createNativeGpuRenderer(canvas: HTMLCanvasElement, transpo
             if (rgba.byteLength !== expected) {
               throw new Error(`native GPU returned ${rgba.byteLength} bytes, expected ${expected}`);
             }
-            if (req.width === width && req.height === height) {
-              blitter.blit(rgba, req.width, req.height);
-              const tUpload = performance.now();
-              stats.frames += 1;
-              stats.lastIpcMs = tIpc - t0;
-              stats.lastUploadMs = tUpload - tIpc;
-              stats.lastTotalMs = tUpload - t0;
-            }
+            // Resize the backing buffer and CSS placement atomically with the blit so the canvas never clears mid-resize,
+            // and never drop a completed frame just because a newer resize arrived while IPC was in flight.
+            applyCanvasSize(req.width, req.height, req.placement);
+            blitter.blit(rgba, req.width, req.height);
+            const tUpload = performance.now();
+            stats.frames += 1;
+            stats.lastIpcMs = tIpc - t0;
+            stats.lastUploadMs = tUpload - tIpc;
+            stats.lastTotalMs = tUpload - t0;
           }
         }
       } catch (e) {
@@ -391,10 +427,28 @@ export async function createNativeGpuRenderer(canvas: HTMLCanvasElement, transpo
       width = Math.max(1, nextW);
       height = Math.max(1, nextH);
     },
+    setTargetSize(nextW, nextH, nextPlacement) {
+      const clampedW = Math.max(1, nextW);
+      const clampedH = Math.max(1, nextH);
+      const samePlacement = placement !== null && placementKey(placement) === placementKey(nextPlacement);
+      const changed = clampedW !== width || clampedH !== height || !samePlacement;
+      width = clampedW;
+      height = clampedH;
+      placement = { ...nextPlacement };
+      return changed;
+    },
     render(tx, ty, zoom) {
       if (freed) return;
       if (deviceError) throw new Error(deviceError);
-      pendingView = { tx, ty, zoom, width, height, bg: [background[0], background[1], background[2], background[3]] };
+      pendingView = {
+        tx,
+        ty,
+        zoom,
+        width,
+        height,
+        placement: placement ? { ...placement } : null,
+        bg: [background[0], background[1], background[2], background[3]],
+      };
       void pump().catch(() => {
         // Surfaced through `finish()` and `deviceError` in `WasmLayer`.
       });

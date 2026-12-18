@@ -1022,6 +1022,21 @@ mod tests {
     }
 
     #[test]
+    fn desktop_native_gpu_script_is_enabled_by_default_on_linux() {
+        let script = desktop_native_gpu_init_script();
+        #[cfg(target_os = "linux")]
+        {
+            assert!(native_gpu::enabled());
+            assert!(script.contains("__PAPRIKA_DESKTOP_NATIVE_GPU__=true"));
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            assert!(!native_gpu::enabled());
+            assert!(script.is_empty());
+        }
+    }
+
+    #[test]
     fn desktop_updater_script_exposes_frozen_capabilities() {
         let caps = updater::capabilities_for("dW50cnVzdGVk", "deb", false);
         let script = desktop_updater_init_script(&caps);

@@ -26,7 +26,7 @@ export function ConnectAgentDialog({
   open,
   onOpenChange,
   mcpUrl,
-  authRequired = false,
+  authRequired = true,
   desktop = false,
   onOpenAgentTokens,
   defaultClient = "claudeCode",

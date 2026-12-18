@@ -9,15 +9,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/paprikaoss/paprika/server/internal/core"
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
-const (
-	ImportedAgentName = "Agente importado"
-	importedAgentHint = "PAPRIKA_TOKEN"
-	encryptTimeout    = 10 * time.Minute
-)
+const encryptTimeout = 10 * time.Minute
 
 func (l *login) dbPath() string { return strings.TrimSuffix(l.path, ".keys") }
 
@@ -84,10 +79,6 @@ func (l *login) handleEncrypt(c *gin.Context) {
 			l.attach(store, team)
 		}
 	}
-	imported := false
-	if err == nil {
-		imported = l.importAccessToken()
-	}
 	l.mu.Lock()
 	l.migrating = false
 	if err == nil {
@@ -101,27 +92,7 @@ func (l *login) handleEncrypt(c *gin.Context) {
 		return
 	}
 	l.logf("cripto: banco cifrado; cópia em texto claro em " + plain)
-	send(c.Writer, http.StatusOK, jsonv.NewObject("encryption", body, "importedAgent", imported), "")
-}
-
-func (l *login) importAccessToken() bool {
-	db := l.db()
-	if db == nil || l.access == nil || !l.access.enabled() {
-		return false
-	}
-	hash := agentHash(l.access.token)
-	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM agent_tokens WHERE hash = ?`, hash).Scan(&n); err != nil || n > 0 {
-		return false
-	}
-	_, err := db.Exec(`INSERT INTO agent_tokens (id, name, hash, hint, scope, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		core.NewID(), ImportedAgentName, hash, importedAgentHint, ScopeEditor, l.now().UnixMilli(), nil)
-	if err != nil {
-		l.logf("cripto: não foi possível importar o token antigo: " + err.Error())
-		return false
-	}
-	l.logf("cripto: PAPRIKA_TOKEN importado como o agente \"" + ImportedAgentName + "\"")
-	return true
+	send(c.Writer, http.StatusOK, jsonv.NewObject("encryption", body, "importedAgent", false), "")
 }
 
 func (l *login) handleDeletePlainCopy(c *gin.Context) {

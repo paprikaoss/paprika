@@ -157,8 +157,8 @@ func TestExistingInvocationsParseToTheSameOptions(t *testing.T) {
 		},
 		{
 			name: "e2e harness mcp",
-			args: []string{"mcp", "--db", "/tmp/x.db", "--no-ui"},
-			want: recorded{"mcp", mcpOptions{DB: "/tmp/x.db", Port: 4777, Host: "127.0.0.1", NoUI: true}},
+			args: []string{"mcp", "--url", "http://127.0.0.1:4777/mcp"},
+			want: recorded{"mcp", mcpOptions{Port: 4777, URL: "http://127.0.0.1:4777/mcp"}},
 		},
 		{
 			name: "e2e harness import",
@@ -310,7 +310,7 @@ func TestExitCodes(t *testing.T) {
 		{name: "flag without value", args: []string{"serve", "--port"}, code: 1, stdoutZero: true, stderrHas: "veja paprika --help"},
 		{name: "invalid port", args: []string{"serve", "--port", "70000"}, code: 1, stdoutZero: true, stderrHas: "porta inválida: 70000"},
 		{name: "backup interval too short", args: []string{"serve", "--backup-every", "10s"}, code: 2, stdoutZero: true, stderrHas: "--backup-every"},
-		{name: "negative port", args: []string{"mcp", "--port=-1", "--no-ui"}, code: 1, stdoutZero: true, stderrHas: "porta inválida: -1"},
+		{name: "negative port", args: []string{"mcp", "--port=-1"}, code: 1, stdoutZero: true, stderrHas: "porta inválida: -1"},
 		{name: "import without file", args: []string{"import"}, code: 1, stdoutZero: true, stderrHas: "uso: paprika import"},
 		{name: "import with two files", args: []string{"import", "a", "b"}, code: 1, stdoutZero: true, stderrHas: "uso: paprika import"},
 		{name: "import missing file", args: []string{"import", missing, "--db", filepath.Join(t.TempDir(), "x.db")}, code: 1, stdoutZero: true, stderrHas: "no such file"},

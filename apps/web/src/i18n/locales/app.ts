@@ -62,8 +62,6 @@ export const appEn = {
     more: "{{name}} +{{count}}",
   },
   settings: {
-    noLoginTitle: "Settings need login",
-    noLoginText: "This Paprika runs without --login, so there is no owner, password or agent token to manage. Start it with `paprika serve --login`.",
     back: "Back to workspaces",
   },
   overview: {
@@ -503,8 +501,6 @@ export const appPtBR: typeof appEn = {
     more: "{{name}} +{{count}}",
   },
   settings: {
-    noLoginTitle: "As configurações precisam de login",
-    noLoginText: "Este Paprika roda sem --login, então não há dono, senha nem token de agente para gerenciar. Inicie com `paprika serve --login`.",
     back: "Voltar aos workspaces",
   },
   overview: {

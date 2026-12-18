@@ -129,7 +129,7 @@ The full list of tools and shortcuts is in [Using the canvas](docs/en-US/canvas.
 
 ## Good to know
 
-- In Docker and from source, Paprika listens only on your own machine (`localhost`) and has **no login by default**. Owner login with an encrypted database, 2FA, scoped agent tokens, and encrypted backups is available via `PAPRIKA_LOGIN=1` ([first setup with login](docs/en-US/docker.md#first-setup-with-login)) and is enabled by default in the desktop app. Either way, don't expose it to a network you don't trust.
+- Paprika binds to `localhost` by default and always protects your data with owner login, an encrypted SQLite database (Adiantum VFS), optional 2FA, scoped per-agent tokens (`ppk_…`), and `age`-encrypted backups ([first setup](docs/en-US/docker.md#first-setup), [upgrading to v2.0](docs/en-US/upgrading-v2.md)). Even so, don't expose it to a network you don't trust.
 - Screenshots and image/PDF exports are drawn by Paprika's own `paprika-render` sidecar, included in both the desktop app and the Docker image; no browser is needed.
 - Found a security problem? Please report it privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
 - Desktop build signing and privacy guarantees: [Code signing policy](docs/en-US/code-signing-policy.md).

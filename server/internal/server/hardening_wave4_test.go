@@ -154,7 +154,7 @@ func TestWave4DesktopLogoutDoesNotAutoRelogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	kc := &memKeychain{}
-	lg := newLogin(st, newAccessGate(""), LoginOptions{
+	lg := newLogin(st, LoginOptions{
 		KeysPath: ksPath,
 		Desktop: &DesktopOptions{
 			Window:   "win-secret-token",
@@ -217,7 +217,6 @@ func TestWave4PanicSanitizedInHTTP500(t *testing.T) {
 		opts: HTTPOptions{Host: "127.0.0.1"},
 		logf: func(string) {},
 		port: 4777,
-		gate: newAccessGate(""),
 	}
 	r := gin.New()
 	r.Use(e.middleware())

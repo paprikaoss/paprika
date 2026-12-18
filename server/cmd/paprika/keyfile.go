@@ -26,7 +26,7 @@ func newKeyFileCmd(h handlers) *cobra.Command {
 		Use:   "key-file",
 		Short: "Grava o arquivo de chave para o servidor subir destravado (serve --key-file)",
 		Long: "Pede a senha (ou um código de recuperação) e grava em --out (0600, nunca sobrescreve) a chave que abre\n" +
-			"o chaveiro <db>.keys. Com ela, paprika serve --login --key-file sobe com o banco, o time e os agentes\n" +
+			"o chaveiro <db>.keys. Com ela, paprika serve --key-file sobe com o banco, o time e os agentes\n" +
 			"destravados; o navegador continua pedindo a senha. Quem tiver o arquivo abre os dados: ele troca a\n" +
 			"proteção em repouso por reinícios sem ninguém. Só para instâncias já configuradas com banco cifrado.",
 		Args: cobra.NoArgs,
@@ -77,7 +77,7 @@ func runKeyFile(o keyFileOptions, stdin io.Reader, stderr io.Writer) error {
 	}
 	defer ks.Wipe()
 	if ks.Key(server.DBKey) == nil {
-		return errors.New("o chaveiro não tem a chave do banco: destrave o Paprika uma vez com a senha (paprika serve --login)")
+		return errors.New("o chaveiro não tem a chave do banco: destrave o Paprika uma vez com a senha (paprika serve)")
 	}
 	if err := ks.WriteKeyFile(o.Out); err != nil {
 		if errors.Is(err, fs.ErrExist) {
@@ -92,9 +92,6 @@ func runKeyFile(o keyFileOptions, stdin io.Reader, stderr io.Writer) error {
 func serveVaultKey(o serveOptions, dbPath string) ([]byte, error) {
 	if o.KeyFile == "" {
 		return nil, nil
-	}
-	if !o.Login {
-		return nil, errors.New("--key-file precisa de --login ($PAPRIKA_LOGIN=1)")
 	}
 	if err := instanceSetUp(dbPath); err != nil {
 		return nil, err

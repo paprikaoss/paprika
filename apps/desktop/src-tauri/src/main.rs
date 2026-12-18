@@ -20,7 +20,6 @@ use zeroize::Zeroize;
 const PREFERRED_PORT: u16 = 4777;
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(7);
 const READY_PREFIX: &str = "[paprika] canvas: ";
-const TOKEN_FILE: &str = "access-token";
 const DESKTOP_PREFIX: &str = "paprika-desktop/1 ";
 const KEYRING_SERVICE: &str = "org.paprikaspice.desktop";
 const KEYRING_USER: &str = "vault-key";
@@ -188,34 +187,6 @@ fn write_private_overwrite(path: &Path, contents: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-fn access_token(data_dir: &Path) -> Result<String, String> {
-    let path = data_dir.join(TOKEN_FILE);
-    if let Ok(meta) = std::fs::symlink_metadata(&path) {
-        if meta.file_type().is_symlink() {
-            return Err("access-token must not be a symbolic link".into());
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            if meta.permissions().mode() & 0o077 != 0 {
-                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
-                    .map_err(|e| format!("could not restrict access-token permissions: {e}"))?;
-            }
-        }
-        if let Ok(saved) = std::fs::read_to_string(&path) {
-            let saved = saved.trim();
-            if !saved.is_empty() {
-                return Ok(saved.to_string());
-            }
-            std::fs::remove_file(&path).map_err(|e| e.to_string())?;
-        }
-    }
-    let token = new_token()?;
-    write_private(&path, &format!("{token}\n"))
-        .map_err(|e| format!("could not save the access token: {e}"))?;
-    Ok(token)
-}
-
 fn with_window(mut url: Url, window: &str) -> Url {
     url.query_pairs_mut().append_pair("desktop", window);
     url
@@ -287,7 +258,6 @@ fn port_free(port: u16) -> bool {
 fn spawn_server(
     data_dir: &Path,
     web_dir: &Path,
-    token: &str,
     window: &str,
 ) -> Result<(Child, Stdin, Url), String> {
     ensure_private_dir(data_dir)?;
@@ -302,8 +272,6 @@ fn spawn_server(
     let mut cmd = Command::new(sidecar_path("paprika"));
     cmd.arg("serve")
         .arg("--exit-on-stdin-close")
-        .arg("--token-stdin")
-        .arg("--login")
         .arg("--desktop-stdin")
         .arg("--db")
         .arg(&db)
@@ -342,8 +310,7 @@ fn spawn_server(
         serde_json::json!({ "window": window, "keychain": kind, "key": key }).to_string();
     key.zeroize();
     let sent = child.stdin.as_mut().ok_or("no stdin").and_then(|stdin| {
-        writeln!(stdin, "{token}\n{hello}")
-            .map_err(|_| "could not hand the access token to paprika")
+        writeln!(stdin, "{hello}").map_err(|_| "could not hand the desktop handshake to paprika")
     });
     hello.zeroize();
     let stdin: Stdin = Arc::new(Mutex::new(child.stdin.take()));
@@ -559,11 +526,9 @@ fn launch_server_async(handle: tauri::AppHandle) {
             stop_server(prev_child, &prev_stdin);
         }
         let started = ensure_private_dir(&data_dir)
-            .and_then(|_| access_token(&data_dir))
-            .and_then(|token| new_token().map(|window| (token, window)))
-            .and_then(|(mut token, mut window)| {
-                let res = spawn_server(&data_dir, &web_dir, &token, &window);
-                token.zeroize();
+            .and_then(|_| new_token())
+            .and_then(|mut window| {
+                let res = spawn_server(&data_dir, &web_dir, &window);
                 match res {
                     Ok(r) => Ok((r, window)),
                     Err(e) => {

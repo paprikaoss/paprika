@@ -1,5 +1,5 @@
 Pede a senha (ou um código de recuperação) e grava em --out (0600, nunca sobrescreve) a chave que abre
-o chaveiro <db>.keys. Com ela, paprika serve --login --key-file sobe com o banco, o time e os agentes
+o chaveiro <db>.keys. Com ela, paprika serve --key-file sobe com o banco, o time e os agentes
 destravados; o navegador continua pedindo a senha. Quem tiver o arquivo abre os dados: ele troca a
 proteção em repouso por reinícios sem ninguém. Só para instâncias já configuradas com banco cifrado.
 

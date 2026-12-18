@@ -11,7 +11,7 @@ describe.skipIf(!existsSync(webDist))("E2E: smart snap points and alignment/spac
   const clients: Client[] = [];
 
   const open = async () => {
-    const { active } = (await (await fetch(`${session.url}/api/workspaces`)).json()) as { active: string };
+    const { active } = (await (await session.external.fetch("/api/workspaces")).json()) as { active: string };
     await page.goto(`${session.url}/w/${encodeURIComponent(active)}?renderer=dom`);
     await page.waitForSelector('[data-testid="snap-toggle"]');
   };

@@ -158,7 +158,7 @@ describe.skipIf(!built)("E2E: visual verification report on the canvas (PAP-A-15
       },
     };
 
-    const res = await fetch(`${url}/api/verify/report`, {
+    const res = await session.external.fetch("/api/verify/report", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

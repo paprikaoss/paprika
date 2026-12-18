@@ -5,9 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { isWebKit, launchBrowser, supportsCDP } from "../browser.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticatePage, mcpTransport, startServer, type ExternalServer } from "../harness.js";
 import { pinLocale } from "./locale.js";
 import { repoRoot as root, webDist as webRoot } from "./seededCanvas.js";
 import { chooseRenderer, hasWasmAsset, openCanvas, rendererMenu, HIDE_FLOATING, viewportShot, workspaceCanvasUrl, WORLD, type Renderer } from "./support-e2.js";
@@ -93,7 +92,7 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
     await pinLocale(page, "pt-BR");
     page.on("pageerror", (e) => errors.push(e.message));
     agent = new Client({ name: "e2e-wasm", version: "0" });
-    await agent.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)));
+    await agent.connect(mcpTransport(url));
   }, 60_000);
 
   afterAll(async () => {
@@ -609,6 +608,7 @@ function useFixtureServer(example: string, opts: { consoleErrors?: boolean } = {
     ctx.url = external.url;
     browser = await launchBrowser();
     ctx.page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await authenticatePage(ctx.page, ctx.url);
     await pinLocale(ctx.page, "pt-BR");
     ctx.page.on("pageerror", (e) => ctx.errors.push(e.message));
     if (opts.consoleErrors)

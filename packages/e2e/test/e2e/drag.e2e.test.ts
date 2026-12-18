@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright";
 import { launchBrowser } from "../browser.js";
-import { repoRoot, startServer, type ExternalServer } from "../harness.js";
+import { authenticatePage, repoRoot, startServer, type ExternalServer } from "../harness.js";
 import { pinLocale } from "./locale.js";
 
 const webRoot = join(repoRoot, "apps/web/dist/client");
@@ -24,7 +24,8 @@ describe.skipIf(!existsSync(webRoot))("E2E: arraste sem piscar", () => {
   };
 
   const open = async (renderer: "dom" | "cpu") => {
-    const { active } = (await (await fetch(`${server.url}/api/workspaces`)).json()) as { active: string };
+    await authenticatePage(page, server.url);
+    const { active } = (await (await server.fetch("/api/workspaces")).json()) as { active: string };
     await page.goto(`${server.url}/w/${encodeURIComponent(active)}?renderer=${renderer}`);
     await page.waitForSelector(NODE);
     if (renderer === "cpu") {
@@ -194,8 +195,9 @@ describe.skipIf(!existsSync(webRoot))("E2E: arraste sem piscar", () => {
   it("arrastar a toolbar pela alça ancora em cada borda e o lado fica no localStorage", async () => {
     const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await pinLocale(p, "pt-BR");
+    await authenticatePage(p, server.url);
     try {
-      const { active } = (await (await fetch(`${server.url}/api/workspaces`)).json()) as { active: string };
+      const { active } = (await (await server.fetch("/api/workspaces")).json()) as { active: string };
       await p.goto(`${server.url}/w/${encodeURIComponent(active)}`);
       await p.waitForSelector(NODE);
       await p.evaluate(() => localStorage.removeItem("paprika.toolbar.dock"));
@@ -278,8 +280,9 @@ describe.skipIf(!existsSync(webRoot))("E2E: arraste sem piscar", () => {
   it("arrastar um painel lateral além do mínimo o recolhe num botão na borda que devolve a última largura", async () => {
     const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await pinLocale(p, "pt-BR");
+    await authenticatePage(p, server.url);
     try {
-      const { active } = (await (await fetch(`${server.url}/api/workspaces`)).json()) as { active: string };
+      const { active } = (await (await server.fetch("/api/workspaces")).json()) as { active: string };
       await p.goto(`${server.url}/w/${encodeURIComponent(active)}`);
       await p.waitForSelector(NODE);
       const leftPanel = 'aside[aria-label="Painel de camadas"]';
@@ -340,8 +343,9 @@ describe.skipIf(!existsSync(webRoot))("E2E: arraste sem piscar", () => {
   it("um painel recolhido, depois de recarregar, volta à última largura ao mostrar", async () => {
     const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await pinLocale(p, "pt-BR");
+    await authenticatePage(p, server.url);
     try {
-      const { active } = (await (await fetch(`${server.url}/api/workspaces`)).json()) as { active: string };
+      const { active } = (await (await server.fetch("/api/workspaces")).json()) as { active: string };
       await p.goto(`${server.url}/w/${encodeURIComponent(active)}`);
       await p.waitForSelector(NODE);
       const leftPanel = 'aside[aria-label="Painel de camadas"]';
@@ -399,7 +403,8 @@ describe.skipIf(!existsSync(webRoot))("E2E: drag and drop reparent e arquivos (P
     browser = await launchBrowser();
     page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await pinLocale(page, "pt-BR");
-    const { active } = (await (await fetch(`${server.url}/api/workspaces`)).json()) as { active: string };
+    await authenticatePage(page, server.url);
+    const { active } = (await (await server.fetch("/api/workspaces")).json()) as { active: string };
     await page.goto(`${server.url}/w/${encodeURIComponent(active)}`);
     await page.waitForSelector(NODE);
   }, 60_000);

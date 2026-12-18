@@ -1,13 +1,15 @@
 import type { Page } from "playwright";
 import { supportsCDP } from "../browser.js";
+import { serverAuth } from "../harness.js";
 
 let rpcId = 0;
 
 export async function mcp(base: string, name: string, args: Record<string, unknown>, agent = "perf") {
   const started = performance.now();
+  const auth = serverAuth(base);
   const res = await fetch(`${base}/mcp`, {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": `${agent}/1.0` },
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": `${agent}/1.0`, ...(auth?.mcpHeaders ?? {}) },
     body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method: "tools/call", params: { name, arguments: args } }),
   });
   const body = (await res.json()) as { result?: { isError?: boolean; content: { text: string }[]; structuredContent?: any } };

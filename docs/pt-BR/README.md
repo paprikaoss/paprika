@@ -131,7 +131,7 @@ A lista completa de ferramentas e atalhos está em [Usando o canvas](canvas.md).
 
 ## Bom saber
 
-- No Docker e pelo código-fonte, o Paprika só escuta na sua própria máquina (`localhost`) e **não tem login por padrão**. Login do dono com banco criptografado, 2FA, tokens por agente com escopo e backups criptografados estão disponíveis via `PAPRIKA_LOGIN=1` ([primeira configuração com login](docker.md#primeira-configuração-com-login)) e vêm ligados por padrão no app desktop. Em qualquer caso, não o exponha numa rede em que você não confia.
+- O Paprika só escuta em `localhost` por padrão e sempre protege seus dados com login do dono, banco SQLite cifrado (VFS Adiantum), 2FA opcional, tokens por agente com escopo (`ppk_…`) e backups cifrados com `age` ([primeira configuração](docker.md#primeira-configuração), [atualizando para a v2.0](atualizando-v2.md)). Mesmo assim, não o exponha numa rede em que você não confia.
 - Screenshots e exportação de imagem/PDF são desenhados pelo sidecar `paprika-render` do próprio Paprika, incluído tanto no app desktop quanto na imagem Docker; não precisa de navegador.
 - Achou um problema de segurança? Reporte de forma privada, como explica o [docs/pt-BR/SECURITY.md](SECURITY.md), e não numa issue pública.
 - Assinatura dos builds desktop e garantias de privacidade: [Política de assinatura de código](politica-assinatura-codigo.md).

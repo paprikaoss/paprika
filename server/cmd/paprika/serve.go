@@ -41,24 +41,15 @@ type serveOptions struct {
 	TeamNoRelay bool
 	TeamBind    string
 	ExitOnStdin bool
-	TokenStdin  bool
 	Desktop     bool
-	Insecure    bool
-	Login       bool
 	BackupTo    string
 	BackupEvery time.Duration
 	KeyFile     string
 }
 
 type mcpOptions struct {
-	DB       string
-	Doc      string
-	Port     int
-	Host     string
-	Web      string
-	NoUI     bool
-	Insecure bool
-	URL      string
+	Port int
+	URL  string
 }
 
 func newServeCmd(h handlers) *cobra.Command {
@@ -87,14 +78,11 @@ func newServeCmd(h handlers) *cobra.Command {
 	cmd.Flags().BoolVar(&o.TeamNoRelay, "team-no-relay", false, "Sem relays públicos nem busca de endereço (só rede local; testes)")
 	cmd.Flags().StringVar(&o.TeamBind, "team-bind", "", "Endereço UDP do endpoint Iroh (ex.: 127.0.0.1:0)")
 	cmd.Flags().BoolVar(&o.ExitOnStdin, "exit-on-stdin-close", false, "Encerra (com saída limpa) quando o stdin fecha: para quem sobe o servidor como processo filho (app desktop)")
-	cmd.Flags().BoolVar(&o.TokenStdin, "token-stdin", false, "Lê a credencial de acesso da primeira linha do stdin (no lugar de $PAPRIKA_TOKEN): para o app desktop")
-	cmd.Flags().BoolVar(&o.Desktop, "desktop-stdin", false, "Lê da segunda linha do stdin os dados do app desktop (janela, chaveiro e chave lembrada); exige --token-stdin e --login")
+	cmd.Flags().BoolVar(&o.Desktop, "desktop-stdin", false, "Lê da primeira linha do stdin os dados do app desktop (janela, chaveiro e chave lembrada); não combina com --key-file")
 	_ = cmd.Flags().MarkHidden("desktop-stdin")
-	addInsecureFlag(cmd, &o.Insecure)
-	cmd.Flags().BoolVar(&o.Login, "login", os.Getenv("PAPRIKA_LOGIN") == "1", "Experimental: exige o perfil do dono com senha (chaveiro <db>.keys); a API fica travada (423) até destravar ($PAPRIKA_LOGIN=1)")
 	cmd.Flags().StringVar(&o.BackupTo, "backup-to", defaultBackupDir(), "Backup automático para uma pasta ou s3://bucket/pasta; o padrão vem de $PAPRIKA_BACKUP_TO")
 	cmd.Flags().DurationVar(&o.BackupEvery, "backup-every", 24*time.Hour, "Intervalo do backup automático (0 desliga)")
-	cmd.Flags().StringVar(&o.KeyFile, "key-file", os.Getenv("PAPRIKA_KEY_FILE"), "Sobe destravado com o arquivo de chave de paprika key-file (0600; só instância configurada, com --login); o navegador ainda pede a senha ($PAPRIKA_KEY_FILE)")
+	cmd.Flags().StringVar(&o.KeyFile, "key-file", os.Getenv("PAPRIKA_KEY_FILE"), "Sobe destravado com o arquivo de chave de paprika key-file (0600; só instância configurada); o navegador ainda pede a senha ($PAPRIKA_KEY_FILE)")
 	return cmd
 }
 
@@ -102,8 +90,8 @@ func newMCPCmd(h handlers) *cobra.Command {
 	var o mcpOptions
 	cmd := &cobra.Command{
 		Use:   "mcp",
-		Short: "Serve o MCP via stdio (para agentes que só falam stdio)",
-		Long:  "MCP via stdio (para agentes que só falam stdio). Sobe o canvas na porta, se livre.",
+		Short: "Repassa o MCP via stdio ao servidor Paprika (para agentes que só falam stdio)",
+		Long:  "Repassa o MCP via stdio para o servidor HTTP em execução usando $PAPRIKA_AGENT_TOKEN.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := validPort(o.Port); err != nil {
 				return err
@@ -111,12 +99,8 @@ func newMCPCmd(h handlers) *cobra.Command {
 			return h.mcp(o)
 		},
 	}
-	addDBFlag(cmd, &o.DB)
-	addDocFlag(cmd, &o.Doc)
-	addUIFlags(cmd, &o.Port, &o.Host, &o.Web)
-	cmd.Flags().BoolVar(&o.NoUI, "no-ui", false, "Não sobe o canvas HTTP")
-	cmd.Flags().StringVar(&o.URL, "url", "", "Repassa o MCP ao servidor que já está rodando neste endereço (ex.: http://127.0.0.1:4777/mcp), com $PAPRIKA_AGENT_TOKEN; é o padrão quando o banco tem login (<db>.keys)")
-	addInsecureFlag(cmd, &o.Insecure)
+	cmd.Flags().IntVarP(&o.Port, "port", "p", 4777, "Porta HTTP do servidor Paprika local (usada quando --url não é passado)")
+	cmd.Flags().StringVar(&o.URL, "url", "", "Endereço MCP do servidor em execução (padrão: http://127.0.0.1:<port>/mcp), autenticado com $PAPRIKA_AGENT_TOKEN")
 	return cmd
 }
 
@@ -132,7 +116,6 @@ type serverRun struct {
 	host        string
 	port        int
 	web         string
-	token       string
 	login       *server.LoginOptions
 	backup      *backup.Schedule
 	dbPath      string
@@ -169,7 +152,7 @@ func (r *serverRun) key() []byte {
 func (r *serverRun) startUI() error {
 	var err error
 	web := webRoot(r.web)
-	opts := server.HTTPOptions{Host: r.host, Port: r.port, WebRoot: web, Log: logf, Shot: r.shot, Team: r.teamHTTP, AccessToken: r.token, Login: r.login}
+	opts := server.HTTPOptions{Host: r.host, Port: r.port, WebRoot: web, Log: logf, Shot: r.shot, Team: r.teamHTTP, Login: r.login}
 	if r.backup != nil {
 		opts.Backup = r.backup
 	}
@@ -180,12 +163,11 @@ func (r *serverRun) startUI() error {
 	r.keyMu.Lock()
 	r.http = srv
 	r.keyMu.Unlock()
-	logf(accessLine(r.token, r.host, r.teamEnabled && !r.teamLazy))
 	if r.login != nil {
 		writeServeInfo(r.dbPath, r.http.Port)
 		line := loginLine(r.login.KeysPath, r.login.VaultKey != nil)
 		if r.login.Desktop != nil && r.login.Desktop.Key != nil && r.http.LoginState() == server.StateUnlocked {
-			line = "login: ligado (experimental) · destravado pela chave lembrada no app desktop; o navegador ainda pede a senha · chaveiro " + r.login.KeysPath
+			line = "login: destravado pela chave lembrada no app desktop; o navegador ainda pede a senha · chaveiro " + r.login.KeysPath
 		}
 		logf(line)
 		clear(r.login.VaultKey)
@@ -229,17 +211,6 @@ func (r *serverRun) shutdown() {
 	}
 }
 
-func openRun(db, doc, host, web string, port int) (*serverRun, string, error) {
-	r, dbPath := newRun(db, doc, host, web, port)
-	if err := refuseEncrypted(dbPath); err != nil {
-		return nil, dbPath, err
-	}
-	if _, err := r.openStore(nil); err != nil {
-		return nil, dbPath, err
-	}
-	return r, dbPath, nil
-}
-
 func newRun(db, doc, host, web string, port int) (*serverRun, string) {
 	dbPath, _ := filepath.Abs(db)
 	r := &serverRun{host: host, port: port, web: web, dbPath: dbPath, doc: doc}
@@ -263,17 +234,6 @@ func newRun(db, doc, host, web string, port int) (*serverRun, string) {
 	return r, dbPath
 }
 
-func refuseEncrypted(dbPath string) error {
-	enc, err := sqlitedriver.Encrypted(dbPath)
-	if err != nil {
-		return err
-	}
-	if enc {
-		return fmt.Errorf("o banco %s é cifrado: suba com --login e destrave com a senha do dono", dbPath)
-	}
-	return nil
-}
-
 func (r *serverRun) openStore(key []byte) (*server.Store, error) {
 	store, err := server.OpenStore(r.dbPath, server.OpenOptions{Key: key, DocID: r.doc, Log: logf})
 	if err != nil {
@@ -293,13 +253,10 @@ func (r *serverRun) openStore(key []byte) (*server.Store, error) {
 	return store, nil
 }
 
-func encryptedMode(dbPath string, login bool) (bool, error) {
+func encryptedMode(dbPath string) (bool, error) {
 	enc, err := sqlitedriver.Encrypted(dbPath)
 	if err != nil {
 		return false, err
-	}
-	if !login {
-		return false, refuseEncrypted(dbPath)
 	}
 	if enc {
 		if !keystore.Exists(dbPath + ".keys") {
@@ -316,32 +273,23 @@ func encryptedMode(dbPath string, login bool) (bool, error) {
 
 func runServe(o serveOptions) error {
 	var stdin io.Reader = os.Stdin
-	token := envToken()
 	var (
 		desk  *server.DesktopOptions
 		shell *shellKeychain
 	)
-	if o.Desktop && (!o.TokenStdin || !o.Login || o.KeyFile != "") {
-		return errors.New("--desktop-stdin precisa de --token-stdin e --login, e não combina com --key-file")
+	if o.Desktop && o.KeyFile != "" {
+		return errors.New("--desktop-stdin não combina com --key-file")
 	}
-	if o.TokenStdin {
+	if o.Desktop {
 		buffered := bufio.NewReader(os.Stdin)
 		var err error
-		if token, err = readTokenLine(buffered); err != nil {
+		if desk, shell, err = readDesktopHello(buffered, os.Stdout); err != nil {
 			return err
-		}
-		if o.Desktop {
-			if desk, shell, err = readDesktopHello(buffered, os.Stdout); err != nil {
-				return err
-			}
 		}
 		stdin = buffered
 	}
-	if err := checkExposure(o.Host, token, o.Insecure); err != nil {
-		return err
-	}
 	r, dbPath := newRun(o.DB, o.Doc, o.Host, o.Web, o.Port)
-	encrypted, err := encryptedMode(dbPath, o.Login)
+	encrypted, err := encryptedMode(dbPath)
 	if err != nil {
 		return err
 	}
@@ -350,14 +298,11 @@ func runServe(o serveOptions) error {
 			return err
 		}
 	}
-	r.token = token
 	vaultKey, err := serveVaultKey(o, dbPath)
 	if err != nil {
 		return err
 	}
-	if o.Login {
-		r.login = &server.LoginOptions{KeysPath: dbPath + ".keys", OnUnlock: func(v server.Vault) { r.unlocked(v, dbPath) }, VaultKey: vaultKey, Desktop: desk}
-	}
+	r.login = &server.LoginOptions{KeysPath: dbPath + ".keys", OnUnlock: func(v server.Vault) { r.unlocked(v, dbPath) }, VaultKey: vaultKey, Desktop: desk}
 	if o.Team {
 		if err := r.setupTeam(o, dbPath, encrypted, false); err != nil {
 			return err
@@ -371,7 +316,7 @@ func runServe(o serveOptions) error {
 	if encrypted {
 		r.login.Open = func(key []byte) (*server.Store, server.TeamRoutes, error) { return r.openEncrypted(o, dbPath, key) }
 		logf(fmt.Sprintf("banco: %s · cifrado; abre quando o dono destravar", dbPath))
-	} else if o.Login {
+	} else {
 		r.login.Encrypt = func(ctx context.Context, key []byte) (*server.Store, server.TeamRoutes, string, error) {
 			return r.encryptLive(ctx, o, dbPath, key)
 		}
@@ -470,24 +415,6 @@ func (r *serverRun) setupTeam(o serveOptions, dbPath string, encrypted, lazy boo
 	topts := team.Options{DataDir: dir, Name: o.TeamName, NoRelay: o.TeamNoRelay, Bind: o.TeamBind, Stderr: os.Stderr}
 	r.teamEnabled = true
 	r.teamLazy = lazy
-	if r.login == nil {
-		topts.Name = resolveTeamName(r.store, o.TeamName, false)
-		r.teamOpts = topts
-		if lazy {
-			svc := team.NewDeferred(r.store, topts, logf)
-			r.wireTeamOnDemand(svc, dir, false)
-			r.teamSvc, r.teamHTTP = svc, svc
-			return nil
-		}
-		svc, err := team.New(context.Background(), r.store, topts, logf)
-		if err != nil {
-			r.store.Close()
-			return fmt.Errorf("time: %w", err)
-		}
-		logf(fmt.Sprintf("time: chave %s · dados em %s", svc.Sidecar().ID, dir))
-		r.teamSvc, r.teamHTTP = svc, svc
-		return nil
-	}
 	keys := &teamKeys{dir: dir, log: logf, encrypt: encrypted}
 	r.teamKeys = keys
 	topts.Keys = keys.source()
@@ -593,7 +520,7 @@ func (r *serverRun) scheduleBackup(o serveOptions, dbPath string, encrypted bool
 		Source:      backup.Source{DB: dbPath, Keys: dbPath + ".keys", Publisher: dbPath + libpkg.KeySuffix, TeamDir: teamDir, Version: server.Version},
 		Key:         r.key,
 		Recipient: func() (*age.HybridRecipient, error) {
-			if o.Login && !keystore.Exists(dbPath+".keys") {
+			if !keystore.Exists(dbPath + ".keys") {
 				return nil, fmt.Errorf("%w: o Paprika ainda não tem dono; o primeiro backup sai depois da primeira configuração", backup.ErrNotReady)
 			}
 			if encrypted && r.key() == nil {
@@ -612,24 +539,17 @@ func stopOnEOF(r io.Reader, stop func()) {
 	stop()
 }
 
-func mcpProxyURL(o mcpOptions) (string, error) {
+func mcpProxyURL(o mcpOptions) string {
 	if o.URL != "" {
-		return o.URL, nil
+		return o.URL
 	}
-	dbPath, _ := filepath.Abs(o.DB)
-	if _, err := os.Stat(dbPath + ".keys"); err != nil {
-		return "", nil //nolint:nilerr // absence of .keys simply means login mode is off
-	}
-	return fmt.Sprintf("http://127.0.0.1:%d/mcp", o.Port), nil
+	return fmt.Sprintf("http://127.0.0.1:%d/mcp", o.Port)
 }
 
 func runMCPProxy(url string, stdin io.Reader, stdout io.Writer) error {
 	token := strings.TrimSpace(os.Getenv("PAPRIKA_AGENT_TOKEN"))
 	if token == "" {
-		token = envToken()
-	}
-	if token == "" {
-		return fmt.Errorf("este Paprika tem login: crie um token para o agente (Configurações › Agentes, ou POST /api/auth/agents) e defina PAPRIKA_AGENT_TOKEN; o MCP vai para %s", url)
+		return fmt.Errorf("defina PAPRIKA_AGENT_TOKEN com um token criado em Configurações › Agentes (ou POST /api/auth/agents); o MCP vai para %s", url)
 	}
 	logf("mcp: repassando o stdio para " + url)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -638,98 +558,23 @@ func runMCPProxy(url string, stdin io.Reader, stdout io.Writer) error {
 }
 
 func runMCP(o mcpOptions) error {
-	url, err := mcpProxyURL(o)
-	if err != nil {
-		return err
-	}
-	if url != "" {
-		return runMCPProxy(url, os.Stdin, os.Stdout)
-	}
-	token := envToken()
-	if !o.NoUI {
-		if err := checkExposure(o.Host, token, o.Insecure); err != nil {
-			return err
-		}
-	}
-	r, _, err := openRun(o.DB, o.Doc, o.Host, o.Web, o.Port)
-	if err != nil {
-		return err
-	}
-	r.token = token
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	if !o.NoUI {
-		if err := r.startUI(); err != nil {
-			if strings.Contains(err.Error(), "address already in use") {
-				logf(fmt.Sprintf("porta %d ocupada; seguindo sem canvas (o banco continua sincronizado)", o.Port))
-			} else {
-				logf("canvas indisponível: " + err.Error())
-			}
-		}
-	}
-	done := make(chan error, 1)
-	go func() {
-		done <- server.ServeStdio(ctx, server.NewMCP(r.store, "agent:stdio", r.shot), os.Stdin, os.Stdout)
-	}()
-	select {
-	case err = <-done:
-	case <-ctx.Done():
-	}
-	r.shutdown()
-	return err
-}
-
-func addInsecureFlag(cmd *cobra.Command, insecure *bool) {
-	cmd.Flags().BoolVar(insecure, "insecure-no-auth", false, "Aceita --host fora do loopback sem credencial de acesso (qualquer um na rede abre e altera os dados)")
+	return runMCPProxy(mcpProxyURL(o), os.Stdin, os.Stdout)
 }
 
 func isLoopback(host string) bool {
 	return host == "127.0.0.1" || host == "localhost" || host == "::1"
 }
 
-func envToken() string {
-	return strings.TrimSpace(os.Getenv("PAPRIKA_TOKEN"))
-}
-
-func readTokenLine(r *bufio.Reader) (string, error) {
-	line, err := r.ReadString('\n')
-	token := strings.TrimSpace(line)
-	if token == "" {
-		if err == nil {
-			err = io.ErrUnexpectedEOF
-		}
-		return "", fmt.Errorf("--token-stdin: a primeira linha do stdin deve ter a credencial: %w", err)
-	}
-	return token, nil
-}
-
-func checkExposure(host, token string, insecure bool) error {
-	if token != "" || insecure || isLoopback(host) || os.Getenv("PAPRIKA_BIND_INTERNAL") == "1" {
-		return nil
-	}
-	return fmt.Errorf("--host %s expõe o Paprika fora do loopback sem credencial: defina PAPRIKA_TOKEN (ou use --insecure-no-auth, que deixa qualquer um na rede abrir e alterar os dados)", host)
-}
-
 func loginLine(keys string, keyFile bool) string {
 	if keyFile {
-		return "login: ligado (experimental) · destravado pelo arquivo de chave; o navegador ainda pede a senha · chaveiro " + keys
+		return "login: destravado pelo arquivo de chave; o navegador ainda pede a senha · chaveiro " + keys
 	}
 	if _, err := os.Stat(keys); err == nil {
-		return "login: ligado (experimental) · travado até o dono entrar com a senha · chaveiro " + keys
+		return "login: travado até o dono entrar com a senha · chaveiro " + keys
 	}
 	how := "abra o canvas neste computador ou rode paprika setup-link"
 	if os.Getenv("PAPRIKA_INSTALL") == "docker" {
 		how = "rode docker compose exec paprika /app/paprika setup-link e abra o link"
 	}
-	return "login: ligado (experimental) · sem perfil: para a primeira configuração, " + how + " · chaveiro " + keys
-}
-
-func accessLine(token, host string, team bool) string {
-	if token != "" {
-		return "acesso: credencial exigida em /api, /ws, /mcp e no app (Authorization: Bearer, ou abra o app uma vez com ?token=)"
-	}
-	if team || !isLoopback(host) {
-		return "AVISO: sem credencial de acesso; defina PAPRIKA_TOKEN para exigir Authorization: Bearer em /api, /ws e /mcp"
-	}
-	return "acesso: sem credencial (só localhost); defina PAPRIKA_TOKEN para exigir uma"
+	return "login: sem perfil: para a primeira configuração, " + how + " · chaveiro " + keys
 }

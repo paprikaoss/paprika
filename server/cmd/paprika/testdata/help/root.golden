@@ -15,7 +15,7 @@ Comandos:
   key-file    Grava o arquivo de chave para o servidor subir destravado (serve --key-file)
   lib         Exporta e importa bibliotecas como pacote assinado (.paprika-lib)
   list        Lista os documentos do banco
-  mcp         Serve o MCP via stdio (para agentes que só falam stdio)
+  mcp         Repassa o MCP via stdio ao servidor Paprika (para agentes que só falam stdio)
   restore     Restaura um backup num banco novo
   serve       Sobe o canvas, a API HTTP, o MCP via HTTP e o sync ao vivo
   setup-link  Mostra um link de uso único para a primeira configuração do login (Docker)

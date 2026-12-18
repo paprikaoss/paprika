@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "playwright";
+import { authenticatePage, serverAuth } from "../harness.js";
 import { webDist } from "./seededCanvas.js";
 
 /** The world element of the canvas: the nodes live under it. */
@@ -12,7 +13,8 @@ export const ready = (backend: string | null | undefined) => backend === "cpu" |
 export const hasWasmAsset = () => existsSync(join(webDist, "assets")) && readdirSync(join(webDist, "assets")).some((f) => f.endsWith(".wasm"));
 
 export async function workspaceCanvasUrl(base: string): Promise<string> {
-  const active = ((await (await fetch(`${base}/api/workspaces`)).json()) as { active: string }).active;
+  const auth = serverAuth(base);
+  const active = ((await (await fetch(`${base}/api/workspaces`, { headers: auth?.authHeaders })).json()) as { active: string }).active;
   return `${base}/w/${encodeURIComponent(active)}`;
 }
 
@@ -25,6 +27,7 @@ export type MenuRenderer = "dom" | "auto";
  * its shapes over (`data-wasm-active`), so a screenshot taken now is the layer's.
  */
 export async function openCanvas(page: Page, base: string, renderer: Renderer) {
+  await authenticatePage(page, base);
   await page.goto(`${await workspaceCanvasUrl(base)}?renderer=${renderer}`);
   await page.waitForSelector('[data-paprika-id="board"]');
   if (renderer !== "dom") {

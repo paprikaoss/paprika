@@ -1,6 +1,6 @@
 import type { ConnectAgentClient, ConnectAgentTransport } from "./types";
 
-const TOKEN_PLACEHOLDER = "<PAPRIKA_TOKEN>";
+const TOKEN_PLACEHOLDER = "<PAPRIKA_AGENT_TOKEN>";
 
 /** Quotes a URL or argument for POSIX shells only when it contains shell metacharacters or whitespace. */
 function shellArg(value: string): string {
@@ -21,7 +21,7 @@ export function buildAgentSnippet(client: ConnectAgentClient, mcpUrl: string, au
       return JSON.stringify({ mcpServers: { paprika: { url, ...authHeader } } }, null, 2);
     case "codex":
       return authRequired
-        ? `[mcp_servers.paprika]\nurl = ${JSON.stringify(url)}\nbearer_token_env_var = "PAPRIKA_TOKEN"`
+        ? `[mcp_servers.paprika]\nurl = ${JSON.stringify(url)}\nbearer_token_env_var = "PAPRIKA_AGENT_TOKEN"`
         : `codex mcp add paprika --url ${shellArg(url)}`;
     case "vscode":
       return JSON.stringify({ servers: { paprika: { type: "http", url, ...authHeader } } }, null, 2);

@@ -42,18 +42,18 @@ Depois da correção, o problema é divulgado por um GitHub Security Advisory. V
 
 ## Modelo de ameaça e escopo
 
-O Paprika é uma ferramenta **local**: um dono, uma instância, numa máquina que o dono controla. Ele tem dois modos, e o modelo de ameaça depende de qual está rodando.
+O Paprika é uma ferramenta **local**: um dono, uma instância, numa máquina que o dono controla. A partir da v2.0, o login do dono e a criptografia em repouso estão sempre ativos ([ADR 0028](adr/0028-remocao-flags-v2.md)).
 
-| | Sem login (o padrão hoje) | Com login (`serve --login`, experimental) |
-|---|---|---|
-| Quem usa a API | quem alcança a porta (só o loopback por padrão); com `PAPRIKA_TOKEN`, só quem tem o token | o dono depois da senha; agentes com token próprio, dentro do escopo; ninguém enquanto travado (`423`) |
-| Dados em repouso | arquivo SQLite e pasta do time em texto claro | instâncias novas: banco e pasta do time cifrados; o chaveiro pede a senha ou um código de recuperação |
-| Backups | cifrados com `age` | cifrados com `age`; a chave fica no chaveiro |
+| | Modelo de segurança sempre ativo (v2.0) |
+|---|---|
+| Quem usa a API | o dono depois de destravar com a senha (cookie de sessão); agentes com token próprio (`ppk_…`), dentro do escopo; ninguém enquanto travado (`423`) |
+| Dados em repouso | banco SQLite cifrado (VFS Adiantum) e pasta do time selada; o chaveiro pede a senha ou um código de recuperação |
+| Backups | cifrados com `age`; a chave de backup fica no chaveiro |
 
 ### O que protege o quê
 
-- **Rede.** O servidor faz bind em `127.0.0.1` por padrão e valida os cabeçalhos `Host` e `Origin` para bloquear DNS rebinding e CSRF de páginas abertas no navegador. Com `PAPRIKA_TOKEN` definido, toda superfície (`/api/*`, `/ws`, `/mcp` e o app) o exige, como `Authorization: Bearer` ou como um cookie do navegador derivado dele. O `serve` recusa `--host` fora do loopback sem ele, a menos que se passe `--insecure-no-auth`.
-- **Login** ([README do servidor](../../server/README.pt-BR.md#login-experimental), [ADR 0015](adr/0015-acesso-criptografia-backups.md), [ADR 0021](adr/0021-conta-chaves-backups.md)). O servidor sobe travado. O dono destrava com a senha (e código TOTP de 6 dígitos quando o 2FA está ativo, ou um código de recuperação de uso único) e recebe um cookie de sessão `HttpOnly` e `SameSite=Strict`. Depois de 5 erros as tentativas ficam mais lentas. A primeira configuração fica reservada ao primeiro navegador do loopback por 30 minutos. Agentes usam tokens próprios (`ppk_…`, guardados como hash) cujo escopo (leitor, comentarista, editor) é checado em toda chamada MCP. Travar encerra todas as sessões de navegador e da CLI e para os agentes.
+- **Rede.** O servidor faz bind em `127.0.0.1` por padrão e valida os cabeçalhos `Host` e `Origin` para bloquear DNS rebinding e CSRF de páginas abertas no navegador. Toda superfície (`/api/*`, `/ws`, `/mcp` e o app) exige uma sessão destravada do dono ou um token por agente com escopo no `/mcp`.
+- **Login** ([README do servidor](../../server/README.pt-BR.md#login-e-criptografia-em-repouso), [ADR 0015](adr/0015-acesso-criptografia-backups.md), [ADR 0021](adr/0021-conta-chaves-backups.md)). O servidor sobe travado (a menos que `--key-file` / `PAPRIKA_KEY_FILE` seja passado para reinícios sem teclado). O dono destrava com a senha (e código TOTP de 6 dígitos quando o 2FA está ativo, ou um código de recuperação de uso único) e recebe um cookie de sessão `HttpOnly` e `SameSite=Strict`. Depois de 5 erros as tentativas ficam mais lentas. A primeira configuração fica reservada ao primeiro navegador do loopback por 30 minutos (ou por um link de uso único via `paprika setup-link`). Agentes usam tokens próprios (`ppk_…`, guardados como hash) cujo escopo (leitor, comentarista, editor, admin) é checado em toda chamada MCP. Travar encerra todas as sessões de navegador e da CLI e para os agentes.
 - **Sessões da CLI** (PAP-A-224). Com login e 2FA ativos, comandos locais da CLI que leem dados cifrados ou chaves do chaveiro exigem senha + TOTP na primeira execução. Enquanto o servidor local permanece destravado, um token aleatório efêmero de sessão da CLI (hash só na memória do servidor, salvo em `<db>.cli-session` com modo `0600` e sem nenhuma chave do cofre ou do banco) permite que as execuções seguintes reutilizem chaves operacionais permitidas (`db`, `publisher`, `backup`) pelo loopback sem pedir novamente. Travar o servidor, reiniciar, trocar a senha, ativar 2FA ou usar um código de recuperação invalida e apaga o token na hora. A chave mestra do cofre (`paprika key-file`) nunca é servida por HTTP.
 - **Chaveiro** (`<db>.keys`, modo `0600`). Chaves aleatórias (banco, identidade do time, dados do time, backup) ficam num cofre cifrado com XChaCha20-Poly1305. A chave do cofre é embrulhada pelo Argon2id(senha) e por cada um dos 6 códigos de recuperação. A senha nunca é a chave em si, então trocá-la não recifra os dados.
 - **Banco em repouso.** Com login, uma instância nova cria o banco SQLite por uma VFS que cifra ([Adiantum](https://github.com/ncruces/go-sqlite3/tree/main/vfs/adiantum)): o arquivo principal, o journal e o WAL são cifrados, e tabelas temporárias ficam na memória. O Adiantum preserva o tamanho e é determinístico: esconde o conteúdo, mas quem guarda várias cópias do arquivo vê quais blocos de 4 KiB mudaram, e ele **não** detecta adulteração (um bloco alterado vira lixo ao decifrar, em vez de falhar).
@@ -72,9 +72,8 @@ O Paprika é uma ferramenta **local**: um dono, uma instância, numa máquina qu
 **Dentro do escopo**, por exemplo:
 
 - contornar as checagens de Host/Origin, ou alcançar o servidor a partir de uma página web ou de outra origem;
-- com `PAPRIKA_TOKEN` definido, ler ou alterar dados por qualquer superfície sem o token ou o cookie de acesso;
-- com login, usar a API travada, sem sessão ou com um token de agente além do escopo; tomar a primeira configuração a partir de outro navegador; testar senhas mais rápido do que a espera documentada permite;
-- com login, ler o conteúdo de um banco cifrado, de um arquivo selado do time, do chaveiro ou de um backup sem a senha, um código de recuperação ou o arquivo de chave (por exemplo, de um disco roubado ou de uma pasta copiada com o servidor desligado);
+- usar a API travada, sem sessão ou com um token de agente além do escopo; tomar a primeira configuração a partir de outro navegador; testar senhas mais rápido do que a espera documentada permite;
+- ler o conteúdo de um banco cifrado, de um arquivo selado do time, do chaveiro ou de um backup sem a senha, um código de recuperação ou o arquivo de chave (por exemplo, de um disco roubado ou de uma pasta copiada com o servidor desligado);
 - um `.paprika.json`, chamada MCP ou mensagem WebSocket forjada que leve a execução de código, acesso a arquivos fora do documento/banco, injeção de script no canvas ou no HTML/TSX exportado, ou a um crash que corrompa dados;
 - path traversal ou escrita arbitrária de arquivos na CLI, no `import`/`export` ou no store;
 - SSRF ou leitura de arquivos locais pelo pipeline de screenshot além do download documentado de imagens `https://`;
@@ -82,9 +81,8 @@ O Paprika é uma ferramenta **local**: um dono, uma instância, numa máquina qu
 
 **Fora do escopo**:
 
-- qualquer coisa que exija rodar com `--insecure-no-auth`, ou publicar a porta do Docker fora do loopback sem `PAPRIKA_TOKEN`, em rede não confiável: isso está documentado como inseguro;
-- num computador com `PAPRIKA_TOKEN` definido, o primeiro navegador local (loopback) que abre o app depois da subida recebe o cookie de acesso: outro usuário local da mesma máquina que abra antes fica com esse acesso;
-- um atacante que controla sua conta de usuário ou o root enquanto o Paprika roda ou está destravado, ou que consegue ler o arquivo de chave, uma chave lembrada no chaveiro do SO, a configuração do cliente MCP ou um banco em texto claro;
+- expor o servidor diretamente em rede não confiável sem TLS ou proxy reverso;
+- um atacante que controla sua conta de usuário ou o root enquanto o Paprika roda ou está destravado, ou que consegue ler o arquivo de chave, uma chave lembrada no chaveiro do SO, a configuração do cliente MCP ou um backup `.bak` em texto claro anterior à v2.0;
 - as lacunas listadas acima (quais blocos mudaram num banco cifrado, adulteração que só embaralha dados, backups forjados com a chave pública);
 - negação de serviço por documentos enormes enviados por um cliente local confiável;
 - vulnerabilidades em dependências de terceiros sem impacto demonstrado no Paprika: reporte essas no projeto de origem.

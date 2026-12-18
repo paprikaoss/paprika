@@ -92,7 +92,7 @@ func newVerifyCmd(h handlers) *cobra.Command {
 	cmd.Flags().StringVar(&o.Seed, "seed", "", "Arquivo .paprika.json para semear o servidor efêmero durante a captura")
 	cmd.Flags().StringVar(&o.Workspace, "workspace", "", "Id do workspace a abrir nas capturas Playwright")
 	cmd.Flags().StringVar(&o.PublishURL, "publish", "", "Publica o relatório e os PNGs de diff no servidor Paprika indicado para exibir no canvas")
-	cmd.Flags().StringVar(&o.Token, "token", "", "Token bearer opcional para --publish (padrão: PAPRIKA_TOKEN)")
+	cmd.Flags().StringVar(&o.Token, "token", "", "Token bearer opcional para --publish (padrão: PAPRIKA_AGENT_TOKEN)")
 	cmd.Flags().BoolVar(&o.JSON, "json", false, "Imprime o relatório JSON completo em stdout")
 	cmd.AddCommand(newVerifyRefsCmd(h), newVerifyLoopCmd(h), newVerifyPublishCmd(h))
 	return cmd
@@ -126,7 +126,7 @@ func newVerifyLoopCmd(h handlers) *cobra.Command {
 	cmd.Flags().StringVar(&o.Seed, "seed", "", "Arquivo .paprika.json para semear o servidor efêmero durante a captura")
 	cmd.Flags().StringVar(&o.Workspace, "workspace", "", "Id do workspace a abrir nas capturas e ao publicar")
 	cmd.Flags().StringVar(&o.PublishURL, "publish", "", "Publica a sessão e os PNGs de diff no servidor Paprika indicado para exibir no canvas")
-	cmd.Flags().StringVar(&o.Token, "token", "", "Token bearer opcional para --publish (padrão: PAPRIKA_TOKEN)")
+	cmd.Flags().StringVar(&o.Token, "token", "", "Token bearer opcional para --publish (padrão: PAPRIKA_AGENT_TOKEN)")
 	cmd.Flags().BoolVar(&o.JSON, "json", false, "Imprime a sessão JSON completa em stdout")
 	return cmd
 }
@@ -149,7 +149,7 @@ func newVerifyPublishCmd(h handlers) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&o.URL, "url", "http://127.0.0.1:4777", "URL do servidor Paprika")
 	cmd.Flags().StringVar(&o.Workspace, "workspace", "", "Id do workspace alvo (padrão: workspace ativo)")
-	cmd.Flags().StringVar(&o.Token, "token", "", "Token bearer opcional (padrão: PAPRIKA_TOKEN)")
+	cmd.Flags().StringVar(&o.Token, "token", "", "Token bearer opcional (padrão: PAPRIKA_AGENT_TOKEN)")
 	return cmd
 }
 
@@ -249,7 +249,7 @@ func runVerify(o verifyRunOptions, stdout, stderr io.Writer, renderer verify.Ren
 	if o.PublishURL != "" {
 		tok := o.Token
 		if tok == "" {
-			tok = os.Getenv("PAPRIKA_TOKEN")
+			tok = os.Getenv("PAPRIKA_AGENT_TOKEN")
 		}
 		if pErr := verify.PublishSession(context.Background(), o.PublishURL, tok, o.Workspace, verify.SessionFromReport(report)); pErr != nil {
 			return pErr
@@ -350,7 +350,7 @@ func runVerifyLoop(o verifyLoopOptions, stdout, stderr io.Writer, renderer verif
 	if o.PublishURL != "" {
 		tok := o.Token
 		if tok == "" {
-			tok = os.Getenv("PAPRIKA_TOKEN")
+			tok = os.Getenv("PAPRIKA_AGENT_TOKEN")
 		}
 		if pErr := verify.PublishSession(context.Background(), o.PublishURL, tok, o.Workspace, session); pErr != nil {
 			return pErr
@@ -390,7 +390,7 @@ func runVerifyPublish(o verifyPublishOptions, stdout, _ io.Writer) error {
 	}
 	tok := o.Token
 	if tok == "" {
-		tok = os.Getenv("PAPRIKA_TOKEN")
+		tok = os.Getenv("PAPRIKA_AGENT_TOKEN")
 	}
 	if err := verify.PublishSession(context.Background(), o.URL, tok, o.Workspace, sess); err != nil {
 		return err

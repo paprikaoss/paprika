@@ -58,9 +58,9 @@ func startLogin(t *testing.T, token string) *loginEnv {
 	return env.start(t, token)
 }
 
-func (e *loginEnv) start(t *testing.T, token string) *loginEnv {
+func (e *loginEnv) start(t *testing.T, _ string) *loginEnv {
 	t.Helper()
-	srv, err := StartHTTP(e.store, HTTPOptions{Host: "127.0.0.1", Port: 0, AccessToken: token,
+	srv, err := StartHTTP(e.store, HTTPOptions{Host: "127.0.0.1", Port: 0,
 		Login: &LoginOptions{KeysPath: e.keys, KDF: testKDF, Now: e.clock.now, OnProfileChange: e.onProfileChange, Open: e.open, VaultKey: e.vault, Encrypt: e.crypt, Desktop: e.desktop},
 		Log: func(s string) {
 			e.mu.Lock()
@@ -124,7 +124,7 @@ func (b *browser) do(method, path string, body any) reply {
 	data, _ := io.ReadAll(res.Body)
 	wantSecure := req.TLS != nil || proxiedRequest(req) || strings.EqualFold(strings.TrimSpace(req.Header.Get("X-Forwarded-Proto")), "https")
 	for _, c := range res.Cookies() {
-		if !c.HttpOnly || c.Secure != wantSecure || c.SameSite != http.SameSiteStrictMode && c.Name != AccessCookie {
+		if !c.HttpOnly || c.Secure != wantSecure || c.SameSite != http.SameSiteStrictMode {
 			b.t.Errorf("cookie %s: httpOnly=%v secure=%v (want %v) sameSite=%v", c.Name, c.HttpOnly, c.Secure, wantSecure, c.SameSite)
 		}
 		if c.MaxAge < 0 {
@@ -270,30 +270,35 @@ func TestSetupWindowExpiresUntilRestart(t *testing.T) {
 	}
 }
 
-func TestSetupNeedsLoopbackOrTheToken(t *testing.T) {
-	e := startLogin(t, "tok3n")
-	agent := e.browser(t)
-	if r := agent.do("POST", "/api/auth/setup", map[string]string{"name": "Leo", "password": ownerPassword}); r.status != http.StatusForbidden {
-		t.Fatalf("setup without claim or token: %d", r.status)
+func TestSetupNeedsLoopbackClaim(t *testing.T) {
+	e := startLogin(t, "")
+	unclaimed := e.browser(t)
+	if r := unclaimed.do("POST", "/api/auth/setup", map[string]string{"name": "Leo", "password": ownerPassword}); r.status != http.StatusForbidden {
+		t.Fatalf("setup without claim: %d", r.status)
 	}
-	agent.header["Authorization"] = "Bearer tok3n"
-	codes := codesOf(t, agent.do("POST", "/api/auth/setup", map[string]string{"name": "Leo", "password": ownerPassword}))
-	if r := agent.do("POST", "/api/auth/setup/confirm", map[string]string{"code": codes[1]}); r.status != 200 {
-		t.Fatalf("token confirm: %d %s", r.status, r.raw)
+	unclaimed.open()
+	codes := codesOf(t, unclaimed.do("POST", "/api/auth/setup", map[string]string{"name": "Leo", "password": ownerPassword}))
+	if r := unclaimed.do("POST", "/api/auth/setup/confirm", map[string]string{"code": codes[1]}); r.status != 200 {
+		t.Fatalf("confirm: %d %s", r.status, r.raw)
 	}
-	if r := agent.do("GET", "/api/document", nil); r.status != 200 {
-		t.Fatalf("bearer after unlock: %d", r.status)
+	if r := unclaimed.do("GET", "/api/document", nil); r.status != 200 {
+		t.Fatalf("session after setup: %d", r.status)
 	}
 }
 
 func TestRestartStartsLockedAndPasswordUnlocks(t *testing.T) {
-	e := startLogin(t, "tok3n")
-	setupOwner(t, e)
-	e.restart(t, "tok3n")
+	e := startLogin(t, "")
+	owner, _ := setupOwner(t, e)
+	created := owner.do("POST", agentsCollection, map[string]any{"name": "claude", "scope": ScopeEditor})
+	if created.status != 201 {
+		t.Fatalf("create agent: %d %s", created.status, created.raw)
+	}
+	agentToken, _ := created.body["token"].(string)
+	e.restart(t, "")
 	agent := e.browser(t)
-	agent.header["Authorization"] = "Bearer tok3n"
+	agent.header["Authorization"] = "Bearer " + agentToken
 	if r := agent.do("GET", "/api/document", nil); r.status != http.StatusLocked || r.body["state"] != StateLocked {
-		t.Fatalf("bearer while locked: %d %s", r.status, r.raw)
+		t.Fatalf("agent while locked: %d %s", r.status, r.raw)
 	}
 	if r := agent.do("POST", "/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}); r.status != http.StatusLocked || !strings.Contains(r.raw, "locked") {
 		t.Fatalf("/mcp while locked: %d %s", r.status, r.raw)
@@ -312,8 +317,10 @@ func TestRestartStartsLockedAndPasswordUnlocks(t *testing.T) {
 	if r := b.do("POST", "/api/auth/unlock", map[string]string{"password": ownerPassword}); r.status != 200 || b.cookies[SessionCookie] == "" {
 		t.Fatalf("unlock: %d %s", r.status, r.raw)
 	}
-	if r := agent.do("GET", "/api/document", nil); r.status != 200 {
-		t.Fatalf("bearer after unlock: %d", r.status)
+	agent.header["Content-Type"] = "application/json"
+	agent.header["Accept"] = "application/json, text/event-stream"
+	if r := agent.do("POST", "/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}); r.status != 200 {
+		t.Fatalf("/mcp after unlock: %d %s", r.status, r.raw)
 	}
 	other := e.browser(t)
 	if r := other.do("GET", "/api/document", nil); r.status != 401 {
@@ -481,19 +488,24 @@ func TestAuthRoutesRejectBadInput(t *testing.T) {
 	}
 }
 
-func TestLoginOffReportsItself(t *testing.T) {
-	srv := startGuarded(t)
-	res, body := request(t, "GET", srv.URL+"/api/auth/state", map[string]string{"Authorization": "Bearer s3cret"})
+func TestLoginOffReportsItselfInProcess(t *testing.T) {
+	s, _ := openTemp(t)
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { srv.Close() })
+	res, body := request(t, "GET", srv.URL+"/api/auth/state", nil)
 	if res.StatusCode != 200 || !strings.Contains(body, `"login":false`) {
 		t.Fatalf("state with login off: %d %s", res.StatusCode, body)
 	}
 }
 
-func TestScreenshotCookieWorksWithLogin(t *testing.T) {
+func TestForgedCookiesDoNotBypassLogin(t *testing.T) {
 	s, _ := openTemp(t)
 	shot := &Chrome{}
 	keys := filepath.Join(t.TempDir(), "paprika.db.keys")
-	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0, WebRoot: t.TempDir(), Shot: shot, AccessToken: "tok3n",
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0, WebRoot: t.TempDir(), Shot: shot,
 		Login: &LoginOptions{KeysPath: keys, KDF: testKDF}})
 	if err != nil {
 		t.Fatal(err)
@@ -501,13 +513,14 @@ func TestScreenshotCookieWorksWithLogin(t *testing.T) {
 	t.Cleanup(func() { srv.Close() })
 	e := &loginEnv{srv: srv, store: s, keys: keys, clock: &clock{t: time.Now()}}
 	forged := e.browser(t)
-	forged.cookies[AccessCookie] = newAccessGate("tok3n").cookie
+	forged.cookies["paprika_access"] = "forged"
+	forged.cookies[SessionCookie] = "forged"
 	if r := forged.do("GET", "/api/document", nil); r.status != http.StatusLocked {
-		t.Fatalf("access cookie while in setup: %d", r.status)
+		t.Fatalf("forged cookie while in setup: %d", r.status)
 	}
 	setupOwner(t, e)
 	if r := forged.do("GET", "/api/document", nil); r.status != 401 {
-		t.Fatalf("the token-derived browser cookie must not bypass login: %d", r.status)
+		t.Fatalf("forged cookie must not bypass login: %d", r.status)
 	}
 }
 

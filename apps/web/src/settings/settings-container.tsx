@@ -30,7 +30,6 @@ import { toCommunitySummary } from "@/adapters/community";
 import { fetchUserFontGlyph, fetchUserFontGlyphs, fontSettingsQuery, userFontDownloadUrl, userFontsQuery, useUserFontActions } from "@/data/queries/user-fonts";
 
 const recoveryCodesTotal = 6;
-const noLoginSections: readonly SettingsSection[] = ["fonts", "team", "community"];
 
 async function outcome<T>(run: () => Promise<T>): Promise<Outcome<T>> {
   try {
@@ -57,27 +56,19 @@ export type SettingsContainerProps = {
   onOpenWorkspaces: () => void;
 };
 
-/** `/settings`: full settings when signed in with login on, or Fonts + Team + Community when running without `--login`. */
+/** `/settings`: renders for the signed-in owner. */
 export function SettingsContainer({ section, onSectionChange, onBack, onOpenWorkspaces }: SettingsContainerProps) {
   const queryClient = useQueryClient();
   const auth = useAuthState();
   const signedIn = auth.data?.login === true && auth.data.state === "unlocked" && auth.data.authenticated;
-  const noLogin = auth.data?.login === false;
-  const canUsePublicSections = signedIn || noLogin;
-  const effectiveSection: SettingsSection = signedIn
-    ? section
-    : noLoginSections.includes(section)
-      ? section
-      : "team";
-
   const agents = useQuery({ ...agentsQuery(), enabled: signedIn });
-  const sessions = useQuery({ ...sessionsQuery(), enabled: signedIn && effectiveSection === "security" });
-  const team = useQuery({ ...settingsTeamQuery(), enabled: canUsePublicSections });
+  const sessions = useQuery({ ...sessionsQuery(), enabled: signedIn && section === "security" });
+  const team = useQuery({ ...settingsTeamQuery(), enabled: signedIn });
   const backup = useQuery({ ...backupStatusQuery(), enabled: signedIn });
-  const userFonts = useQuery({ ...userFontsQuery(), enabled: canUsePublicSections && effectiveSection === "fonts" });
-  const fontSettings = useQuery({ ...fontSettingsQuery(), enabled: canUsePublicSections && effectiveSection === "fonts" });
-  const workspaces = useQuery({ ...workspacesQuery(), enabled: canUsePublicSections && effectiveSection === "team" });
-  const libraries = useQuery({ ...librariesQuery(), enabled: canUsePublicSections && effectiveSection === "team" });
+  const userFonts = useQuery({ ...userFontsQuery(), enabled: signedIn && section === "fonts" });
+  const fontSettings = useQuery({ ...fontSettingsQuery(), enabled: signedIn && section === "fonts" });
+  const workspaces = useQuery({ ...workspacesQuery(), enabled: signedIn && section === "team" });
+  const libraries = useQuery({ ...librariesQuery(), enabled: signedIn && section === "team" });
 
   const liveTeam = useLive((s) => s.team);
   const liveAgents = useLive((s) => s.agents);
@@ -101,7 +92,7 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   const teamSummary = useMemo(() => (rawTeam !== undefined ? toTeamSummary(rawTeam) : undefined), [rawTeam]);
   const fingerprint = rawTeam && typeof rawTeam.fingerprint === "string" && rawTeam.fingerprint ? rawTeam.fingerprint : undefined;
   const mcpUrl = useMemo(() => mcpEndpoint(), []);
-  const community = useCommunity(canUsePublicSections && effectiveSection === "community");
+  const community = useCommunity(signedIn && section === "community");
   const communityActions = useCommunityActions();
   const [consenting, setConsenting] = useState<CommunityFeature | null>(null);
   const communitySummary = useMemo(() => (community.data ? toCommunitySummary(community.data) : undefined), [community.data]);
@@ -258,21 +249,19 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
       void tauriInvoke("desktop_open_data_folder");
     };
   }, []);
-  if (!data || !canUsePublicSections) return null;
-
+  if (!data || !signedIn || !data.login) return null;
   return (
     <div className="h-(--app-height,100dvh)">
       <RegionProfiler id="settings">
         <Settings
-          section={effectiveSection}
-          {...(!signedIn ? { visibleSections: noLoginSections } : {})}
+          section={section}
           onSectionChange={onSectionChange}
           onBack={onBack}
-          profileName={data.login ? (data.profile?.name ?? "") : ""}
+          profileName={data.profile?.name ?? ""}
           onRenameProfile={onRenameProfile}
           deviceFingerprint={fingerprint}
           minPassword={12}
-          recoveryCodesLeft={data.login ? (data.recoveryCodesLeft ?? 0) : 0}
+          recoveryCodesLeft={data.recoveryCodesLeft ?? 0}
           recoveryCodesTotal={recoveryCodesTotal}
           onChangePassword={onChangePassword}
           onRegenerateCodes={onRegenerateCodes}
@@ -281,7 +270,7 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
           onEndSession={onEndSession}
           onEndOtherSessions={onEndOtherSessions}
           onLockNow={onLockNow}
-          twoFactor={data.login ? data.twoFactor : undefined}
+          twoFactor={data.twoFactor}
           onStartTwoFactor={onStartTwoFactor}
           onEnableTwoFactor={onEnableTwoFactor}
           onDisableTwoFactor={onDisableTwoFactor}

@@ -8,7 +8,7 @@ import { deflateSync } from "node:zlib";
 import WebSocket from "ws";
 import type { Browser, Page } from "playwright";
 import { browserEngine, isWebKit, launchBrowser, supportsCDP } from "../browser.js";
-import { startServer, repoRoot, type ExternalServer } from "../harness.js";
+import { authenticatePage, startServer, repoRoot, type ExternalServer } from "../harness.js";
 import { webDist } from "../e2e/seededCanvas.js";
 import { WORLD } from "../e2e/support-e2.js";
 import { pinLocale } from "../e2e/locale.js";
@@ -110,7 +110,7 @@ describe("perf: worst-case document", () => {
 
   it.skipIf(browserOnly)("ws-bytes: one-prop write sends little and open sends one snapshot", async () => {
     const frames = { sizes: [] as number[], version: 0, docs: 0 };
-    const ws = new WebSocket(`${heavy.url.replace("http", "ws")}/ws`, { maxPayload: 256 * 1024 * 1024 });
+    const ws = new WebSocket(`${heavy.url.replace("http", "ws")}/ws`, { maxPayload: 256 * 1024 * 1024, headers: heavy.authHeaders });
     docFrames(ws, frames);
     await new Promise((ok, fail) => {
       ws.once("open", ok);
@@ -143,6 +143,7 @@ describe("perf: worst-case document", () => {
       let docBytes = 0;
       const ws = new WebSocket(`${heavy.url.replace("http", "ws")}/ws`, {
         maxPayload: 256 * 1024 * 1024,
+        headers: heavy.authHeaders,
         perMessageDeflate,
         createConnection: (opts: object) => (socket = connect(opts as NetConnectOpts)),
       });
@@ -322,7 +323,7 @@ describe("perf: worst-case document", () => {
     const srv = await startServer({ seed: file });
     try {
       const frames = { sizes: [] as number[], version: 0, docs: 0 };
-      const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { maxPayload: 256 * 1024 * 1024 });
+      const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { maxPayload: 256 * 1024 * 1024, headers: srv.authHeaders });
       docFrames(ws, frames);
       await new Promise((ok, fail) => {
         ws.once("open", ok);
@@ -392,7 +393,7 @@ describe("perf: worst-case document", () => {
       const pixelateRuns: number[] = [];
       for (let r = 0; r < 3; r++) {
         const t = performance.now();
-        const resp = await fetch(`${srv.url}/api/sprite/import?name=PerfSheet.png&pixelate=auto_grid&sliceWidth=256&sliceHeight=256&maxColors=24&sharedPalette=true`, {
+        const resp = await srv.fetch(`/api/sprite/import?name=PerfSheet.png&pixelate=auto_grid&sliceWidth=256&sliceHeight=256&maxColors=24&sharedPalette=true`, {
           method: "POST",
           body: new Uint8Array(pixSheet),
         });
@@ -440,7 +441,7 @@ describe("perf: worst-case document", () => {
     const fat = await startServer({ seed: file });
     try {
       const frames = { sizes: [] as number[], version: 0, docs: 0 };
-      const ws = new WebSocket(`${fat.url.replace("http", "ws")}/ws`, { maxPayload: 256 * 1024 * 1024 });
+      const ws = new WebSocket(`${fat.url.replace("http", "ws")}/ws`, { maxPayload: 256 * 1024 * 1024, headers: fat.authHeaders });
       docFrames(ws, frames);
       await new Promise((ok, fail) => {
         ws.once("open", ok);
@@ -484,6 +485,7 @@ describe("perf: worst-case document", () => {
       );
       await instrument(page);
       await pinLocale(page, "pt-BR");
+      await authenticatePage(page, srv.url);
       await page.goto(`${srv.url}/w/${docId}`);
       await page.waitForSelector(`${WORLD} [data-paprika-id]`, { timeout: 120_000 });
       await page.waitForTimeout(2500);

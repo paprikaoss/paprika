@@ -18,18 +18,14 @@ The panel fills in the live `/mcp` URL automatically (including an alternate-por
 - **VS Code**
 - Generic **HTTP** and **stdio** MCP clients
 
-When login is active (such as in the desktop app or with `PAPRIKA_LOGIN=1`), the snippet includes the `Authorization: Bearer <token>` header placeholder and a shortcut to **Settings › Agents** to create a scoped token (`admin`, `editor`, `commenter`, or `viewer`).
+Every instance requires a per-agent token (`ppk_…`). The snippet already includes the `Authorization: Bearer <PAPRIKA_AGENT_TOKEN>` header placeholder and a shortcut to **Settings › Agents** to create a scoped token (`admin`, `editor`, `commenter`, or `viewer`).
 
 ## Claude Code (CLI)
 
-```bash
-claude mcp add --transport http paprika http://localhost:4777/mcp
-```
-
-With login enabled, pass a token created in **Settings › Agents**:
+Create a token in **Settings › Agents** and pass it when adding the server:
 
 ```bash
-claude mcp add --transport http paprika http://localhost:4777/mcp --header "Authorization: Bearer <YOUR_TOKEN>"
+claude mcp add --transport http --header "Authorization: Bearer <PAPRIKA_AGENT_TOKEN>" paprika http://localhost:4777/mcp
 ```
 
 Start a new session if the tools don't show up right away.
@@ -55,11 +51,13 @@ Please set up Paprika for me, a local design tool for AI agents
    the desktop app); don't install anything without asking me first.
 2. Start Paprika using the published image:
    docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/paprikaoss/paprika:latest
-3. Wait until http://localhost:4777/api/health answers, then tell me to open
-   http://localhost:4777 in my browser.
-4. Add Paprika to yourself as an MCP server over HTTP at
-   http://localhost:4777/mcp. In Claude Code:
-   claude mcp add --transport http paprika http://localhost:4777/mcp
+3. Wait until http://localhost:4777/api/health answers, then run
+   `docker exec paprika paprika setup-link` (if first setup) and tell me to
+   open the link in my browser, set my password, and create an agent token
+   (`ppk_…`) in Settings › Agents.
+4. Once I give you the agent token, add Paprika to yourself as an MCP server
+   over HTTP at http://localhost:4777/mcp. In Claude Code:
+   claude mcp add --transport http --header "Authorization: Bearer <PAPRIKA_AGENT_TOKEN>" paprika http://localhost:4777/mcp
    If you need a restart or a new session to see the new tools, tell me.
 5. Once the tools show up, call `get_design_guide`, then draw a small welcome
    frame on the canvas so I can see it working.

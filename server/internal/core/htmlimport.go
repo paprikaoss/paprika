@@ -38,6 +38,7 @@ var (
 	edgeNLRe      = regexp.MustCompile(`^\n+|\n+$`)
 	fontBadRe     = regexp.MustCompile(`[;{}<>()]`)
 	flexFillRe    = regexp.MustCompile(`^1(?:[` + jsWS + `]+1[` + jsWS + `]+0(?:px|%)?)?$`)
+	nonNegNumRe   = regexp.MustCompile(`^(?:\d+(?:\.\d+)?|\.\d+)$`)
 	rotateRe      = regexp.MustCompile(`rotate\((-?[\d.]+)deg\)`)
 	borderRe      = regexp.MustCompile(`^(\d+(?:\.\d+)?)px[` + jsWS + `]+(solid|dashed|dotted|double)[` + jsWS + `]+(.+)$`)
 	shadowRe      = regexp.MustCompile(`^(-?[\d.]+)px[` + jsWS + `]+(-?[\d.]+)px[` + jsWS + `]+([\d.]+)px(?:[` + jsWS + `]+(-?[\d.]+)px)?[` + jsWS + `]+(.+)$`)
@@ -268,6 +269,33 @@ func applyText(node *jsonv.Object, t textStyle) {
 	}
 }
 
+func cssFlexGrow(css map[string]string) (float64, bool) {
+	if raw, ok := css["flex-grow"]; ok {
+		trimmed := jsonv.Trim(raw)
+		if !nonNegNumRe.MatchString(trimmed) {
+			return 0, false
+		}
+		n := jsonv.ToNumber(trimmed)
+		if math.IsNaN(n) || math.IsInf(n, 0) {
+			return 0, false
+		}
+		return math.Min(1000, n), true
+	}
+	flex := jsonv.Trim(css["flex"])
+	if flex == "" || flexFillRe.MatchString(flex) {
+		return 0, false
+	}
+	parts := wsRunRe.Split(flex, -1)
+	if len(parts) == 0 || !nonNegNumRe.MatchString(parts[0]) {
+		return 0, false
+	}
+	n := jsonv.ToNumber(parts[0])
+	if math.IsNaN(n) || math.IsInf(n, 0) {
+		return 0, false
+	}
+	return math.Min(1000, n), true
+}
+
 func boxProps(node *jsonv.Object, css map[string]string, ctx *htmlCtx, foreign bool) {
 	pos := css["position"]
 	absolute := pos == "absolute" || pos == "fixed" || ctx.mode == ""
@@ -297,7 +325,7 @@ func boxProps(node *jsonv.Object, css map[string]string, ctx *htmlCtx, foreign b
 			ctx.warn(fmt.Sprintf("%s \"%s\" is not supported; using hug", axis, v))
 		}
 		main := (ctx.mode == "row" && axis == "width") || (ctx.mode == "column" && axis == "height")
-		if ctx.mode != "" && main && flexFillRe.MatchString(css["flex"]) {
+		if ctx.mode != "" && main && flexFillRe.MatchString(jsonv.Trim(css["flex"])) {
 			return "fill"
 		}
 		if ctx.mode != "" && !main && css["align-self"] == "stretch" {
@@ -315,6 +343,18 @@ func boxProps(node *jsonv.Object, css map[string]string, ctx *htmlCtx, foreign b
 	if !isGroup {
 		node.Set("width", size("width"))
 		node.Set("height", size("height"))
+	}
+	if (ctx.mode == "row" || ctx.mode == "column") && !absolute {
+		mainAxis := "height"
+		if ctx.mode == "row" {
+			mainAxis = "width"
+		}
+		mainIsFill := !isGroup && node.Str(mainAxis) == "fill"
+		if !mainIsFill {
+			if grow, ok := cssFlexGrow(css); ok && grow > 0 {
+				node.Set("layoutGrow", grow)
+			}
+		}
 	}
 	if rot := rotateRe.FindStringSubmatch(css["transform"]); rot != nil && !isGroup {
 		node.Set("rotation", jsonv.ToNumber(rot[1]))

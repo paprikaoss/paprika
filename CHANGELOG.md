@@ -4,6 +4,10 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- **Boolean operations from the canvas UI (`combine_paths`), `htmlImport` `flex-grow` mapping, and `layoutGrow` inspector control** (PAP-A-094, PAP-A-053, PAP-A-054): added a **Combine** section (**Union**, **Subtract**, **Intersect**, **Exclude**) to the multi-select inspector (`MultiPanel`) and a **Combine** submenu to the canvas right-click menu when 2+ combinable same-parent shapes are selected (single undo step via `applyOps`, selecting the combined path and reporting empty-path errors); mapped CSS `flex-grow` and numeric `flex` shorthands to `layoutGrow` in both TS and Go `importHTML` with lossless round-tripping and golden coverage; and added a **Grow (flex-grow)** numeric control (`0`–`1000`) in `PositionSection` for row/column auto-layout children (disabled with an inline notice when the main axis is `"fill"`).
+
 ## 1.8.0 - 2026-12-18
 
 - **Desktop signed OTA updater flow (`tauri-plugin-updater`) and honest manual fallback** (PAP-A-161, #661): wired `tauri-plugin-updater` 2.14.1 into `apps/desktop/src-tauri` with origin-checked IPC commands (`desktop_updater_capabilities`, `desktop_updater_check`, `desktop_updater_install`), channel endpoint resolution, strict monotonic no-downgrade comparison, local-only `install-id` staged rollout bucketing, throttled progress events, minisign verification, `pending-update.json` persistence closing the automatic startup SQLite rollback loop, and clean sidecar/WAL shutdown before `app.restart()`. Added `useDesktopUpdater` and updated `UpdateDialog` so signed builds track real download/verify/install progress after creating a pre-update backup, while unsigned/dev builds display an honest **Manual** badge and fallback notice; wired `apps/desktop/scripts/make-updater-manifest.mjs` into `release-desktop.yml` to sign updater bundles and publish `latest.json` whenever `TAURI_SIGNING_PRIVATE_KEY` is configured.

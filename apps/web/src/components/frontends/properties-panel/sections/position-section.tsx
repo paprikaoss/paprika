@@ -3,12 +3,13 @@ import { Link2, Unlink } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { IconToggle } from "@/components/ui/icon-toggle";
+import { InlineNotice } from "@/components/ui/inline-notice";
 import { PropertyRow } from "@/components/ui/property-row";
 import { Switch } from "@/components/ui/switch";
 import { lockedSize } from "@/lib/numeric-input";
 import { NumericField } from "../fields/numeric-field";
 import { OpacityField } from "../fields/opacity-field";
-import { isFlowChild } from "../node-helpers";
+import { flexParentMode, isFlowChild } from "../node-helpers";
 import { PanelSection } from "../panel-section";
 import { useRatioLock } from "../ratio-lock-context";
 import type { SetProps } from "../types";
@@ -33,9 +34,12 @@ export function PositionSection({ doc, node, set, resizable = true, extra }: Pos
   };
   const flow = isFlowChild(doc, node);
   const ignored = ignoresLayout(node);
+  const flexMode = !ignored ? flexParentMode(doc, node) : null;
   const grid = !ignored ? gridParentOf(doc, node) : null;
   const width = "width" in node ? node.width : undefined;
   const height = "height" in node ? node.height : undefined;
+  const mainIsFill = flexMode === "row" ? width === "fill" : flexMode === "column" ? height === "fill" : false;
+  const layoutGrow = "layoutGrow" in node && typeof node.layoutGrow === "number" ? node.layoutGrow : 0;
 
   const commitSize = (side: "width" | "height") => (value: number | string) => {
     if (locked && typeof value === "number" && typeof width === "number" && typeof height === "number") {
@@ -82,6 +86,29 @@ export function PositionSection({ doc, node, set, resizable = true, extra }: Pos
           gridRow={"gridRow" in node ? node.gridRow : undefined}
           onChange={(props) => set(props, t("frontends.propertiesPanel.ops.gridCell"))}
         />
+      ) : null}
+      {flexMode ? (
+        <div className="flex flex-col gap-2" data-testid="layout-grow-control">
+          <PropertyRow title={t("frontends.propertiesPanel.position.grow")} columns={1}>
+            <NumericField
+              label={t("frontends.propertiesPanel.position.grow")}
+              prefix={t("frontends.propertiesPanel.position.growPrefix")}
+              value={layoutGrow}
+              min={0}
+              max={1000}
+              disabled={mainIsFill}
+              onCommit={(v) => {
+                if (typeof v === "number") set({ layoutGrow: v > 0 ? v : null }, t("frontends.propertiesPanel.ops.grow"));
+              }}
+              onClear={() => set({ layoutGrow: null }, t("frontends.propertiesPanel.ops.grow"))}
+            />
+          </PropertyRow>
+          {mainIsFill ? (
+            <InlineNotice>
+              {t(flexMode === "row" ? "frontends.propertiesPanel.position.growDisabledWidth" : "frontends.propertiesPanel.position.growDisabledHeight")}
+            </InlineNotice>
+          ) : null}
+        </div>
       ) : null}
       <PropertyRow title={t("frontends.propertiesPanel.position.rotationOpacity")} hideTitle>
         {"rotation" in node ? (

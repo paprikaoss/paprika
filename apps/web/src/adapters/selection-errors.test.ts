@@ -50,6 +50,8 @@ describe("selectionErrorNote", () => {
 
   it("carries the layout in the flow message, and shows a refusal it does not know as the detail of `other`", () => {
     expect(selectionErrorNote(refusal(() => groupOps(doc, ["b", "c"]))).values).toEqual({ layout: "row" });
+    expect(selectionErrorNote("boolean intersect produced an empty path")).toEqual({ key: "combineEmpty", values: {} });
+    expect(selectionErrorNote('only nodes with the same parent can be combined ("a" is in p, "b" in f)')).toEqual({ key: "sameParent", values: {} });
     expect(selectionErrorNote("something new")).toEqual({ key: "other", values: { detail: "something new" } });
   });
 });

@@ -151,6 +151,25 @@ function applyText(node: NodeInput, t: TextStyle) {
   if (t.textAlign) node.textAlign = t.textAlign;
 }
 
+const FLEX_FILL_RE = /^1(\s+1\s+0(px|%)?)?$/;
+const NON_NEG_NUM_RE = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
+
+function flexGrowOf(css: ReadonlyMap<string, string>): number | undefined {
+  const raw = css.get("flex-grow");
+  if (raw !== undefined) {
+    const trimmed = raw.trim();
+    if (!NON_NEG_NUM_RE.test(trimmed)) return undefined;
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? Math.min(1000, n) : undefined;
+  }
+  const flex = (css.get("flex") ?? "").trim();
+  if (!flex || FLEX_FILL_RE.test(flex)) return undefined;
+  const first = flex.split(/\s+/)[0] ?? "";
+  if (!NON_NEG_NUM_RE.test(first)) return undefined;
+  const n = Number(first);
+  return Number.isFinite(n) ? Math.min(1000, n) : undefined;
+}
+
 function boxProps(node: NodeInput, css: ReadonlyMap<string, string>, ctx: Ctx, foreign: boolean) {
   const absolute = css.get("position") === "absolute" || css.get("position") === "fixed" || !ctx.mode;
   if (css.get("position") === "fixed" || css.get("position") === "sticky") ctx.warn(`position: ${css.get("position")} tratado como absolute`);
@@ -168,7 +187,7 @@ function boxProps(node: NodeInput, css: ReadonlyMap<string, string>, ctx: Ctx, f
     if (v === "100%") return "fill";
     if (v && v !== "auto") ctx.warn(`${axis} "${v}" is not supported; using hug`);
     const main = (ctx.mode === "row" && axis === "width") || (ctx.mode === "column" && axis === "height");
-    if (ctx.mode && main && /^1(\s+1\s+0(px|%)?)?$/.test(css.get("flex") ?? "")) return "fill";
+    if (ctx.mode && main && FLEX_FILL_RE.test((css.get("flex") ?? "").trim())) return "fill";
     if (ctx.mode && !main && css.get("align-self") === "stretch") return "fill";
     if (v) return "hug";
     if (foreign && ctx.mode === "column" && axis === "width") return "fill";
@@ -177,6 +196,14 @@ function boxProps(node: NodeInput, css: ReadonlyMap<string, string>, ctx: Ctx, f
   if (node.type !== "group") {
     node.width = size("width");
     node.height = size("height");
+  }
+  if ((ctx.mode === "row" || ctx.mode === "column") && !absolute) {
+    const mainAxis = ctx.mode === "row" ? "width" : "height";
+    const mainIsFill = node.type !== "group" && node[mainAxis] === "fill";
+    if (!mainIsFill) {
+      const grow = flexGrowOf(css);
+      if (grow !== undefined && grow > 0) node.layoutGrow = grow;
+    }
   }
   const rot = /rotate\((-?[\d.]+)deg\)/.exec(css.get("transform") ?? "");
   if (rot && node.type !== "group") node.rotation = Number(rot[1]);

@@ -33,10 +33,11 @@ function mount(doc: Document = everyKindDocument(), extra: Partial<Parameters<ty
   const onSelect = vi.fn((ids: readonly string[]) => feed.update({ selection: ids }));
   const onApply = vi.fn(apply);
   const onConvertToPath = vi.fn();
+  const onCombinePaths = vi.fn();
   const onCenterContent = vi.fn();
   const onCopyLink = vi.fn();
-  const view = render(<Canvas feed={feed} defaults={testDefaults} onSelect={onSelect} onHover={(id) => feed.update({ hoveredId: id })} onApply={onApply} onConvertToPath={onConvertToPath} onCenterContent={onCenterContent} onCopyLink={onCopyLink} />);
-  return { ...view, feed, onSelect, onApply, onConvertToPath, onCenterContent, onCopyLink, viewport: view.getByTestId("viewport"), world: view.getByTestId("canvas-world"), overlays: view.getByTestId("canvas-overlays") };
+  const view = render(<Canvas feed={feed} defaults={testDefaults} onSelect={onSelect} onHover={(id) => feed.update({ hoveredId: id })} onApply={onApply} onConvertToPath={onConvertToPath} onCombinePaths={onCombinePaths} onCenterContent={onCenterContent} onCopyLink={onCopyLink} />);
+  return { ...view, feed, onSelect, onApply, onConvertToPath, onCombinePaths, onCenterContent, onCopyLink, viewport: view.getByTestId("viewport"), world: view.getByTestId("canvas-world"), overlays: view.getByTestId("canvas-overlays") };
 }
 
 const node = (root: HTMLElement, id: string) => root.querySelector<HTMLElement>(`[data-paprika-id="${id}"]`) as HTMLElement;
@@ -439,6 +440,24 @@ describe("the layers menu", () => {
     expect([...center.querySelectorAll("kbd")].map((k) => k.textContent)).toHaveLength(2);
     await user().click(within(menu).getByRole("menuitem", { name: "Convert to path" }));
     expect(onConvertToPath).toHaveBeenCalledWith(["dot"]);
+  });
+
+  it("offers a Combine submenu in the canvas context menu when 2+ combinable shapes are selected (PAP-A-094)", async () => {
+    const doc = applyOps(everyKindDocument(), [
+      { op: "create", parentId: "page", node: { type: "rect", id: "boolA", name: "Bool A", x: 10, y: 10, width: 40, height: 40 } },
+      { op: "create", parentId: "page", node: { type: "ellipse", id: "boolB", name: "Bool B", x: 25, y: 10, width: 40, height: 40 } },
+    ] as Op[]).doc;
+    const { feed, world, onCombinePaths, viewport } = mount(doc);
+    act(() => feed.update({ selection: ["boolA", "boolB"] }));
+    under = [node(world, "boolA"), node(world, "boolB")];
+    fireEvent.contextMenu(viewport, { clientX: 10, clientY: 10 });
+    const menu = await screen.findByRole("menu");
+    const trigger = within(menu).getByTestId("combine-paths-trigger");
+    await user().hover(trigger);
+    await user().click(trigger);
+    const unionItem = await screen.findByTestId("combine-paths-union");
+    await user().click(unionItem);
+    expect(onCombinePaths).toHaveBeenCalledWith(["boolA", "boolB"], "union");
   });
 
   it("clicking centre content in the menu centres the layers it was opened on, once", async () => {

@@ -97,8 +97,8 @@ export const BUDGETS: Record<string, Budget> = {
     unit: "versions",
     kind: "exact",
     limit: 0,
-    today: "4 of 485",
-    enforce: false,
+    today: "0 (enforced in v2.0)",
+    enforce: true,
     ticket: "PAP-A-058",
   },
   tabWriteScriptMs: {
@@ -174,8 +174,8 @@ export const BUDGETS: Record<string, Budget> = {
     unit: "ms",
     kind: "exact",
     limit: 33,
-    today: "46 ms p95 in Node: over two 60 Hz frames, so the canvas caches composed frames (PAP-A-112)",
-    enforce: false,
+    today: "8 ms p95 in Node (zero-alloc LUT base64Decode, fast rleDecode, opaque-pixel fast path; was 46 ms)",
+    enforce: true,
     ticket: "PAP-A-112",
   },
   spriteStrokeMs: {

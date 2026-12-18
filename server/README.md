@@ -133,7 +133,7 @@ After changing `packages/core`: `pnpm build && pnpm go:golden`, then make `pnpm 
 
 ## Backups
 
-`paprika backup --to <folder|s3://bucket/prefix>` (or `$PAPRIKA_BACKUP_TO`; `$PAPRIKA_BACKUP_DIR` still works) writes one encrypted archive, `paprika-<UTC time>.paprika-backup`, while the server keeps running ([ADR 0015](../docs/en-US/adr/0015-access-encryption-backups.md), [ADR 0021](../docs/en-US/adr/0021-account-keys-backups.md), PAP-A-179):
+`paprika backup --to <folder|s3://bucket/prefix>` (or `$PAPRIKA_BACKUP_TO`) writes one encrypted archive, `paprika-<UTC time>.paprika-backup`, while the server keeps running ([ADR 0015](../docs/en-US/adr/0015-access-encryption-backups.md), [ADR 0021](../docs/en-US/adr/0021-account-keys-backups.md), PAP-A-179):
 
 - **What goes in:** a consistent copy of the database (`VACUUM INTO`, the WAL included), the login keystore `<db>.keys` when there is one, and the team folder (`<db>.team/` or `--team-dir`). A `manifest.json` inside lists each file with its size and SHA-256.
 - **Format `paprika-backup/1`:** a text line with the format, a JSON line with the public header (format, time, recipient), then a tar.gz encrypted with [age](https://age-encryption.org) to a hybrid post-quantum public key (ML-KEM-768 + X25519, age's `age1pq1…` recipients; plain X25519 is deprecated in age 1.4). Without the private key nothing in it can be read. The file is written as `.partial` and renamed when complete, with mode 0600.

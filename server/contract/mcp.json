@@ -791,7 +791,7 @@
             "additionalProperties": false
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -1004,7 +1004,7 @@
             }
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -1466,7 +1466,7 @@
             }
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -1567,7 +1567,7 @@
             }
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -1702,7 +1702,7 @@
             }
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -1825,7 +1825,7 @@
             "type": "string"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -2061,7 +2061,7 @@
             "type": "string"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -2166,7 +2166,7 @@
             "type": "boolean"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -2362,7 +2362,7 @@
             "maximum": 1000000
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -2577,7 +2577,7 @@
             }
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -2800,7 +2800,7 @@
             "maximum": 9007199254740991
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -3026,7 +3026,7 @@
             }
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -3136,7 +3136,7 @@
             "minLength": 1
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -3340,7 +3340,7 @@
             ]
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -3449,7 +3449,7 @@
             "type": "string"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -3564,7 +3564,7 @@
             "type": "boolean"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -3701,7 +3701,7 @@
             }
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -3926,7 +3926,7 @@
             "type": "string"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -4158,7 +4158,7 @@
             }
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -5001,7 +5001,7 @@
             }
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -5363,7 +5363,7 @@
             "type": "string"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -5471,7 +5471,7 @@
             }
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -5886,7 +5886,7 @@
             "maxItems": 50
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -8134,7 +8134,7 @@
             }
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel); an edge's own text is edges[].label. `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel); an edge's own text is edges[].label.",
             "type": "string",
             "maxLength": 200
           },
@@ -8266,7 +8266,7 @@
             "type": "number"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -8508,7 +8508,7 @@
             "type": "number"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -8797,7 +8797,7 @@
             "type": "number"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -9117,7 +9117,7 @@
             "maxLength": 160
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -10897,7 +10897,7 @@
             "description": "Theme mode to render in, as in render_screenshot"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -11354,7 +11354,7 @@
             ]
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -11846,7 +11846,7 @@
             "type": "number"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -12058,7 +12058,7 @@
             }
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -13985,7 +13985,7 @@
             ]
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -14361,7 +14361,7 @@
             "type": "boolean"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -14733,7 +14733,7 @@
             }
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -14958,7 +14958,7 @@
             }
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -15732,7 +15732,7 @@
             ]
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -16087,7 +16087,7 @@
             "type": "boolean"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -16254,7 +16254,7 @@
             "maximum": 511
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -16456,7 +16456,7 @@
             "type": "boolean"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 200
           },
@@ -16712,7 +16712,7 @@
             "type": "boolean"
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 120
           },
@@ -16905,7 +16905,7 @@
             "maximum": 511
           },
           "historyLabel": {
-            "description": "Optional label for this change in the undo history (get_history and the History panel). `label` is accepted as a deprecated alias.",
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
             "maxLength": 120
           },

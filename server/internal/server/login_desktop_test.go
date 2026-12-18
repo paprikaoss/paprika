@@ -57,11 +57,11 @@ func startDesktop(t *testing.T, kind string) (*loginEnv, *opener, *fakeKeychain)
 func (e *loginEnv) window(t *testing.T) *browser {
 	t.Helper()
 	w := e.browser(t)
-	r := w.do("GET", "/?desktop="+windowSecret+"&transition=auto", nil)
+	r := w.do("GET", "/?desktop="+windowSecret+"&node=n1", nil)
 	if r.status != http.StatusSeeOther || w.cookies[WindowCookie] == "" {
 		t.Fatalf("desktop link: %d %v", r.status, w.cookies)
 	}
-	if loc := r.header.Get("Location"); strings.Contains(loc, windowSecret) || !strings.Contains(loc, "transition=auto") {
+	if loc := r.header.Get("Location"); strings.Contains(loc, windowSecret) || !strings.Contains(loc, "node=n1") {
 		t.Fatalf("desktop link kept the secret or lost the other params: %s", loc)
 	}
 	return w

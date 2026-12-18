@@ -358,11 +358,11 @@ describe("stage", () => {
       warn.mockRestore();
     });
 
-    it("the legacy wasm with navigator.gpu and no adapter ends on the CPU with one warning, and none at the next opening", async () => {
+    it("a saved gpu with navigator.gpu and no adapter ends on the CPU with one warning, and none at the next opening", async () => {
       setGpu(true);
       fakeWasm.failGpu = "no adapter";
       const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-      window.localStorage.setItem("paprika.renderer", "wasm");
+      window.localStorage.setItem("paprika.renderer", "gpu");
       const view = await openShell();
       expect(await screen.findByRole("button", { name: "Renderer: WASM · CPU" })).toBeInTheDocument();
       expect(window.localStorage.getItem("paprika.renderer")).toBe("cpu");
@@ -436,16 +436,21 @@ describe("stage", () => {
       view.unmount();
     });
 
-    it("reopens on the saved choice and announces it with a hello; the legacy wasm value is gpu with WebGPU and cpu without", async () => {
-      window.localStorage.setItem("paprika.renderer", "wasm");
+    it("reopens on the saved choice and announces it with a hello; legacy wasm falls back to DOM", async () => {
+      window.localStorage.setItem("paprika.renderer", "cpu");
       const view = await openShell();
       expect(await screen.findByRole("button", { name: "Renderer: WASM · CPU" })).toBeInTheDocument();
       expect(view.socket.sentOf("hello").filter((m) => "renderer" in m)).toEqual([expect.objectContaining({ renderer: "wasm" })]);
       view.unmount();
       setGpu(true);
+      window.localStorage.setItem("paprika.renderer", "gpu");
       const second = await openShell();
       expect(await screen.findByRole("button", { name: "Renderer: WASM · GPU" })).toBeInTheDocument();
       second.unmount();
+      window.localStorage.setItem("paprika.renderer", "wasm");
+      const legacy = await openShell();
+      expect(await screen.findByRole("button", { name: "Renderer: DOM" })).toBeInTheDocument();
+      legacy.unmount();
     });
 
     it("mounts WebGPU only outside Linux desktop native GPU and Vulkan only in the desktop shell", async () => {

@@ -1,25 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hasHardwareGraphics, parseOpenTransitionFlag, readOpenTransitionFlag, resolveOpenTransitionMode } from "./open-transition-mode";
+import { hasHardwareGraphics, readOpenTransitionMode, resolveOpenTransitionMode } from "./open-transition-mode";
+
+type ChromeGlobal = {
+  __PAPRIKA_DESKTOP_CHROME__?: { softwareRendering?: boolean };
+};
 
 describe("open transition mode", () => {
   afterEach(() => {
-    window.localStorage.clear();
+    delete (globalThis as ChromeGlobal).__PAPRIKA_DESKTOP_CHROME__;
     vi.restoreAllMocks();
   });
 
-  it("parses only the three flags", () => {
-    expect(parseOpenTransitionFlag("auto")).toBe("auto");
-    expect(parseOpenTransitionFlag("view")).toBe("view");
-    expect(parseOpenTransitionFlag("simple")).toBe("simple");
-    expect(parseOpenTransitionFlag("gpu")).toBeNull();
-    expect(parseOpenTransitionFlag(null)).toBeNull();
-  });
-
-  it("auto uses view transitions only with hardware graphics; a forced flag wins", () => {
-    expect(resolveOpenTransitionMode("auto", true)).toBe("view");
-    expect(resolveOpenTransitionMode("auto", false)).toBe("simple");
-    expect(resolveOpenTransitionMode("view", false)).toBe("view");
-    expect(resolveOpenTransitionMode("simple", true)).toBe("simple");
+  it("uses view transitions only with hardware graphics and never under desktop software rendering", () => {
+    expect(resolveOpenTransitionMode(true, false)).toBe("view");
+    expect(resolveOpenTransitionMode(false, false)).toBe("simple");
+    expect(resolveOpenTransitionMode(true, true)).toBe("simple");
   });
 
   it("counts WebGPU, or a WebGL context drawn by a GPU, as hardware graphics", () => {
@@ -39,12 +34,13 @@ describe("open transition mode", () => {
     expect(hasHardwareGraphics({ gpu: false, webgl: () => null })).toBe(false);
   });
 
-  it("reads ?transition=, keeps it for later navigations, and falls back to auto", () => {
-    expect(readOpenTransitionFlag("")).toBe("auto");
-    expect(readOpenTransitionFlag("?transition=simple")).toBe("simple");
-    expect(readOpenTransitionFlag("")).toBe("simple");
-    expect(readOpenTransitionFlag("?transition=bogus")).toBe("simple");
-    expect(readOpenTransitionFlag("?transition=auto")).toBe("auto");
-    expect(readOpenTransitionFlag("")).toBe("auto");
+  it("respects the desktop chrome softwareRendering flag before probing WebGL", () => {
+    const webgl = vi.fn(() => null);
+    (globalThis as ChromeGlobal).__PAPRIKA_DESKTOP_CHROME__ = { softwareRendering: true };
+    expect(readOpenTransitionMode({ gpu: true, webgl })).toBe("simple");
+    expect(webgl).not.toHaveBeenCalled();
+
+    (globalThis as ChromeGlobal).__PAPRIKA_DESKTOP_CHROME__ = { softwareRendering: false };
+    expect(readOpenTransitionMode({ gpu: true, webgl })).toBe("view");
   });
 });

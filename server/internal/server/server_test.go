@@ -879,7 +879,7 @@ func TestMCPImportExportSVG(t *testing.T) {
 	if out, isErr := callText(t, m, "import_svg", obj("svg", "<svg></svg>")); !isErr || out != "the SVG has no shapes to import" {
 		t.Fatalf("empty svg: %q", out)
 	}
-	if out, isErr := callText(t, m, "import_html", obj("html", `<div style="display:flex; gap:8px"><span>Olá</span></div>`, "label", "colar")); isErr || !strings.Contains(out, `"created"`) {
+	if out, isErr := callText(t, m, "import_html", obj("html", `<div style="display:flex; gap:8px"><span>Olá</span></div>`, "historyLabel", "colar")); isErr || !strings.Contains(out, `"created"`) {
 		t.Fatalf("import_html: %q", out)
 	}
 	if out, isErr := callText(t, m, "export_code", obj("rootId", created, "format", "svg")); isErr || !strings.Contains(out, "<svg xmlns=") || !strings.Contains(out, `data-paprika-id="`+created+`"`) {

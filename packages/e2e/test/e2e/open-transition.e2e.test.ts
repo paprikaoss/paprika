@@ -14,8 +14,8 @@ type Sample = { at: number; vt: string; pattern: boolean; route: string };
 /**
  * Overview → canvas (design "App · nova interface", "2 · Editor", "Transição da home para o canvas"): records, from the
  * click, which view transition is in flight (`data-view-transition`), whether the brand pattern is up and which route
- * is in the DOM. The server's messages can be held back to make the document slow. `?transition=` picks the mode, since
- * headless Chromium without a GPU resolves `auto` to `simple`.
+ * is in the DOM. The server's messages can be held back to make the document slow. For `view`, the test stubs
+ * `navigator.gpu` because headless Chromium without a GPU resolves to `simple`; for `simple`, it simulates software rendering.
  */
 describe.skipIf(!existsSync(webRoot))("E2E: transição do overview para o canvas", () => {
   let external: ExternalServer;
@@ -27,6 +27,15 @@ describe.skipIf(!existsSync(webRoot))("E2E: transição do overview para o canva
   async function open(id: string, { delay = 0, reducedMotion = false, transition = "view" } = {}): Promise<{ page: Page; samples: Sample[] }> {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: reducedMotion ? "reduce" : "no-preference" });
     const page = await context.newPage();
+    if (transition === "view") {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, "gpu", { value: {}, configurable: true });
+      });
+    } else {
+      await page.addInitScript(() => {
+        (window as unknown as { __PAPRIKA_DESKTOP_CHROME__?: { softwareRendering: boolean } }).__PAPRIKA_DESKTOP_CHROME__ = { softwareRendering: true };
+      });
+    }
     await pinLocale(page, "pt-BR");
     const held = { ms: 0 };
     await page.routeWebSocket(/\/ws$/, (ws) => {
@@ -37,7 +46,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: transição do overview para o canva
         else ws.send(message);
       });
     });
-    await page.goto(`${external.url}/?transition=${transition}`);
+    await page.goto(`${external.url}/`);
     await page.locator(`[data-workspace-id="${id}"]`).waitFor();
     await page.evaluate(() => {
       const w = window as unknown as { __samples: Sample[]; __t0: number };

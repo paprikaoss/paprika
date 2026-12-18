@@ -8,6 +8,7 @@ export type DesktopChromeConfig = {
   customTitlebar: boolean;
   controls: DesktopWindowControlsMode;
   resizeEdges: boolean;
+  softwareRendering?: boolean;
 };
 
 type ResizeDirection = "North" | "South" | "East" | "West" | "NorthWest" | "NorthEast" | "SouthWest" | "SouthEast";

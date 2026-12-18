@@ -36,7 +36,7 @@ func TestServeWithLoginStartsInSetup(t *testing.T) {
 	}
 	db := filepath.Join(t.TempDir(), "p.db")
 	cmd := exec.Command(os.Args[0], "-test.run=^TestServeWithLoginStartsInSetup$")
-	cmd.Env = append(os.Environ(), "PAPRIKA_HELPER_LOGIN=1", "PAPRIKA_LOGIN=1", "PAPRIKA_HELPER_DB="+db, "PAPRIKA_TOKEN=", "PAPRIKA_MCP_TOKEN=")
+	cmd.Env = append(os.Environ(), "PAPRIKA_HELPER_LOGIN=1", "PAPRIKA_LOGIN=1", "PAPRIKA_HELPER_DB="+db, "PAPRIKA_TOKEN=")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +100,6 @@ func TestMCPGoesThroughTheServerWhenTheDatabaseHasLogin(t *testing.T) {
 	}
 	t.Setenv("PAPRIKA_AGENT_TOKEN", "")
 	t.Setenv("PAPRIKA_TOKEN", "")
-	t.Setenv("PAPRIKA_MCP_TOKEN", "")
 	if err := runMCPProxy("http://127.0.0.1:4800/mcp", strings.NewReader(""), io.Discard); err == nil || !strings.Contains(err.Error(), "PAPRIKA_AGENT_TOKEN") {
 		t.Fatalf("no token: %v", err)
 	}

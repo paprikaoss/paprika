@@ -113,11 +113,6 @@ func cliServerBase(dbPath string, explicitPort int) string {
 	if base, ok := readServeInfo(dbPath); ok {
 		return base
 	}
-	if v := strings.TrimSpace(os.Getenv("PAPRIKA_PORT")); v != "" {
-		if port, err := strconv.Atoi(v); err == nil && port > 0 && port <= 65535 {
-			return "http://127.0.0.1:" + strconv.Itoa(port)
-		}
-	}
 	return "http://127.0.0.1:4777"
 }
 

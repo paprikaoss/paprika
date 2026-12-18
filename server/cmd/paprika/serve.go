@@ -93,7 +93,7 @@ func newServeCmd(h handlers) *cobra.Command {
 	_ = cmd.Flags().MarkHidden("desktop-stdin")
 	addInsecureFlag(cmd, &o.Insecure)
 	cmd.Flags().BoolVar(&o.Login, "login", os.Getenv("PAPRIKA_LOGIN") == "1", "Experimental: exige o perfil do dono com senha (chaveiro <db>.keys); a API fica travada (423) até destravar ($PAPRIKA_LOGIN=1)")
-	cmd.Flags().StringVar(&o.BackupTo, "backup-to", defaultBackupDir(), "Backup automático para uma pasta ou s3://bucket/pasta; o padrão vem de $PAPRIKA_BACKUP_TO ($PAPRIKA_BACKUP_DIR)")
+	cmd.Flags().StringVar(&o.BackupTo, "backup-to", defaultBackupDir(), "Backup automático para uma pasta ou s3://bucket/pasta; o padrão vem de $PAPRIKA_BACKUP_TO")
 	cmd.Flags().DurationVar(&o.BackupEvery, "backup-every", 24*time.Hour, "Intervalo do backup automático (0 desliga)")
 	cmd.Flags().StringVar(&o.Federation, "federation-listen", os.Getenv("PAPRIKA_FEDERATION_LISTEN"), "Liga o listener de federação ActivityPub neste endereço (ex.: 127.0.0.1:4778), com $PAPRIKA_FEDERATION_URL; só depois de paprika federation consent ($PAPRIKA_FEDERATION_LISTEN)")
 	cmd.Flags().StringVar(&o.KeyFile, "key-file", os.Getenv("PAPRIKA_KEY_FILE"), "Sobe destravado com o arquivo de chave de paprika key-file (0600; só instância configurada, com --login); o navegador ainda pede a senha ($PAPRIKA_KEY_FILE)")
@@ -305,10 +305,7 @@ func encryptedMode(dbPath string, login bool) (bool, error) {
 
 func runServe(o serveOptions) error {
 	var stdin io.Reader = os.Stdin
-	token, err := envToken()
-	if err != nil {
-		return err
-	}
+	token := envToken()
 	var (
 		desk  *server.DesktopOptions
 		shell *shellKeychain
@@ -318,6 +315,7 @@ func runServe(o serveOptions) error {
 	}
 	if o.TokenStdin {
 		buffered := bufio.NewReader(os.Stdin)
+		var err error
 		if token, err = readTokenLine(buffered); err != nil {
 			return err
 		}
@@ -619,7 +617,7 @@ func mcpProxyURL(o mcpOptions) (string, error) {
 func runMCPProxy(url string, stdin io.Reader, stdout io.Writer) error {
 	token := strings.TrimSpace(os.Getenv("PAPRIKA_AGENT_TOKEN"))
 	if token == "" {
-		token, _ = envToken()
+		token = envToken()
 	}
 	if token == "" {
 		return fmt.Errorf("este Paprika tem login: crie um token para o agente (Configurações › Agentes, ou POST /api/auth/agents) e defina PAPRIKA_AGENT_TOKEN; o MCP vai para %s", url)
@@ -638,10 +636,7 @@ func runMCP(o mcpOptions) error {
 	if url != "" {
 		return runMCPProxy(url, os.Stdin, os.Stdout)
 	}
-	token, err := envToken()
-	if err != nil {
-		return err
-	}
+	token := envToken()
 	if !o.NoUI {
 		if err := checkExposure(o.Host, token, o.Insecure); err != nil {
 			return err
@@ -683,16 +678,8 @@ func isLoopback(host string) bool {
 	return host == "127.0.0.1" || host == "localhost" || host == "::1"
 }
 
-func envToken() (string, error) {
-	token := strings.TrimSpace(os.Getenv("PAPRIKA_TOKEN"))
-	legacy := strings.TrimSpace(os.Getenv("PAPRIKA_MCP_TOKEN"))
-	if token != "" && legacy != "" && token != legacy {
-		return "", fmt.Errorf("PAPRIKA_TOKEN e PAPRIKA_MCP_TOKEN têm valores diferentes; defina só PAPRIKA_TOKEN")
-	}
-	if token == "" {
-		token = legacy
-	}
-	return token, nil
+func envToken() string {
+	return strings.TrimSpace(os.Getenv("PAPRIKA_TOKEN"))
 }
 
 func readTokenLine(r *bufio.Reader) (string, error) {

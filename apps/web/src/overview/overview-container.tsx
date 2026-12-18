@@ -31,13 +31,12 @@ import { previewFor } from "./workspace-preview";
 import { showOpenFailure } from "./open-failure";
 import { OverviewNotice } from "./overview-notice";
 import { openWithTransition } from "./open-transition";
-import { hasHardwareGraphics, type OpenTransitionMode, readOpenTransitionFlag, resolveOpenTransitionMode } from "./open-transition-mode";
+import { type OpenTransitionMode, readOpenTransitionMode } from "./open-transition-mode";
 
 const librariesView = { kind: "libraries" } as const;
 
 function openTransitionMode(): OpenTransitionMode {
-  const flag = readOpenTransitionFlag();
-  return resolveOpenTransitionMode(flag, flag === "auto" && hasHardwareGraphics());
+  return readOpenTransitionMode();
 }
 
 /** Resolves `true` once the live store shows workspace `id`, `false` after `ms` or when the server refuses the `view`. */

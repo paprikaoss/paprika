@@ -22,12 +22,15 @@ export function toWorkspaceEntry(workspace: ServerWorkspace, canChange: boolean)
       name: workspace.name,
       nodes: workspace.nodes,
       updatedAt: workspace.updatedAt,
+      lastOpenedAt: workspace.lastOpenedAt ?? 0,
       active: workspace.active,
       archived: workspace.archived,
+      favorited: workspace.favorited === true,
       projectId: workspace.folderId || null,
       cover: workspace.cover,
       canArchive: workspace.archived ? true : canChange,
       canDelete: canChange,
+      ...(workspace.error ? { error: workspace.error } : {}),
     };
     byFlag.set(key, entry);
   }

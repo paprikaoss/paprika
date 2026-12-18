@@ -6222,7 +6222,7 @@
     {
       "name": "list_workspaces",
       "title": "List workspaces",
-      "description": "Workspaces this server can open (each one is a document), most recently updated first, and which one is active. Archived workspaces are hidden unless includeArchived is true; each workspace reports archived. Every other tool reads and writes the active workspace, the same one the human sees on the canvas. An archived workspace can still be read or written by id. Each workspace has folderId (empty at the root) and preview (shapes for the live thumbnail). folders lists the overview folders.",
+      "description": "Workspaces this server can open (each one is a document), most recently updated first, and which one is active. Archived workspaces are hidden unless includeArchived is true; each workspace reports archived, favorited (local per-user bookmark), and lastOpenedAt (epoch ms when last opened, 0 if never). Every other tool reads and writes the active workspace, the same one the human sees on the canvas. An archived workspace can still be read or written by id. Each workspace has folderId (empty at the root) and preview (shapes for the live thumbnail). folders lists the overview folders.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -6259,6 +6259,9 @@
                 "updatedAt": {
                   "type": "number"
                 },
+                "lastOpenedAt": {
+                  "type": "number"
+                },
                 "active": {
                   "type": "boolean"
                 },
@@ -6269,6 +6272,9 @@
                   ]
                 },
                 "archived": {
+                  "type": "boolean"
+                },
+                "favorited": {
                   "type": "boolean"
                 },
                 "kind": {
@@ -6317,9 +6323,11 @@
                 "name",
                 "nodes",
                 "updatedAt",
+                "lastOpenedAt",
                 "active",
                 "cover",
                 "archived",
+                "favorited",
                 "folderId",
                 "preview"
               ],
@@ -6474,20 +6482,22 @@
     {
       "name": "manage_workspace",
       "title": "Manage workspace",
-      "description": "Manages non-destructive workspace lifecycle actions (action: \"open\" | \"rename\" | \"move\" | \"archive\" | \"unarchive\").\n\n- open: switches the active workspace for all tools and connected canvases (ask the human first; auto-unarchives archived workspaces).\n- rename: requires name (undoable when active).\n- move: moves workspace into folderId (null or empty returns it to root).\n- archive / unarchive: hides or restores a workspace without deleting it (refuses archiving the sole remaining workspace; active hands over to most recently updated).\n\nUse list_workspaces to find IDs, create_workspace to create, set_workspace_cover for thumbnails, and delete_workspace for permanent deletion.",
+      "description": "Manages non-destructive workspace lifecycle actions (action: \"open\" | \"rename\" | \"move\" | \"archive\" | \"unarchive\" | \"favorite\" | \"unfavorite\").\n\n- open: switches the active workspace for all tools and connected canvases (ask the human first; auto-unarchives archived workspaces).\n- rename: requires name (undoable when active).\n- move: moves workspace into folderId (null or empty returns it to root).\n- archive / unarchive: hides or restores a workspace without deleting it (refuses archiving the sole remaining workspace; active hands over to most recently updated).\n- favorite / unfavorite: toggles the local per-user favorite flag on the workspace.\n\nUse list_workspaces to find IDs, create_workspace to create, set_workspace_cover for thumbnails, and delete_workspace for permanent deletion.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "action": {
-            "description": "\"open\", \"rename\", \"move\", \"archive\", or \"unarchive\".",
+            "description": "\"open\", \"rename\", \"move\", \"archive\", \"unarchive\", \"favorite\", or \"unfavorite\".",
             "type": "string",
             "enum": [
               "open",
               "rename",
               "move",
               "archive",
-              "unarchive"
+              "unarchive",
+              "favorite",
+              "unfavorite"
             ]
           },
           "id": {
@@ -6536,6 +6546,9 @@
               "updatedAt": {
                 "type": "number"
               },
+              "lastOpenedAt": {
+                "type": "number"
+              },
               "active": {
                 "type": "boolean"
               },
@@ -6546,6 +6559,9 @@
                 ]
               },
               "archived": {
+                "type": "boolean"
+              },
+              "favorited": {
                 "type": "boolean"
               },
               "kind": {
@@ -6594,9 +6610,11 @@
               "name",
               "nodes",
               "updatedAt",
+              "lastOpenedAt",
               "active",
               "cover",
               "archived",
+              "favorited",
               "folderId",
               "preview"
             ],
@@ -6680,6 +6698,9 @@
               "updatedAt": {
                 "type": "number"
               },
+              "lastOpenedAt": {
+                "type": "number"
+              },
               "active": {
                 "type": "boolean"
               },
@@ -6690,6 +6711,9 @@
                 ]
               },
               "archived": {
+                "type": "boolean"
+              },
+              "favorited": {
                 "type": "boolean"
               },
               "kind": {
@@ -6738,9 +6762,11 @@
               "name",
               "nodes",
               "updatedAt",
+              "lastOpenedAt",
               "active",
               "cover",
               "archived",
+              "favorited",
               "folderId",
               "preview"
             ],
@@ -6915,6 +6941,9 @@
               "updatedAt": {
                 "type": "number"
               },
+              "lastOpenedAt": {
+                "type": "number"
+              },
               "active": {
                 "type": "boolean"
               },
@@ -6925,6 +6954,9 @@
                 ]
               },
               "archived": {
+                "type": "boolean"
+              },
+              "favorited": {
                 "type": "boolean"
               },
               "kind": {
@@ -6973,9 +7005,11 @@
               "name",
               "nodes",
               "updatedAt",
+              "lastOpenedAt",
               "active",
               "cover",
               "archived",
+              "favorited",
               "folderId",
               "preview"
             ],
@@ -7199,6 +7233,9 @@
               "updatedAt": {
                 "type": "number"
               },
+              "lastOpenedAt": {
+                "type": "number"
+              },
               "active": {
                 "type": "boolean"
               },
@@ -7209,6 +7246,9 @@
                 ]
               },
               "archived": {
+                "type": "boolean"
+              },
+              "favorited": {
                 "type": "boolean"
               },
               "kind": {
@@ -7257,9 +7297,11 @@
               "name",
               "nodes",
               "updatedAt",
+              "lastOpenedAt",
               "active",
               "cover",
               "archived",
+              "favorited",
               "folderId",
               "preview"
             ],

@@ -289,16 +289,26 @@ describe("Overview", () => {
       expect(onRestore).not.toHaveBeenCalled();
     });
 
-    it("moves to a project and back to none", async () => {
+    it("moves to a project through the submenu, offers undo, and moves back to none (PAP-A-098)", async () => {
       const user = userEvent.setup();
       const { onMoveToProject } = setup();
       await openMenu(user, "w2");
-      expect(screen.getByRole("menuitemradio", { name: "North studio" })).toBeChecked();
+      await user.click(screen.getByRole("menuitem", { name: "Move to project" }));
+      expect(await screen.findByRole("menuitemradio", { name: "North studio" })).toBeChecked();
       await user.click(screen.getByRole("menuitemradio", { name: "Personal" }));
       expect(onMoveToProject).toHaveBeenLastCalledWith("w2", "p2");
-      if (!screen.queryByRole("menu")) await openMenu(user, "w2");
-      await user.click(screen.getByRole("menuitemradio", { name: "No project" }));
+
+      // Undo notice restores the previous project
+      const notice = await screen.findByRole("status");
+      expect(notice).toHaveTextContent("Moved “Site and docs” to “Personal”.");
+      await user.click(within(notice).getByRole("button", { name: "Undo" }));
+      expect(onMoveToProject).toHaveBeenLastCalledWith("w2", "p1");
+
+      await openMenu(user, "w2");
+      await user.click(screen.getByRole("menuitem", { name: "Move to project" }));
+      await user.click(await screen.findByRole("menuitemradio", { name: "No project" }));
       expect(onMoveToProject).toHaveBeenLastCalledWith("w2", null);
+      expect(await screen.findByRole("status")).toHaveTextContent("Removed “Site and docs” from its project.");
     });
 
     it("changes the cover through the file picker, removes it and accepts a dropped image", async () => {
@@ -671,6 +681,295 @@ describe("Overview", () => {
   it("renders on the server", () => {
     expect(renderToString(<Overview workspaces={workspaces} now={NOW} {...handlers()} />)).toContain("Workspaces");
   });
+
+  describe("favorites, recent, segmented filter and card menu order (PAP-A-077..080)", () => {
+    const rich: WorkspaceEntry[] = [
+      { id: "w1", name: "App redesign", nodes: 1204, updatedAt: NOW - 10_000, lastOpenedAt: NOW - 5 * 60_000, active: true, favorited: true, projectId: "p1", cover: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" },
+      { id: "w2", name: "Site and docs", nodes: 1, updatedAt: NOW - 48 * 60_000, lastOpenedAt: NOW - 2 * 60_000, favorited: false, projectId: "p1" },
+      { id: "w3", name: "Flow drafts", nodes: 86, updatedAt: NOW - 86_400_000, lastOpenedAt: 0, favorited: true },
+      { id: "w4", name: "Old brand", nodes: 412, updatedAt: NOW - 40 * 86_400_000, lastOpenedAt: NOW - 60_000, archived: true, favorited: true, projectId: "p1" },
+    ];
+
+    it("lists Recent ordered by lastOpenedAt desc with opened meta, excluding never-opened and archived", async () => {
+      const user = userEvent.setup();
+      setup({ workspaces: rich });
+      const recentBtn = screen.getByRole("button", { name: /^Recent/ });
+      expect(recentBtn).toHaveTextContent("2");
+      await user.click(recentBtn);
+      expect(screen.getByRole("heading", { level: 1, name: "Recent" })).toBeInTheDocument();
+      const items = screen.getAllByRole("listitem").filter((el) => el.hasAttribute("data-workspace-id"));
+      expect(items.map((el) => el.getAttribute("data-workspace-id"))).toEqual(["w2", "w1"]);
+      expect(within(card("w2")).getByText(/opened 2 minutes ago/)).toBeInTheDocument();
+    });
+
+    it("shows Favorites count and switches between All, Favorites and Archived via the segmented control", async () => {
+      const user = userEvent.setup();
+      setup({ workspaces: rich });
+      expect(screen.getByRole("button", { name: /^Favorites/ })).toHaveTextContent("2");
+      const filter = screen.getByRole("radiogroup", { name: "Filter workspaces" });
+      await user.click(within(filter).getByRole("radio", { name: "Favorites" }));
+      expect(screen.getByRole("heading", { level: 1, name: "Favorites" })).toBeInTheDocument();
+      expect(
+        screen
+          .getAllByRole("listitem")
+          .filter((el) => el.hasAttribute("data-workspace-id"))
+          .map((el) => el.getAttribute("data-workspace-id")),
+      ).toEqual(["w1", "w3"]);
+      await user.click(within(filter).getByRole("radio", { name: "Archived" }));
+      expect(screen.getByRole("heading", { level: 1, name: "Archived" })).toBeInTheDocument();
+      await user.click(within(filter).getByRole("radio", { name: "All" }));
+      expect(screen.getByRole("heading", { level: 1, name: "Workspaces" })).toBeInTheDocument();
+    });
+
+    it("filters All / Favorites / Archived inside a Project view and resets when switching projects", async () => {
+      const user = userEvent.setup();
+      setup({ workspaces: rich });
+      await user.click(screen.getByRole("button", { name: /^North studio/ }));
+      expect(screen.getByRole("heading", { level: 1, name: "North studio" })).toBeInTheDocument();
+      const ids = () =>
+        screen
+          .getAllByRole("listitem")
+          .filter((el) => el.hasAttribute("data-workspace-id"))
+          .map((el) => el.getAttribute("data-workspace-id"));
+      expect(ids()).toEqual(["w1", "w2"]);
+
+      const filter = screen.getByRole("radiogroup", { name: "Filter workspaces" });
+      await user.click(within(filter).getByRole("radio", { name: "Favorites" }));
+      expect(ids()).toEqual(["w1"]);
+      await user.click(within(filter).getByRole("radio", { name: "Archived" }));
+      expect(ids()).toEqual(["w4"]);
+
+      await user.click(screen.getByRole("button", { name: /^Personal/ }));
+      expect(within(filter).getByRole("radio", { name: "All" })).toHaveAttribute("aria-checked", "true");
+    });
+
+    it("toggles favorite from the card star without opening and places Favorite above Change cover in the card menu (PAP-A-080)", async () => {
+      const user = userEvent.setup();
+      const onToggleFavorite = vi.fn();
+      const { onOpen } = setup({ workspaces: rich, onToggleFavorite });
+
+      const star = within(card("w1")).getByRole("button", { name: "Remove favorite" });
+      expect(star).toHaveAttribute("aria-pressed", "true");
+      await user.click(star);
+      expect(onToggleFavorite).toHaveBeenCalledWith("w1", false);
+      expect(onOpen).not.toHaveBeenCalled();
+
+      await openMenu(user, "w1");
+      const items = screen.getAllByRole("menuitem").map((el) => el.textContent?.trim() ?? "");
+      const favIdx = items.findIndex((text) => text.startsWith("Remove favorite"));
+      const coverIdx = items.findIndex((text) => text.startsWith("Change cover"));
+      const renameIdx = items.findIndex((text) => text.startsWith("Rename"));
+      expect(renameIdx).toBeGreaterThan(-1);
+      expect(favIdx).toBe(renameIdx + 1);
+      expect(coverIdx).toBe(favIdx + 1);
+    });
+
+    it("shows a failure notice when toggling favorite rejects", async () => {
+      const user = userEvent.setup();
+      const onToggleFavorite = vi.fn().mockRejectedValue(new Error("offline"));
+      setup({ workspaces: rich, onToggleFavorite });
+      await user.click(within(card("w2")).getByRole("button", { name: "Favorite" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Could not update favorite: offline");
+    });
+  });
+
+  describe("move between projects: multi-select, drag-to-project, undo, and create project picker (PAP-A-098)", () => {
+    it("selects multiple cards (checkbox + Shift-click + Escape clear), moves them in one action, and undoes each back to its previous project", async () => {
+      const user = userEvent.setup();
+      const { onMoveToProject, onOpen } = setup();
+
+      await user.click(within(card("w1")).getByRole("button", { name: "Select App redesign" }));
+      expect(onOpen).not.toHaveBeenCalled();
+      expect(screen.getByText("1 workspace selected")).toBeInTheDocument();
+
+      // Shift+click on w3 selects range w1..w3
+      await user.keyboard("{Shift>}");
+      await user.click(within(card("w3")).getByRole("button", { name: "Flow drafts" }));
+      await user.keyboard("{/Shift}");
+      expect(onOpen).not.toHaveBeenCalled();
+      expect(screen.getByText("3 workspaces selected")).toBeInTheDocument();
+
+      // Move all 3 to Personal ("p2") from the selection action band
+      const band = screen.getByRole("region", { name: "3 workspaces selected" });
+      await user.click(within(band).getByRole("button", { name: "Move to project" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Personal" }));
+      expect(onMoveToProject).toHaveBeenCalledWith("w1", "p2");
+      expect(onMoveToProject).toHaveBeenCalledWith("w2", "p2");
+      expect(onMoveToProject).toHaveBeenCalledWith("w3", "p2");
+
+      const undoBand = await screen.findByRole("status");
+      expect(undoBand).toHaveTextContent("Moved 3 workspaces to “Personal”.");
+      onMoveToProject.mockClear();
+      await user.click(within(undoBand).getByRole("button", { name: "Undo" }));
+      expect(onMoveToProject).toHaveBeenCalledWith("w1", "p1");
+      expect(onMoveToProject).toHaveBeenCalledWith("w2", "p1");
+      expect(onMoveToProject).toHaveBeenCalledWith("w3", null);
+
+      // Escape clears selection
+      await user.click(within(card("w1")).getByRole("button", { name: "Select App redesign" }));
+      expect(screen.getByText("1 workspace selected")).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByText("1 workspace selected")).not.toBeInTheDocument();
+    });
+
+    it("drags a card (or the current multi-selection) onto a sidebar project and onto root Workspaces", async () => {
+      const user = userEvent.setup();
+      const { onMoveToProject } = setup();
+      const targetProjectEl = document.querySelector<HTMLElement>('[data-project-drop-id="p2"]')!;
+      const targetRootEl = document.querySelector<HTMLElement>('[data-project-drop-id="__none__"]')!;
+      const originalHit = document.elementFromPoint;
+      const originalHits = document.elementsFromPoint;
+      let hitTarget: Element | null = targetProjectEl;
+      document.elementFromPoint = vi.fn(() => hitTarget);
+      document.elementsFromPoint = vi.fn(() => (hitTarget ? [hitTarget] : []));
+
+      try {
+        // Select w1 and w3, then drag w1 onto Personal (p2)
+        await user.click(within(card("w1")).getByRole("button", { name: "Select App redesign" }));
+        await user.click(within(card("w3")).getByRole("button", { name: "Select Flow drafts" }));
+        const c1 = card("w1");
+        c1.setPointerCapture = vi.fn();
+        c1.releasePointerCapture = vi.fn();
+        fireEvent.pointerDown(within(c1).getByRole("button", { name: "App redesign" }), { button: 0, isPrimary: true, clientX: 200, clientY: 200, pointerId: 1, pointerType: "mouse" });
+        await act(async () => {
+          fireEvent.pointerMove(c1, { clientX: 50, clientY: 220, pointerId: 1, isPrimary: true, pointerType: "mouse", buttons: 1 });
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        expect(targetProjectEl.dataset.dropTarget).toBe("true");
+        fireEvent.pointerUp(c1, { clientX: 50, clientY: 220, pointerId: 1, isPrimary: true, pointerType: "mouse" });
+        expect(targetProjectEl.dataset.dropTarget).toBeUndefined();
+        await waitFor(() => {
+          expect(onMoveToProject).toHaveBeenCalledWith("w1", "p2");
+          expect(onMoveToProject).toHaveBeenCalledWith("w3", "p2");
+        });
+
+        // Drag single card w2 onto root Workspaces (__none__)
+        onMoveToProject.mockClear();
+        hitTarget = targetRootEl;
+        const c2 = card("w2");
+        c2.setPointerCapture = vi.fn();
+        c2.releasePointerCapture = vi.fn();
+        fireEvent.pointerDown(within(c2).getByRole("button", { name: "Site and docs" }), { button: 0, isPrimary: true, clientX: 200, clientY: 200, pointerId: 2, pointerType: "mouse" });
+        await act(async () => {
+          fireEvent.pointerMove(c2, { clientX: 40, clientY: 80, pointerId: 2, isPrimary: true, pointerType: "mouse", buttons: 1 });
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+        fireEvent.pointerUp(c2, { clientX: 40, clientY: 80, pointerId: 2, isPrimary: true, pointerType: "mouse" });
+        await waitFor(() => expect(onMoveToProject).toHaveBeenCalledWith("w2", null));
+      } finally {
+        document.elementFromPoint = originalHit;
+        document.elementsFromPoint = originalHits;
+      }
+    });
+
+    it("offers a project picker in CreateForm, defaulting to the current project view", async () => {
+      const user = userEvent.setup();
+      const { onCreate } = setup();
+
+      // From a project view, New workspace defaults to that project
+      await user.click(screen.getByRole("button", { name: /^North studio/ }));
+      await user.click(screen.getByRole("button", { name: "New workspace" }));
+      const picker = screen.getByRole("combobox", { name: "Project for new workspace" });
+      expect(picker).toHaveTextContent("North studio");
+      await user.type(screen.getByRole("textbox", { name: "Workspace name" }), "Project doc");
+      await user.click(screen.getByRole("button", { name: "Create" }));
+      expect(onCreate).toHaveBeenLastCalledWith("Project doc", "p1");
+    });
+  });
+
+  describe("overview import dialog (PAP-A-082)", () => {
+    it("imports a .paprika.json, .svg, or .html file and defaults the project to the active project view", async () => {
+      const user = userEvent.setup();
+      const onImportWorkspace = vi.fn().mockResolvedValue(undefined);
+      setup({ onImportWorkspace });
+
+      await user.click(screen.getByRole("button", { name: /^North studio/ }));
+      await user.click(screen.getByRole("button", { name: "Import…" }));
+      expect(screen.getByRole("dialog", { name: "Import workspace" })).toBeInTheDocument();
+
+      const input = screen.getByLabelText("Choose file to import") as HTMLInputElement;
+      const svgFile = new File(['<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#123456"/></svg>'], "hero-banner.svg", {
+        type: "image/svg+xml",
+      });
+      fireEvent.change(input, { target: { files: [svgFile] } });
+
+      await waitFor(() => expect(screen.getByRole("textbox", { name: "Workspace name" })).toHaveValue("hero-banner"));
+      expect(screen.getByRole("combobox", { name: "Project (optional)" })).toHaveTextContent("North studio");
+
+      await user.click(screen.getByRole("button", { name: "Import & open" }));
+      await waitFor(() =>
+        expect(onImportWorkspace).toHaveBeenCalledWith({
+          kind: "svg",
+          svg: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#123456"/></svg>',
+          name: "hero-banner",
+          projectId: "p1",
+        }),
+      );
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import workspace" })).not.toBeInTheDocument());
+    });
+
+    it("shows an inline error for invalid JSON and server rejection without closing", async () => {
+      const user = userEvent.setup();
+      const onImportWorkspace = vi.fn().mockRejectedValue(new Error("invalid svg payload"));
+      setup({ onImportWorkspace });
+
+      await user.click(screen.getByRole("button", { name: "Import…" }));
+      const input = screen.getByLabelText("Choose file to import") as HTMLInputElement;
+
+      const badJson = new File(["{not json"], "broken.paprika.json", { type: "application/json" });
+      fireEvent.change(input, { target: { files: [badJson] } });
+      expect(await screen.findByRole("alert")).toHaveTextContent("The selected JSON file could not be parsed.");
+      expect(screen.getByRole("button", { name: "Import & open" })).toBeDisabled();
+
+      const htmlFile = new File(["<div><p>Hello</p></div>"], "landing.html", { type: "text/html" });
+      fireEvent.change(input, { target: { files: [htmlFile] } });
+      await waitFor(() => expect(screen.getByRole("button", { name: "Import & open" })).toBeEnabled());
+      await user.click(screen.getByRole("button", { name: "Import & open" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Could not import workspace: invalid svg payload");
+      expect(screen.getByRole("dialog", { name: "Import workspace" })).toBeInTheDocument();
+    });
+  });
+
+  describe("damaged workspace card (PAP-A-084)", () => {
+    it("renders a damaged badge and error preview, blocks opening, and restricts the menu to raw JSON export, archive, and delete", async () => {
+      const user = userEvent.setup();
+      const onExportRaw = vi.fn();
+      const damagedList: WorkspaceEntry[] = [
+        ...workspaces,
+        {
+          id: "w-bad",
+          name: "Broken checkout",
+          nodes: 0,
+          updatedAt: NOW - 120_000,
+          error: 'nodes.bad: src "$gone" does not match an asset',
+        },
+      ];
+      const { onOpen } = setup({ workspaces: damagedList, onExportRaw });
+
+      const card = document.querySelector<HTMLElement>('li[data-workspace-id="w-bad"]')!;
+      expect(card).toHaveAttribute("data-damaged", "");
+      expect(within(card).getByText("Damaged")).toBeInTheDocument();
+      expect(within(card).getByText('nodes.bad: src "$gone" does not match an asset')).toBeInTheDocument();
+      expect(within(card).queryByRole("button", { name: "Broken checkout" })).toBeNull();
+      expect(within(card).queryByRole("button", { name: /Favorite/ })).toBeNull();
+      expect(within(card).queryByRole("button", { name: /Select Broken checkout/ })).toBeNull();
+
+      await user.click(within(card).getByText("Broken checkout"));
+      expect(onOpen).not.toHaveBeenCalled();
+
+      await user.click(within(card).getByRole("button", { name: "More actions" }));
+      const menu = await screen.findByRole("menu");
+      const items = within(menu).getAllByRole("menuitem");
+      expect(items).toHaveLength(3);
+      expect(items[0]).toHaveTextContent("Export stored JSON");
+      expect(items[1]).toHaveTextContent("Archive");
+      expect(items[2]).toHaveTextContent(/^Delete/);
+      for (const item of items) expect(item.querySelector("svg")).toBeNull();
+
+      await user.click(within(menu).getByRole("menuitem", { name: "Export stored JSON" }));
+      expect(onExportRaw).toHaveBeenCalledWith("w-bad", "Broken checkout");
+    });
+  });
 });
 
 function cleanupAll() {
@@ -683,6 +982,15 @@ describe("model", () => {
     expect(filterWorkspaces(workspaces, { kind: "archived" }, "").map((w) => w.id)).toEqual(["w4"]);
     expect(filterWorkspaces(workspaces, { kind: "project", id: "p1" }, "").map((w) => w.id)).toEqual(["w1", "w2"]);
     expect(filterWorkspaces(workspaces, { kind: "workspaces" }, "  APP ").map((w) => w.id)).toEqual(["w1"]);
+    const withMeta: WorkspaceEntry[] = [
+      { ...workspaces[0]!, favorited: true, lastOpenedAt: NOW - 60_000 },
+      { ...workspaces[1]!, favorited: false, lastOpenedAt: NOW - 10_000 },
+      { ...workspaces[2]!, favorited: true, lastOpenedAt: 0 },
+      { ...workspaces[3]!, favorited: true, lastOpenedAt: NOW },
+    ];
+    expect(filterWorkspaces(withMeta, { kind: "favorites" }, "").map((w) => w.id)).toEqual(["w1", "w3"]);
+    expect(filterWorkspaces(withMeta, { kind: "recent" }, "").map((w) => w.id)).toEqual(["w2", "w1"]);
+    expect(filterWorkspaces(withMeta, { kind: "project", id: "p1" }, "", "favorites").map((w) => w.id)).toEqual(["w1"]);
   });
 
   it("formats relative times", () => {

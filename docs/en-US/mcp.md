@@ -321,7 +321,7 @@ All responses from these tools include `untrusted: true`, and `list_libraries`, 
 |---|---|
 | `list_workspaces` | Lists workspaces and folders on the server, including live thumbnail preview shapes. |
 | `create_workspace` | Creates an empty workspace, optionally with an initial page. |
-| `manage_workspace` | Opens, renames, moves, archives, or unarchives a workspace. |
+| `manage_workspace` | Opens, renames, moves, archives, unarchives, favorites, or unfavorites a workspace. |
 | `delete_workspace` | Permanently deletes a workspace via a two-step `confirmToken` flow. |
 | `manage_folder` | Creates or renames an overview folder without switching the active canvas. |
 | `list_workspace_ops` | Reads the persistent audit log of workspace lifecycle operations. |
@@ -339,7 +339,7 @@ All responses from these tools include `untrusted: true`, and `list_libraries`, 
 
 #### Workspace management
 
-- `list_workspaces` omits archived workspaces unless `includeArchived: true`. Each row includes `archived`, `folderId` (empty at root), and `preview` (shapes for the live thumbnail), alongside the list of `folders`.
+- `list_workspaces` omits archived workspaces unless `includeArchived: true`. Each row includes `archived`, `favorited` (local per-user bookmark), `lastOpenedAt` (epoch ms when last opened, `0` if never), `folderId` (empty at root), and `preview` (shapes for the live thumbnail), alongside the list of `folders`.
 - `create_workspace` creates an empty workspace with no page (PAP-A-129, PAP-A-132). Pass `page` (a name string, or `true` for `"Page 1"`) to create the first page in the same call and get its `pageId`.
 - `import_document` stores a `.paprika.json` file (such as output from `paprika export --root ID`) as a new workspace without switching the active workspace, preserving the file's coordinates (`place: "none"`). To insert artwork onto the current page, use `import_svg`, `import_html`, or `import_image`.
 - `manage_workspace` accepts `action`:
@@ -348,9 +348,10 @@ All responses from these tools include `untrusted: true`, and `list_libraries`, 
   - `"move"`: moves it into an overview folder, or back to root when `folderId` is null or empty.
   - `"archive"`: hides it without deleting and hands the active slot to the most recently updated non-archived workspace.
   - `"unarchive"`: restores it to the list without making it active.
+  - `"favorite"` / `"unfavorite"`: toggles the local per-user favorite bookmark (stored in SQLite, not synced to team peers).
 - `delete_workspace` runs in two calls. Calling without `confirmToken` deletes nothing and returns a summary of what would be lost (counts, last edit, cover, which workspace takes over) plus a single-use token scoped to that workspace that lasts about two minutes. The second call with `confirmToken` deletes it permanently (if active, the most recently updated other workspace takes over; the only remaining workspace cannot be deleted).
 - `manage_folder` creates (`action: "create"`, `name`) or renames (`action: "rename"`, `id`, `name`) an overview folder without switching the canvas or moving workspaces.
-- `list_workspace_ops` returns the workspace operations log (create, rename, open, archive, unarchive, delete, move) with actor (`user` or agent name), timestamp, and workspace. Delete entries keep their summary and outlive the deleted workspace.
+- `list_workspace_ops` returns the workspace operations log (create, rename, open, archive, unarchive, favorite, unfavorite, delete, move) with actor (`user` or agent name), timestamp, and workspace. Delete entries keep their summary and outlive the deleted workspace.
 - `set_workspace_cover` sets an overview card cover (`id` or `workspaceId` alias) from a frame screenshot (`rootId`), an image (`image`, base64 or data URL), or clears it (`clear`). Pass at most one of `rootId`, `image`, or `clear`. Without a cover, the card displays a live thumbnail of the page, or the first letter if the page has no shapes.
 
 #### History and presence

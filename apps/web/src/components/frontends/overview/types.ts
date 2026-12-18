@@ -5,12 +5,17 @@ export type WorkspaceEntry = {
   name: string;
   nodes: number;
   updatedAt: number;
+  /** Epoch ms when the workspace was last opened, 0 or omitted when never opened. */
+  lastOpenedAt?: number;
   active?: boolean;
   archived?: boolean;
+  favorited?: boolean;
   projectId?: string | null;
   cover?: string | null;
   canArchive?: boolean;
   canDelete?: boolean;
+  /** Validation error from the server when the stored document cannot be opened. */
+  error?: string;
 };
 
 export type LibraryEntry = {
@@ -50,12 +55,27 @@ export type OverviewLanguage = {
   short?: string;
 };
 
-export type OverviewView = { kind: "workspaces" } | { kind: "archived" } | { kind: "libraries" } | { kind: "federations" } | { kind: "explore" } | { kind: "project"; id: string };
+export type OverviewFilter = "all" | "favorites" | "archived";
+
+export type OverviewView =
+  | { kind: "workspaces" }
+  | { kind: "recent" }
+  | { kind: "favorites" }
+  | { kind: "archived" }
+  | { kind: "libraries" }
+  | { kind: "federations" }
+  | { kind: "explore" }
+  | { kind: "project"; id: string };
 
 /** The state of an opt-in community feature in the sidebar (ADR 0020 section 7): `soon` while the app has no screen for it. */
 export type CommunityStatus = "soon" | "off" | "on" | "locked";
 
 export type ActionResult = void | Promise<unknown>;
+
+export type OverviewImportInput =
+  | { kind: "document"; document: unknown; name?: string; projectId?: string | null }
+  | { kind: "svg"; svg: string; name?: string; projectId?: string | null }
+  | { kind: "html"; html: string; name?: string; projectId?: string | null };
 
 export type OverviewProps = {
   workspaces: readonly WorkspaceEntry[];
@@ -78,17 +98,22 @@ export type OverviewProps = {
   onViewChange?: (view: OverviewView) => void;
   onRetry?: () => void;
   onOpen: (id: string) => void;
-  onCreate: (name: string) => ActionResult;
+  onCreate: (name: string, projectId?: string | null) => ActionResult;
   onRename: (id: string, name: string) => ActionResult;
   onDelete: (id: string) => ActionResult;
   onArchive: (id: string) => ActionResult;
   onRestore: (id: string) => ActionResult;
+  onToggleFavorite?: (id: string, favorited: boolean) => ActionResult;
   onChangeCover: (id: string, file: File | null) => ActionResult;
   onMoveToProject: (id: string, projectId: string | null) => ActionResult;
   onCreateProject?: () => void;
   /** Offers the name field of a new project in the sidebar (the "+" opens it); resolves when the project exists, rejects to keep the field open and show the failure. */
   onSubmitProject?: (name: string) => ActionResult;
   onOpenImport?: () => void;
+  /** Creates a workspace from a `.paprika.json`, `.svg`, or `.html` file; when given, "Import…" opens the overview import dialog. */
+  onImportWorkspace?: (input: OverviewImportInput) => ActionResult;
+  /** Exports the raw stored JSON of a workspace (used to recover damaged workspaces). */
+  onExportRaw?: (id: string, name: string) => ActionResult;
   onOpenConnectAgent?: () => void;
   onOpenProfile?: () => void;
   /** Theme and language controls in the footer of the sidebar (each pair appears only with its value and callback); the owner applies and persists them. */

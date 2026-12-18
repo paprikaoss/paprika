@@ -3,9 +3,12 @@ package server
 import (
 	"database/sql"
 	"errors"
+	"io"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/paprikaoss/paprika/server/internal/core"
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
@@ -682,6 +685,424 @@ func TestCreateWorkspaceMakesAFirstPage(t *testing.T) {
 		imp, text := callTool(t, m, "create_nodes", obj("workspaceId", head.Doc.Str("id"), "parentId", sc.Str("pageId"), "nodes", []any{obj("type", "rect", "width", 10.0, "height", 10.0)}))
 		if imp == nil {
 			t.Fatal(text)
+		}
+	}
+}
+
+func TestFavoriteWorkspaceAndLastOpenedAt(t *testing.T) {
+	s, dbPath := openTemp(t)
+	created, err := s.CreateWorkspace("Boards", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Favorited || created.LastOpenedAt != 0 {
+		t.Fatalf("new workspace should not be favorited or opened yet: %+v", created)
+	}
+
+	// Background edit updates UpdatedAt but must NOT touch LastOpenedAt (PAP-A-077).
+	if _, _, err := s.ApplyIn(created.ID, parseOps(t, `[{"op":"create","node":{"type":"rect","id":"r1","width":40,"height":40}}]`), "agent:x", "edit", ""); err != nil {
+		t.Fatal(err)
+	}
+	afterEdit, err := s.workspaceInfo(created.ID)
+	if err != nil || afterEdit.LastOpenedAt != 0 {
+		t.Fatalf("background edit must not set lastOpenedAt: %+v, %v", afterEdit, err)
+	}
+
+	// Opening sets LastOpenedAt (and opening an already-active workspace still updates LastOpenedAt).
+	opened, err := s.OpenWorkspace(created.ID, "user")
+	if err != nil || opened.LastOpenedAt == 0 {
+		t.Fatalf("open should set lastOpenedAt: %+v, %v", opened, err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	reopened, err := s.OpenWorkspace(created.ID, "user")
+	if err != nil || reopened.LastOpenedAt < opened.LastOpenedAt {
+		t.Fatalf("reopening active workspace should keep/advance lastOpenedAt: %+v vs %+v, %v", reopened, opened, err)
+	}
+
+	// Favorite & unfavorite persist across reopen and log workspace ops.
+	fav, err := s.FavoriteWorkspace(created.ID, "user")
+	if err != nil || !fav.Favorited {
+		t.Fatalf("favorite failed: %+v, %v", fav, err)
+	}
+	if _, err := s.FavoriteWorkspace("nope", "user"); !errors.Is(err, ErrNoWorkspace) {
+		t.Fatalf("expected ErrNoWorkspace, got %v", err)
+	}
+
+	s.Close()
+	s2, err := OpenStore(dbPath, OpenOptions{Poll: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s2.Close() })
+	ws, err := s2.ListWorkspaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var persisted *WorkspaceInfo
+	for i := range ws {
+		if ws[i].ID == created.ID {
+			persisted = &ws[i]
+			break
+		}
+	}
+	if persisted == nil || !persisted.Favorited || persisted.LastOpenedAt != reopened.LastOpenedAt {
+		t.Fatalf("favorite/lastOpenedAt not persisted across reopen: %+v", persisted)
+	}
+
+	unfav, err := s2.UnfavoriteWorkspace(created.ID, "user")
+	if err != nil || unfav.Favorited {
+		t.Fatalf("unfavorite failed: %+v, %v", unfav, err)
+	}
+	ops, err := s2.ListWorkspaceOps(20, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sawFav, sawUnfav bool
+	for _, op := range ops {
+		if op.Op == "favorite" {
+			sawFav = true
+		}
+		if op.Op == "unfavorite" {
+			sawUnfav = true
+		}
+	}
+	if !sawFav || !sawUnfav {
+		t.Fatalf("expected favorite and unfavorite ops, got %+v", ops)
+	}
+}
+
+func TestHTTPAndMCPWorkspaceFavorite(t *testing.T) {
+	s, _ := openTemp(t)
+	created, err := s.CreateWorkspace("Starred", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	// POST with explicit boolean
+	resp, err := http.Post(srv.URL+"/api/workspaces/"+created.ID+"/favorite", "application/json", strings.NewReader(`{"favorited":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("POST favorite status = %d", resp.StatusCode)
+	}
+	if info, _ := s.workspaceInfo(created.ID); !info.Favorited {
+		t.Fatalf("expected favorited=true: %+v", info)
+	}
+
+	// DELETE unfavorites
+	req, _ := http.NewRequest(http.MethodDelete, srv.URL+"/api/workspaces/"+created.ID+"/favorite", nil)
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("DELETE favorite status = %d", resp.StatusCode)
+	}
+	if info, _ := s.workspaceInfo(created.ID); info.Favorited {
+		t.Fatalf("expected favorited=false: %+v", info)
+	}
+
+	// Error cases
+	resp, _ = http.Get(srv.URL + "/api/workspaces/" + created.ID + "/favorite")
+	resp.Body.Close()
+	if resp.StatusCode != 405 {
+		t.Fatalf("GET favorite status = %d", resp.StatusCode)
+	}
+	resp, _ = http.Post(srv.URL+"/api/workspaces/"+created.ID+"/favorite", "application/json", strings.NewReader(`{"favorited":"yes"}`))
+	resp.Body.Close()
+	if resp.StatusCode != 400 {
+		t.Fatalf("bad body status = %d", resp.StatusCode)
+	}
+	resp, _ = http.Post(srv.URL+"/api/workspaces/nope/favorite", "application/json", strings.NewReader(`{"favorited":true}`))
+	resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Fatalf("unknown id status = %d", resp.StatusCode)
+	}
+
+	// MCP manage_workspace favorite / unfavorite
+	m := NewMCP(s, "agent:test", nil)
+	r, text := callTool(t, m, "manage_workspace", obj("action", "favorite", "id", created.ID))
+	if r == nil || !r.Obj("structuredContent").Obj("workspace").Bool("favorited") {
+		t.Fatalf("MCP favorite failed: %v %s", r, text)
+	}
+	r, text = callTool(t, m, "manage_workspace", obj("action", "unfavorite", "id", created.ID))
+	if r == nil || r.Obj("structuredContent").Obj("workspace").Bool("favorited") {
+		t.Fatalf("MCP unfavorite failed: %v %s", r, text)
+	}
+}
+
+func TestHTTPCreateWorkspaceInFolder(t *testing.T) {
+	s, _ := openTemp(t)
+	folder, err := s.CreateFolder("Studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	// Unknown folder must 404 without creating an orphan workspace.
+	before, _ := s.ListWorkspaces()
+	resp, err := http.Post(srv.URL+"/api/workspaces", "application/json", strings.NewReader(`{"name":"Orphan","folderId":"nope"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Fatalf("unknown folder status = %d", resp.StatusCode)
+	}
+	afterBad, _ := s.ListWorkspaces()
+	if len(afterBad) != len(before) {
+		t.Fatalf("failed create left an orphan workspace: %d -> %d", len(before), len(afterBad))
+	}
+
+	// Valid folder creates directly inside that folder.
+	resp, err = http.Post(srv.URL+"/api/workspaces", "application/json", strings.NewReader(`{"name":"Inside","folderId":"`+folder.ID+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 201 {
+		t.Fatalf("create in folder status = %d", resp.StatusCode)
+	}
+	ws, _ := s.ListWorkspaces()
+	var found *WorkspaceInfo
+	for i := range ws {
+		if ws[i].Name == "Inside" {
+			found = &ws[i]
+			break
+		}
+	}
+	if found == nil || found.FolderID != folder.ID {
+		t.Fatalf("expected Inside in folder %s, got %+v", folder.ID, found)
+	}
+}
+
+func TestHTTPImportWorkspaceAtomic(t *testing.T) {
+	s, _ := openTemp(t)
+	activeBefore := s.DocID()
+	folder, err := s.CreateFolder("Imports")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	// Method not allowed.
+	resp, err := http.Get(srv.URL + "/api/workspaces/import")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 405 {
+		t.Fatalf("GET /api/workspaces/import = %d, want 405", resp.StatusCode)
+	}
+
+	// Build a valid document to import.
+	srcDoc := core.CreateDocument("Original Doc", "")
+	applied, err := core.ApplyOps(srcDoc, []any{
+		obj("op", "create", "parentId", nil, "node", obj("type", "rect", "id", "hero", "name", "Hero", "x", 0.0, "y", 0.0, "width", 120.0, "height", 80.0, "fill", "#112233")),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Unknown folder must 404 without creating an orphan workspace.
+	before, _ := s.ListWorkspaces()
+	badFolderPayload := jsonv.Stringify(obj("kind", "document", "document", applied.Doc, "name", "Orphan", "folderId", "missing-folder"), "")
+	resp, err = http.Post(srv.URL+"/api/workspaces/import", "application/json", strings.NewReader(badFolderPayload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Fatalf("unknown folder status = %d, want 404", resp.StatusCode)
+	}
+	if after, _ := s.ListWorkspaces(); len(after) != len(before) {
+		t.Fatalf("failed import left orphan: %d -> %d", len(before), len(after))
+	}
+
+	// Invalid document payload must 400 without creating an orphan workspace.
+	resp, err = http.Post(srv.URL+"/api/workspaces/import", "application/json", strings.NewReader(`{"kind":"document","document":{"format":"wrong"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 400 {
+		t.Fatalf("invalid document status = %d, want 400", resp.StatusCode)
+	}
+	if after, _ := s.ListWorkspaces(); len(after) != len(before) {
+		t.Fatalf("invalid doc left orphan: %d -> %d", len(before), len(after))
+	}
+
+	// Empty payload must 400 without creating an orphan workspace.
+	resp, err = http.Post(srv.URL+"/api/workspaces/import", "application/json", strings.NewReader(`{"name":"Empty"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 400 {
+		t.Fatalf("empty payload status = %d, want 400", resp.StatusCode)
+	}
+
+	// Invalid SVG must 400 without creating an orphan workspace.
+	resp, err = http.Post(srv.URL+"/api/workspaces/import", "application/json", strings.NewReader(`{"kind":"svg","svg":"not svg at all"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 400 {
+		t.Fatalf("invalid svg status = %d, want 400", resp.StatusCode)
+	}
+	if after, _ := s.ListWorkspaces(); len(after) != len(before) {
+		t.Fatalf("invalid svg left orphan: %d -> %d", len(before), len(after))
+	}
+
+	// Valid document import into folder.
+	docPayload := jsonv.Stringify(obj("kind", "document", "document", applied.Doc, "name", "Imported Doc", "folderId", folder.ID), "")
+	resp, err = http.Post(srv.URL+"/api/workspaces/import", "application/json", strings.NewReader(docPayload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawBody, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 201 {
+		t.Fatalf("document import = %d %s", resp.StatusCode, string(rawBody))
+	}
+	parsedObj, err := jsonv.Parse(rawBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wsDoc := parsedObj.(*jsonv.Object).Obj("workspace")
+	if wsDoc.Str("name") != "Imported Doc" || wsDoc.Str("folderId") != folder.ID {
+		t.Fatalf("unexpected imported doc info: %s", string(rawBody))
+	}
+	head, err := s.ReadWorkspace(wsDoc.Str("id"))
+	if err != nil || head.Doc.Obj("nodes").Obj("hero") == nil {
+		t.Fatalf("imported document missing node hero: err=%v", err)
+	}
+
+	// Valid SVG import into folder.
+	svgPayload := jsonv.Stringify(obj("kind", "svg", "svg", `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect x="10" y="10" width="100" height="60" fill="#22aa66"/></svg>`, "name", "Imported SVG", "folderId", folder.ID), "")
+	resp, err = http.Post(srv.URL+"/api/workspaces/import", "application/json", strings.NewReader(svgPayload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawBody, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 201 {
+		t.Fatalf("svg import = %d %s", resp.StatusCode, string(rawBody))
+	}
+	parsedObj, _ = jsonv.Parse(rawBody)
+	wsSVG := parsedObj.(*jsonv.Object).Obj("workspace")
+	if wsSVG.Str("name") != "Imported SVG" || wsSVG.Str("folderId") != folder.ID {
+		t.Fatalf("unexpected svg workspace: %s", string(rawBody))
+	}
+	headSVG, err := s.ReadWorkspace(wsSVG.Str("id"))
+	if err != nil || headSVG.Doc.Obj("nodes").Len() == 0 {
+		t.Fatalf("svg workspace should contain imported nodes: err=%v", err)
+	}
+
+	// Valid HTML import (inferred kind).
+	htmlPayload := jsonv.Stringify(obj("html", `<div style="width:200px;height:100px;background:#ffffff"><p style="color:#111111;font-size:16px">Hello Import</p></div>`, "name", "Imported HTML"), "")
+	resp, err = http.Post(srv.URL+"/api/workspaces/import", "application/json", strings.NewReader(htmlPayload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawBody, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 201 {
+		t.Fatalf("html import = %d %s", resp.StatusCode, string(rawBody))
+	}
+	parsedObj, _ = jsonv.Parse(rawBody)
+	wsHTML := parsedObj.(*jsonv.Object).Obj("workspace")
+	if wsHTML.Str("name") != "Imported HTML" || wsHTML.Str("folderId") != "" {
+		t.Fatalf("unexpected html workspace: %s", string(rawBody))
+	}
+	headHTML, err := s.ReadWorkspace(wsHTML.Str("id"))
+	if err != nil || headHTML.Doc.Obj("nodes").Len() == 0 {
+		t.Fatalf("html workspace should contain imported nodes: err=%v", err)
+	}
+	if s.DocID() != activeBefore {
+		t.Fatalf("import must not switch active workspace: got %s want %s", s.DocID(), activeBefore)
+	}
+}
+
+func TestHTTPScreenshotAndSVGWorkspaceID(t *testing.T) {
+	s, _ := openTemp(t)
+	activeID := s.DocID()
+	createRect(t, s, "alpha")
+	other, err := s.CreateWorkspace("Second", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.ApplyIn(other.ID, []any{
+		obj("op", "create", "parentId", nil, "node", obj("type", "rect", "id", "beta", "name", "Beta Box", "x", 0.0, "y", 0.0, "width", 140.0, "height", 90.0, "fill", "#4455ff")),
+	}, "test", "add beta", ""); err != nil {
+		t.Fatal(err)
+	}
+	shot := &sceneShot{memShot: memShot{png: []byte("fake-png"), w: 140, h: 90}}
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0, Shot: shot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	// /api/screenshot?workspaceId=<other>
+	resp, err := http.Get(srv.URL + "/api/screenshot?workspaceId=" + other.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("/api/screenshot?workspaceId status = %d, want 200", resp.StatusCode)
+	}
+	if shot.doc == nil || shot.doc.Str("id") != other.ID {
+		t.Fatalf("screenshot rendered wrong doc: got %v, want %s", shot.doc, other.ID)
+	}
+	if s.DocID() != activeID {
+		t.Fatalf("screenshot switched active workspace to %s", s.DocID())
+	}
+
+	// /api/svg?workspaceId=<other>
+	resp, err = http.Get(srv.URL + "/api/svg?workspaceId=" + other.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svgBody, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("/api/svg?workspaceId status = %d %s", resp.StatusCode, string(svgBody))
+	}
+	if !strings.Contains(string(svgBody), "#4455ff") {
+		t.Fatalf("svg body missing non-active workspace fill: %s", string(svgBody))
+	}
+	if s.DocID() != activeID {
+		t.Fatalf("svg switched active workspace to %s", s.DocID())
+	}
+
+	// Unknown workspaceId -> 404 on both routes.
+	for _, route := range []string{"/api/screenshot?workspaceId=missing", "/api/svg?workspaceId=missing"} {
+		resp, err = http.Get(srv.URL + route)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 404 {
+			t.Fatalf("%s status = %d, want 404", route, resp.StatusCode)
 		}
 	}
 }

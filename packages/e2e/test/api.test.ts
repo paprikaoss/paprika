@@ -4735,7 +4735,7 @@ describe("API: HTTP + WebSocket", () => {
     type Info = { id: string; name: string; nodes: number; updatedAt: number; active: boolean };
     const created = (await call(client, "create_workspace", { name: "  Landing  " })) as ToolResult & { structuredContent: { workspace: Info } };
     const landing = created.structuredContent.workspace;
-    expect(Object.keys(landing)).toEqual(["id", "name", "nodes", "updatedAt", "active", "cover", "archived", "folderId", "preview"]);
+    expect(Object.keys(landing)).toEqual(["id", "name", "nodes", "updatedAt", "lastOpenedAt", "active", "cover", "archived", "favorited", "folderId", "preview"]);
     expect(landing).toMatchObject({ archived: false });
     expect(landing).toMatchObject({ name: "Landing", nodes: 0, active: false });
 
@@ -4833,7 +4833,7 @@ describe("API: HTTP + WebSocket", () => {
     const renamed = await req("PATCH", `/api/workspaces/${a.id}`, { name: "  A2  " });
     expect(renamed.status).toBe(200);
     const info = ((await renamed.json()) as { workspace: Info }).workspace;
-    expect(Object.keys(info)).toEqual(["id", "name", "nodes", "updatedAt", "active", "cover", "archived", "folderId", "preview"]);
+    expect(Object.keys(info)).toEqual(["id", "name", "nodes", "updatedAt", "lastOpenedAt", "active", "cover", "archived", "favorited", "folderId", "preview"]);
     expect(info).toMatchObject({ id: a.id, name: "A2", active: false });
     expect((await list()).workspaces.find((w) => w.id === a.id)?.name).toBe("A2");
     expect((await req("PATCH", `/api/workspaces/${a.id}`, { name: "  " })).status).toBe(400);
@@ -4933,6 +4933,57 @@ describe("API: HTTP + WebSocket", () => {
     assertOutput("list_workspace_ops", ops.structuredContent);
     expect(ops.structuredContent.entries.map((e) => e.op)).toContain("archive");
     expect(ops.structuredContent.entries.map((e) => e.op)).toContain("unarchive");
+
+    // Favorites & lastOpenedAt (PAP-A-077, PAP-A-079)
+    const favHttp = await fetch(`${srv.url}/api/workspaces/${spare.id}/favorite`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ favorited: true }),
+    });
+    expect(favHttp.status).toBe(200);
+    expect(((await favHttp.json()) as { workspace: Info & { favorited: boolean; lastOpenedAt: number } }).workspace.favorited).toBe(true);
+    const listedFav = (await call(client, "list_workspaces")) as WithStruct;
+    assertOutput("list_workspaces", listedFav.structuredContent);
+    const spareRow = listedFav.structuredContent.workspaces.find((w) => w.id === spare.id) as (Info & { favorited: boolean; lastOpenedAt: number }) | undefined;
+    expect(spareRow?.favorited).toBe(true);
+
+    const unfavMcp = (await call(client, "manage_workspace", { action: "unfavorite", id: spare.id })) as WithStruct;
+    expect(unfavMcp.isError, textOf(unfavMcp)).toBeFalsy();
+    assertOutput("manage_workspace", unfavMcp.structuredContent);
+    expect((unfavMcp.structuredContent.workspace as Info & { favorited: boolean }).favorited).toBe(false);
+
+    const favMcp = (await call(client, "manage_workspace", { action: "favorite", id: spare.id })) as WithStruct;
+    expect(favMcp.isError, textOf(favMcp)).toBeFalsy();
+    assertOutput("manage_workspace", favMcp.structuredContent);
+    expect((favMcp.structuredContent.workspace as Info & { favorited: boolean }).favorited).toBe(true);
+    expect((await fetch(`${srv.url}/api/workspaces/${spare.id}/favorite`, { method: "DELETE" })).status).toBe(200);
+    expect((await fetch(`${srv.url}/api/workspaces/nope/favorite`, { method: "POST" })).status).toBe(404);
+
+    // Create workspace directly inside a folder (PAP-A-098)
+    const mkFolder = await fetch(`${srv.url}/api/folders`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Pasta Direta" }),
+    });
+    const folderId = ((await mkFolder.json()) as { folder: { id: string } }).folder.id;
+    const inFolder = await fetch(`${srv.url}/api/workspaces`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Dentro da pasta", folderId }),
+    });
+    expect(inFolder.status).toBe(201);
+    const inFolderWs = ((await inFolder.json()) as { workspace: Info & { folderId?: string } }).workspace;
+    expect(inFolderWs.folderId).toBe(folderId);
+    expect(
+      (
+        await fetch(`${srv.url}/api/workspaces`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: "Invalido", folderId: "nope" }),
+        })
+      ).status,
+    ).toBe(404);
+    await fetch(`${srv.url}/api/workspaces/${inFolderWs.id}`, { method: "DELETE" });
   });
 
   it("bloqueia Host/Origin externos (DNS rebinding / CSRF)", async () => {
@@ -5263,6 +5314,108 @@ describe("API: HTTP + WebSocket", () => {
       ],
     });
     expect(badEase.isError).toBe(true);
+  });
+
+  it("overview import, raw export, and ?workspaceId= on /api/screenshot and /api/svg (PAP-A-082..084)", async () => {
+    type WsInfo = { id: string; name: string; folderId?: string; nodes?: number };
+    const beforeList = (await (await fetch(`${srv.url}/api/workspaces`)).json()) as { active: string; workspaces: WsInfo[] };
+    const activeBefore = beforeList.active;
+
+    const folderRes = await fetch(`${srv.url}/api/folders`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Import Folder" }),
+    });
+    expect(folderRes.status).toBe(201);
+    const folderId = ((await folderRes.json()) as { folder: { id: string } }).folder.id;
+
+    // Unknown folder must 404 without leaving an orphan workspace.
+    const badFolder = await fetch(`${srv.url}/api/workspaces/import`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "svg", svg: `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#123456"/></svg>`, name: "Orphan", folderId: "missing" }),
+    });
+    expect(badFolder.status).toBe(404);
+
+    // Invalid SVG must 400 without leaving an orphan workspace.
+    const badSvg = await fetch(`${srv.url}/api/workspaces/import`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "svg", svg: "not-an-svg" }),
+    });
+    expect(badSvg.status).toBe(400);
+    const afterErrors = (await (await fetch(`${srv.url}/api/workspaces`)).json()) as { workspaces: WsInfo[] };
+    expect(afterErrors.workspaces.length).toBe(beforeList.workspaces.length);
+
+    // Valid SVG import creates workspace atomically inside the target folder.
+    const impSvg = await fetch(`${srv.url}/api/workspaces/import`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        kind: "svg",
+        svg: `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60"><rect x="0" y="0" width="100" height="60" fill="#339966"/></svg>`,
+        name: "Imported Banner",
+        folderId,
+      }),
+    });
+    expect(impSvg.status).toBe(201);
+    const createdSvg = ((await impSvg.json()) as { workspace: WsInfo }).workspace;
+    expect(createdSvg.name).toBe("Imported Banner");
+    expect(createdSvg.folderId).toBe(folderId);
+
+    // Valid HTML import (inferred kind).
+    const impHtml = await fetch(`${srv.url}/api/workspaces/import`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        html: `<div style="width:120px;height:60px;background:#224488"><p style="color:#ffffff">Hi</p></div>`,
+        name: "Imported Card",
+      }),
+    });
+    expect(impHtml.status).toBe(201);
+    const createdHtml = ((await impHtml.json()) as { workspace: WsInfo }).workspace;
+
+    // GET /api/workspaces/:id/raw exports the stored JSON and can be re-imported as kind: "document".
+    const rawRes = await fetch(`${srv.url}/api/workspaces/${createdSvg.id}/raw`);
+    expect(rawRes.status).toBe(200);
+    expect(rawRes.headers.get("content-disposition")).toContain(".paprika.json");
+    const rawDoc = (await rawRes.json()) as { id: string; name: string; nodes: Record<string, unknown> };
+    expect(rawDoc.id).toBe(createdSvg.id);
+    expect(Object.keys(rawDoc.nodes).length).toBeGreaterThan(0);
+
+    const missingRaw = await fetch(`${srv.url}/api/workspaces/nope-raw/raw`);
+    expect(missingRaw.status).toBe(404);
+
+    const impDoc = await fetch(`${srv.url}/api/workspaces/import`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "document", document: rawDoc, name: "Cloned From Raw" }),
+    });
+    expect(impDoc.status).toBe(201);
+    const createdDoc = ((await impDoc.json()) as { workspace: WsInfo }).workspace;
+    expect(createdDoc.id).not.toBe(createdSvg.id);
+
+    // ?workspaceId= on /api/svg and /api/screenshot renders the non-active workspace without switching active.
+    const svgOther = await fetch(`${srv.url}/api/svg?workspaceId=${encodeURIComponent(createdSvg.id)}`);
+    expect(svgOther.status).toBe(200);
+    const svgBody = (await svgOther.json()) as { svg: string };
+    expect(svgBody.svg).toContain("#339966");
+
+    const shotOther = await fetch(`${srv.url}/api/screenshot?workspaceId=${encodeURIComponent(createdSvg.id)}`);
+    expect(shotOther.status).toBe(200);
+    expect(shotOther.headers.get("content-type")).toContain("image/png");
+    expect((await shotOther.arrayBuffer()).byteLength).toBeGreaterThan(100);
+
+    expect((await fetch(`${srv.url}/api/svg?workspaceId=nope-ws`)).status).toBe(404);
+    expect((await fetch(`${srv.url}/api/screenshot?workspaceId=nope-ws`)).status).toBe(404);
+
+    const afterList = (await (await fetch(`${srv.url}/api/workspaces`)).json()) as { active: string };
+    expect(afterList.active).toBe(activeBefore);
+
+    // Clean up imported workspaces so shared server state stays tidy.
+    for (const id of [createdSvg.id, createdHtml.id, createdDoc.id]) {
+      await fetch(`${srv.url}/api/workspaces/${id}`, { method: "DELETE" });
+    }
   });
 });
 

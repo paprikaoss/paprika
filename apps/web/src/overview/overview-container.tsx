@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectAgentDialog } from "@/components/frontends/connect-agent";
-import { Overview, type OverviewView } from "@/components/frontends/overview";
+import { Overview, type OverviewImportInput, type OverviewView } from "@/components/frontends/overview";
 import { initialsOf } from "@/components/frontends/settings";
 import { BrandPattern } from "@/components/ui/brand-pattern";
 import { SuggestionDialog, type SuggestionEnvironment } from "@/components/frontends/suggestion";
@@ -14,7 +14,7 @@ import { errorText } from "@/data/api";
 import { showStatusToast } from "@/lib/notify";
 import { useLiveClient, type LiveClient } from "@/data/live";
 import { useLibraries, useLibraryActions } from "@/data/queries/libraries";
-import { openWorkspace, useWorkspaceActions, useWorkspaces, useWorkspacesFollow, type PreviewShape } from "@/data/queries/workspaces";
+import { fetchRawWorkspace, openWorkspace, useWorkspaceActions, useWorkspaces, useWorkspacesFollow, type PreviewShape } from "@/data/queries/workspaces";
 import { useVersion, useVersionActions } from "@/data/queries/version";
 import { useDesktopUpdater } from "@/data/desktop-updater";
 import { mcpEndpoint, useAuthState, useBackupActions } from "@/data/queries/auth";
@@ -156,12 +156,42 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
     },
     [live, navigate, t],
   );
-  const onCreate = useCallback(async (name: string) => onOpen((await actions.create(name)).id), [actions, onOpen]);
+  const onCreate = useCallback(
+    async (name: string, projectId?: string | null) => onOpen((await actions.create(name, projectId)).id),
+    [actions, onOpen],
+  );
+  const onImportWorkspace = useCallback(
+    async (input: OverviewImportInput) => {
+      const folderId = input.projectId ?? null;
+      const payload =
+        input.kind === "document"
+          ? { kind: "document" as const, document: input.document, ...(input.name ? { name: input.name } : {}), ...(folderId ? { folderId } : {}) }
+          : input.kind === "svg"
+            ? { kind: "svg" as const, svg: input.svg, ...(input.name ? { name: input.name } : {}), ...(folderId ? { folderId } : {}) }
+            : { kind: "html" as const, html: input.html, ...(input.name ? { name: input.name } : {}), ...(folderId ? { folderId } : {}) };
+      const created = await actions.importWorkspace(payload);
+      onOpen(created.workspace.id);
+    },
+    [actions, onOpen],
+  );
+  const onExportRaw = useCallback(async (id: string, name: string) => {
+    const blob = await fetchRawWorkspace(id);
+    const safe = name.trim().replace(/[^a-zA-Z0-9._-]+/g, "-") || id;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${safe}.paprika.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }, []);
   const onCreateLibrary = useCallback(async (name: string) => onOpen((await libraryActions.create(name)).id), [libraryActions, onOpen]);
   const onRename = useCallback((id: string, name: string) => actions.rename(id, name), [actions]);
   const onDelete = useCallback((id: string) => actions.remove(id), [actions]);
   const onArchive = useCallback((id: string) => actions.archive(id), [actions]);
   const onRestore = useCallback((id: string) => actions.unarchive(id), [actions]);
+  const onToggleFavorite = useCallback((id: string, favorited: boolean) => actions.favorite(id, favorited), [actions]);
   const onChangeCover = useCallback(
     async (id: string, file: File | null) => {
       if (!file) return actions.clearCover(id);
@@ -308,9 +338,12 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
           onDelete={onDelete}
           onArchive={onArchive}
           onRestore={onRestore}
+          onToggleFavorite={onToggleFavorite}
           onChangeCover={onChangeCover}
           onMoveToProject={onMoveToProject}
           onSubmitProject={onSubmitProject}
+          onImportWorkspace={onImportWorkspace}
+          onExportRaw={onExportRaw}
           language={i18n.resolvedLanguage ?? "en"}
           onLanguageChange={onLanguageChange}
           theme={theme}

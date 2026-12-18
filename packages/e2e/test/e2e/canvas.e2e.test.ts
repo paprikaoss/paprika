@@ -1280,6 +1280,100 @@ describe("E2E: canvas + agente via MCP", () => {
     await fetch(`${url}/api/workspaces/${extra}`, { method: "DELETE" });
   });
 
+  it("overview: favoritos, recentes (lastOpenedAt) e filtro segmentado funcionam na grade e em projetos (PAP-A-077..080)", async () => {
+    const POLL = { timeout: 10_000 };
+    const { id: demo } = await doc();
+    const mkWs = async (name: string) =>
+      ((await (await fetch(`${url}/api/workspaces`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) })).json()) as { workspace: { id: string } }).workspace.id;
+    const wsFav = await mkWs("Painel Favorito");
+    const wsOther = await mkWs("Outro do Projeto");
+    const folder = ((await (await fetch(`${url}/api/folders`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Projeto Estrela" }) })).json()) as { folder: { id: string } }).folder.id;
+    await fetch(`${url}/api/workspaces/${wsFav}/folder`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ folderId: folder }) });
+    await fetch(`${url}/api/workspaces/${wsOther}/folder`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ folderId: folder }) });
+
+    try {
+      await page.goto(url);
+      const favCard = page.locator(`[data-workspace-id="${wsFav}"]`);
+      const otherCard = page.locator(`[data-workspace-id="${wsOther}"]`);
+      await expect.poll(() => favCard.count(), POLL).toBe(1);
+
+      // Favoritar pelo botão estrela do card (sem abrir o workspace)
+      await favCard.hover();
+      await favCard.getByRole("button", { name: "Favoritar" }).click();
+      await expect.poll(() => favCard.getByRole("button", { name: "Remover favorito" }).getAttribute("aria-pressed"), POLL).toBe("true");
+      expect(new URL(page.url()).pathname).toBe("/");
+
+      // Filtro segmentado Favoritos mostra apenas o favoritado
+      const filter = page.getByRole("radiogroup", { name: "Filtrar workspaces" });
+      await filter.getByRole("radio", { name: "Favoritos" }).click();
+      await expect.poll(() => page.getByRole("heading", { level: 1 }).textContent(), POLL).toBe("Favoritos");
+      await expect.poll(() => favCard.count(), POLL).toBe(1);
+      await expect.poll(() => otherCard.count(), POLL).toBe(0);
+
+      // Dentro de um Projeto, o filtro segmentado alterna entre Todos e Favoritos
+      const sidebar = page.getByRole("complementary", { name: "Menu de workspaces" });
+      await sidebar.getByRole("button", { name: /^Projeto Estrela/ }).click();
+      await expect.poll(() => favCard.count(), POLL).toBe(1);
+      await expect.poll(() => otherCard.count(), POLL).toBe(1);
+      await filter.getByRole("radio", { name: "Favoritos" }).click();
+      await expect.poll(() => otherCard.count(), POLL).toBe(0);
+      await expect.poll(() => favCard.count(), POLL).toBe(1);
+
+      // Abrir o workspace atualiza lastOpenedAt e faz aparecer em Recentes
+      await favCard.click();
+      await expect.poll(() => new URL(page.url()).pathname, POLL).toBe(`/w/${wsFav}`);
+      await page.goto(url);
+      await sidebar.getByRole("button", { name: /^Recentes/ }).click();
+      await expect.poll(() => page.getByRole("heading", { level: 1 }).textContent(), POLL).toBe("Recentes");
+      await expect.poll(() => favCard.count(), POLL).toBe(1);
+      await expect.poll(() => favCard.textContent(), POLL).toContain("aberto");
+
+      // Desfavoritar pelo menu do card (acima de Trocar/Adicionar capa) persiste após recarregar
+      await favCard.hover();
+      await favCard.getByRole("button", { name: "Mais ações" }).click();
+      await page.getByRole("menuitem", { name: "Remover favorito" }).click();
+      await page.reload();
+      await sidebar.getByRole("button", { name: /^Favoritos/ }).click();
+      await expect.poll(() => favCard.count(), POLL).toBe(0);
+    } finally {
+      await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: demo } });
+      await fetch(`${url}/api/workspaces/${wsFav}`, { method: "DELETE" });
+      await fetch(`${url}/api/workspaces/${wsOther}`, { method: "DELETE" });
+    }
+  });
+
+  it("overview: Importar… cria um workspace atômico a partir de SVG e abre direto no canvas (PAP-A-082)", async () => {
+    const POLL = { timeout: 10_000 };
+    const { id: demo } = await doc();
+    let importedId = "";
+    try {
+      await page.goto(url);
+      const sidebar = page.getByRole("complementary", { name: "Menu de workspaces" });
+      await sidebar.getByRole("button", { name: "Importar…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Importar workspace" });
+      await expect.poll(() => dialog.count(), POLL).toBe(1);
+
+      const svgContent = '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect x="0" y="0" width="160" height="90" fill="#247a3e"/></svg>';
+      await dialog.getByLabel("Escolher arquivo para importar").setInputFiles({
+        name: "cartao-importado.svg",
+        mimeType: "image/svg+xml",
+        buffer: Buffer.from(svgContent, "utf8"),
+      });
+      await expect.poll(() => dialog.getByRole("textbox", { name: "Nome do workspace" }).inputValue(), POLL).toBe("cartao-importado");
+      await dialog.getByRole("button", { name: "Importar e abrir" }).click();
+
+      await expect.poll(() => new URL(page.url()).pathname, POLL).toMatch(/^\/w\//);
+      importedId = new URL(page.url()).pathname.replace(/^\/w\//, "");
+      await expect.poll(async () => (await doc()).name, POLL).toBe("cartao-importado");
+      await expect.poll(() => page.locator("[data-paprika-id]").count(), POLL).toBeGreaterThan(0);
+    } finally {
+      await fetch(`${url}/api/workspaces/${demo}/open`, { method: "POST" });
+      if (importedId && importedId !== demo) {
+        await fetch(`${url}/api/workspaces/${importedId}`, { method: "DELETE" });
+      }
+    }
+  });
+
   it("páginas: a Nova página leva o conteúdo solto para a Página 1, o duplo clique renomeia e desfazer volta num passo", async () => {
     const POLL = { timeout: 10_000 };
     const demo = (await doc()).id;
@@ -1376,13 +1470,79 @@ describe("E2E: canvas + agente via MCP", () => {
     const card = page.locator(`[data-workspace-id="${demo}"]`);
     await expect.poll(() => card.count(), POLL).toBe(1);
     await card.getByRole("button", { name: "Mais ações" }).click();
+    await page.getByRole("menuitem", { name: "Mover para projeto" }).click();
     await page.getByRole("menuitemradio", { name: "Marca" }).click();
     await expect
       .poll(async () => ((await (await fetch(`${url}/api/workspaces`)).json()) as { workspaces: { id: string; folderId?: string }[] }).workspaces.find((w) => w.id === demo)?.folderId || "", POLL)
       .not.toBe("");
+    await expect.poll(() => page.getByRole("status").filter({ hasText: "Marca" }).count(), POLL).toBe(1);
     await project.click();
     await expect.poll(() => page.getByText("Nenhum workspace neste projeto.").count(), POLL).toBe(0);
     await expect.poll(() => card.count(), POLL).toBe(1);
+  });
+
+  it("overview: arrastar cards para projetos, seleção múltipla, desfazer e projeto ao criar (PAP-A-098)", async () => {
+    const POLL = { timeout: 10_000 };
+    const { id: demo } = await doc();
+    const mkWs = async (name: string) =>
+      ((await (await fetch(`${url}/api/workspaces`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) })).json()) as { workspace: { id: string } }).workspace.id;
+    const ws1 = await mkWs("Lote Um");
+    const ws2 = await mkWs("Lote Dois");
+    const folder = ((await (await fetch(`${url}/api/folders`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Estúdio" }) })).json()) as { folder: { id: string } }).folder.id;
+    let createdInProject: string | null = null;
+
+    try {
+      await page.goto(url);
+      const c1 = page.locator(`[data-workspace-id="${ws1}"]`);
+      const c2 = page.locator(`[data-workspace-id="${ws2}"]`);
+      await expect.poll(() => c1.count(), POLL).toBe(1);
+
+      // 1. Seleção múltipla + mover em lote + desfazer
+      await c1.hover();
+      await c1.getByRole("button", { name: "Selecionar Lote Um" }).click();
+      await c2.getByRole("button", { name: "Selecionar Lote Dois" }).click();
+      const band = page.getByRole("region", { name: "2 workspaces selecionados" });
+      await expect.poll(() => band.count(), POLL).toBe(1);
+      await band.getByRole("button", { name: "Mover para projeto" }).click();
+      await page.getByRole("menuitem", { name: "Estúdio" }).click();
+
+      const folderOf = async (id: string) =>
+        ((await (await fetch(`${url}/api/workspaces`)).json()) as { workspaces: { id: string; folderId?: string }[] }).workspaces.find((w) => w.id === id)?.folderId ?? "";
+      await expect.poll(() => folderOf(ws1), POLL).toBe(folder);
+      await expect.poll(() => folderOf(ws2), POLL).toBe(folder);
+
+      const notice = page.getByRole("status").filter({ hasText: "2 workspaces movidos para “Estúdio”." });
+      await expect.poll(() => notice.count(), POLL).toBe(1);
+      await notice.getByRole("button", { name: "Desfazer" }).click();
+      await expect.poll(() => folderOf(ws1), POLL).toBe("");
+      await expect.poll(() => folderOf(ws2), POLL).toBe("");
+
+      // 2. Arrastar um card diretamente para o projeto na barra lateral
+      const dropTarget = page.locator(`[data-project-drop-id="${folder}"]`);
+      const fromBox = (await c1.boundingBox())!;
+      const toBox = (await dropTarget.boundingBox())!;
+      await page.mouse.move(fromBox.x + fromBox.width / 2, fromBox.y + 40);
+      await page.mouse.down();
+      await page.mouse.move(fromBox.x + fromBox.width / 2 - 20, fromBox.y + 40, { steps: 3 });
+      await page.mouse.move(toBox.x + toBox.width / 2, toBox.y + toBox.height / 2, { steps: 8 });
+      await page.mouse.up();
+      await expect.poll(() => folderOf(ws1), POLL).toBe(folder);
+
+      // 3. Criar workspace dentro do projeto usando o seletor do formulário
+      await dropTarget.click();
+      await page.getByRole("button", { name: "Novo workspace" }).click();
+      await expect.poll(() => page.getByRole("combobox", { name: "Projeto do novo workspace" }).textContent(), POLL).toContain("Estúdio");
+      await page.getByRole("textbox", { name: "Nome do workspace" }).fill("Nascido no Estúdio");
+      await page.getByRole("button", { name: "Criar" }).click();
+      await expect.poll(() => new URL(page.url()).pathname, POLL).toMatch(/^\/w\//);
+      createdInProject = new URL(page.url()).pathname.slice(3);
+      await expect.poll(() => folderOf(createdInProject!), POLL).toBe(folder);
+    } finally {
+      await fetch(`${url}/api/workspaces/${demo}/open`, { method: "POST" });
+      await fetch(`${url}/api/workspaces/${ws1}`, { method: "DELETE" });
+      await fetch(`${url}/api/workspaces/${ws2}`, { method: "DELETE" });
+      if (createdInProject) await fetch(`${url}/api/workspaces/${createdInProject}`, { method: "DELETE" });
+    }
   });
 
   it("aviso: quando um agente apaga o workspace ativo ou troca de workspace, o canvas diz quem fez, o que foi perdido e leva à overview", async () => {

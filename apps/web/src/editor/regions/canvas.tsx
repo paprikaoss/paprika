@@ -121,7 +121,8 @@ export function CanvasRegion() {
         editor.actions.setRendererMode("dom");
         writeRendererPreference("dom");
       }
-      const backLabel = t(`app.shell.renderers.${back === "dom" ? "dom" : back === "native-gpu" ? "gpu" : back}`);
+      const backKey = back === "native-gpu" ? "gpu" : back;
+      const backLabel = t(`app.shell.renderers.${backKey}`);
       showStatusToast({
         status: "danger",
         title: t(isGpu ? "app.canvas.renderer.gpuFailedTitle" : "app.canvas.renderer.failedTitle"),

@@ -7,7 +7,7 @@ import { ConnectAgentDialog } from "@/components/frontends/connect-agent";
 import { EditorHeader, type EditorHeaderCrumb } from "@/components/frontends/editor-header";
 import { resolvePageId } from "@/adapters/pages";
 import { useLive } from "@/data/live";
-import { authStateQuery, mcpEndpoint } from "@/data/queries/auth";
+import { authStateQuery, isOwnerSignedIn, mcpEndpoint } from "@/data/queries/auth";
 import { useVersion } from "@/data/queries/version";
 import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 import { useThemePreference } from "@/lib/use-theme-preference";
@@ -64,8 +64,7 @@ export function Header() {
   const onTeamClick = useCallback(() => void navigate({ to: "/settings", search: { section: "team" } }), [navigate]);
   const mcpUrl = useMemo(() => mcpEndpoint(), []);
   const auth = useQuery({ ...authStateQuery(), enabled: connectAgentOpen });
-  const authRequired = auth.data?.login === true;
-  const ownerSignedIn = auth.data?.login === true && auth.data.state === "unlocked" && auth.data.authenticated;
+  const ownerSignedIn = isOwnerSignedIn(auth.data);
   const { agents, renderAgents } = useAgentsHeader(onOpenConnectAgent);
   const { pins, pinsForYou, onPinsClick } = usePinsHeader();
   const verify = useVerifyHeader();
@@ -138,7 +137,6 @@ export function Header() {
         open={connectAgentOpen}
         onOpenChange={onConnectAgentOpenChange}
         mcpUrl={mcpUrl}
-        authRequired={authRequired}
         desktop={isDesktop}
         onOpenAgentTokens={ownerSignedIn ? onOpenAgentTokens : undefined}
       />

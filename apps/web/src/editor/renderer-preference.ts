@@ -34,14 +34,18 @@ export function resolveAutoRenderer(wasmBuilt: boolean = wasmAvailable): EditorR
   return "dom";
 }
 
+function resolveDefaultRenderer(wasmBuilt: boolean, capture: boolean): EditorRenderer {
+  if (capture) return wasmBuilt ? "cpu" : "dom";
+  return resolveAutoRenderer(wasmBuilt);
+}
+
 /**
  * Parses explicit renderer overrides (`?renderer=` in E2E/perf/capture harnesses) or saved preferences.
  * A capture (`?capture=...`) forces `cpu` for GPU/auto modes so captures never depend on host GPU drivers.
  */
 export function parseRenderer(value: string | null, capture: boolean = false, wasmBuilt: boolean = wasmAvailable): EditorRenderer | null {
-  if (value === "auto") return capture ? (wasmBuilt ? "cpu" : "dom") : resolveAutoRenderer(wasmBuilt);
-  if (value === "gpu") return capture ? "cpu" : "gpu";
-  if (value === "native-gpu") return capture ? "cpu" : "native-gpu";
+  if (value === "auto") return resolveDefaultRenderer(wasmBuilt, capture);
+  if (value === "gpu" || value === "native-gpu") return capture ? "cpu" : value;
   if (value === "dom" || value === "cpu") return value;
   return null;
 }
@@ -82,7 +86,7 @@ export function readRendererPreference(wasmBuilt: boolean = wasmAvailable): Edit
   }
   const saved = readPersisted(key);
   if (saved === "dom") return "dom";
-  return capture ? (wasmBuilt ? "cpu" : "dom") : resolveAutoRenderer(wasmBuilt);
+  return resolveDefaultRenderer(wasmBuilt, capture);
 }
 
 export function writeRendererPreference(choice: RendererPreferenceChoice) {

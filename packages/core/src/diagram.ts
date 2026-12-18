@@ -429,34 +429,35 @@ function buildDetour(a: Pt, b: Pt, box: Box, side: number): Pt[] {
   return [pHi, dHi, dLo, pLo, b];
 }
 
+function entryCoord(aVal: number, bVal: number, aInside: boolean, lo: number, hi: number): number {
+  if (aInside) return aVal;
+  return aVal <= bVal ? Math.max(aVal, lo) : Math.min(aVal, hi);
+}
+
 function sideCrosses(a: Pt, b: Pt, box: Box, side: number, obstacles: Box[]): boolean {
   const horizontalSeg = Math.abs(a.y - b.y) <= 1e-6;
   const x0 = box.x;
   const y0 = box.y;
   const x1 = box.x + box.w;
   const y1 = box.y + box.h;
+  const aInside = insideBox(a, box);
+  const bInside = insideBox(b, box);
   let p: Pt;
   let q: Pt;
   if (horizontalSeg) {
-    if (insideBox(b, box)) {
-      const entryX = insideBox(a, box) ? a.x : a.x <= b.x ? Math.max(a.x, x0) : Math.min(a.x, x1);
-      p = { x: entryX, y: side };
+    if (bInside) {
+      p = { x: entryCoord(a.x, b.x, aInside, x0, x1), y: side };
       q = { x: b.x, y: side };
     } else {
-      const lo = Math.max(Math.min(a.x, b.x), x0);
-      const hi = Math.min(Math.max(a.x, b.x), x1);
-      p = { x: lo, y: side };
-      q = { x: hi, y: side };
+      p = { x: Math.max(Math.min(a.x, b.x), x0), y: side };
+      q = { x: Math.min(Math.max(a.x, b.x), x1), y: side };
     }
-  } else if (insideBox(b, box)) {
-    const entryY = insideBox(a, box) ? a.y : a.y <= b.y ? Math.max(a.y, y0) : Math.min(a.y, y1);
-    p = { x: side, y: entryY };
+  } else if (bInside) {
+    p = { x: side, y: entryCoord(a.y, b.y, aInside, y0, y1) };
     q = { x: side, y: b.y };
   } else {
-    const lo = Math.max(Math.min(a.y, b.y), y0);
-    const hi = Math.min(Math.max(a.y, b.y), y1);
-    p = { x: side, y: lo };
-    q = { x: side, y: hi };
+    p = { x: side, y: Math.max(Math.min(a.y, b.y), y0) };
+    q = { x: side, y: Math.min(Math.max(a.y, b.y), y1) };
   }
   for (const raw of obstacles) if (entryDistance(p, q, inflate(raw, ELBOW_CLEAR)) !== null) return true;
   return false;

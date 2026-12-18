@@ -234,7 +234,7 @@ func rotateKeyViaServer(o libRotateOptions, stdin io.Reader, stdout, stderr io.W
 	}
 	res, err := client.Do(stateReq)
 	if err != nil {
-		return fmt.Errorf("não achei o Paprika em %s: ligue o servidor (serve --login) e destrave no navegador antes de trocar a chave de publicador", base)
+		return fmt.Errorf("não achei o Paprika em %s: ligue o servidor (paprika serve) e destrave no navegador antes de trocar a chave de publicador", base)
 	}
 	defer res.Body.Close()
 	var state struct {
@@ -242,7 +242,7 @@ func rotateKeyViaServer(o libRotateOptions, stdin io.Reader, stdout, stderr io.W
 		State string `json:"state"`
 	}
 	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&state) != nil || !state.Login {
-		return fmt.Errorf("o servidor em %s não está com o login ligado (serve --login)", base)
+		return fmt.Errorf("o servidor em %s não respondeu ao estado de autenticação esperado", base)
 	}
 	if state.State != server.StateUnlocked {
 		return errors.New("o Paprika está trancado: destrave no navegador com a senha do dono antes de trocar a chave de publicador")

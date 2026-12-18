@@ -1,5 +1,5 @@
 Pede ao servidor que está rodando neste computador um link de uso único, válido por 10 minutos, que
-reserva a primeira configuração do login (serve --login) para o navegador que abrir. Só responde a um
+reserva a primeira configuração do login para o navegador que abrir. Só responde a um
 processo no loopback do servidor: no Docker, rode dentro do container
 (docker compose exec paprika /app/paprika setup-link) e abra o link no navegador do host. Nada vai para o log.
 

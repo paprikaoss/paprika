@@ -9,7 +9,7 @@ const key = "renderer";
 export const hasWebGpu = () => typeof navigator !== "undefined" && "gpu" in navigator && Boolean((navigator as { gpu?: unknown }).gpu);
 
 /**
- * `dom`, `cpu`, `gpu` and opt-in Linux desktop `native-gpu` (ADR 0026) are the modes. `wasm` is the value the old app wrote (URL and saved choice)
+ * `dom`, `cpu`, `gpu` and Linux desktop `native-gpu` (ADR 0026) are the modes. `wasm` is the value the old app wrote (URL and saved choice)
  * when there was a single WASM mode that picked its backend by itself: it means `gpu` where the browser has WebGPU and `cpu` where it does not,
  * and the server's screenshot (`?renderer=wasm&capture=...`) always gets `cpu`, so a capture never depends on the machine's GPU.
  * Only this legacy value decides by itself; a person who picks `gpu` or `native-gpu` (URL) and has none is told (the canvas reports the failure and goes to the CPU). A capture is always `cpu`.

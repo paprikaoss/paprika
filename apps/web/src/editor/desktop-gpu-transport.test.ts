@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 describe("desktop-gpu-transport", () => {
-  it("returns false and null when the opt-in flag or Tauri IPC is absent", () => {
+  it("returns false and null when the desktop native GPU bridge or Tauri IPC is absent", () => {
     expect(hasDesktopNativeGpu()).toBe(false);
     expect(createDesktopGpuTransport()).toBeNull();
 

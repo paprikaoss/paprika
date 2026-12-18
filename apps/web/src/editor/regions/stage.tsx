@@ -164,9 +164,10 @@ const StageZoom = memo(function StageZoom() {
     const items: ZoomRenderer[] = [];
     if (nativeGpu) {
       items.push({ id: "native-gpu", label: `${t("app.shell.renderers.gpu")} (Vulkan)`, shortLabel: "Vulkan", icon: <Cpu /> });
+    } else {
+      items.push({ id: "gpu", label: t("app.shell.renderers.gpu"), icon: <Cpu />, disabled: !wasmAvailable || !webGpu, reason: !wasmAvailable ? wasmReason : t("app.shell.renderers.noWebGpu") });
     }
     items.push(
-      { id: "gpu", label: t("app.shell.renderers.gpu"), icon: <Cpu />, disabled: !wasmAvailable || !webGpu, reason: !wasmAvailable ? wasmReason : t("app.shell.renderers.noWebGpu") },
       { id: "cpu", label: t("app.shell.renderers.cpu"), icon: <Cpu />, disabled: !wasmAvailable, reason: wasmReason },
       { id: "dom", label: t("app.shell.renderers.domMenu"), shortLabel: t("app.shell.renderers.dom"), icon: <Monitor /> },
     );

@@ -882,6 +882,21 @@ mod tests {
     }
 
     #[test]
+    fn desktop_native_gpu_script_is_enabled_by_default_on_linux() {
+        let script = desktop_native_gpu_init_script();
+        #[cfg(target_os = "linux")]
+        {
+            assert!(native_gpu::enabled());
+            assert!(script.contains("__PAPRIKA_DESKTOP_NATIVE_GPU__=true"));
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            assert!(!native_gpu::enabled());
+            assert!(script.is_empty());
+        }
+    }
+
+    #[test]
     fn external_browser_allows_https_and_loopback_http_only() {
         assert!(is_external_browser_url(
             &Url::parse("http://localhost:4777/").unwrap()

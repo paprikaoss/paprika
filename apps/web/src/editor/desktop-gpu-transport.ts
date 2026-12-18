@@ -9,7 +9,7 @@ type DesktopGpuGlobal = {
   };
 };
 
-/** Whether the Linux desktop shell opted into the native Vulkan GPU bridge (`PAPRIKA_DESKTOP_NATIVE_GPU=1`). */
+/** Whether the Linux desktop shell exposes the native Vulkan GPU bridge (ADR 0026). */
 export function hasDesktopNativeGpu(): boolean {
   if (typeof globalThis === "undefined") return false;
   const g = globalThis as DesktopGpuGlobal;
@@ -18,7 +18,7 @@ export function hasDesktopNativeGpu(): boolean {
 
 /**
  * Builds the Tauri binary IPC transport for `NativeGpuBackend` (ADR 0026).
- * Returns `null` everywhere outside an opt-in Linux desktop shell.
+ * Returns `null` everywhere outside the Linux desktop shell.
  */
 export function createDesktopGpuTransport(): DesktopGpuTransport | null {
   if (!hasDesktopNativeGpu()) return null;

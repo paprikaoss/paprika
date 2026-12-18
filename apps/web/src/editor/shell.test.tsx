@@ -447,6 +447,33 @@ describe("stage", () => {
       expect(await screen.findByRole("button", { name: "Renderer: WASM · GPU" })).toBeInTheDocument();
       second.unmount();
     });
+
+    it("mounts WebGPU only outside Linux desktop native GPU and Vulkan only in the desktop shell", async () => {
+      const user = userEvent.setup();
+      // Web view: WebGPU option is shown, Vulkan option is absent.
+      const web = await openShell();
+      await user.click(screen.getByRole("button", { name: "Renderer: DOM" }));
+      expect(screen.getByRole("menuitemradio", { name: /WASM · GPU \(no WebGPU\)/ })).toBeInTheDocument();
+      expect(screen.queryByRole("menuitemradio", { name: /Vulkan/ })).toBeNull();
+      web.unmount();
+
+      // Linux desktop view with native Vulkan GPU bridge: Vulkan option is shown, WebGPU option is absent.
+      const g = globalThis as { __PAPRIKA_DESKTOP_NATIVE_GPU__?: boolean; __TAURI_INTERNALS__?: { invoke?: () => Promise<unknown> } };
+      g.__PAPRIKA_DESKTOP_NATIVE_GPU__ = true;
+      g.__TAURI_INTERNALS__ = { invoke: async () => undefined };
+      try {
+        const desktop = await openShell();
+        await user.click(screen.getByRole("button", { name: "Renderer: DOM" }));
+        expect(screen.getByRole("menuitemradio", { name: "WASM · GPU (Vulkan)" })).not.toHaveAttribute("aria-disabled", "true");
+        expect(screen.queryByRole("menuitemradio", { name: /^WASM · GPU($| \(no WebGPU\))/ })).toBeNull();
+        expect(screen.getByRole("menuitemradio", { name: "WASM · CPU" })).toBeInTheDocument();
+        expect(screen.getByRole("menuitemradio", { name: "DOM (SVG)" })).toBeInTheDocument();
+        desktop.unmount();
+      } finally {
+        delete g.__PAPRIKA_DESKTOP_NATIVE_GPU__;
+        delete g.__TAURI_INTERNALS__;
+      }
+    });
   });
 });
 

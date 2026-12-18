@@ -707,4 +707,50 @@ describe("what a gesture shows", () => {
     expect(errors).toEqual(["Vulkan device lost"]);
     expect(domPaints(node(world, "btn"))).toBe(true);
   });
+
+  it("defers canvas buffer resize to renderers implementing setTargetSize so panel resize never clears the canvas", async () => {
+    const targetCalls: Array<{ w: number; h: number; left: number; width: number }> = [];
+    let renders = 0;
+    const loader = async () => ({
+      createRenderer: async () => ({
+        backend: "native-gpu",
+        adapterInfo: "fake Vulkan",
+        fallbackReason: "",
+        deviceError: "",
+        finish: async () => undefined,
+        setBackground: () => undefined,
+        setScene: () => undefined,
+        addImage: () => undefined,
+        removeImage: () => undefined,
+        addFont: () => undefined,
+        resize: () => undefined,
+        setTargetSize: (w: number, h: number, placement: { left: number; top: number; width: number; height: number }) => {
+          targetCalls.push({ w, h, left: placement.left, width: placement.width });
+          return true;
+        },
+        render: () => {
+          renders += 1;
+        },
+        free: () => undefined,
+      }),
+    });
+
+    const { viewport } = mount({ renderer: "native-gpu", loader });
+    await elapse();
+    const canvas = layer(viewport)!;
+    const initialW = canvas.width;
+    const initialH = canvas.height;
+    const initialStyleW = canvas.style.width;
+    const rendersBefore = renders;
+
+    const rect = viewport.getBoundingClientRect.bind(viewport);
+    viewport.getBoundingClientRect = () => ({ ...rect(), left: 260.5, x: 260.5, width: 640, height: 480, right: 900.5, bottom: 480 }) as DOMRect;
+    for (const o of observers.filter((o) => o.target === viewport)) o.callback([], {} as ResizeObserver);
+
+    // Backing buffer and CSS size stay intact until the async renderer blits the resized frame.
+    expect([canvas.width, canvas.height]).toEqual([initialW, initialH]);
+    expect(canvas.style.width).toBe(initialStyleW);
+    expect(targetCalls.at(-1)).toEqual({ w: 641, h: 480, left: -0.5, width: 641 });
+    expect(renders).toBeGreaterThan(rendersBefore);
+  });
 });

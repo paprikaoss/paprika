@@ -91,6 +91,26 @@ func colorEffects(f *jsonv.Object) bool {
 	return slices.ContainsFunc([]string{"saturate", "grayscale", "brightness", "sepia", "invert", "hueRotate"}, f.Has)
 }
 
+func colorFilterTuple(f *jsonv.Object) ([6]float64, bool) {
+	if !colorEffects(f) {
+		return [6]float64{}, false
+	}
+	numOr := func(key string, def float64) float64 {
+		if !f.Has(key) {
+			return def
+		}
+		return f.Num(key)
+	}
+	return [6]float64{
+		numOr("saturate", 1),
+		numOr("grayscale", 0),
+		numOr("brightness", 1),
+		numOr("sepia", 0),
+		numOr("invert", 0),
+		numOr("hueRotate", 0),
+	}, true
+}
+
 func layerBlur(doc *Document, n *Node) float64 {
 	f := n.Obj("filter")
 	if f == nil || !f.Has("blur") {
@@ -274,9 +294,6 @@ var WASMFallbackRules = []WASMRule{
 		_, ok := fieldColor(doc, o, "color", ModeOf(doc, n))
 		return !ok
 	}},
-	{"filter", "CSS filter functions other than blur (saturate, grayscale, brightness, sepia, invert, hue-rotate)", func(_ *Document, n *Node) bool {
-		return colorEffects(n.Obj("filter"))
-	}},
 	{"backdrop-filter", "backdrop filter functions other than blur (saturate, grayscale, brightness, sepia, invert, hue-rotate), or a backdrop filter on a path or an ellipse", func(_ *Document, n *Node) bool {
 		f := n.Obj("backdropFilter")
 		return colorEffects(f) || ((n.Str("type") == "path" || n.Str("type") == "ellipse") && filterEffects(f))
@@ -352,10 +369,7 @@ func PageGradientPaintable(doc *Document, page *Node) bool {
 }
 
 func ColorOnlyRule(id string, n *Node) bool {
-	switch id {
-	case "filter":
-		return true
-	case "backdrop-filter":
+	if id == "backdrop-filter" {
 		t := n.Str("type")
 		return t != "path" && t != "ellipse"
 	}
@@ -363,7 +377,7 @@ func ColorOnlyRule(id string, n *Node) bool {
 }
 
 func ColorEffectsDropped(n *Node) bool {
-	return colorEffects(n.Obj("filter")) || colorEffects(n.Obj("backdropFilter"))
+	return colorEffects(n.Obj("backdropFilter"))
 }
 
 type aabb struct{ minX, minY, maxX, maxY float64 }
@@ -883,12 +897,22 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			childPivots = append([]pivot{{originX, originY, rot * math.Pi / 180}}, pivots...)
 		}
 		blur := 0.0
+		var colorFx [6]float64
+		hasColorFx := false
 		if onWASM {
 			blur = layerBlur(doc, n)
+			colorFx, hasColorFx = colorFilterTuple(n.Obj("filter"))
 		}
-		if blur > 0 {
+		pushFilter := blur > 0 || hasColorFx
+		if pushFilter {
 			item := make([]float64, DisplayStride)
 			item[0], item[19] = kindFilter, blur
+			if hasColorFx {
+				item[12] = 1
+				for k, v := range colorFx {
+					item[13+k] = v
+				}
+			}
 			out = append(out, item...)
 		}
 		pb := snapBox(b, rot)
@@ -1011,7 +1035,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				outlineItem(n, pb, o)
 			}
 		}
-		if blur > 0 {
+		if pushFilter {
 			out = append(out, kindPopClip)
 			out = append(out, make([]float64, DisplayStride-1)...)
 		}

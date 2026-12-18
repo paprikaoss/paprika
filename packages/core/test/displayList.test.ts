@@ -579,3 +579,45 @@ describe("displayList pixel snapping", () => {
     expect(fields(2)).toEqual({ box: [10.5, 3.5, 20, 10], border: 0.5, path: 0.5 });
   });
 });
+
+describe("displayList color filters", () => {
+  const doc = () =>
+    parseDocument({
+      format: "paprika/1",
+      id: "o",
+      tokens: {},
+      rootIds: ["pic"],
+      nodes: {
+        pic: {
+          id: "pic",
+          type: "image",
+          x: 0,
+          y: 0,
+          width: 36,
+          height: 36,
+          src: "data:image/png;base64,aaaa",
+          filter: { blur: 2, saturate: 1.5, grayscale: 0.25, brightness: 1.1, sepia: 0.2, invert: 0.1, hueRotate: 45 },
+        },
+      },
+    });
+  const boxes = new Map([["pic", { x: 0, y: 0, w: 36, h: 36 }]]);
+
+  it("wraps a color-filtered image in pushFilter/popClip with color slots and keeps blur-free GPU off", () => {
+    const l = displayList(doc(), boxes);
+    const kinds = Array.from({ length: l.count }, (_, i) => l.data[i * DISPLAY_STRIDE]);
+    expect(kinds).toEqual([9, 0, 8, 0, 3]);
+    expect(l.painted.has("pic")).toBe(true);
+    expect(l.data[12]).toBe(1);
+    expect(l.data[13]).toBeCloseTo(1.5);
+    expect(l.data[14]).toBeCloseTo(0.25);
+    expect(l.data[15]).toBeCloseTo(1.1);
+    expect(l.data[16]).toBeCloseTo(0.2);
+    expect(l.data[17]).toBeCloseTo(0.1);
+    expect(l.data[18]).toBeCloseTo(45);
+    expect(l.data[19]).toBeCloseTo(2);
+
+    const gpu = displayList(doc(), boxes, undefined, { blur: false });
+    expect(gpu.painted.has("pic")).toBe(false);
+    expect(gpu.domPainted.has("pic")).toBe(true);
+  });
+});

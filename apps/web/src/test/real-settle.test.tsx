@@ -13,4 +13,17 @@ describe("letRealTimersRun", () => {
     await letRealTimersRun();
     expect(settled).toHaveBeenCalledTimes(1);
   });
+
+  it("runs a SETTLE_MS timer armed inside a pending requestAnimationFrame, even when the thread was busy past the frame", async () => {
+    const settled = vi.fn();
+    requestAnimationFrame(() => {
+      setTimeout(settled, SETTLE_MS);
+    });
+    // A loaded runner: the thread stalls longer than the old 60 ms margin before the mount rAF flushes and arms SETTLE_MS.
+    const until = Date.now() + 90;
+    while (Date.now() < until);
+    expect(settled).not.toHaveBeenCalled();
+    await letRealTimersRun();
+    expect(settled).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1,11 +1,13 @@
 import {
   alignOps,
+  combinePathsOps,
   distributeOps,
   groupOps,
   newId,
   ungroupOps,
   wrapOps,
   type AlignEdge,
+  type BooleanOp,
   type Document,
   type Op,
 } from "@paprika/core";
@@ -26,6 +28,7 @@ import { errorMessageOr } from "@/lib/use-async-action";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { PanelSection } from "../panel-section";
+import { combinableIds } from "../node-helpers";
 import { ArrangeSection } from "../sections/arrange-section";
 import type { ApplyResult, PropertiesPanelShortcuts } from "../types";
 import { SectionList } from "../section-list";
@@ -51,6 +54,21 @@ const EDGES: { edge: AlignEdge; icon: ReactNode }[] = [
   { edge: "bottom", icon: <AlignVerticalJustifyEnd aria-hidden="true" /> },
 ];
 
+const BOOLEAN_OPS: readonly { op: BooleanOp; labelKey: "combineUnion" | "combineSubtract" | "combineIntersect" | "combineExclude"; d: string }[] = [
+  { op: "union", labelKey: "combineUnion", d: "M3 5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4h4a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-4H5a2 2 0 0 1-2-2Z" },
+  { op: "subtract", labelKey: "combineSubtract", d: "M3 5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4H9v6H5a2 2 0 0 1-2-2Z M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z" },
+  { op: "intersect", labelKey: "combineIntersect", d: "M3 5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M9 11a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2Z" },
+  { op: "exclude", labelKey: "combineExclude", d: "M4 4h10v10H4Z M10 10h10v10H10Z" },
+];
+
+function BooleanIcon({ d }: { d: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <path d={d} />
+    </svg>
+  );
+}
+
 export function MultiPanel({ doc, ids, shortcuts, onApply, onSelect, onError }: MultiPanelProps) {
   const { t } = useTranslation();
   const attempt = (action: () => void) => {
@@ -62,6 +80,7 @@ export function MultiPanel({ doc, ids, shortcuts, onApply, onSelect, onError }: 
   };
   const groups = ids.filter((id) => doc.nodes[id]?.type === "group");
   const ids_ = [...ids];
+  const combineTargets = combinableIds(doc, ids_);
 
   // Selecting what an operation created only makes sense once the owner has accepted it.
   const applyThenSelect = (ops: Op[], label: string, next: () => string[]) => {
@@ -96,6 +115,13 @@ export function MultiPanel({ doc, ids, shortcuts, onApply, onSelect, onError }: 
     attempt(() => {
       if (distributeOps(doc, ids_, axis).ops.length) onApply([{ op: "distribute", ids: ids_, axis }], t(`frontends.propertiesPanel.align.distribute.${axis}`));
     });
+  const combine = (operation: BooleanOp, labelKey: "combineUnion" | "combineSubtract" | "combineIntersect" | "combineExclude") =>
+    attempt(() => {
+      if (!combineTargets) return;
+      combinePathsOps(doc, { ids: combineTargets, operation });
+      const id = newId();
+      applyThenSelect([{ op: "combine_paths", ids: combineTargets, operation, id }], t(`frontends.propertiesPanel.ops.${labelKey}`), () => [id]);
+    });
 
   return (
     <SectionList data-testid="multi-panel">
@@ -116,6 +142,27 @@ export function MultiPanel({ doc, ids, shortcuts, onApply, onSelect, onError }: 
           </Button>
         </div>
       </div>
+      {combineTargets ? (
+        <PanelSection id="combine" title={t("frontends.propertiesPanel.combine.title")} defaultOpen>
+          <div className="grid grid-cols-2 gap-1.5">
+            {BOOLEAN_OPS.map(({ op, labelKey, d }) => (
+              <Button
+                key={op}
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="justify-start"
+                data-testid={`boolean-${op}`}
+                onClick={() => combine(op, labelKey)}
+              >
+                <BooleanIcon d={d} />
+                {t(`frontends.propertiesPanel.combine.${op}`)}
+              </Button>
+            ))}
+          </div>
+          <p className="text-xs text-muted">{t("frontends.propertiesPanel.combine.hint")}</p>
+        </PanelSection>
+      ) : null}
       <PanelSection id="align" title={t("frontends.propertiesPanel.align.title")} defaultOpen>
         <div className="flex flex-wrap gap-1.5">
           {EDGES.map(({ edge, icon }) => (

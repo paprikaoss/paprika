@@ -223,6 +223,59 @@ describe("importHTML", () => {
     expect(kids[0]).toMatchObject({ type: "text", text: "Título", color: "#c43d27", fontSize: 24 });
     expect(kids[1]).toMatchObject({ type: "text", text: "Sub", color: "#334455", fontSize: 20 });
   });
+
+  it("mapeia flex-grow e flex numérico para layoutGrow e faz round-trip de layoutGrow (PAP-A-053)", () => {
+    const r = importHTML(
+      `<div style="display:flex; width:400px; gap:8px">
+        <div style="width:80px; flex-grow:1; background:#eee">A</div>
+        <div style="flex-grow:2.5; background:#ddd">B</div>
+        <div style="flex:3 1 0%; background:#ccc">C</div>
+        <div style="flex:1; background:#bbb">Fill</div>
+        <div style="position:absolute; left:10px; top:10px; flex-grow:4; background:#aaa">Abs</div>
+        <div style="flex:2; flex-grow:0; background:#999">Zero</div>
+      </div>`,
+    );
+    expect(r.warnings).toEqual([]);
+    const row = r.nodes[0]!;
+    const kids = row.children as Record<string, unknown>[];
+    expect(kids).toHaveLength(6);
+    expect(kids[0]).toMatchObject({ width: 80, layoutGrow: 1 });
+    expect(kids[1]).toMatchObject({ width: "hug", layoutGrow: 2.5 });
+    expect(kids[2]).toMatchObject({ width: "hug", layoutGrow: 3 });
+    expect(kids[3]).toMatchObject({ width: "fill" });
+    expect(kids[3]).not.toHaveProperty("layoutGrow");
+    expect(kids[4]).not.toHaveProperty("layoutGrow");
+    expect(kids[5]).not.toHaveProperty("layoutGrow");
+
+    // Round-trip of a Paprika document with layoutGrow
+    const doc = createDocument("grow");
+    const ops: Op[] = [
+      {
+        op: "create",
+        parentId: null,
+        node: {
+          id: "row",
+          type: "frame",
+          x: 0,
+          y: 0,
+          width: 300,
+          height: 60,
+          layout: { mode: "row", gap: 8, padding: 0, align: "center", justify: "start", wrap: false },
+          children: [],
+        },
+      },
+      { op: "create", parentId: "row", node: { id: "a", type: "rect", x: 0, y: 0, width: 60, height: 40, layoutGrow: 2, fill: "#111111" } },
+      { op: "create", parentId: "row", node: { id: "b", type: "rect", x: 0, y: 0, width: 60, height: 40, layoutGrow: 1, fill: "#222222" } },
+    ];
+    const next = applyOps(doc, ops).doc;
+    const back = roundtrip(next, "row");
+    const backRow = back.nodes[back.rootIds[0]!]!;
+    expect(backRow.type).toBe("frame");
+    if (backRow.type === "frame") {
+      expect(back.nodes[backRow.children[0]!]).toMatchObject({ width: 60, layoutGrow: 2 });
+      expect(back.nodes[backRow.children[1]!]).toMatchObject({ width: 60, layoutGrow: 1 });
+    }
+  });
 });
 
 describe("exportSVG", () => {

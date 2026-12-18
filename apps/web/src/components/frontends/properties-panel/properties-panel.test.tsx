@@ -1469,3 +1469,92 @@ describe("library components (ADR 0007)", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Library" })).toBeInTheDocument();
   });
 });
+
+describe("boolean operations in MultiPanel (PAP-A-094) and layoutGrow in PositionSection (PAP-A-054)", () => {
+  it("shows Combine boolean buttons for 2+ combinable same-parent shapes, applies combine_paths, and selects the result", async () => {
+    const doc = applyOps(buildDocument(), [
+      { op: "create", parentId: "p1", node: { type: "rect", id: "b1", name: "Box 1", x: 10, y: 10, width: 60, height: 60, fill: "#c43d27" } },
+      { op: "create", parentId: "p1", node: { type: "ellipse", id: "b2", name: "Oval 2", x: 40, y: 10, width: 60, height: 60, fill: "#1fa3b5" } },
+    ] as Op[]).doc;
+    const onError = vi.fn();
+    const { onApply, onSelect } = setup({ doc, id: ["b1", "b2"], onError });
+    expect(screen.getByTestId("boolean-union")).toBeInTheDocument();
+    expect(screen.getByTestId("boolean-subtract")).toBeInTheDocument();
+    expect(screen.getByTestId("boolean-intersect")).toBeInTheDocument();
+    expect(screen.getByTestId("boolean-exclude")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId("boolean-union"));
+    expect(onError).not.toHaveBeenCalled();
+    expect(onApply).toHaveBeenCalledTimes(1);
+    const [ops] = onApply.mock.calls[0]!;
+    expect(ops).toHaveLength(1);
+    expect(ops[0]).toMatchObject({ op: "combine_paths", ids: ["b1", "b2"], operation: "union" });
+    const createdId = (ops[0] as { id?: string }).id;
+    expect(createdId).toBeTruthy();
+    expect(onSelect).toHaveBeenCalledWith([createdId]);
+  });
+
+  it("reports an error when a boolean operation produces an empty path and hides Combine for non-combinable selections", async () => {
+    const doc = applyOps(buildDocument(), [
+      { op: "create", parentId: "p1", node: { type: "rect", id: "far1", name: "Far 1", x: 0, y: 0, width: 20, height: 20 } },
+      { op: "create", parentId: "p1", node: { type: "rect", id: "far2", name: "Far 2", x: 200, y: 200, width: 20, height: 20 } },
+    ] as Op[]).doc;
+    const onError = vi.fn();
+    const { onApply, unmount } = setup({ doc, id: ["far1", "far2"], onError });
+    await userEvent.click(screen.getByTestId("boolean-intersect"));
+    expect(onApply).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith(expect.stringMatching(/empty path/i));
+    unmount();
+
+    // Mixed with a text node: Combine section is hidden
+    setup({ doc, id: ["r1", "t1"] });
+    expect(screen.queryByTestId("boolean-union")).toBeNull();
+  });
+
+  it("edits layoutGrow for a flow child of a row/column frame, disables it on fill, and hides it outside flex flow", async () => {
+    const doc = applyOps(buildDocument(), [
+      {
+        op: "create",
+        parentId: "p1",
+        node: {
+          type: "frame",
+          id: "flexRow",
+          name: "Row",
+          x: 0,
+          y: 0,
+          width: 400,
+          height: 80,
+          layout: { mode: "row", gap: 8, padding: 0, align: "center", justify: "start", wrap: false },
+        },
+      },
+      { op: "create", parentId: "flexRow", node: { type: "rect", id: "growItem", name: "Grow item", x: 0, y: 0, width: 80, height: 40, layoutGrow: 1 } },
+      { op: "create", parentId: "flexRow", node: { type: "rect", id: "fillItem", name: "Fill item", x: 0, y: 0, width: "fill", height: 40 } },
+      { op: "create", parentId: "flexRow", node: { type: "rect", id: "absItem", name: "Abs item", x: 10, y: 10, width: 40, height: 40, layoutPositioning: "absolute" } },
+    ] as Op[]).doc;
+
+    const { onApply, unmount } = setup({ doc, id: "growItem" });
+    const control = screen.getByTestId("layout-grow-control");
+    const input = within(control).getByRole("textbox", { name: "Grow (flex-grow)" });
+    expect(input).toHaveValue("1");
+    expect(input).not.toBeDisabled();
+    await userEvent.clear(input);
+    await userEvent.type(input, "3{Enter}");
+    expect(onApply).toHaveBeenLastCalledWith([{ op: "update", id: "growItem", props: { layoutGrow: 3 } }], "change flex grow");
+    await userEvent.clear(input);
+    await userEvent.type(input, "0{Enter}");
+    expect(onApply).toHaveBeenLastCalledWith([{ op: "update", id: "growItem", props: { layoutGrow: null } }], "change flex grow");
+    unmount();
+
+    // Main axis is "fill": disabled + notice
+    const fillView = setup({ doc, id: "fillItem" });
+    const fillControl = screen.getByTestId("layout-grow-control");
+    expect(within(fillControl).getByRole("textbox", { name: "Grow (flex-grow)" })).toBeDisabled();
+    expect(within(fillControl).getByText(/Width is set to "fill"/)).toBeInTheDocument();
+    fillView.unmount();
+
+    // Absolute child inside flex frame: hidden
+    const absView = setup({ doc, id: "absItem" });
+    expect(screen.queryByTestId("layout-grow-control")).toBeNull();
+    absView.unmount();
+  });
+});

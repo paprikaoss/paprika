@@ -1,5 +1,6 @@
 import {
   centerContentOps,
+  combinePathsOps,
   copyOwner,
   instanceOwner,
   isFlatNode,
@@ -9,6 +10,7 @@ import {
   newId,
   ungroupOps,
   wrapOps,
+  type BooleanOp,
   type ConnectorEnd,
   type Document,
   type Node,
@@ -19,7 +21,20 @@ import {
 
 /** What the editor does with the selection (menu and keyboard share it): the ops, the label of the history step, and the selection after. */
 
-export type SelectionLabel = "group" | "wrap" | "ungroup" | "duplicate" | "delete" | "nudge" | "center" | "convert" | "toFrame";
+export type SelectionLabel =
+  | "group"
+  | "wrap"
+  | "ungroup"
+  | "duplicate"
+  | "delete"
+  | "nudge"
+  | "center"
+  | "convert"
+  | "toFrame"
+  | "combineUnion"
+  | "combineSubtract"
+  | "combineIntersect"
+  | "combineExclude";
 
 export type SelectionPlan = { ops: Op[]; label: SelectionLabel; select?: string[] };
 
@@ -39,6 +54,47 @@ export const siblingsOf = (doc: Document, parentId: string | null): readonly str
   const parent = parentId ? doc.nodes[parentId] : undefined;
   return isContainer(parent) ? parent.children : doc.rootIds;
 };
+
+const COMBINE_TYPES = new Set<Node["type"]>(["rect", "ellipse", "path", "shape"]);
+
+const COMBINE_LABELS: Record<BooleanOp, SelectionLabel> = {
+  union: "combineUnion",
+  subtract: "combineSubtract",
+  intersect: "combineIntersect",
+  exclude: "combineExclude",
+};
+
+/** Returns the deduplicated ids when 2+ nodes are boolean-combinable shapes with the same parent outside copies/instances. */
+export function combinableSelection(doc: Document, ids: readonly string[]): string[] | null {
+  const unique = [...new Set(ids)];
+  if (unique.length < 2) return null;
+  let parentId: string | null | undefined;
+  for (const id of unique) {
+    const node = doc.nodes[id];
+    if (!node || !COMBINE_TYPES.has(node.type)) return null;
+    if (copyOwner(doc, node) || instanceOwner(doc, node.parentId)) return null;
+    if (parentId === undefined) parentId = node.parentId;
+    else if (node.parentId !== parentId) return null;
+  }
+  return unique;
+}
+
+export function combinePathsPlan(
+  doc: Document,
+  ids: readonly string[],
+  operation: BooleanOp,
+  makeId: () => string = newId,
+): SelectionResult {
+  const targets = combinableSelection(doc, ids);
+  if (!targets) return null;
+  try {
+    combinePathsOps(doc, { ids: targets, operation });
+  } catch (error) {
+    return { error: message(error) };
+  }
+  const id = makeId();
+  return { ops: [{ op: "combine_paths", ids: targets, operation, id }], label: COMBINE_LABELS[operation], select: [id] };
+}
 
 export function groupPlan(doc: Document, ids: readonly string[], makeId: () => string = newId): SelectionResult {
   const nodes = sceneNodes(doc, ids);

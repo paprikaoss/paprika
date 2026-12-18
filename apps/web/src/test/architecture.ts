@@ -608,7 +608,6 @@ export const editorRegions: Record<string, string> = {
   "history.tsx": "History",
   "pins.tsx": "Pins",
   "agents.tsx": "AgentsRoster",
-  "team.tsx": "TeamPanel",
   "notice.tsx": "Notice",
   "export.tsx": "Export",
   "import.tsx": "Import",

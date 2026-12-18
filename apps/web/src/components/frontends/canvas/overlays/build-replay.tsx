@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
 import type { AgentColor } from "@/components/ui/agent-tone";
-import { coveredBox, elementOf } from "../geometry";
+import { elementOf } from "../geometry";
 import { useCanvasRuntime } from "../runtime";
+import type { Box } from "../types";
 import { ring } from "./stroke";
+import { visibleBox } from "./visible-box";
 
 /** The colour an agent's mark has: its tone token, so the outline follows the theme. */
 const toneVar: Record<AgentColor, string> = { "agent-1": "var(--color-agent-1)", "agent-2": "var(--color-agent-2)", "agent-3": "var(--color-agent-3)", "agent-4": "var(--color-agent-4)" };
@@ -57,6 +59,7 @@ export function BuildReplay() {
         el.remove();
         outlines.delete(id);
       }
+      const cache = new Map<string, Box | null>();
       for (const step of steps) {
         let el = outlines.get(step.id);
         if (!el) {
@@ -69,12 +72,11 @@ export function BuildReplay() {
           host.append(el);
           outlines.set(step.id, el);
         }
-        const measured = rt.measure(step.id);
-        if (!measured) {
+        const box = visibleBox(rt, step.id, cache);
+        if (!box) {
           el.style.display = "none";
           continue;
         }
-        const box = coveredBox(measured);
         el.style.display = "block";
         el.style.left = `${box.x}px`;
         el.style.top = `${box.y}px`;

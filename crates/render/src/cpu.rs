@@ -1,4 +1,4 @@
-use crate::scene::{Item, Kind, Scene};
+use crate::scene::{ColorFilter, Item, Kind, Scene};
 use crate::text::Fonts;
 use vello_cpu::{
     Pixmap, RenderContext, ResetOptions, Resources,
@@ -66,6 +66,7 @@ impl CpuRenderer {
             background,
             in_backdrop: false,
             backdrop_count: 0,
+            filter_depth: 0,
         };
         painter.draw(scene.items.len());
         self.ctx.flush();
@@ -79,6 +80,7 @@ impl CpuRenderer {
 
 const MAX_BLUR: f64 = 256.0;
 const MAX_BACKDROPS: usize = 64;
+const MAX_FILTER_DEPTH: usize = 8;
 
 struct Painter<'a> {
     ctx: &'a mut RenderContext,
@@ -89,6 +91,7 @@ struct Painter<'a> {
     background: [f32; 4],
     in_backdrop: bool,
     backdrop_count: usize,
+    filter_depth: usize,
 }
 
 fn clamp_blur(std_dev: f64) -> f64 {
@@ -107,24 +110,162 @@ fn blur_filter(std_dev: f64) -> vello_common::filter_effects::Filter {
     )
 }
 
+#[inline]
+fn apply_matrix_rgb(m: &[f32; 9], r: f32, g: f32, b: f32) -> (f32, f32, f32) {
+    (
+        (m[0] * r + m[1] * g + m[2] * b).clamp(0.0, 1.0),
+        (m[3] * r + m[4] * g + m[5] * b).clamp(0.0, 1.0),
+        (m[6] * r + m[7] * g + m[8] * b).clamp(0.0, 1.0),
+    )
+}
+
+fn saturate_matrix(s: f32) -> [f32; 9] {
+    [
+        0.213 + 0.787 * s,
+        0.715 - 0.715 * s,
+        0.072 - 0.072 * s,
+        0.213 - 0.213 * s,
+        0.715 + 0.285 * s,
+        0.072 - 0.072 * s,
+        0.213 - 0.213 * s,
+        0.715 - 0.715 * s,
+        0.072 + 0.928 * s,
+    ]
+}
+
+fn sepia_matrix(a: f32) -> [f32; 9] {
+    let k = 1.0 - a;
+    [
+        0.393 + 0.607 * k,
+        0.769 - 0.769 * k,
+        0.189 - 0.189 * k,
+        0.349 - 0.349 * k,
+        0.686 + 0.314 * k,
+        0.168 - 0.168 * k,
+        0.272 - 0.272 * k,
+        0.534 - 0.534 * k,
+        0.131 + 0.869 * k,
+    ]
+}
+
+fn hue_rotate_matrix(deg: f32) -> [f32; 9] {
+    let rad = deg.to_radians();
+    let (s, c) = rad.sin_cos();
+    [
+        0.213 + c * 0.787 - s * 0.213,
+        0.715 - c * 0.715 - s * 0.715,
+        0.072 - c * 0.072 + s * 0.928,
+        0.213 - c * 0.213 + s * 0.143,
+        0.715 + c * 0.285 + s * 0.140,
+        0.072 - c * 0.072 - s * 0.283,
+        0.213 - c * 0.213 - s * 0.787,
+        0.715 - c * 0.715 + s * 0.715,
+        0.072 + c * 0.928 + s * 0.072,
+    ]
+}
+
+/// Applies W3C CSS Filter Effects Level 1 color functions in the canonical CSS order
+/// (`saturate`, `grayscale`, `brightness`, `sepia`, `invert`, `hue-rotate`) on premultiplied sRGB RGBA8 pixels.
+fn apply_color_filter(pixmap: &mut Pixmap, cf: ColorFilter) {
+    let sat = ((cf.saturate - 1.0).abs() > 1e-6).then(|| saturate_matrix(cf.saturate));
+    let gray = (cf.grayscale > 1e-6).then(|| saturate_matrix(1.0 - cf.grayscale));
+    let bright = ((cf.brightness - 1.0).abs() > 1e-6).then_some(cf.brightness);
+    let sep = (cf.sepia > 1e-6).then(|| sepia_matrix(cf.sepia));
+    let inv = (cf.invert > 1e-6).then_some(cf.invert);
+    let hue = (cf.hue_rotate.abs() > 1e-6).then(|| hue_rotate_matrix(cf.hue_rotate));
+    if sat.is_none()
+        && gray.is_none()
+        && bright.is_none()
+        && sep.is_none()
+        && inv.is_none()
+        && hue.is_none()
+    {
+        return;
+    }
+    for px in pixmap.data_as_u8_slice_mut().as_chunks_mut::<4>().0 {
+        let pa = px[3];
+        if pa == 0 {
+            continue;
+        }
+        let a = pa as f32 / 255.0;
+        let inv_a = 1.0 / a;
+        let mut r = ((px[0] as f32 / 255.0) * inv_a).clamp(0.0, 1.0);
+        let mut g = ((px[1] as f32 / 255.0) * inv_a).clamp(0.0, 1.0);
+        let mut b = ((px[2] as f32 / 255.0) * inv_a).clamp(0.0, 1.0);
+        if let Some(m) = sat {
+            (r, g, b) = apply_matrix_rgb(&m, r, g, b);
+        }
+        if let Some(m) = gray {
+            (r, g, b) = apply_matrix_rgb(&m, r, g, b);
+        }
+        if let Some(k) = bright {
+            r = (r * k).clamp(0.0, 1.0);
+            g = (g * k).clamp(0.0, 1.0);
+            b = (b * k).clamp(0.0, 1.0);
+        }
+        if let Some(m) = sep {
+            (r, g, b) = apply_matrix_rgb(&m, r, g, b);
+        }
+        if let Some(k) = inv {
+            let slope = 1.0 - 2.0 * k;
+            r = (k + slope * r).clamp(0.0, 1.0);
+            g = (k + slope * g).clamp(0.0, 1.0);
+            b = (k + slope * b).clamp(0.0, 1.0);
+        }
+        if let Some(m) = hue {
+            (r, g, b) = apply_matrix_rgb(&m, r, g, b);
+        }
+        let scale = a * 255.0;
+        px[0] = (r * scale + 0.5).clamp(0.0, 255.0) as u8;
+        px[1] = (g * scale + 0.5).clamp(0.0, 255.0) as u8;
+        px[2] = (b * scale + 0.5).clamp(0.0, 255.0) as u8;
+    }
+}
+
+fn matching_pop(items: &[Item], start: usize) -> usize {
+    let mut depth = 1usize;
+    let mut i = start + 1;
+    while i < items.len() {
+        match items[i].kind {
+            Kind::PushClip | Kind::Filter => depth += 1,
+            Kind::PopClip => {
+                depth -= 1;
+                if depth == 0 {
+                    return i;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    items.len()
+}
+
 impl Painter<'_> {
     fn draw(&mut self, upto: usize) -> usize {
+        self.draw_range(0, upto, true)
+    }
+
+    fn draw_range(&mut self, start: usize, end: usize, paint_bg: bool) -> usize {
         let scene = self.scene;
         let view = self.view;
         let (w, h) = (self.ctx.width(), self.ctx.height());
         self.ctx.reset_transform();
-        if self.background[3] > 0.0 {
+        if paint_bg && self.background[3] > 0.0 {
             self.ctx.set_paint(AlphaColor::<Srgb>::new(self.background));
             self.ctx
                 .fill_rect(&vello_cpu::kurbo::Rect::new(0.0, 0.0, w as f64, h as f64));
         }
         let mut depth = 0usize;
-        for (index, it) in scene.items[..upto].iter().enumerate() {
+        let mut index = start;
+        while index < end {
+            let it = &scene.items[index];
             let t = affine(view * it.transform());
             self.ctx.set_transform(t);
             match it.kind {
                 Kind::Path => {
                     let Some(p) = scene.paths.get(it.path_index) else {
+                        index += 1;
                         continue;
                     };
                     let bp = path(&p.path);
@@ -166,6 +307,7 @@ impl Painter<'_> {
                 Kind::Text => {
                     let (Some(run), true) = (scene.texts.get(it.path_index), it.fill[3] > 0.0)
                     else {
+                        index += 1;
                         continue;
                     };
                     if !run.shaped.is_empty() {
@@ -185,9 +327,11 @@ impl Painter<'_> {
                                     y: crate::text::snap_baseline(t.as_coeffs(), g.baseline) + g.dy,
                                 }));
                         }
+                        index += 1;
                         continue;
                     }
                     let Some(face) = self.fonts.face(run.weight) else {
+                        index += 1;
                         continue;
                     };
                     self.ctx.set_paint(AlphaColor::<Srgb>::new(it.fill));
@@ -210,6 +354,12 @@ impl Painter<'_> {
                     }
                 }
                 Kind::Filter => {
+                    if let Some(cf) = it.color_filter {
+                        let close = matching_pop(&scene.items[..end], index);
+                        self.color_filter_layer(index + 1, close, it.blur, cf);
+                        index = (close + 1).min(end);
+                        continue;
+                    }
                     self.ctx.set_transform(affine(view));
                     self.ctx
                         .push_layer(None, None, None, None, Some(blur_filter(it.blur)));
@@ -218,10 +368,12 @@ impl Painter<'_> {
                 Kind::Backdrop => self.backdrop(index, it, t),
                 Kind::Image => {
                     let Some(pic) = scene.picture(it) else {
+                        index += 1;
                         continue;
                     };
                     let Some((pt, dest)) = it.image_placement(pic.width.into(), pic.height.into())
                     else {
+                        index += 1;
                         continue;
                     };
                     let rounded = it.rounded();
@@ -267,11 +419,148 @@ impl Painter<'_> {
                 }
                 _ => self.paint(it),
             }
+            index += 1;
         }
         for _ in 0..depth {
             self.ctx.pop_layer();
         }
         depth
+    }
+
+    fn filter_device_bounds(
+        &self,
+        start: usize,
+        end: usize,
+        blur: f64,
+    ) -> Option<(f64, f64, f64, f64)> {
+        let (w, h) = (self.ctx.width() as f64, self.ctx.height() as f64);
+        let scale = self.view.as_coeffs()[0].hypot(self.view.as_coeffs()[1]);
+        if !scale.is_finite() || scale <= 0.0 {
+            return None;
+        }
+        let mut min_x = f64::INFINITY;
+        let mut min_y = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        let mut max_y = f64::NEG_INFINITY;
+        let mut include = |rect: vello::kurbo::Rect| {
+            if rect.x0.is_finite()
+                && rect.y0.is_finite()
+                && rect.x1.is_finite()
+                && rect.y1.is_finite()
+            {
+                min_x = min_x.min(rect.x0);
+                min_y = min_y.min(rect.y0);
+                max_x = max_x.max(rect.x1);
+                max_y = max_y.max(rect.y1);
+            }
+        };
+        for it in &self.scene.items[start..end] {
+            let full = self.view * it.transform();
+            match it.kind {
+                Kind::PopClip | Kind::Filter => {}
+                Kind::Path => {
+                    if let Some(p) = self.scene.paths.get(it.path_index) {
+                        let bb = full.transform_rect_bbox(p.path.bounding_box());
+                        let pad = it.stroke_width * p.scale * scale;
+                        include(bb.inflate(pad, pad));
+                    }
+                }
+                Kind::Text => {
+                    let pad = self
+                        .scene
+                        .texts
+                        .get(it.path_index)
+                        .map_or(0.0, |r| r.size as f64 * 0.5);
+                    let bb = full.transform_rect_bbox(
+                        vello::kurbo::Rect::new(0.0, 0.0, it.w, it.h).inflate(pad, pad),
+                    );
+                    include(bb);
+                }
+                _ => {
+                    let stroke_pad = if it.stroke_width > 0.0 {
+                        it.stroke_width
+                    } else {
+                        0.0
+                    };
+                    let bb = full.transform_rect_bbox(
+                        vello::kurbo::Rect::new(0.0, 0.0, it.w, it.h)
+                            .inflate(stroke_pad, stroke_pad),
+                    );
+                    include(bb);
+                    if let Some(s) = it.shadow {
+                        let reach = s.spread.max(0.0) + clamp_blur(s.blur) * 3.0;
+                        let sb = full.transform_rect_bbox(vello::kurbo::Rect::new(
+                            s.dx - reach,
+                            s.dy - reach,
+                            s.dx + it.w + reach,
+                            s.dy + it.h + reach,
+                        ));
+                        include(sb);
+                    }
+                }
+            }
+        }
+        if !min_x.is_finite() || !min_y.is_finite() || !max_x.is_finite() || !max_y.is_finite() {
+            return None;
+        }
+        let pad = clamp_blur(blur) * scale * 3.0 + 2.0;
+        let x0 = (min_x - pad).floor().max(0.0);
+        let y0 = (min_y - pad).floor().max(0.0);
+        let x1 = (max_x + pad).ceil().min(w);
+        let y1 = (max_y + pad).ceil().min(h);
+        (x1 > x0 && y1 > y0).then_some((x0, y0, x1, y1))
+    }
+
+    fn color_filter_layer(&mut self, start: usize, end: usize, raw_blur: f64, cf: ColorFilter) {
+        if self.filter_depth >= MAX_FILTER_DEPTH || start >= end {
+            return;
+        }
+        let blur = clamp_blur(raw_blur);
+        let Some((x0, y0, x1, y1)) = self.filter_device_bounds(start, end, blur) else {
+            return;
+        };
+        let (cw, ch) = ((x1 - x0) as u16, (y1 - y0) as u16);
+        if cw == 0 || ch == 0 {
+            return;
+        }
+        let sub_view = vello::kurbo::Affine::translate((-x0, -y0)) * self.view;
+        let mut ctx = RenderContext::new(cw, ch);
+        if blur > 0.0 {
+            ctx.set_transform(affine(sub_view));
+            ctx.push_layer(None, None, None, None, Some(blur_filter(blur)));
+        }
+        let mut sub = Painter {
+            ctx: &mut ctx,
+            resources: self.resources,
+            scene: self.scene,
+            fonts: self.fonts,
+            view: sub_view,
+            background: [0.0; 4],
+            in_backdrop: self.in_backdrop,
+            backdrop_count: self.backdrop_count,
+            filter_depth: self.filter_depth + 1,
+        };
+        sub.draw_range(start, end, false);
+        self.backdrop_count = sub.backdrop_count;
+        if blur > 0.0 {
+            ctx.pop_layer();
+        }
+        let mut layer = Pixmap::new(cw, ch);
+        ctx.flush();
+        ctx.render(&mut layer, self.resources);
+        apply_color_filter(&mut layer, cf);
+        self.ctx.reset_transform();
+        self.ctx.set_paint(vello_cpu::Image {
+            image: vello_cpu::ImageSource::Pixmap(std::sync::Arc::new(layer)),
+            sampler: vello_cpu::peniko::ImageSampler::new()
+                .with_extend(vello_cpu::peniko::Extend::Pad)
+                .with_quality(vello_cpu::peniko::ImageQuality::Low)
+                .with_alpha(1.0),
+        });
+        self.ctx.set_paint_transform(CAffine::translate((x0, y0)));
+        self.ctx
+            .fill_rect(&vello_cpu::kurbo::Rect::new(x0, y0, x1, y1));
+        self.ctx.reset_paint_transform();
     }
 
     fn backdrop(&mut self, index: usize, it: &Item, t: CAffine) {
@@ -314,6 +603,7 @@ impl Painter<'_> {
             background: self.background,
             in_backdrop: true,
             backdrop_count: 0,
+            filter_depth: self.filter_depth,
         };
         behind.draw(index);
         let mut crop = Pixmap::new(cw, ch);
@@ -987,6 +1277,91 @@ mod tests {
         }
         let buf = draw(&data, 40);
         assert_eq!(buf.len(), 40 * 40 * 4);
+    }
+
+    #[test]
+    fn applies_css_color_filters_and_keeps_zoomed_images_sharp() {
+        let make_filter =
+            |sat: f32, gray: f32, bright: f32, sep: f32, inv: f32, hue: f32, blur: f32| {
+                let mut f = [0.0f32; STRIDE];
+                f[0] = 9.0;
+                f[12] = 1.0;
+                f[13] = sat;
+                f[14] = gray;
+                f[15] = bright;
+                f[16] = sep;
+                f[17] = inv;
+                f[18] = hue;
+                f[19] = blur;
+                f
+            };
+        let mut pop = [0.0f32; STRIDE];
+        pop[0] = 3.0;
+
+        // 1. Grayscale turns pure red into luma ~54 (0.213 * 255)
+        let mut gray = make_filter(1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0).to_vec();
+        gray.extend_from_slice(&item(0.0, 4.0, 4.0, 20.0, 20.0, [1.0, 0.0, 0.0, 1.0]));
+        gray.extend_from_slice(&pop);
+        let p = px(&draw(&gray, 32), 32, 14, 14);
+        assert_eq!(p[0], p[1]);
+        assert_eq!(p[1], p[2]);
+        assert!((p[0] as i32 - 54).abs() <= 2, "grayscale red: {p:?}");
+
+        // 2. Brightness 0.5 halves pure red to ~128
+        let mut bright = make_filter(1.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0).to_vec();
+        bright.extend_from_slice(&item(0.0, 4.0, 4.0, 20.0, 20.0, [1.0, 0.0, 0.0, 1.0]));
+        bright.extend_from_slice(&pop);
+        let p = px(&draw(&bright, 32), 32, 14, 14);
+        assert!(
+            (p[0] as i32 - 128).abs() <= 1 && p[1] == 0 && p[2] == 0,
+            "brightness: {p:?}"
+        );
+
+        // 3. Invert 1.0 turns pure red into cyan
+        let mut inv = make_filter(1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0).to_vec();
+        inv.extend_from_slice(&item(0.0, 4.0, 4.0, 20.0, 20.0, [1.0, 0.0, 0.0, 1.0]));
+        inv.extend_from_slice(&pop);
+        assert_eq!(px(&draw(&inv, 32), 32, 14, 14), [0, 255, 255, 255]);
+
+        // 4. High-res 16x16 alternating red/blue stripe image placed in a 4x4 box and zoomed 4x stays sharp under brightness(1.0) + saturate(1.2)
+        let mut rgba = Vec::with_capacity(16 * 16 * 4);
+        for _y in 0..16 {
+            for x in 0..16 {
+                if x < 8 {
+                    rgba.extend_from_slice(&[200, 0, 0, 255]);
+                } else {
+                    rgba.extend_from_slice(&[0, 0, 200, 255]);
+                }
+            }
+        }
+        let pic = std::sync::Arc::new(crate::scene::Picture::from_rgba(16, 16, rgba).unwrap());
+        let mut data = make_filter(1.0, 0.0, 1.2, 0.0, 0.0, 0.0, 0.0).to_vec();
+        let mut img_it = [0.0f32; STRIDE];
+        img_it[0] = 8.0;
+        img_it[1] = 2.0;
+        img_it[2] = 2.0;
+        img_it[3] = 4.0;
+        img_it[4] = 4.0;
+        img_it[7] = 1.0;
+        img_it[8] = 2.0; // fill
+        img_it[9] = 1.0; // pixelated so seam is crisp at 4x zoom
+        img_it[32] = 1.0;
+        data.extend_from_slice(&img_it);
+        data.extend_from_slice(&pop);
+        let mut scene = Scene::parse(&data, "");
+        scene.images = vec![Some(pic)];
+        let mut r = CpuRenderer::new(32, 32);
+        let buf = r
+            .render(
+                &scene,
+                &Fonts::default(),
+                vello::kurbo::Affine::scale(4.0),
+                [1.0, 1.0, 1.0, 1.0],
+            )
+            .to_vec();
+        // Box [2..6] at 4x zoom covers device pixels [8..24], split cleanly at x=16
+        assert_eq!(px(&buf, 32, 15, 16), [240, 0, 0, 255]);
+        assert_eq!(px(&buf, 32, 16, 16), [0, 0, 240, 255]);
     }
 }
 

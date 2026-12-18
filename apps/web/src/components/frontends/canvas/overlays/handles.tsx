@@ -13,6 +13,7 @@ import { UI_DUPLICATE_DRAG } from "../gestures/move";
 import { UI_MEASURING } from "./measure";
 import { cornerCursor, useHandleHint } from "./handle-hint";
 import { useDocVersion } from "./use-doc-version";
+import { useFontsLoaded } from "./visible-box";
 
 /** The kinds with an editor drawn over the node (a frame's name is edited on its label, which hides nothing). */
 const EDITED_TYPES: ReadonlySet<string> = new Set(["text", "shape", "connector"]);
@@ -114,6 +115,7 @@ export function SelectionHandlesOverlay() {
   useLayoutEffect(place, [place, preview, docVersion]);
   // The viewport is attached after its children's first layout pass: a selection that is there from the start is measured once more.
   useEffect(place, [place]);
+  useFontsLoaded(place, selection.length > 0);
   if (selection.length === 0) return null;
   return (
     <div data-selection-handles="">

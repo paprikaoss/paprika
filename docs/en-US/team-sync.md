@@ -28,7 +28,7 @@ server/bin/paprika serve --team --team-name Ana
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--team` | off | Starts the sidecar and enables team mode. Without this flag (or without the binary), the server runs locally only. |
+| `--team` | off | Starts the sidecar immediately at boot. When omitted, if `paprika-sync` is found beside `paprika` (or via `PAPRIKA_SYNC`), team mode activates on demand the first time you create or join a team in **Settings › Team** (and reconnects automatically on future boots once `team.json` exists). Without the binary, the server runs locally only. |
 | `--team-dir` | `<db>.team/` | Directory for the member key (`key`, mode `0600`; stored in the keystore when running `serve --login`), team file, invites, and operation logs. |
 | `--team-name` | `$USER` (or owner profile name) | Display name shown to other members. When an owner profile name is configured (with `--login` or saved in Settings › Profile), it takes precedence and syncs to the team on change. |
 | `--team-no-relay` | off | Disables public relays and DNS address lookup; restricts connections to loopback and LAN (used in tests). |
@@ -36,22 +36,22 @@ server/bin/paprika serve --team --team-name Ana
 
 The Docker image already ships `paprika-sync` next to `paprika`. With Docker Compose, include `compose.team.yaml` (see [docker.md](docker.md#team-mode)).
 
-## On the canvas
+## In Settings and on the canvas
 
-When the server runs with `--team`, the top bar displays a status chip showing the worst connection state across peers (`only this device`, `connecting`, `N online · synced`, `via relay`, `offline`, or `key rejected`). The right panel adds a **Team** tab beside the Inspector (`apps/web/src/editor/regions/team.tsx`).
+Team management lives in **Settings › Team** (`apps/web/src/settings/settings-container.tsx`, reachable with `Ctrl+,` or from the home sidebar even without `--login`). When this instance is in a team, the workspace editor header displays a compact status chip (`Name · N online`) and, on shared workspaces where your role cannot edit, a read-only / comments-only badge; clicking the chip opens **Settings › Team**.
 
 ### Creating, joining, and sharing
 
-- Before joining a team, the **Team** tab lets you create a new team or join an existing one with a link.
-- Clicking **Join** lets you paste an invite link and inspect a preview (team name, fingerprint, and your local key) before accepting. Expired or already-used links display explicit errors.
-- Once in a team, the tab shows the overall connection and sync status, a button to share the open workspace, and each member's network path (direct with RTT, via relay, or offline).
+- Before joining a team, **Settings › Team** lets you create a new team or paste an invite link (`paprika://join/…`) directly on the page to inspect a preview (team name, voice fingerprint, expiry, and your local key) and join. Expired or already-used links display explicit errors.
+- Once in a team, **Settings › Team** shows the overall connection and sync status, a **Shared with the team** card listing your workspaces and libraries with individual toggles to share or unshare each one, and each member's network path (direct with RTT, via relay, or offline).
+- Toggling a workspace or library off signs a `paprika-doc-share/1` entry in the team file and stops syncing new changes across the team while keeping an independent local copy on each device; toggling it back on resumes syncing cleanly. Only editors and admins can change what is shared; external read-only libraries cannot be shared.
 - Agents running on each member's instance appear under that member's row, remote agents render live cursors on the canvas labeled `name @ person`, and remote team members viewing the same shared workspace and page render their live pointer cursor labeled with their display name.
 
 ### Invites, roles, and keys
 
 - Open **Invite** (admins only) to generate a single-use link and QR code, pick the role the new member joins with, set an expiry (`15 min`, `1 h`, `24 h`, or `7 days`) with a live countdown, read the team fingerprint aloud to verify out of band, or revoke active links.
 - Admins use the **…** menu on a member's row to change their role (reducing permissions asks for confirmation), hand the founding role over to another admin (founder only), or click **Remove from the team**.
-- Your own row includes the **Your agents can** selector to cap your local agents' permissions. If you are not the founder, your row also includes **Leave the team**, which signs your own removal.
+- The **Your agents without a token may** card caps local agents' permissions (agents with a token use their token's scope instead). Non-founders also see **Leave the team** in the team overview card, which signs their own removal.
 - **Team keys** lists every member's key, who added them, the agents each member runs, removed members, and rejected operations. It provides **Generate new key** on your own row and **Remove** on other rows (founder only), each behind a confirmation dialog.
 - A removed instance displays a notice and stops offering invites.
 
@@ -187,7 +187,8 @@ The sidecar seals every line of `docs/*.log`, `team.json`, and `invites.json` us
 | `DELETE /api/team/invites` | Revokes all active invites. |
 | `POST /api/team/invites/inspect` `{link}` | Previews an invite link (team, inviter, fingerprint, expiry). |
 | `POST /api/team/join` `{link}` | Joins a team using an invite link. |
-| `POST /api/team/share` `{doc}` | Shares a workspace with the team. |
+| `POST /api/team/share` `{doc}` | Shares (or re-shares) a workspace or library with the team (editors and admins). |
+| `DELETE /api/team/share/{doc}` | Stops sharing a workspace or library with the team (editors and admins), keeping an independent local copy on each peer. |
 | `DELETE /api/team/members/{key}` | Removes a member (admins only; the founder cannot be removed). |
 | `PUT /api/team/members/{key}/role` `{role}` | Changes a member's role (admins only). |
 | `POST /api/team/handover` `{key}` | Hands the founder role to an admin (founder only). |
@@ -215,7 +216,8 @@ The Go server writes one JSON object per line to the sidecar's stdin and reads o
 | `invite.revoke` | | Revokes all active invites. |
 | `invite.inspect` | `link` | `{team, name, inviter, inviterFingerprint, fingerprint, expiresAt, expired}` previewing a link before joining. |
 | `join` | `link` | Joins the team behind the invite; shared workspaces then arrive as `remote` events. |
-| `share` | `doc`, `state`, `author` | Starts sharing a workspace, turning its current state into the first envelope. |
+| `share` | `doc`, `state`, `author` | Starts (or resumes) sharing a workspace or library, turning its current state into envelopes and broadcasting to peers. |
+| `unshare` | `doc` | Editors and admins only: signs a `paprika-doc-share/1` unshare entry in the team file, broadcasts it, and stops syncing `doc` while keeping each peer's local copy. |
 | `local` | `doc`, `author`, `changes` | Sends one committed local transaction as a change set. |
 | `member.remove` | `key` | Admins only (the founder cannot be removed): signs a removal of that member and broadcasts it. Returns `{removed}`. |
 | `member.leave` | | Signs this member's own removal and broadcasts it. Returns `{left}`. The founder cannot leave. |

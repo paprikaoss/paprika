@@ -1,4 +1,4 @@
-import { canvasBounds } from "@paprika/core";
+import { canvasBounds, nodeShadows, pageRoots, type Document, type Node } from "@paprika/core";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCamera } from "./camera";
@@ -21,6 +21,48 @@ import { cn } from "@/lib/utils";
 
 const keyOf = (input: CanvasInput) => `${input.doc?.id ?? ""}/${input.pageId ?? ""}`;
 const CURSOR_EMIT_MS = 50;
+
+/** True on WebKit engines (WebKitGTK desktop app, Safari, WKWebView), false on Blink/Gecko/jsdom. */
+export function isWebKitEngine(ua: string = typeof navigator !== "undefined" ? navigator.userAgent : ""): boolean {
+  return /AppleWebKit/i.test(ua) && !/Chrome|Chromium|Edg|OPR|CriOS|FxiOS|Android|jsdom/i.test(ua);
+}
+
+function hasFilterKeys(fx: object | undefined): boolean {
+  if (!fx) return false;
+  for (const key in fx) {
+    if ((fx as Record<string, unknown>)[key] !== undefined) return true;
+  }
+  return false;
+}
+
+/** Whether the visible page holds at least one DOM-painted node with a CSS `filter` or `backdrop-filter`. */
+export function hasDomRasterEffect(doc: Document | null, pageId: string | null, painted: ReadonlySet<string>): boolean {
+  if (!doc) return false;
+  let roots: readonly string[];
+  try {
+    roots = pageRoots(doc, pageId ?? undefined);
+  } catch {
+    return false;
+  }
+  const seen = new Set<string>();
+  const stack = [...roots];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const n: Node | undefined = doc.nodes[id];
+    if (!n || n.type === "page" || !n.visible) continue;
+    if (!painted.has(id)) {
+      if ("backdropFilter" in n && hasFilterKeys(n.backdropFilter)) return true;
+      if ("filter" in n && hasFilterKeys(n.filter)) return true;
+      if ((n.type === "path" || n.type === "shape") && nodeShadows(doc, n).some((s) => !s.inner)) return true;
+    }
+    if ("children" in n) {
+      for (const child of n.children) stack.push(child);
+    }
+  }
+  return false;
+}
 
 /**
  * The canvas: the page in view drawn by the DOM, a camera, the gestures and the overlays. It takes its input from a feed it
@@ -300,6 +342,30 @@ function CanvasBody(props: CanvasProps) {
       rt.view.dispose();
     };
   }, [rt, wasm]);
+
+  // On WebKit (WebKitGTK desktop app / Safari), any DOM-painted `filter` or `backdrop-filter` inside `[data-canvas-world]`
+  // rasterizes at 1x under `transform: scale(zoom)`. Enable settled CSS `zoom` only when such an effect is actually DOM-painted.
+  useEffect(() => {
+    if (capturing || !isWebKitEngine()) {
+      rt.view.setRasterZoom(false);
+      return;
+    }
+    const sync = () => rt.view.setRasterZoom(hasDomRasterEffect(rt.index.doc(), rt.pageId(), rt.store.state.painted));
+    sync();
+    const offDoc = rt.index.subscribeDoc(sync);
+    let lastPainted = rt.store.state.painted;
+    const sub = rt.store.subscribe(() => {
+      const next = rt.store.state.painted;
+      if (next === lastPainted) return;
+      lastPainted = next;
+      sync();
+    });
+    return () => {
+      offDoc();
+      sub.unsubscribe();
+      rt.view.setRasterZoom(false);
+    };
+  }, [rt, capturing]);
 
   const layerMenu = useLayerMenu(rt, latest);
 

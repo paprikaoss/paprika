@@ -113,6 +113,19 @@ export type RuntimeParts = {
   };
 };
 
+function isHidden(el: Element, stop: Element | null): boolean {
+  for (let cur: Element | null = el; cur && cur !== stop; cur = cur.parentElement) {
+    if ((cur as HTMLElement).style?.display === "none") return true;
+  }
+  return false;
+}
+
+function viewportOrigin(vp: HTMLElement | null): { left: number; top: number } {
+  if (!vp) return { left: 0, top: 0 };
+  const rect = vp.getBoundingClientRect();
+  return { left: rect.left - (vp.scrollLeft || 0), top: rect.top - (vp.scrollTop || 0) };
+}
+
 export function createRuntime(parts: RuntimeParts): CanvasRuntime {
   const { view, index, store, preview, viewport, world, pageId, callbacks } = parts;
   const collab = parts.collab ?? (() => undefined);
@@ -134,19 +147,16 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
     pageId,
     tool: () => store.state.tool,
     selection: () => store.state.selection,
-    toWorld: (clientX, clientY) => {
-      const rect = viewport()?.getBoundingClientRect();
-      return toWorld(view.get(), rect ?? { left: 0, top: 0 }, clientX, clientY);
-    },
+    toWorld: (clientX, clientY) => toWorld(view.get(), viewportOrigin(viewport()), clientX, clientY),
     measure: (id) => {
       const vp = viewport();
       const el = index.element(id) ?? (vp ? elementOf(vp, id) : null);
-      if (!vp || !el) return null;
+      if (!vp || !el || isHidden(el, world())) return null;
       const node = index.doc().nodes[id];
       const turnable = node && node.type !== "group" && node.type !== "connector" && node.type !== "page" && node.type !== "sprite_layer" ? node : null;
       // A gesture that turns the node publishes the angle in the preview before the document has it: the outline and the handles follow it.
       const rotation = store.state.preview[id]?.rotation ?? turnable?.rotation ?? 0;
-      return measureElement(el, vp.getBoundingClientRect(), view.get(), rotation);
+      return measureElement(el, viewportOrigin(vp), view.get(), rotation);
     },
     element: (id) => index.element(id) ?? (viewport() ? elementOf(viewport()!, id) : null),
     nodeAt: (target) => {

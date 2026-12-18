@@ -17,5 +17,6 @@ export type {
   TeamProps,
   TeamRemovedEntry,
   TeamRole,
+  TeamSharedItem,
   TeamStatus,
 } from "./types";

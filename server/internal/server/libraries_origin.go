@@ -8,7 +8,7 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/libpkg"
 )
 
-// LibraryOrigin says where a library from outside came from (PAP-A-168, ADR 0020 section 2). Such a library is
+// LibraryOrigin says where a library from outside came from (ADR 0020 section 2). Such a library is
 // read-only here: it changes only by a new version signed by the same publisher.
 type LibraryOrigin struct {
 	Source         string `json:"source"`         // file, activitypub:<actor URI> or explore:<entry id>

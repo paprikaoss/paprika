@@ -16,7 +16,7 @@ import (
 	z "github.com/paprikaoss/paprika/server/internal/zod"
 )
 
-// Federation and Explore for agents (PAP-A-175, ADR 0020 sections 6 and 7). Agents never turn either feature on: with
+// Federation and Explore for agents (ADR 0020 sections 6 and 7). Agents never turn either feature on: with
 // a feature off these tools say so and how a person turns it on. Everything that came from outside is marked
 // untrusted: true.
 

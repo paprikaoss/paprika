@@ -157,7 +157,7 @@ CREATE TABLE IF NOT EXISTS agent_tokens (
 	return err
 }
 
-// libraryOriginsTable records where a library from outside came from and which key signs it (PAP-A-168). A library
+// libraryOriginsTable records where a library from outside came from and which key signs it. A library
 // with a row here is read-only; a local library has none.
 func libraryOriginsTable(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, `
@@ -171,8 +171,8 @@ CREATE TABLE IF NOT EXISTS library_origins (
 	return err
 }
 
-// federationTables hold the libraries published outside over ActivityPub and the RSA keys of their actors
-// (PAP-A-169). Withdrawing a library keeps its row so its URLs answer 410 Gone.
+// federationTables hold the libraries published outside over ActivityPub and the RSA keys of their actors.
+// Withdrawing a library keeps its row so its URLs answer 410 Gone.
 func federationTables(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, `
 CREATE TABLE IF NOT EXISTS federated_libraries (
@@ -485,7 +485,7 @@ func isBusy(err error) bool {
 	return strings.Contains(s, "SQLITE_BUSY") || strings.Contains(s, "database is locked")
 }
 
-// federationExchangeTables hold what federation exchanges with other servers (PAP-A-170): who follows each library
+// federationExchangeTables hold what federation exchanges with other servers: who follows each library
 // published here, which libraries this instance follows, the cache of remote actors and their keys, the delivery
 // queue and the blocks. announced_* on federated_libraries record what the followers were already told.
 func federationExchangeTables(ctx context.Context, tx *sql.Tx) error {
@@ -550,8 +550,8 @@ CREATE TABLE IF NOT EXISTS federation_blocks (
 	})
 }
 
-// exploreTables hold Explore (PAP-A-171): the libraries this instance announces on the gossip topic, and the signed
-// entries heard there, one per (publisher key, library), the newest. PAP-A-172 indexes the entries for search.
+// exploreTables hold Explore: the libraries this instance announces on the gossip topic, and the signed
+// entries heard there, one per (publisher key, library), keeping the newest. exploreIndex indexes them for search.
 func exploreTables(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, `
 CREATE TABLE IF NOT EXISTS explore_published (
@@ -584,7 +584,7 @@ CREATE INDEX IF NOT EXISTS explore_entries_expires ON explore_entries(expires)`)
 	return err
 }
 
-// exploreIndex (PAP-A-172) indexes the heard entries for search and keeps the blocks: the person's own and the ones
+// exploreIndex indexes the heard entries for search and keeps the blocks: the person's own and the ones
 // from signed block lists they subscribe to (source is the list URL, empty for their own).
 func exploreIndex(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, `

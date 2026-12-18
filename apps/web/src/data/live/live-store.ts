@@ -128,7 +128,7 @@ export type LiveClientOptions = {
   /** Announces `pages` in `hello`, so the server sends the page in view and the others on demand (ADR 0008). Default true. */
   pages?: boolean;
   /**
-   * Where the tab keeps the last version of each workspace it showed, to open it again with only what changed since (PAP-A-073).
+   * Where the tab keeps the last version of each workspace it showed, to open it again with only what changed since.
    * Default: IndexedDB when the browser has it; `null` turns it off.
    */
   cache?: DocCache | null;

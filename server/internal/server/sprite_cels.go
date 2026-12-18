@@ -16,7 +16,7 @@ func isSpriteLayer(n *core.Node) bool {
 
 // stripSpriteLayerCels returns the JSON of a sprite_layer node with its "cels"
 // map replaced by an empty object so the large cel payloads live only in
-// sprite_cels (PAP-A-124) without altering the in-memory or exported node model.
+// sprite_cels without altering the in-memory or exported node model.
 func stripSpriteLayerCels(n *jsonv.Object) string {
 	shell := jsonv.NewObject()
 	for _, k := range n.Keys() {

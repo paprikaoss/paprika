@@ -23,7 +23,7 @@ export type PreviewController = {
 
 type Held = { ids: Set<string>; base: Document; acked: boolean };
 
-/** A commit the server never answers (a frame lost with the socket still open) gives the node back after this long (the old app's grace). */
+/** A commit the server never answers (a frame lost with the socket still open) gives the node back after this long. */
 export const UNANSWERED_MS = 3000;
 
 const GEOMETRY = ["x", "y", "width", "height", "rotation"] as const;

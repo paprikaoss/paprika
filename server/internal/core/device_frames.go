@@ -2,7 +2,7 @@ package core
 
 import "strings"
 
-// DevicePreset defines a built-in frame screen size preset (PAP-A-107).
+// DevicePreset defines a built-in frame screen size preset.
 type DevicePreset struct {
 	ID       string
 	Category string

@@ -9,7 +9,7 @@ import { copyText } from "@/lib/copy-text";
 import { useEditor, useEditorActions } from "../editor-store";
 
 /**
- * Live JSX code preview panel opened from the "Code" button on an agent's active build-replay frame (PAP-A-090).
+ * Live JSX code preview panel opened from the "Code" button on an agent's active build-replay frame.
  * Subscribes only to `buildCodeFrameId` when closed (0 idle subscriptions to the document).
  */
 export const BuildCodeRegion = memo(function BuildCodeRegion() {

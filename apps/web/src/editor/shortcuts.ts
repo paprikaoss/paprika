@@ -10,7 +10,7 @@ import { useSelectionActions } from "./use-selection-actions";
 import { singleKeyShortcutsOn } from "@/lib/single-key-shortcuts";
 
 /**
- * The editor's global keys: the same ones as the old app that make sense without a canvas. They listen on the document
+ * Global editor keyboard shortcuts. They listen on the document
  * while the editor is mounted. Where each group is valid is stated positively (`KeyScope`), not as a list of exceptions:
  * - `app` keys (undo and redo, toggling history, import, export and pins, closing an open panel with Esc) act anywhere in
  *   the editor;
@@ -18,7 +18,7 @@ import { singleKeyShortcutsOn } from "@/lib/single-key-shortcuts";
  *   focus on the page (nothing focused), on the stage, in the layers tree or on the stage toolbar. In the history, the pins,
  *   the properties, the pages, the header or any other panel they do nothing, so Delete there never deletes a node;
  * - `arrows` are `edit` keys that also leave a widget that moves the focus with them (tree, tab list, slider, ...) alone;
- * - `letters` (the tool keys) act from ANY focus in the editor, as in the old app: the layers tree, the header, the pages
+ * - `letters` (the tool keys) act from ANY focus in the editor: the layers tree, the header, the pages
  *   and the panels included. The tree has no typeahead for them (a letter picks the tool, it does not jump to a layer):
  *   they are taken in the capture phase, before the tree sees the key, and mark it handled.
  * Every group stands aside when the key already did something (`defaultPrevented`), while composing text, in a text

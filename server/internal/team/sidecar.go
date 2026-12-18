@@ -102,7 +102,7 @@ type Options struct {
 	Format  string
 	Stderr  io.Writer
 	Keys    *KeySource
-	// Explore starts the sidecar in Explore mode (PAP-A-171): the gossip topic and the blob store, with an identity of
+	// Explore starts the sidecar in Explore mode: the gossip topic and the blob store, with an identity of
 	// its own, no team and no keys. Bootstrap lists the nodes to join through.
 	Explore   bool
 	Bootstrap []string

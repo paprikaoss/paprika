@@ -60,9 +60,9 @@ export type CanvasRuntime = {
   sampling: () => boolean;
   /** The node picker is armed. */
   picking: () => boolean;
-  /** Smart snap points and guides are enabled (PAP-A-219). */
+  /** Smart snap points and guides are enabled. */
   snap: () => boolean;
-  /** Persistent aspect-ratio lock from the inspector (PAP-A-220). */
+  /** Persistent aspect-ratio lock from the inspector. */
   ratioLocked: () => boolean;
   pinPoint: (point: CanvasPinPoint) => void;
   pinSelect: (id: string) => void;

@@ -1,4 +1,4 @@
-//! Native offscreen GPU canvas renderer for the Linux desktop shell (ADR 0026, Phase 1 spike).
+//! Native offscreen GPU canvas renderer for the Linux desktop shell (ADR 0026).
 //!
 //! Uses `wgpu` on Vulkan + `vello` outside WebKitGTK, caching the compiled `vello::Scene`
 //! across camera pan/zoom frames and reusing a pooled offscreen texture + staging buffer.

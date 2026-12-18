@@ -283,7 +283,7 @@ func dlRules(doc *Document, inherited []InheritedDesignSystem) []dlRule {
 	return rules
 }
 
-// DesignLint runs the checks of the design system rules (ADR 0019, PAP-A-144) over ids, inherited rules first.
+// DesignLint runs the checks of the design system rules (ADR 0019) over ids, inherited rules first.
 func DesignLint(doc *Document, ids []string, inherited []InheritedDesignSystem) []LintIssue {
 	rules := dlRules(doc, inherited)
 	out := []LintIssue{}

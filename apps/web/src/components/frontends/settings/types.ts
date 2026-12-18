@@ -164,7 +164,7 @@ export type BackupStatus = {
 /** `plainCopy`: the file name of the plain copy the migration left next to the database. */
 export type EncryptionSummary = { state: "plain" | "encrypted" | "migrating"; canEncrypt: boolean; plainCopy?: string };
 
-/** "Remember on this computer" (PAP-A-189); only the desktop app window gets it. */
+/** "Remember on this computer"; only the desktop app window gets it. */
 export type ComputerSummary = { keychain: "macos" | "windows" | "secret-service" | "none"; remembered: boolean };
 
 export type SettingsProps = {
@@ -182,12 +182,12 @@ export type SettingsProps = {
   recoveryCodesTotal: number;
   onChangePassword: (current: string, next: string) => Promise<Outcome>;
   onRegenerateCodes: (password: string) => Promise<Outcome<string[]>>;
-  /** Two-step verification (PAP-A-188); `undefined` while unknown. */
+  /** Two-step verification; `undefined` while unknown. */
   twoFactor?: boolean;
   onStartTwoFactor: () => Promise<Outcome<{ secret: string; uri: string }>>;
   onEnableTwoFactor: (code: string) => Promise<Outcome>;
   onDisableTwoFactor: (password: string) => Promise<Outcome>;
-  /** Encryption at rest (PAP-A-187); absent when the server does not report it. */
+  /** Encryption at rest; absent when the server does not report it. */
   encryption?: EncryptionSummary;
   onEncrypt: (password: string) => Promise<Outcome>;
   onDeletePlainCopy: () => Promise<Outcome>;
@@ -235,7 +235,7 @@ export type SettingsProps = {
   /** Web fonts (Google Fonts) toggle in Settings > Fonts. */
   webFonts?: WebFontsSettings;
   onWebFontsChange?: (enabled: boolean) => Promise<Outcome>;
-  /** User font library in Settings > Fonts (PAP-A-226). */
+  /** User font library in Settings > Fonts. */
   fonts?: readonly UserFontEntry[];
   fontsError?: string | null;
   onImportFont?: (file: File) => Promise<Outcome<UserFontEntry>>;

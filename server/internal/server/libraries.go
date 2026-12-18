@@ -1206,7 +1206,7 @@ func jsonMarshal(v any) (string, error) {
 
 func jsonUnmarshal(s string, v any) error { return json.Unmarshal([]byte(s), v) }
 
-// DocMeta is what team sync carries about a document besides its content (ADR 0007, PAP-A-149): its kind and, for a
+// DocMeta is what team sync carries about a document besides its content (ADR 0007): its kind and, for a
 // library, its description.
 type DocMeta struct {
 	Kind        string `json:"kind"`

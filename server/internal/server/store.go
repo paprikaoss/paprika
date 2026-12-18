@@ -1524,7 +1524,7 @@ type wsLive struct {
 
 // A workspace other than the active one stays in memory after it is read, so the next read or write does not reload it from
 // SQLite. It holds the whole document and its undo history (tens of MB for a large workspace), so only the most recent ones are
-// kept, and one left alone for asideIdle goes back to the database (PAP-A-118).
+// kept, and one left alone for asideIdle goes back to the database.
 const (
 	maxAside  = 2
 	asideIdle = 5 * time.Minute

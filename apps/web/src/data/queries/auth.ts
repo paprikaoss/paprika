@@ -2,7 +2,7 @@ import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { ApiError, api, fetchTeamStatus, jsonRequest } from "../api";
 
-/** `GET /api/auth/state` (`login.stateBody` in `server/internal/server/login.go`); `{login: false}` when the server runs without `--login`. */
+/** `GET /api/auth/state` (`login.stateBody` in `server/internal/server/login.go`). */
 export type AuthState =
   | { login: false }
   | {
@@ -71,7 +71,7 @@ export function useAuthActions() {
   }, [client]);
 }
 
-/** Two-step verification (PAP-A-188) and encryption of an old plain database (PAP-A-187); both the first setup and Settings › Security use them. */
+/** Two-step verification and encryption of an old plain database; both the first setup and Settings › Security use them. */
 export function useSecurityActions() {
   const client = useQueryClient();
   return useMemo(() => {
@@ -229,7 +229,7 @@ export function authRefusal(error: unknown): AuthRefusal {
   }
 }
 
-/** The settings page (PAP-A-184): profile, password, recovery codes, sessions, lock and agent tokens. */
+/** The settings page: profile, password, recovery codes, sessions, lock and agent tokens. */
 export function useSettingsActions() {
   const client = useQueryClient();
   return useMemo(() => {

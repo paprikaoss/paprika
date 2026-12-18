@@ -18,7 +18,7 @@ import (
 )
 
 // FederationConsentVersion is the version of the consent text for federation (ADR 0020 section 7). Raising it, when
-// what federation exposes changes, turns federation off until a person accepts again. Version 2 (PAP-A-170) adds the
+// what federation exposes changes, turns federation off until a person accepts again. Version 2 adds the
 // inbox and fetching from other servers.
 const FederationConsentVersion = 2
 
@@ -204,7 +204,7 @@ func ListFederatedLibraries(db *sql.DB) ([]FederatedLibrary, error) {
 }
 
 // actorKey returns the RSA-2048 key of actor ("instance" or a library id), making it on first use. Mastodon and
-// GoToSocial refuse ed25519 actor keys (PAP-A-166).
+// GoToSocial refuse ed25519 actor keys.
 func actorKey(db *sql.DB, actor string) (*rsa.PrivateKey, error) {
 	var raw string
 	err := db.QueryRow(`SELECT private_pem FROM federation_keys WHERE actor = ?`, actor).Scan(&raw)

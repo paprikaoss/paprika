@@ -15,7 +15,7 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/totp"
 )
 
-// PublisherRotatePath rotates the keystore-held publisher key on a server running with login (PAP-A-212).
+// PublisherRotatePath rotates the keystore-held publisher key.
 const PublisherRotatePath = "/api/auth/publisher-key/rotate"
 
 func (l *login) publisherRotateRoutes(r gin.IRoutes) {

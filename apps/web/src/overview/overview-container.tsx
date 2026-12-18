@@ -88,7 +88,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
   const query = useWorkspaces();
   const actions = useWorkspaceActions();
   useWorkspacesFollow();
-  // Back on `/` the socket follows the active workspace again (not the last one seen in the editor), as the old app did.
+  // Back on `/` the socket follows the active workspace again (not the last one seen in the editor).
   const live = useLiveClient();
   useEffect(() => {
     live.view(null).catch(() => {});

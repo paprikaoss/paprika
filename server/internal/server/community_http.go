@@ -13,7 +13,7 @@ import (
 	z "github.com/paprikaoss/paprika/server/internal/zod"
 )
 
-// Community in the app (PAP-A-173 and PAP-A-174, ADR 0020 section 7): the state of Explore and Federation (F2P), the
+// Community in the app (ADR 0020 section 7): the state of Explore and Federation (F2P), the
 // consent screens that turn each on, and the federation actions of the Federations page. Turning a feature on is a
 // person's act: a request with an Authorization header (an agent or a script with the access token) is refused, with
 // login on only a signed-in browser session counts, and in team mode only an admin changes these settings.

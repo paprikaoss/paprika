@@ -18,7 +18,7 @@ import (
 )
 
 // VersionedBackup describes a local versioned database backup created before a desktop update
-// or before a schema migration (PAP-A-138 / PAP-A-161).
+// or before a schema migration.
 type VersionedBackup struct {
 	File            string `json:"file"`
 	FromVersion     string `json:"fromVersion"`

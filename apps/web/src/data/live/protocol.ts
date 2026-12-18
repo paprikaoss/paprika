@@ -6,7 +6,7 @@ import type { Document, Node, Op } from "@paprika/core";
  */
 
 export type MapPatch<T> = { set?: Record<string, T>; del?: string[] };
-/** Keys of one node that changed: `field` or `field.key` (one level into an object field), with the new value or removed (PAP-A-123). */
+/** Keys of one node that changed: `field` or `field.key` (one level into an object field), with the new value or removed. */
 export type NodeKeyPatch = { set?: Record<string, unknown>; del?: string[] };
 export type NodesPatch = MapPatch<Node> & { patch?: Record<string, NodeKeyPatch> };
 
@@ -99,7 +99,7 @@ export type DeltaMessage = {
 
 /**
  * `workspaceId`, `epoch` and `resumed` come only on the ack of `view`: the workspace now in view, when it was created (the key of the
- * tab's cache, PAP-A-073) and whether the server answered a `since` with only what changed instead of a snapshot.
+ * tab's cache) and whether the server answered a `since` with only what changed instead of a snapshot.
  */
 export type AckMessage = { type: "ack"; reqId: string; version: number; step?: StepResult; pageId?: string; workspaceId?: string; epoch?: number; resumed?: boolean };
 export type ErrorMessage = { type: "error"; reqId?: string; message: string };
@@ -133,7 +133,7 @@ export type ServerMessage =
 export type ClientMessage =
   | { type: "ops"; ops: Op[]; label?: string; reqId?: string }
   | { type: "undo" | "redo"; mode?: "own" | "step"; step?: number; reqId?: string }
-  /** `since`, `epoch` and `cachedPages`: the version of this workspace the tab already holds, so the server sends only what changed since (PAP-A-073). */
+  /** `since`, `epoch` and `cachedPages`: the version of this workspace the tab already holds, so the server sends only what changed since. */
   | { type: "view"; workspaceId?: string; pageId?: string; since?: number; epoch?: number; cachedPages?: string[]; reqId?: string }
   | { type: "page"; pageId?: string; nodeId?: string; reqId?: string }
   | { type: "hello"; renderer?: RendererMode; pages?: boolean; reqId?: string }

@@ -14,7 +14,7 @@ func remoteVersions(rawState json.RawMessage) map[string]server.SyncedVersion {
 	return st.Versions
 }
 
-// adoptVersions brings the versions the team published of a shared library into this instance (PAP-A-149), and sends
+// adoptVersions brings the versions the team published of a shared library into this instance, and sends
 // back the ones a clash of numbers moved here and the ones the team lacks.
 func (s *syncer) adoptVersions(doc string, rawState json.RawMessage) {
 	if m, err := s.t.store.SyncMeta(doc); err != nil || m.Kind != server.KindLibrary {

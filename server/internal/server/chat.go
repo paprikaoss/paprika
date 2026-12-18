@@ -354,7 +354,7 @@ func (s *Store) WaitForChat(ctx context.Context, workspaceID, agent string, sinc
 	}
 }
 
-// SyncJSON returns the wire payload for a chat message synced over team mode (PAP-A-160).
+// SyncJSON returns the wire payload for a chat message synced over team mode.
 func (m ChatMessage) SyncJSON() string {
 	b, _ := json.Marshal(struct {
 		Author    string   `json:"author"`

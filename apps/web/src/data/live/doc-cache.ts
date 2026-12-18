@@ -1,6 +1,6 @@
 import type { Document } from "@paprika/core";
 
-/** What a tab keeps of a workspace it showed, to open it again with only what changed since (PAP-A-073, ADR 0008). */
+/** What a tab keeps of a workspace it showed, to open it again with only what changed since (ADR 0008). */
 export type CachedDoc = {
   id: string;
   /** The workspace's creation time on the server (`epoch` of the `view` ack): a workspace deleted and made again with the same id is another one. */

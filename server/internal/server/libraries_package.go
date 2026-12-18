@@ -15,7 +15,7 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/libpkg"
 )
 
-// A library package (PAP-A-167, ADR 0020 section 1) carries one published version of a library: the snapshot and
+// A library package (ADR 0020 section 1) carries one published version of a library: the snapshot and
 // summary that library_versions keeps, signed by the publisher. Export reads the version as it was published;
 // import checks the package, refuses content that would reach outside the document, and adds the library with that
 // version, the way a team peer adds a synced version.
@@ -245,7 +245,7 @@ func libraryFromSnapshot(snap *core.Document, name string, page *core.Node) (*co
 }
 
 // ImportLibraryPackage checks a paprika-lib/1 package and adds its library, or a new version of a library that came
-// from outside before (PAP-A-168): only when the package is signed by the key the library follows, or by a key that
+// from outside before: only when the package is signed by the key the library follows, or by a key that
 // key handed over to through a signed rotation, or with AcceptNewKey. Nothing is written unless the signature, every
 // hash, the schema, the content checks and the key check pass.
 func ImportLibraryPackage(db *sql.DB, raw []byte, o ImportOptions) (ImportResult, error) {

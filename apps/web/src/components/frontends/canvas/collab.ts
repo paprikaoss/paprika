@@ -45,7 +45,7 @@ export type CanvasPin = {
 /** A node an agent is building right now (the replay of what it created, one node at a time). */
 export type CanvasBuildStep = { id: string; tone: AgentColor };
 
-/** One verified board frame drawn over the canvas (PAP-A-153). */
+/** One verified board frame drawn over the canvas. */
 export type CanvasVerifyOverlay = {
   frameId: string;
   pageId: string | null;

@@ -13,7 +13,7 @@ import (
 	z "github.com/paprikaoss/paprika/server/internal/zod"
 )
 
-// Explore in the app (PAP-A-174, ADR 0020 sections 4 and 7): search the entries this instance heard, install one,
+// Explore in the app (ADR 0020 sections 4 and 7): search the entries this instance heard, install one,
 // announce or withdraw a library, block publishers and follow block lists. Searching and installing need Explore on;
 // announcing, blocking and block lists are a person's settings, refused to agents and, in team mode, to non-admins.
 // Installing is not: an editor may install, and agents already can through install_library.

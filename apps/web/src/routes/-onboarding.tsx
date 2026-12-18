@@ -20,7 +20,7 @@ const agentDays = 90;
 type Encryption = { phase: "ready" | "running" | "done" | "failed"; plainCopy?: string; importedAgent?: boolean; error?: string };
 
 /**
- * The optional steps after the codes (PAP-A-185) and, on an old plain database, the step that encrypts it (PAP-A-187).
+ * The optional steps after the codes and, on an old plain database, the step that encrypts it.
  * The password typed in the profile step is kept only in memory and only for that last step.
  */
 export function Onboarding({ steps, at, password, onNext, onDone }: { steps: readonly OnboardingStep[]; at: OnboardingStep; password?: string; onNext: () => void; onDone: () => void }) {

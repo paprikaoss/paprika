@@ -68,7 +68,7 @@ type Manifest struct {
 	Parts       map[string]string `json:"parts"`
 }
 
-// Rotation says that the publisher key From handed over to the key To: From signs the statement (PAP-A-168). A
+// Rotation says that the publisher key From handed over to the key To: From signs the statement. A
 // package carries the chain of its publisher's rotations, oldest first, so a Paprika that knows an older key can
 // follow it to the key that signed the package.
 type Rotation struct {

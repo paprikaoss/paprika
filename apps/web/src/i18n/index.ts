@@ -3,7 +3,7 @@ import LanguageDetector from "i18next-browser-languagedetector";
 import { initReactI18next } from "react-i18next";
 import { defaultLanguage, languages, resources } from "./resources";
 
-/** The old app kept the language under `paprika.locale`: read it once as the starting value when i18next has none yet. */
+/** Migrates a legacy `paprika.locale` preference once when i18next has none yet. */
 export function adoptLegacyLocale(storage: Pick<Storage, "getItem" | "setItem">) {
   try {
     if (storage.getItem("i18nextLng") !== null) return;

@@ -375,7 +375,7 @@ function SectionBody({
 }
 
 /**
- * The Design system page (ADR 0019, PAP-A-143): a view drawn from the document, without nodes. What came from each library
+ * The Design system page (ADR 0019): a view drawn from the document, without nodes. What came from each library
  * (read only, with Open in library) and, apart, what is only this workspace's: token cards, component previews, fonts and rules,
  * which are edited in place.
  */

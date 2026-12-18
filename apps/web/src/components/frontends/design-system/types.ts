@@ -85,7 +85,7 @@ export type DesignSystemPageProps = {
   modes: readonly string[];
   counts: { tokens: number; components: number; rules: number; localRules: number; fonts?: number };
   ruleOptions: DsRuleOptions;
-  /** Lint findings per rule id right now (PAP-A-144); absent means not counted. */
+  /** Lint findings per rule id right now; absent means not counted. */
   lintCounts?: Readonly<Record<string, number>>;
   readOnly?: boolean;
   /** Id for a new rule. */

@@ -29,7 +29,7 @@ import { PixelBarRegion, PixelGuard, PixelPreviewRegion, PixelTimelineRegion, Pi
 import { VerifyRegion } from "./verify";
 import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 
-/** The page in view is on its way from the server (ADR 0008): the strip of the design (`PAP-A-071`), over an empty canvas. */
+/** The page in view is on its way from the server (ADR 0008): the strip of the design, over an empty canvas. */
 const PageLoading = memo(function PageLoading() {
   const { t } = useTranslation();
   const ready = useActivePageReady();
@@ -60,7 +60,7 @@ const hotkeyOf = (tool: EditorTool) => Object.entries(toolHotkeys).find(([, id])
 
 const isTool = (id: string): id is EditorTool => (editorTools as readonly string[]).includes(id);
 
-/** The tools of the old app (`TOOL_DEFS`), with its keys; the diagram shapes share one button, as in the design. */
+/** Editor canvas tools and single-key shortcuts; diagram shapes share one button. */
 function useTools(keys: boolean): ToolbarTool[] {
   const { t } = useTranslation();
   return useMemo(() => {

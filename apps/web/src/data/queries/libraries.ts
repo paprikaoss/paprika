@@ -22,7 +22,7 @@ export type ServerLibrary = {
   archived: boolean;
   cover: string | null;
   preview: PreviewShape[];
-  /** A library from outside (PAP-A-168): read only, with where it came from. */
+  /** A library from outside: read only, with where it came from. */
   readOnly?: boolean;
   origin?: { source: string; publisher: string; keyFingerprint: string };
   /** Published design system of the loaded version (populated for `?workspaceId=`). */

@@ -106,7 +106,7 @@ export function Header() {
 
   return (
     <>
-      {/* The page's one h1 is the workspace's name (the breadcrumb shows it as a plain item); the old app had it too. */}
+      {/* The page's one h1 is the workspace's name (the breadcrumb shows it as a plain item). */}
       <h1 className="sr-only">{name || t("app.untitled")}</h1>
       <EditorHeader
         showBrand={!hasDesktopChrome}

@@ -51,7 +51,7 @@ export function toPageEntries(bases: readonly PageBase[], agentsByPage: Readonly
 }
 
 /**
- * The op that adds a page, as the old app did: a document whose layers sit straight under the root gets its first
+ * The op that adds a page: a document whose layers sit straight under the root gets its first
  * page ("firstName") around them, and the new page is named after how many pages there will be.
  */
 export function addPageOp(doc: Document, id: string, locale: NameLocale): Op {

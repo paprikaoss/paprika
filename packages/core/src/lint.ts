@@ -125,7 +125,7 @@ export interface LintIssue {
   severity: Severity;
   nodeId: string;
   message: string;
-  /** Only on `design-rule` findings (PAP-A-144): the rule, its check, the prop and value found, where the rule comes from, its text and the token or component to use. */
+  /** Only on `design-rule` findings: the rule, its check, the prop and value found, where the rule comes from, its text and the token or component to use. */
   ruleId?: string;
   check?: string;
   prop?: string;

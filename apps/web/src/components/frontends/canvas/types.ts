@@ -75,13 +75,13 @@ export type CanvasInput = {
   focusRequest?: CanvasFocusRequest | null;
   /** The document is a library (ADR 0007): component labels say Shared, or Hidden for `libraryHidden`. */
   library?: boolean;
-  /** Whether interactive flow links and Start pills are drawn on the canvas (PAP-A-221). */
+  /** Whether interactive flow links and Start pills are drawn on the canvas. */
   showFlows?: boolean;
   /** Smart snap to edges, centers and equal spacing during drag and resize (default `true`). */
   snap?: boolean;
-  /** Persistent aspect-ratio lock for canvas corner resizes (PAP-A-220; default `false`). */
+  /** Persistent aspect-ratio lock for canvas corner resizes (default `false`). */
   ratioLocked?: boolean;
-  /** Live animation preview overrides (PAP-A-222; `null` whenever timeline is closed/idle for zero render cost). */
+  /** Live animation preview overrides (`null` whenever timeline is closed/idle for zero render cost). */
   animationPreview?: Readonly<Record<string, PreviewPatch>> | null;
 };
 
@@ -138,9 +138,9 @@ export type CanvasProps = {
   onPixelSample?: (index: number | null, secondary: boolean) => void;
   onPixelLocked?: (layerId: string, name: string) => void;
   onPixelLinked?: (frame: number, link: number) => Promise<boolean>;
-  /** Launches Present / Demo mode starting at the given root frame (PAP-A-221). */
+  /** Launches Present / Demo mode starting at the given root frame. */
   onStartPresent?: (frameId: string) => void;
-  /** Opens the live JSX code preview panel for a frame an agent is building (PAP-A-090). */
+  /** Opens the live JSX code preview panel for a frame an agent is building. */
   onInspectBuildCode?: (frameId: string) => void;
   /** Selection chosen by a gesture. The owner stores it; the canvas sees it back through the feed. */
   onSelect: (ids: readonly string[]) => void;
@@ -196,9 +196,9 @@ export type PreviewPatch = {
   width?: number;
   height?: number;
   rotation?: number;
-  /** Ephemeral animation preview opacity (PAP-A-222). */
+  /** Ephemeral animation preview opacity. */
   opacity?: number;
-  /** Ephemeral animation preview uniform scale (PAP-A-222). */
+  /** Ephemeral animation preview uniform scale. */
   scale?: number;
   /** Let the pointer through (the node being dragged). */
   inert?: boolean;

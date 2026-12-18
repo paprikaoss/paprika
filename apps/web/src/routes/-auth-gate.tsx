@@ -19,7 +19,7 @@ import { Onboarding } from "./-onboarding";
 const setupWindowMs = 30 * 60 * 1000;
 
 /**
- * The login of the owner (ADR 0015, PAP-A-185). Without `serve --login` it renders the app as it is; with it, only these screens open
+ * The login of the owner (ADR 0015). Without `serve --login` it renders the app as it is; with it, only these screens open
  * until the first setup ends or the password unlocks, so the canvas and its socket never start against a 423.
  */
 export function AuthGate({ children }: { children: ReactNode }) {

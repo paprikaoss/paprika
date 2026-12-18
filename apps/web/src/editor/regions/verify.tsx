@@ -11,7 +11,7 @@ import { useEditor, useEditorActions } from "../editor-store";
 
 const NO_VERIFY: readonly CanvasVerifyOverlay[] = [];
 
-/** Header status pill for visual verification (PAP-A-153); returns null when no report is published for this workspace. */
+/** Header status pill for visual verification; returns null when no report is published for this workspace. */
 export function useVerifyHeader() {
   const docId = useLive((s) => s.doc?.id ?? "");
   useVerifyLiveSync(docId);

@@ -24,7 +24,7 @@ const ManifestSuffix = ".manifest.json"
 
 var screenSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
-// CaptureSpec holds optional Playwright screen-capture instructions (PAP-A-151).
+// CaptureSpec holds optional Playwright screen-capture instructions.
 type CaptureSpec struct {
 	Scenario string `json:"scenario,omitempty"` // defaults to Manifest.Screen
 	Locale   string `json:"locale,omitempty"`   // "en" (default) | "pt-BR"

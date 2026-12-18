@@ -16,7 +16,7 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/libpkg"
 )
 
-// Explore search and blocks (PAP-A-172, ADR 0020 section 4).
+// Explore search and blocks (ADR 0020 section 4).
 
 const (
 	// BlocklistDomain binds a block list's signature to block lists, so a publisher key that signs one never signs a

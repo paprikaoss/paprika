@@ -22,7 +22,7 @@ const icons: Record<SettingsSection, ReactNode> = {
   community: <Globe />,
 };
 
-/** The settings page (PAP-A-184, board in `docs/en-US/design/draw-settings.mjs`): only shown with login on, to the signed-in owner. */
+/** Settings page rendered for the signed-in owner. */
 export function Settings(props: SettingsProps) {
   const { t } = useTranslation();
   const headingId = useId();

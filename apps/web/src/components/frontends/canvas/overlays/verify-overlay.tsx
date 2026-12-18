@@ -131,7 +131,7 @@ function VerifyOverlayActive({ items, onToggle }: { items: readonly CanvasVerify
 }
 
 /**
- * Renders per-frame visual verification score badges and diff/capture overlays in world coordinates (PAP-A-153).
+ * Renders per-frame visual verification score badges and diff/capture overlays in world coordinates.
  * Returns null without subscribing to document mutations when no verification report is active.
  */
 export function VerifyOverlay() {

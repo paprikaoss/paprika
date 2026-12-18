@@ -49,7 +49,7 @@ function IconBadge({ tone = "neutral", children }: { tone?: "green" | "select" |
 }
 
 /**
- * The Federations (F2P) page of the overview (PAP-A-173, redesigned in board "Comunidade · Federações (F2P)"):
+ * The Federations (F2P) page of the overview:
  * the listener's state, follow by handle, the libraries followed, the ones published outside and the blocks.
  */
 export function FederationsPage(props: FederationsPageProps) {

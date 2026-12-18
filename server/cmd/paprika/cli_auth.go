@@ -274,7 +274,7 @@ func extractFromKeystore(ks *keystore.Keystore, want []string) map[string][]byte
 // unlock cycle, it reuses that session without prompting. Otherwise it prompts for
 // the password (plus a 2FA code when TOTP is enabled), establishes a CLI session
 // on the running unlocked server for subsequent commands, or unlocks <db>.keys
-// locally when the server is locked or stopped (PAP-A-224).
+// locally when the server is locked or stopped.
 func openVaultKeys(dbPath string, want []string, header string, stdin io.Reader, stderr io.Writer) (map[string][]byte, error) {
 	keysPath := server.CanonicalKeysPath(dbPath + ".keys")
 	client := cliHTTPClient()

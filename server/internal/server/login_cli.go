@@ -20,11 +20,11 @@ import (
 const (
 	// CLISessionPath authenticates a local loopback CLI process for the server's
 	// current unlock cycle after verifying the owner's password and, when TOTP is
-	// enabled, a two-factor code (PAP-A-224).
+	// enabled, a two-factor code.
 	CLISessionPath = "/api/auth/cli/session"
 
 	// CLIKeysPath returns allowlisted operational keys to a loopback CLI process
-	// presenting the active unlock cycle's CLI session token (PAP-A-224).
+	// presenting the active unlock cycle's CLI session token.
 	CLIKeysPath = "/api/auth/cli/keys"
 
 	// CLISessionSuffix is the sibling file next to <db> that holds the ephemeral

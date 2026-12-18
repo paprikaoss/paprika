@@ -75,7 +75,7 @@ function badgeLabelOf(interaction: Interaction): string {
 }
 
 /**
- * Interactive flow noodles and Flow Start play pills rendered in world coordinates (PAP-A-221).
+ * Interactive flow noodles and Flow Start play pills rendered in world coordinates.
  * Subscribes only to `index.subscribeFlows`, so documents with no flows incur zero React commits and render null.
  */
 export function FlowsOverlay() {

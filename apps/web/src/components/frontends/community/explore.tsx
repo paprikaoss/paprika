@@ -76,7 +76,7 @@ function IconBadge({ tone = "neutral", children }: { tone?: "green" | "select" |
 }
 
 /**
- * The Explore page of the overview (PAP-A-174, redesigned in board "Hierarquia visual · 4 telas"): search the
+ * The Explore page of the overview: search the
  * libraries other people announce, filter by tag, open one, install it read only or block its publisher.
  */
 export function ExplorePage(props: ExplorePageProps) {

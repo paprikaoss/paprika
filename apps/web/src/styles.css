@@ -270,8 +270,8 @@
 }
 
 /*
- * Motion primitives and canvas micro-interactions (PAP-A-162..164).
- * Content never waits for an animation (PAP-A-064); coordinates are never transitioned during drag/zoom.
+ * Motion primitives and canvas micro-interactions.
+ * Content never waits for an animation; coordinates are never transitioned during drag/zoom.
  */
 @keyframes paprika-panel-in {
   from {

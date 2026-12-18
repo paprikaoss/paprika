@@ -22,7 +22,7 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/libpkg"
 )
 
-// Federation is the part of federation that talks to other servers (PAP-A-170, ADR 0020 section 3): it takes the
+// Federation is the part of federation that talks to other servers (ADR 0020 section 3): it takes the
 // activities that reach the inboxes, keeps the cache of remote keys, delivers what the libraries published here have
 // to tell their followers, and follows libraries published elsewhere, by Follow when this instance has a public
 // address and by reading their outboxes when it does not.
@@ -424,8 +424,8 @@ func (f *Federation) enqueue(ctx context.Context, db *sql.DB, actor, inbox strin
 	return err
 }
 
-// importVersion fetches the package a LibraryVersion from actor points at and imports it, checked as any package
-// (PAP-A-167, PAP-A-168): the publisher key must be the one the library already follows.
+// importVersion fetches the package a LibraryVersion from actor points at and imports it, verifying
+// that the publisher key matches the one the library already follows.
 func (f *Federation) importVersion(ctx context.Context, db *sql.DB, actor string, obj map[string]any) error {
 	if ap.Str(obj, "attributedTo") != actor {
 		return fmt.Errorf("%w: the version is attributed to someone else", ap.ErrRejected)

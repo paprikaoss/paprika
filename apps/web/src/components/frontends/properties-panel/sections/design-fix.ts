@@ -11,7 +11,7 @@ export function canFixDesignIssue(issue: LintIssue): boolean {
 }
 
 /**
- * The update that puts a design-rule finding's suggested token in place of the value it found (PAP-A-144), or null when it
+ * The update that puts a design-rule finding's suggested token in place of the value it found, or null when it
  * cannot be fixed in one update or the node no longer holds that value.
  */
 export function designFixOp(doc: Document, issue: LintIssue): Op | null {

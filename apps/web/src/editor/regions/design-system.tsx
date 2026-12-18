@@ -46,7 +46,7 @@ function pageOf(doc: Document, id: string): string | null {
 }
 
 /**
- * The Design system page in place of the canvas while it is open (ADR 0019, PAP-A-143). It reads the whole document, but only
+ * The Design system page in place of the canvas while it is open (ADR 0019). It reads the whole document, but only
  * while open; rules and fonts are written with `set_design_system`, one undo step each.
  */
 export const DesignSystemRegion = memo(function DesignSystemRegion() {

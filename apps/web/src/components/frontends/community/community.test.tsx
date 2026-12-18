@@ -159,10 +159,16 @@ describe("FederationsPage", () => {
   it("shows empty states for following and blocks and locked warning when locked by environment", async () => {
     const user = userEvent.setup();
     page({ info: { ...on, listening: "", following: [], blocks: [], queued: 0 }, libraries: [] });
-    expect(screen.getByText("You do not follow any library from outside yet.")).toBeInTheDocument();
+    const followingEmpty = document.querySelector<HTMLElement>("[data-empty-state]")!;
+    expect(followingEmpty).toHaveAttribute("role", "status");
+    expect(followingEmpty).toHaveTextContent("You do not follow any library from outside yet.");
+    expect(followingEmpty.querySelector("svg[data-kind=empty]")).toBeInTheDocument();
     expect(screen.getByText("0 in the queue")).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "Blocks (0)" }));
-    expect(screen.getByText("Nothing blocked.")).toBeInTheDocument();
+    const blocksEmpty = document.querySelector<HTMLElement>("[data-empty-state]")!;
+    expect(blocksEmpty).toHaveAttribute("role", "status");
+    expect(blocksEmpty).toHaveTextContent("Nothing blocked.");
+    expect(blocksEmpty.querySelector("svg[data-kind=empty]")).toBeInTheDocument();
     cleanup();
     page({ info: { ...on, on: false, locked: true } });
     expect(screen.getByText("Off by the environment")).toBeInTheDocument();
@@ -261,7 +267,15 @@ describe("ExplorePage", () => {
     expect(props.onTurnOn).toHaveBeenCalledOnce();
     cleanup();
     explore({ entries: [] });
-    expect(screen.getByText(/Nothing heard yet/)).toBeInTheDocument();
+    const exploreEmpty = document.querySelector<HTMLElement>("[data-empty-state]")!;
+    expect(exploreEmpty).toHaveAttribute("role", "status");
+    expect(exploreEmpty).toHaveTextContent(/Nothing heard yet/);
+    expect(exploreEmpty.querySelector("svg[data-kind=empty]")).toBeInTheDocument();
+    cleanup();
+    explore({ entries: [], query: "missing" });
+    const noMatch = document.querySelector<HTMLElement>("[data-empty-state]")!;
+    expect(noMatch).toHaveAttribute("role", "status");
+    expect(noMatch.querySelector("svg[data-kind=no-results]")).toBeInTheDocument();
     cleanup();
     explore({ entries: undefined });
     expect(screen.queryByRole("list", { name: "Libraries in Explore" })).not.toBeInTheDocument();

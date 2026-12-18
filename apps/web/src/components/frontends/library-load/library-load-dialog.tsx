@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
+import { EmptyIllustration } from "@/components/ui/empty-illustration";
+import { EmptyState } from "@/components/ui/empty-state";
 import { InlineNotice } from "@/components/ui/inline-notice";
 import { SearchField } from "@/components/ui/search-field";
 import { Select } from "@/components/ui/select";
@@ -62,9 +64,9 @@ function Body({ libraries, loading, loadError, selected, onSelectedChange, confl
           <Skeleton className="h-5 w-1/2" />
         </div>
       ) : libraries.length === 0 ? (
-        <p className="text-sm text-muted">{t("frontends.libraryLoad.none")}</p>
+        <EmptyState size="sm" illustration={<EmptyIllustration kind="first-use" scale={0.6} />} title={t("frontends.libraryLoad.none")} />
       ) : shown.length === 0 ? (
-        <p className="text-sm text-muted">{t("frontends.libraryLoad.noMatch")}</p>
+        <EmptyState size="sm" illustration={<EmptyIllustration kind="no-results" scale={0.6} />} title={t("frontends.libraryLoad.noMatch")} />
       ) : (
         <ul aria-label={t("frontends.libraryLoad.list")} className="flex max-h-64 flex-col overflow-y-auto">
           {shown.map((library) => (

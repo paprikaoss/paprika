@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { EmptyIllustration } from "@/components/ui/empty-illustration";
+import { EmptyState } from "@/components/ui/empty-state";
 import { InlineNotice } from "@/components/ui/inline-notice";
 import { NoticeCard } from "@/components/ui/notice-card";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
@@ -55,7 +57,9 @@ export function AgentsSection({ agents, agentsError, onCreateAgent, onRevokeAgen
       </div>
       {agentsError ? <InlineNotice tone="error">{agentsError}</InlineNotice> : null}
       {revokeFailure ? <InlineNotice tone="error">{failureText(revokeFailure)}</InlineNotice> : null}
-      {agents && agents.length === 0 ? <p className="rounded-xl border border-dashed border-line p-5 text-sm text-muted">{t("frontends.settings.agents.empty")}</p> : null}
+      {agents && agents.length === 0 ? (
+        <EmptyState illustration={<EmptyIllustration kind="first-use" />} title={t("frontends.settings.agents.empty")} />
+      ) : null}
       {agents && agents.length > 0 ? (
         <div className="overflow-x-auto rounded-xl border border-line bg-panel">
           <table aria-label={t("frontends.settings.agents.table")} className="w-full min-w-[640px] border-collapse text-sm">

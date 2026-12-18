@@ -1,9 +1,11 @@
-import { Globe, Library, Search, X } from "lucide-react";
+import { Globe, Library, X } from "lucide-react";
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
+import { EmptyIllustration } from "@/components/ui/empty-illustration";
+import { EmptyState } from "@/components/ui/empty-state";
 import { InlineNotice } from "@/components/ui/inline-notice";
 import { SearchField } from "@/components/ui/search-field";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
@@ -73,15 +75,6 @@ function IconBadge({ tone = "neutral", children }: { tone?: "green" | "select" |
   );
 }
 
-function EmptyCard({ icon, text }: { icon: ReactNode; text: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-panel/40 px-4 py-8 text-center">
-      <IconBadge tone="neutral">{icon}</IconBadge>
-      <p className="max-w-lg text-sm text-muted">{text}</p>
-    </div>
-  );
-}
-
 /**
  * The Explore page of the overview (PAP-A-174, redesigned in board "Hierarquia visual · 4 telas"): search the
  * libraries other people announce, filter by tag, open one, install it read only or block its publisher.
@@ -102,7 +95,7 @@ export function ExplorePage(props: ExplorePageProps) {
   const shown = useMemo(() => (entries ?? []).filter((entry) => !tag || entry.tags.includes(tag)), [entries, tag]);
 
   return (
-    <section aria-labelledby={headingId} className="flex max-w-5xl flex-col gap-5">
+    <section aria-labelledby={headingId} className="flex w-full flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <IconBadge tone={info.on ? "green" : "neutral"}>
@@ -198,9 +191,9 @@ export function ExplorePage(props: ExplorePageProps) {
                   ))}
                 </div>
               ) : shown.length === 0 ? (
-                <EmptyCard
-                  icon={query.trim() || tag ? <Search /> : <Globe />}
-                  text={query.trim() || tag ? t("frontends.community.explore.noMatch") : t("frontends.community.explore.empty")}
+                <EmptyState
+                  illustration={<EmptyIllustration kind={query.trim() || tag ? "no-results" : "empty"} />}
+                  title={query.trim() || tag ? t("frontends.community.explore.noMatch") : t("frontends.community.explore.empty")}
                 />
               ) : (
                 <ul aria-label={t("frontends.community.explore.results")} className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
@@ -365,7 +358,7 @@ function YoursTab({ info, libraries, announced = [], onAnnounce, onWithdraw }: E
       <p className="text-sm leading-[1.45] text-muted">{t("frontends.community.explore.announceLead")}</p>
       {!can ? <InlineNotice tone="info">{t("frontends.community.explore.adminOnly")}</InlineNotice> : null}
       {libraries.length === 0 ? (
-        <EmptyCard icon={<Library />} text={t("frontends.community.federation.noLibraries")} />
+        <EmptyState illustration={<EmptyIllustration kind="first-use" />} title={t("frontends.community.federation.noLibraries")} />
       ) : (
         <ul aria-label={t("frontends.community.explore.yoursList")} className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel">
           {libraries.map((library) => {

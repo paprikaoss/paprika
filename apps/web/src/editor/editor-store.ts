@@ -20,6 +20,8 @@ export type EditorPixelTab = (typeof editorPixelTabs)[number];
 
 /** `cpu` and `gpu` are the WASM renderer with that backend forced; `native-gpu` is the Linux desktop Vulkan backend (ADR 0026). */
 export type EditorRenderer = "dom" | "cpu" | "gpu" | "native-gpu";
+/** User-facing renderer selection in the zoom bar menu: Automatic (hardware GPU with DOM fallback) or Compatibility mode (DOM). */
+export type EditorRendererMode = "auto" | "dom";
 
 import type { VerifyOverlayMode } from "@/components/frontends/verify-report";
 
@@ -54,6 +56,7 @@ export type EditorState = {
   /** Counter the zoom bar bumps to ask the canvas to fit the selection or the page. */
   fitRequest: number;
   renderer: EditorRenderer;
+  rendererMode: EditorRendererMode;
   /** Where the WASM renderer stands (the canvas reports it; the zoom bar's renderer menu shows it). */
   rendererStatus: CanvasRendererStatus;
   rightTab: EditorRightTab;
@@ -139,6 +142,7 @@ export type EditorActions = {
   zoomOut: () => void;
   fit: () => void;
   setRenderer: (renderer: EditorRenderer) => void;
+  setRendererMode: (mode: EditorRendererMode) => void;
   setRendererStatus: (status: CanvasRendererStatus) => void;
   setRightTab: (tab: EditorRightTab) => void;
   /** Picks a right-panel tab and expands the right panel if it is collapsed. */
@@ -223,6 +227,7 @@ export function initialEditorState(overrides: EditorStateOverrides = {}): Editor
     zoom: 1,
     fitRequest: 0,
     renderer: "dom",
+    rendererMode: "auto",
     rendererStatus: { backend: "idle", detail: "" },
     rightTab: "properties",
     rightExpandSeq: 0,
@@ -289,6 +294,7 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
   zoomOut: () => setState((s) => (s.zoom <= MIN_ZOOM ? s : { ...s, zoom: clampZoom(s.zoom / ZOOM_STEP), following: null })),
   fit: () => setState((s) => ({ ...s, fitRequest: s.fitRequest + 1, following: null })),
   setRenderer: (renderer) => setState((s) => (s.renderer === renderer ? s : { ...s, renderer })),
+  setRendererMode: (rendererMode) => setState((s) => (s.rendererMode === rendererMode ? s : { ...s, rendererMode })),
   setRendererStatus: (rendererStatus) => setState((s) => (s.rendererStatus.backend === rendererStatus.backend && s.rendererStatus.detail === rendererStatus.detail ? s : { ...s, rendererStatus })),
   setRightTab: (rightTab) => setState((s) => (s.rightTab === rightTab ? s : { ...s, rightTab })),
   openRightTab: (rightTab) => setState((s) => ({ ...s, rightTab, rightExpandSeq: s.rightExpandSeq + 1 })),

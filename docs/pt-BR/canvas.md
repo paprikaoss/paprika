@@ -486,19 +486,16 @@ A linha do tempo abaixo do canvas exibe camadas (a de cima primeiro) × frames. 
 
 A barra de reprodução permite avançar e voltar frames (`,` e `.`), tocar e pausar (`Enter`, inclusive numa célula), alternar o papel vegetal, editar a duração do frame atual (`D`, em ms, num `update` dos `frames` do sprite) e ligar ou desligar a repetição. A reprodução segue a duração de cada frame. Quando o frame atual está dentro de uma tag, toca apenas essa tag na direção configurada (para frente, para trás ou ida e volta); fora de uma tag, toca todos os frames. A reprodução é estado local do editor e nada é gravado enquanto toca.
 
-## Renderizador: DOM, WASM CPU ou WASM GPU
+## Renderizador: Automático ou Modo compatibilidade (DOM)
 
-O menu à direita do controle de zoom escolhe como o canvas desenha as formas ([ADR 0002](adr/0002-renderizador-canvas-rust-wasm.md)):
+O menu à direita do controle de zoom escolhe como o canvas desenha as formas ([ADR 0002](adr/0002-renderizador-canvas-rust-wasm.md), [ADR 0026](adr/0026-canvas-gpu-nativo-desktop-linux.md)):
 
-- **DOM** (padrão): cada nó é um elemento HTML estilizado pelo `nodeStyle`, usando o mesmo motor do screenshot e do export.
-- **WASM · CPU** (`cpu`): desenha frames, retângulos, elipses, paths e texto simples em Inter com o `crates/render` (Rust, [vello](https://github.com/linebender/vello), `vello_cpu`) num `<canvas>` abaixo do DOM. Funciona em qualquer navegador, mantendo imagens, demais textos, seleção e hit testing no DOM. O core faz o layout do texto (com os mesmos avanços, kerning e quebras de linha da Inter usados pelo `get_bounds`, [ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)) e o renderizador desenha os contornos dos glifos a partir dos arquivos servidos em `/fonts/` (mantendo o texto no DOM se o carregamento falhar). O elemento DOM conserva a caixa com cor transparente para seleção e edição, e o texto em edição é pintado pelo DOM.
-- **WASM · GPU** (`gpu`): roda o mesmo renderizador em WebGPU. O item fica desabilitado (`"no WebGPU"`) quando o navegador não tem `navigator.gpu`. Se o navegador tiver suporte mas falhar ao iniciar (sem adapter ou device perdido), o canvas mostra um aviso e volta para WASM · CPU, salvando esse modo.
+- **Automático** (padrão): escolhe automaticamente o backend de hardware mais rápido — **Vulkan nativo no desktop Linux** (`native-gpu`), depois **WebGPU no navegador** (`gpu`), com fallback silencioso para **DOM** (`Auto · DOM`) quando não há GPU em hardware disponível (evitando regressão de pan/zoom e escritas em renderização por software single-thread). A barra de zoom exibe o backend ativo (`Auto · Vulkan`, `Auto · GPU` ou `Auto · DOM`). Quando um backend GPU está ativo, o core faz o layout do texto (com os mesmos avanços, kerning e quebras de linha da Inter usados pelo `get_bounds`, [ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)) e o renderizador desenha os contornos dos glifos a partir dos arquivos servidos em `/fonts/` (mantendo o texto no DOM se o carregamento falhar).
+- **Modo compatibilidade (DOM)** (`dom`): desenha cada nó como elemento HTML estilizado pelo `nodeStyle`, útil para diagnóstico ou drivers gráficos instáveis.
 
 ### Persistência e sobrescrita por URL
 
-A escolha fica salva no navegador (`localStorage`, chave `paprika.renderer`). Parâmetros na URL têm prioridade: `?renderer=dom`, `?renderer=cpu` ou `?renderer=gpu`.
-
-O valor legado `wasm` (tanto no `localStorage` quanto em `?renderer=wasm`) seleciona `gpu` quando o navegador tem WebGPU e `cpu` caso contrário. Com `?capture=` (screenshot do servidor), `wasm` usa sempre `cpu` para a captura não depender da GPU da máquina. O `render_screenshot` usa DOM por padrão; `renderer: "wasm"` abre a página com `?renderer=wasm&capture=<id>`.
+A preferência (`auto` ou `dom`) fica salva no navegador (`localStorage`, chave `paprika.renderer`). Testes automatizados e benchmarks ainda podem forçar um backend específico pela URL com `?renderer=dom`, `?renderer=cpu`, `?renderer=gpu`, `?renderer=native-gpu` ou `?renderer=auto`. Capturas (`?capture=`) usam sempre `cpu` nos modos de GPU para o resultado não depender do hardware gráfico da máquina.
 
 ### Fallback para o DOM
 

@@ -10,7 +10,7 @@ import { isWebKit, launchBrowser, supportsCDP } from "../browser.js";
 import { startServer, type ExternalServer } from "../harness.js";
 import { pinLocale } from "./locale.js";
 import { repoRoot as root, webDist as webRoot } from "./seededCanvas.js";
-import { chooseRenderer, hasWasmAsset, openCanvas, rendererMenu, timedChoose, HIDE_FLOATING, viewportShot, workspaceCanvasUrl, WORLD, type Renderer } from "./support-e2.js";
+import { chooseRenderer, hasWasmAsset, openCanvas, rendererMenu, HIDE_FLOATING, viewportShot, workspaceCanvasUrl, WORLD, type Renderer } from "./support-e2.js";
 
 const wasmBuilt = existsSync(webRoot) && hasWasmAsset();
 const shots = process.env.PAPRIKA_E2E_SHOTS;
@@ -426,90 +426,42 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
     await expect.poll(width).toBe(widened);
   });
 
-  it("o menu alterna o renderizador, cria o dispositivo uma vez só e a escolha fica salva", async () => {
+  it("o menu alterna entre Automático e Modo compatibilidade (DOM) e a escolha fica salva", async () => {
     await open("dom");
-    await page.evaluate(() => {
-      const w = window as unknown as {
-        __adapters: number;
-        __devices: number;
-        __labels: { label: string; busy: string | null }[];
-      };
-      w.__adapters = 0;
-      w.__devices = 0;
-      w.__labels = [];
-      const gpu = navigator.gpu;
-      if (gpu) {
-        const origAdapter = gpu.requestAdapter.bind(gpu);
-        gpu.requestAdapter = async (opts) => {
-          w.__adapters += 1;
-          const adapter = await origAdapter(opts);
-          if (adapter) {
-            const origDevice = adapter.requestDevice.bind(adapter);
-            adapter.requestDevice = async (desc) => {
-              w.__devices += 1;
-              return origDevice(desc);
-            };
-          }
-          return adapter;
-        };
-      }
-      const btn = document.querySelector<HTMLElement>('button[aria-label^="Renderizador: "]')!;
-      const snap = () => w.__labels.push({ label: btn.getAttribute("aria-label") ?? "", busy: btn.getAttribute("aria-busy") });
-      snap();
-      new MutationObserver(snap).observe(btn, { attributes: true, childList: true, subtree: true, characterData: true });
-    });
     const trigger = rendererMenu(page);
     expect(await trigger.getAttribute("aria-label")).toBe("Renderizador: DOM");
-    await chooseRenderer(page, "cpu");
-    await expect.poll(() => layerAttr(page, "data-backend")).toMatch(/^(cpu|webgpu)$/);
+    await chooseRenderer(page, "auto");
+    await expect.poll(() => trigger.getAttribute("aria-label")).toMatch(/^Renderizador: Auto · (GPU|DOM)$/);
     await expect.poll(() => trigger.getAttribute("aria-busy")).toBeNull();
-    const state = () =>
-      page.evaluate(() => {
-        const w = window as unknown as { __adapters: number; __devices: number; __labels: { label: string; busy: string | null }[] };
-        const layer = document.querySelector<HTMLElement>('[data-testid="wasm-layer"]')!;
-        const btn = document.querySelector<HTMLElement>('button[aria-label^="Renderizador: "]')!;
-        return { adapters: w.__adapters, devices: w.__devices, labels: w.__labels, creates: layer.dataset.creates ?? "", requested: layer.dataset.requested ?? "", label: btn.getAttribute("aria-label"), busy: btn.getAttribute("aria-busy") };
-      });
-    const cold = await state();
-    expect(cold.creates).toBe("1");
-    expect(cold.requested).toBe("cpu");
-    expect(cold.label).toBe("Renderizador: WASM · CPU");
-    expect(cold.busy).toBeNull();
-    // While it boots the menu says so (and is busy); the label never claims the WASM before the layer paints.
-    expect(cold.labels.some((l) => l.busy === "true" && l.label === "Renderizador: Trocando…")).toBe(true);
-    expect(cold.labels.some((l) => l.label === "Renderizador: WASM · CPU" && l.busy === "true")).toBe(false);
-    await chooseRenderer(page, "dom");
-    await expect.poll(() => layerAttr(page, "data-requested")).toBe("dom");
-    expect(await trigger.getAttribute("aria-label")).toBe("Renderizador: DOM");
-    await expect.poll(() => page.locator(WORLD).getAttribute("data-wasm-active")).toBe("0");
-    const warmMs = await timedChoose(page);
-    const warm = await state();
-    expect(warm.creates, `warm ${warmMs}ms adapters ${cold.adapters}->${warm.adapters}`).toBe("1");
-    expect(warm.adapters).toBe(cold.adapters);
-    expect(warm.devices).toBe(cold.devices);
-    expect(warm.busy).toBeNull();
-    expect(warmMs).toBeLessThan(100);
-    // The choice is saved: opened without \`?renderer=\`, it comes back on the WASM.
+    expect(await page.evaluate(() => window.localStorage.getItem("paprika.renderer"))).toBe("auto");
+    // The choice is saved: opened without `?renderer=`, it comes back on Automatic.
     await page.goto(await canvasUrl());
-    await expect.poll(() => layerAttr(page, "data-backend")).toMatch(/^(cpu|webgpu)$/);
+    await page.waitForSelector('[data-paprika-id="board"]');
+    await expect.poll(() => rendererMenu(page).getAttribute("aria-label")).toMatch(/^Renderizador: Auto · (GPU|DOM)$/);
     await chooseRenderer(page, "dom");
     await expect.poll(() => layerAttr(page, "data-requested")).toBe("dom");
+    expect(await rendererMenu(page).getAttribute("aria-label")).toBe("Renderizador: DOM");
+    expect(await page.evaluate(() => window.localStorage.getItem("paprika.renderer"))).toBe("dom");
     expect(await page.getByTestId("wasm-layer").evaluate((el) => el.closest('[aria-hidden="true"]') !== null)).toBe(true);
-    expect(await layerAttr(page, "data-creates")).toBe("1");
-    // And so is going back to the DOM.
+    // And so is going back to Compatibility mode (DOM).
     await page.goto(await canvasUrl());
     await page.waitForSelector('[data-paprika-id="board"]');
     expect(await rendererMenu(page).getAttribute("aria-label")).toBe("Renderizador: DOM");
   });
 
-  it("o endereço removido ?renderer=wasm é ignorado e mantém o renderizador padrão (DOM)", async () => {
+  it("o endereço removido ?renderer=wasm é ignorado e mantém a preferência salva", async () => {
     await page.goto(`${await canvasUrl()}?renderer=wasm`);
     await page.waitForSelector('[data-paprika-id="board"]');
     expect(await rendererMenu(page).getAttribute("aria-label")).toBe("Renderizador: DOM");
+    // Clearing saved preference defaults to Automatic (hardware GPU or DOM fallback).
+    await page.evaluate(() => window.localStorage.removeItem("paprika.renderer"));
+    await page.goto(`${await canvasUrl()}?renderer=wasm`);
+    await page.waitForSelector('[data-paprika-id="board"]');
+    await expect.poll(() => rendererMenu(page).getAttribute("aria-label")).toMatch(/^Renderizador: Auto · (GPU|DOM)$/);
   });
 
-  it("trocar DOM e WASM não deixa quadro com a pintura desligada e o canvas vazio", async () => {
-    await open("dom");
+  it("trocar WASM para DOM não deixa quadro com a pintura desligada e o canvas vazio", async () => {
+    await open("cpu");
     await page.evaluate(() => {
       const world = document.querySelector<HTMLElement>('[data-testid="canvas-world"]');
       const board = document.querySelector<HTMLElement>('[data-paprika-id="board"]');
@@ -555,17 +507,13 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
         },
       };
     });
-    for (let round = 0; round < 2; round++) {
-      await chooseRenderer(page, "cpu");
-      await expect.poll(() => layerAttr(page, "data-backend")).toMatch(/^(cpu|webgpu)$/);
-      await expect.poll(() => page.locator(WORLD).getAttribute("data-wasm-active")).toBe("1");
-      await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
-      await chooseRenderer(page, "dom");
-      await expect.poll(() => layerAttr(page, "data-requested")).toBe("dom");
-      await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
-    }
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+    await chooseRenderer(page, "dom");
+    await expect.poll(() => layerAttr(page, "data-requested")).toBe("dom");
+    await expect.poll(() => page.locator(WORLD).getAttribute("data-wasm-active")).toBe("0");
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
     const frames = await page.evaluate(() => (window as unknown as { __handoff: { stop(): { domOff: boolean; canvasEmpty: boolean }[] } }).__handoff.stop());
-    expect(frames.length).toBeGreaterThan(4);
+    expect(frames.length).toBeGreaterThan(2);
     expect(frames.some((f) => f.domOff && !f.canvasEmpty)).toBe(true);
     expect(frames.some((f) => !f.domOff)).toBe(true);
     expect(frames.filter((f) => f.domOff && f.canvasEmpty)).toEqual([]);
@@ -799,10 +747,14 @@ describe.skipIf(!wasmBuilt)("E2E: caixas do WASM são exatas com bordas e auto-l
     boxes: Record<string, { x: number; y: number; w: number; h: number }>;
   }
 
-  async function geometry(): Promise<Geometry> {
-    return fx.page.evaluate(() => {
+  async function geometry(remeasure = false): Promise<Geometry> {
+    return fx.page.evaluate((fresh) => {
       const world = document.querySelector<HTMLElement>('[data-testid="canvas-world"]')!;
-      const boxes = (world as unknown as { __paprikaBoxes: Map<string, { x: number; y: number; w: number; h: number }> }).__paprikaBoxes;
+      const w = world as unknown as {
+        __paprikaBoxes: Map<string, { x: number; y: number; w: number; h: number }>;
+        __paprikaMeasure?: () => Map<string, { x: number; y: number; w: number; h: number }>;
+      };
+      const boxes = fresh && w.__paprikaMeasure ? w.__paprikaMeasure() : w.__paprikaBoxes;
       const wr = world.getBoundingClientRect();
       const zoom = Number(world.style.transform.match(/scale\(([^)]+)\)/)![1]);
       const turned = (el: Element | null): boolean => {
@@ -830,7 +782,7 @@ describe.skipIf(!wasmBuilt)("E2E: caixas do WASM são exatas com bordas e auto-l
         }
       }
       return { checked, worst, worstId, ids: [...boxes.keys()], exact, boxes: Object.fromEntries(boxes) };
-    });
+    }, remeasure);
   }
 
   it("a caixa entregue ao displayList bate com o layout do DOM a 0,1 px, em zoom 1 e ampliado", async () => {
@@ -839,14 +791,9 @@ describe.skipIf(!wasmBuilt)("E2E: caixas do WASM são exatas com bordas e auto-l
     for (let zoomIns = 0; zoomIns < 3; zoomIns++) {
       if (zoomIns) {
         await fx.page.getByRole("button", { name: "Aumentar zoom" }).click();
-        await chooseRenderer(fx.page, "dom");
-        await expect.poll(() => layerAttr(fx.page, "data-requested")).toBe("dom");
-        await chooseRenderer(fx.page, "cpu");
-        await expect.poll(() => layerAttr(fx.page, "data-backend")).toMatch(/^(cpu|webgpu)$/);
-        await expect.poll(() => fx.page.locator(WORLD).getAttribute("data-wasm-active")).toBe("1");
         await fx.page.waitForTimeout(200);
       }
-      const g = await geometry();
+      const g = await geometry(zoomIns > 0);
       expect(g.checked).toBeGreaterThan(15);
       expect(g.worst, `${g.worstId} zoom step ${zoomIns}`).toBeLessThan(0.1);
     }

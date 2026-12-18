@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { Op } from "@paprika/core";
 import { dismissToasts } from "@/lib/notify";
 import { setSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
+import { resetGpuAvailabilityForTests } from "./renderer-preference";
 import { fakeWasm } from "@/test/fake-wasm";
 import { deltaMessage, makeDocument, renderEditorRig, serveDocument } from "@/test/live-harness";
 
@@ -287,192 +288,112 @@ describe("stage", () => {
     };
     beforeEach(() => {
       window.localStorage.removeItem("paprika.renderer");
+      window.history.replaceState(null, "", "/");
+      resetGpuAvailabilityForTests();
       setGpu(false);
     });
     afterEach(() => {
       window.localStorage.removeItem("paprika.renderer");
+      window.history.replaceState(null, "", "/");
+      resetGpuAvailabilityForTests();
       setGpu(false);
     });
 
-    it("starts on DOM, announces it with a hello, and a choice is kept, sent to the server and saved under the old app's key", async () => {
+    it("starts on Automatic (Auto · DOM without hardware GPU), and toggles Compatibility mode (DOM)", async () => {
       const user = userEvent.setup();
       const view = await openShell();
-      // The first hello announces the page capability on open; the renderer follows in its own hello once the stage mounts.
-      expect(view.socket.sentOf("hello").filter((m) => "renderer" in m)).toEqual([expect.objectContaining({ type: "hello", renderer: "dom", pages: true })]);
-      const trigger = screen.getByRole("button", { name: "Renderer: DOM" });
+      expect(await screen.findByRole("button", { name: "Renderer: Auto · DOM" })).toBeInTheDocument();
+      expect(fakeWasm.asked).toEqual([]);
+      expect(view.socket.sentOf("hello").at(-1)).toMatchObject({ renderer: "dom" });
       expect(window.localStorage.getItem("paprika.renderer")).toBeNull();
-      await user.click(trigger);
-      expect(screen.getByRole("menuitemradio", { name: "DOM (SVG)" })).toBeChecked();
-      await user.click(screen.getByRole("menuitemradio", { name: "WASM · CPU" }));
-      expect(await screen.findByRole("button", { name: "Renderer: WASM · CPU" })).toBeInTheDocument();
-      expect(fakeWasm.asked).toEqual(["cpu"]);
-      expect(view.socket.sentOf("hello").at(-1)).toMatchObject({ renderer: "wasm" });
-      expect(window.localStorage.getItem("paprika.renderer")).toBe("cpu");
+      await user.click(screen.getByRole("button", { name: "Renderer: Auto · DOM" }));
+      expect(screen.getByRole("menuitemradio", { name: "Automatic" })).toBeChecked();
+      await user.click(screen.getByRole("menuitemradio", { name: "Compatibility mode (DOM)" }));
+      expect(await screen.findByRole("button", { name: "Renderer: DOM" })).toBeInTheDocument();
+      expect(view.socket.sentOf("hello").at(-1)).toMatchObject({ renderer: "dom" });
+      expect(window.localStorage.getItem("paprika.renderer")).toBe("dom");
+      await user.click(screen.getByRole("button", { name: "Renderer: DOM" }));
+      await user.click(screen.getByRole("menuitemradio", { name: "Automatic" }));
+      expect(await screen.findByRole("button", { name: "Renderer: Auto · DOM" })).toBeInTheDocument();
+      expect(window.localStorage.getItem("paprika.renderer")).toBe("auto");
       expect(opsSent(view)).toEqual([]);
       view.unmount();
     });
 
-    it("GPU asks the module for gpu and says WASM · GPU", async () => {
+    it("uses WebGPU automatically when available, announces wasm, and toggles Compatibility mode (DOM)", async () => {
       const user = userEvent.setup();
       setGpu(true);
       const view = await openShell();
-      await user.click(screen.getByRole("button", { name: "Renderer: DOM" }));
-      await user.click(screen.getByRole("menuitemradio", { name: "WASM · GPU" }));
-      expect(await screen.findByRole("button", { name: "Renderer: WASM · GPU" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Renderer: Auto · GPU" })).toBeInTheDocument();
       expect(fakeWasm.asked).toEqual(["gpu"]);
-      expect(window.localStorage.getItem("paprika.renderer")).toBe("gpu");
+      expect(view.socket.sentOf("hello").at(-1)).toMatchObject({ renderer: "wasm" });
+      await user.click(screen.getByRole("button", { name: "Renderer: Auto · GPU" }));
+      await user.click(screen.getByRole("menuitemradio", { name: "Compatibility mode (DOM)" }));
+      expect(await screen.findByRole("button", { name: "Renderer: DOM" })).toBeInTheDocument();
+      expect(view.socket.sentOf("hello").at(-1)).toMatchObject({ renderer: "dom" });
+      await user.click(screen.getByRole("button", { name: "Renderer: DOM" }));
+      await user.click(screen.getByRole("menuitemradio", { name: "Automatic" }));
+      expect(await screen.findByRole("button", { name: "Renderer: Auto · GPU" })).toBeInTheDocument();
       view.unmount();
     });
 
-    it("switching from CPU to GPU recreates the renderer", async () => {
-      const user = userEvent.setup();
-      setGpu(true);
-      window.localStorage.setItem("paprika.renderer", "cpu");
-      const view = await openShell();
-      expect(await screen.findByRole("button", { name: "Renderer: WASM · CPU" })).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Renderer: WASM · CPU" }));
-      await user.click(screen.getByRole("menuitemradio", { name: "WASM · GPU" }));
-      expect(await screen.findByRole("button", { name: "Renderer: WASM · GPU" })).toBeInTheDocument();
-      expect(fakeWasm.asked).toEqual(["cpu", "gpu"]);
-      expect(fakeWasm.renderers[0]?.freed).toBe(true);
-      view.unmount();
-    });
-
-    it("a saved gpu that cannot start goes back to the CPU, saves it and says so once", async () => {
+    it("falls back silently from WebGPU to Auto · DOM in Automatic mode without showing a warning toast", async () => {
       setGpu(true);
       fakeWasm.failGpu = "no adapter";
       const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-      window.localStorage.setItem("paprika.renderer", "gpu");
+      const view = await openShell();
+      expect(await screen.findByRole("button", { name: "Renderer: Auto · DOM" })).toBeInTheDocument();
+      expect(fakeWasm.asked).toEqual(["gpu"]);
+      expect(screen.queryByText(/could not start WebGPU/)).toBeNull();
+      expect(window.localStorage.getItem("paprika.renderer")).toBeNull();
+      view.unmount();
+      warn.mockRestore();
+    });
+
+    it("warns via toast when an explicit ?renderer=gpu URL fails and falls back to CPU", async () => {
+      setGpu(true);
+      fakeWasm.failGpu = "no adapter";
+      window.history.replaceState(null, "", "/?renderer=gpu");
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
       const view = await openShell();
       expect(await screen.findByText(/could not start WebGPU/)).toBeInTheDocument();
       expect(screen.getByText(/went back to WASM · CPU/)).toBeInTheDocument();
-      expect(await screen.findByRole("button", { name: "Renderer: WASM · CPU" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Renderer: Auto · CPU" })).toBeInTheDocument();
       expect(fakeWasm.asked).toEqual(["gpu", "cpu"]);
-      expect(window.localStorage.getItem("paprika.renderer")).toBe("cpu");
-      expect(warn).toHaveBeenCalledTimes(1);
       view.unmount();
-      const again = await openShell();
-      expect(await screen.findByRole("button", { name: "Renderer: WASM · CPU" })).toBeInTheDocument();
-      expect(warn).toHaveBeenCalledTimes(1);
-      again.unmount();
       warn.mockRestore();
     });
 
-    it("a saved gpu with navigator.gpu and no adapter ends on the CPU with one warning, and none at the next opening", async () => {
+    it("opens on Auto · DOM when the build has no WASM renderer", async () => {
       setGpu(true);
-      fakeWasm.failGpu = "no adapter";
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-      window.localStorage.setItem("paprika.renderer", "gpu");
-      const view = await openShell();
-      expect(await screen.findByRole("button", { name: "Renderer: WASM · CPU" })).toBeInTheDocument();
-      expect(window.localStorage.getItem("paprika.renderer")).toBe("cpu");
-      view.unmount();
-      const again = await openShell();
-      expect(await screen.findByRole("button", { name: "Renderer: WASM · CPU" })).toBeInTheDocument();
-      expect(warn).toHaveBeenCalledTimes(1);
-      again.unmount();
-      warn.mockRestore();
-    });
-
-    it("a saved gpu in a browser without WebGPU opens on the CPU with no warning", async () => {
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-      window.localStorage.setItem("paprika.renderer", "gpu");
-      const view = await openShell();
-      expect(await screen.findByRole("button", { name: "Renderer: WASM · CPU" })).toBeInTheDocument();
-      expect(fakeWasm.asked).toEqual(["cpu"]);
-      expect(warn).not.toHaveBeenCalled();
-      view.unmount();
-      warn.mockRestore();
-    });
-
-    it("a gpu that fails after the CPU worked goes back to the CPU", async () => {
-      const user = userEvent.setup();
-      setGpu(true);
-      window.localStorage.setItem("paprika.renderer", "cpu");
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-      const view = await openShell();
-      expect(await screen.findByRole("button", { name: "Renderer: WASM · CPU" })).toBeInTheDocument();
-      fakeWasm.failGpu = "software adapter rejected";
-      await user.click(screen.getByRole("button", { name: "Renderer: WASM · CPU" }));
-      await user.click(screen.getByRole("menuitemradio", { name: "WASM · GPU" }));
-      expect(await screen.findByText(/went back to WASM · CPU/)).toBeInTheDocument();
-      expect(await screen.findByRole("button", { name: "Renderer: WASM · CPU" })).toBeInTheDocument();
-      expect(fakeWasm.asked).toEqual(["cpu", "gpu", "cpu"]);
-      warn.mockRestore();
-      view.unmount();
-    });
-
-    it("GPU is disabled without WebGPU, and both WASM modes are when the build has no renderer", async () => {
-      const user = userEvent.setup();
-      const view = await openShell();
-      await user.click(screen.getByRole("button", { name: "Renderer: DOM" }));
-      expect(screen.getByRole("menuitemradio", { name: "WASM · GPU (no WebGPU)" })).toHaveAttribute("aria-disabled", "true");
-      expect(screen.getByRole("menuitemradio", { name: "WASM · CPU" })).not.toHaveAttribute("aria-disabled", "true");
-      view.unmount();
       fakeWasm.available = false;
-      const second = await openShell();
-      await user.click(screen.getByRole("button", { name: "Renderer: DOM" }));
-      for (const name of [/WASM · GPU/, /WASM · CPU/]) {
-        const item = screen.getByRole("menuitemradio", { name });
-        expect(item).toHaveAttribute("aria-disabled", "true");
-        expect(item.textContent).toMatch(/no WASM renderer/i);
-      }
-      second.unmount();
+      const view = await openShell();
+      expect(await screen.findByRole("button", { name: "Renderer: Auto · DOM" })).toBeInTheDocument();
+      expect(fakeWasm.asked).toEqual([]);
+      view.unmount();
     });
 
-    it("a renderer that fails to start goes back to DOM, warns through the toast and announces dom again", async () => {
-      const user = userEvent.setup();
+    it("an explicit ?renderer=cpu that fails to start goes back to DOM, warns through the toast and announces dom again", async () => {
+      window.history.replaceState(null, "", "/?renderer=cpu");
       fakeWasm.failCreate = "Failed to fetch dynamically imported module: http://localhost/wasm.js";
       const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
       const view = await openShell();
-      await user.click(screen.getByRole("button", { name: "Renderer: DOM" }));
-      await user.click(screen.getByRole("menuitemradio", { name: "WASM · CPU" }));
       expect(await screen.findByText("The canvas went back to DOM, which draws the same page.")).toBeInTheDocument();
       expect(screen.queryByText(/dynamically imported module/)).toBeNull();
       expect(warn).toHaveBeenCalledWith("[paprika] WASM renderer (cpu) stopped:", "Failed to fetch dynamically imported module: http://localhost/wasm.js");
       warn.mockRestore();
-      expect(await screen.findByRole("button", { name: "Renderer: DOM" })).toBeInTheDocument();
       expect(view.socket.sentOf("hello").at(-1)).toMatchObject({ renderer: "dom" });
       view.unmount();
     });
 
-    it("reopens on the saved choice and announces it with a hello; legacy wasm falls back to DOM", async () => {
-      window.localStorage.setItem("paprika.renderer", "cpu");
-      const view = await openShell();
-      expect(await screen.findByRole("button", { name: "Renderer: WASM · CPU" })).toBeInTheDocument();
-      expect(view.socket.sentOf("hello").filter((m) => "renderer" in m)).toEqual([expect.objectContaining({ renderer: "wasm" })]);
-      view.unmount();
-      setGpu(true);
-      window.localStorage.setItem("paprika.renderer", "gpu");
-      const second = await openShell();
-      expect(await screen.findByRole("button", { name: "Renderer: WASM · GPU" })).toBeInTheDocument();
-      second.unmount();
-      window.localStorage.setItem("paprika.renderer", "wasm");
-      const legacy = await openShell();
-      expect(await screen.findByRole("button", { name: "Renderer: DOM" })).toBeInTheDocument();
-      legacy.unmount();
-    });
-
-    it("mounts WebGPU only outside Linux desktop native GPU and Vulkan only in the desktop shell", async () => {
-      const user = userEvent.setup();
-      // Web view: WebGPU option is shown, Vulkan option is absent.
-      const web = await openShell();
-      await user.click(screen.getByRole("button", { name: "Renderer: DOM" }));
-      expect(screen.getByRole("menuitemradio", { name: /WASM · GPU \(no WebGPU\)/ })).toBeInTheDocument();
-      expect(screen.queryByRole("menuitemradio", { name: /Vulkan/ })).toBeNull();
-      web.unmount();
-
-      // Linux desktop view with native Vulkan GPU bridge: Vulkan option is shown, WebGPU option is absent.
+    it("uses native Vulkan automatically in the Linux desktop shell and shows Auto · Vulkan", async () => {
       const g = globalThis as { __PAPRIKA_DESKTOP_NATIVE_GPU__?: boolean; __TAURI_INTERNALS__?: { invoke?: () => Promise<unknown> } };
       g.__PAPRIKA_DESKTOP_NATIVE_GPU__ = true;
       g.__TAURI_INTERNALS__ = { invoke: async () => undefined };
       try {
         const desktop = await openShell();
-        await user.click(screen.getByRole("button", { name: "Renderer: DOM" }));
-        expect(screen.getByRole("menuitemradio", { name: "WASM · GPU (Vulkan)" })).not.toHaveAttribute("aria-disabled", "true");
-        expect(screen.queryByRole("menuitemradio", { name: /^WASM · GPU($| \(no WebGPU\))/ })).toBeNull();
-        expect(screen.getByRole("menuitemradio", { name: "WASM · CPU" })).toBeInTheDocument();
-        expect(screen.getByRole("menuitemradio", { name: "DOM (SVG)" })).toBeInTheDocument();
+        expect(await screen.findByRole("button", { name: "Renderer: Auto · Vulkan" })).toBeInTheDocument();
+        expect(fakeWasm.asked).toEqual(["native-gpu"]);
         desktop.unmount();
       } finally {
         delete g.__PAPRIKA_DESKTOP_NATIVE_GPU__;

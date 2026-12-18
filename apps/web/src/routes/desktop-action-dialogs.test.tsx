@@ -16,6 +16,12 @@ vi.mock("@tanstack/react-router", () => ({
 
 type TauriGlobal = {
   __PAPRIKA_DESKTOP_CHROME__?: DesktopChromeConfig;
+  __PAPRIKA_DESKTOP_UPDATER__?: {
+    supported: boolean;
+    configured: boolean;
+    bundleType: string;
+    reason?: string | null;
+  };
   __TAURI_INTERNALS__?: {
     invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
   };
@@ -35,7 +41,7 @@ const baseVersion: ServerVersion = {
 };
 
 function mountDesktopShell(version: ServerVersion, onRequest?: (url: string, init?: RequestInit) => Promise<Response> | undefined) {
-  const invoke = vi.fn(async () => false);
+  const invoke = vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>(async () => false);
   (globalThis as TauriGlobal).__PAPRIKA_DESKTOP_CHROME__ = {
     platform: "linux",
     customTitlebar: true,
@@ -62,7 +68,7 @@ function mountDesktopShell(version: ServerVersion, onRequest?: (url: string, ini
       </DesktopFrame>
     </QueryClientProvider>,
   );
-  return { fetchMock, queryClient };
+  return { fetchMock, invoke, queryClient };
 }
 
 afterEach(() => {
@@ -71,6 +77,7 @@ afterEach(() => {
   writePersisted("update.skipped", null);
   vi.unstubAllGlobals();
   delete (globalThis as TauriGlobal).__PAPRIKA_DESKTOP_CHROME__;
+  delete (globalThis as TauriGlobal).__PAPRIKA_DESKTOP_UPDATER__;
   delete (globalThis as TauriGlobal).__TAURI_INTERNALS__;
 });
 
@@ -144,6 +151,54 @@ describe("DesktopActionDialogs", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /Connect Agent/i }));
 
     expect(await screen.findByRole("dialog", { name: /Connect your agent/i })).toBeTruthy();
+  });
+
+  it("creates pre-update backup and invokes desktop_updater_install when signed updater is supported", async () => {
+    const updateVersion: ServerVersion = {
+      ...baseVersion,
+      updateAvailable: true,
+      latest: { version: "0.10.0", url: "https://github.com/paprikaoss/paprika/releases/tag/v0.10.0" },
+    };
+    const { invoke } = mountDesktopShell(updateVersion, (url, init) => {
+      if (url === "/api/backup/pre-update" && init?.method === "POST") {
+        return json(
+          {
+            file: "paprika.db.pre-update-v0.9.0-to-v0.10.0.20261217T220000Z.bak",
+            kind: "pre-update",
+            fromVersion: "0.9.0",
+            toVersion: "0.10.0",
+            createdAt: "2026-12-17T22:00:00Z",
+            sizeBytes: 2048,
+          },
+          201,
+        );
+      }
+      return undefined;
+    });
+    (globalThis as TauriGlobal).__PAPRIKA_DESKTOP_UPDATER__ = {
+      supported: true,
+      configured: true,
+      bundleType: "appimage",
+      reason: null,
+    };
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "desktop_updater_install") return { status: "restarting", version: "0.10.0" };
+      return false;
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Check for Updates/i }));
+
+    expect(await screen.findByRole("dialog", { name: /0\.10\.0/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Install & restart" }));
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("desktop_updater_install", {
+        channel: "stable",
+        backupFile: "paprika.db.pre-update-v0.9.0-to-v0.10.0.20261217T220000Z.bak",
+      }),
+    );
+    expect(await screen.findByText(/Restarting Paprika to apply 0\.10\.0/)).toBeTruthy();
   });
 
   it("does not fetch version info until a desktop menu action is triggered", () => {

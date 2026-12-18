@@ -134,7 +134,71 @@ describe("UpdateDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("shows desktop signed-updater view with versioned backup action instead of Docker tabs", async () => {
+  it("shows desktop signed-updater view with live download progress and restarting states", async () => {
+    const user = userEvent.setup();
+    const onDesktopUpdate = vi.fn(() => Promise.resolve());
+    const desktopInfo: VersionInfo = {
+      ...available,
+      version: "1.4.0",
+      install: "desktop",
+      channel: "stable",
+      latest: { version: "1.5.0", url: "https://github.com/paprikaoss/paprika/releases/tag/v1.5.0" },
+    };
+
+    const { rerender } = render(
+      <UpdateDialog
+        open
+        onOpenChange={vi.fn()}
+        info={desktopInfo}
+        onSkip={vi.fn()}
+        desktopUpdater={{ mode: "signed", phase: "idle", percent: 0 }}
+        onDesktopUpdate={onDesktopUpdate}
+      />,
+    );
+
+    expect(screen.queryByRole("tab", { name: "Compose" })).not.toBeInTheDocument();
+    expect(screen.getByText("Signed")).toBeInTheDocument();
+    expect(screen.getByText(/Package verified with the updater public key/)).toBeInTheDocument();
+    expect(screen.getByText(/Settings › Backups/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Install & restart" }));
+    expect(onDesktopUpdate).toHaveBeenCalledWith("1.5.0");
+
+    rerender(
+      <UpdateDialog
+        open
+        onOpenChange={vi.fn()}
+        info={desktopInfo}
+        onSkip={vi.fn()}
+        desktopUpdater={{
+          mode: "signed",
+          phase: "downloading",
+          percent: 62,
+          downloaded: Math.round(26.1 * 1024 * 1024),
+          total: Math.round(42.0 * 1024 * 1024),
+        }}
+        onDesktopUpdate={onDesktopUpdate}
+      />,
+    );
+    expect(screen.getByText("Downloading signed update…")).toBeInTheDocument();
+    expect(screen.getByText("62% · 26.1 / 42.0 MB")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Install & restart" })).toBeDisabled();
+
+    rerender(
+      <UpdateDialog
+        open
+        onOpenChange={vi.fn()}
+        info={desktopInfo}
+        onSkip={vi.fn()}
+        desktopUpdater={{ mode: "signed", phase: "restarting", percent: 100 }}
+        onDesktopUpdate={onDesktopUpdate}
+      />,
+    );
+    expect(screen.getByText("Restarting Paprika to apply 1.5.0…")).toBeInTheDocument();
+    expect(screen.getByText("100%")).toBeInTheDocument();
+  });
+
+  it("shows honest manual mode when the desktop updater is not configured", async () => {
     const user = userEvent.setup();
     const onPrepareDesktopUpdate = vi.fn(() => Promise.resolve());
     render(
@@ -143,23 +207,46 @@ describe("UpdateDialog", () => {
         onOpenChange={vi.fn()}
         info={{
           ...available,
-          version: "1.4.0",
+          version: "1.6.1",
           install: "desktop",
           channel: "stable",
-          latest: { version: "1.5.0", url: "https://github.com/paprikaoss/paprika/releases/tag/v1.5.0" },
+          latest: { version: "1.7.0", url: "https://github.com/paprikaoss/paprika/releases/tag/v1.7.0" },
         }}
         onSkip={vi.fn()}
         onPrepareDesktopUpdate={onPrepareDesktopUpdate}
       />,
     );
 
-    expect(screen.queryByRole("tab", { name: "Compose" })).not.toBeInTheDocument();
-    expect(screen.getByText("Signed")).toBeInTheDocument();
-    expect(screen.getByText(/Settings › Backups/)).toBeInTheDocument();
+    expect(screen.queryByText("Signed")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Package verified with the updater public key/)).not.toBeInTheDocument();
+    expect(screen.getByText("Manual")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Install & restart" }));
-    expect(onPrepareDesktopUpdate).toHaveBeenCalledWith("1.5.0");
+    await user.click(screen.getByRole("button", { name: "Create pre-update backup" }));
+    expect(onPrepareDesktopUpdate).toHaveBeenCalledWith("1.7.0");
     expect(await screen.findByText("100%")).toBeInTheDocument();
+    expect(screen.getByText(/Download and install 1\.7\.0 manually/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open download page/ })).toBeInTheDocument();
+  });
+
+  it("shows staged-rollout notice with manual download fallback when deferred", () => {
+    render(
+      <UpdateDialog
+        open
+        onOpenChange={vi.fn()}
+        info={{
+          ...available,
+          version: "1.6.1",
+          install: "desktop",
+          channel: "stable",
+          latest: { version: "1.7.0", url: "https://github.com/paprikaoss/paprika/releases/tag/v1.7.0" },
+        }}
+        onSkip={vi.fn()}
+        desktopUpdater={{ mode: "signed", phase: "rollout-deferred", percent: 100 }}
+        onDesktopUpdate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("1.7.0 is rolling out gradually")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open download page/ })).toBeInTheDocument();
   });
 
@@ -185,7 +272,7 @@ describe("UpdateDialog", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Install & restart" }));
+    await user.click(screen.getByRole("button", { name: "Create pre-update backup" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Could not prepare the pre-update backup");

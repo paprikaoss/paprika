@@ -50,5 +50,17 @@
         "depends": []
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://paprikaspice.org/desktop/stable/latest.json",
+        "https://github.com/paprikaoss/paprika/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

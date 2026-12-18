@@ -6,6 +6,7 @@ mod updater;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -421,6 +422,50 @@ struct LaunchState {
     web_dir: PathBuf,
     allowed_origin: Arc<Mutex<Option<String>>>,
     launched_at: Instant,
+    updater_pubkey: String,
+    updater_caps: updater::DesktopUpdaterCapabilities,
+    updater_busy: Arc<AtomicBool>,
+}
+
+struct UpdaterBusyGuard {
+    flag: Arc<AtomicBool>,
+    armed: bool,
+}
+
+impl UpdaterBusyGuard {
+    fn acquire(flag: &Arc<AtomicBool>) -> Result<Self, String> {
+        if flag
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return Err("an update is already in progress".to_string());
+        }
+        Ok(Self {
+            flag: flag.clone(),
+            armed: true,
+        })
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for UpdaterBusyGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            self.flag.store(false, Ordering::SeqCst);
+        }
+    }
+}
+
+fn shutdown_runtime(handle: &tauri::AppHandle) {
+    let stop_started = Instant::now();
+    handle.state::<native_gpu::DesktopGpuState>().shutdown();
+    if let Some((child, stdin)) = handle.state::<Server>().0.lock().unwrap().take() {
+        stop_server(child, &stdin);
+        log_timing("shutdown_ms", stop_started.elapsed().as_millis());
+    }
 }
 
 fn timings_enabled() -> bool {
@@ -483,6 +528,14 @@ fn desktop_native_gpu_init_script() -> &'static str {
     } else {
         ""
     }
+}
+
+fn desktop_updater_init_script(caps: &updater::DesktopUpdaterCapabilities) -> String {
+    let json = serde_json::to_string(caps).unwrap_or_else(|_| {
+        r#"{"supported":false,"configured":false,"bundleType":"unknown","reason":"unsigned-build"}"#
+            .to_string()
+    });
+    format!("window.__PAPRIKA_DESKTOP_UPDATER__=Object.freeze({json});")
 }
 
 fn show_error(app: &tauri::AppHandle, message: &str) {
@@ -643,6 +696,76 @@ fn desktop_gpu_reset(
     Ok(())
 }
 
+#[tauri::command]
+fn desktop_updater_capabilities(
+    window: tauri::WebviewWindow,
+    launch: tauri::State<'_, LaunchState>,
+) -> Result<updater::DesktopUpdaterCapabilities, String> {
+    native_gpu::check_origin(&window, &launch.allowed_origin)?;
+    Ok(launch.updater_caps.clone())
+}
+
+#[tauri::command]
+async fn desktop_updater_check(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    launch: tauri::State<'_, LaunchState>,
+    channel: Option<String>,
+) -> Result<updater::DesktopUpdateCheckResult, String> {
+    native_gpu::check_origin(&window, &launch.allowed_origin)?;
+    let ch = channel.as_deref().unwrap_or("stable");
+    updater::check_channel_update(
+        &app,
+        &launch.data_dir,
+        ch,
+        &launch.updater_pubkey,
+        &launch.updater_caps,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn desktop_updater_install(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    launch: tauri::State<'_, LaunchState>,
+    channel: Option<String>,
+    backup_file: Option<String>,
+) -> Result<updater::DesktopInstallResult, String> {
+    native_gpu::check_origin(&window, &launch.allowed_origin)?;
+    let mut busy = UpdaterBusyGuard::acquire(&launch.updater_busy)?;
+    let ch = channel.as_deref().unwrap_or("stable");
+    let before_exit_handle = app.clone();
+    let result = updater::download_and_install_update(
+        &app,
+        &window,
+        updater::InstallUpdateRequest {
+            data_dir: &launch.data_dir,
+            channel: ch,
+            pubkey: &launch.updater_pubkey,
+            caps: &launch.updater_caps,
+            backup_file,
+            now_iso: unix_timestamp_iso(),
+        },
+        move || {
+            shutdown_runtime(&before_exit_handle);
+        },
+    )
+    .await?;
+
+    if result.status == "restarting" {
+        busy.disarm();
+        let restart_handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            shutdown_runtime(&restart_handle);
+            restart_handle.restart();
+        });
+    }
+
+    Ok(result)
+}
+
 #[cfg(target_os = "macos")]
 fn build_menu<R: tauri::Runtime>(app: &tauri::App<R>) -> tauri::Result<tauri::menu::Menu<R>> {
     let about = MenuItemBuilder::with_id("menu-about", "About Paprika").build(app)?;
@@ -702,6 +825,7 @@ fn serde_json_string(s: &str) -> String {
 fn main() {
     let launched_at = Instant::now();
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Server(Mutex::new(None)))
         .manage(native_gpu::DesktopGpuState::new())
         .invoke_handler(tauri::generate_handler![
@@ -715,7 +839,10 @@ fn main() {
             desktop_gpu_remove_image,
             desktop_gpu_add_font,
             desktop_gpu_timings,
-            desktop_gpu_reset
+            desktop_gpu_reset,
+            desktop_updater_capabilities,
+            desktop_updater_check,
+            desktop_updater_install
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
@@ -748,9 +875,24 @@ fn main() {
                 .first()
                 .cloned()
                 .ok_or("missing main window config")?;
+            let config_pubkey = app
+                .config()
+                .plugins
+                .0
+                .get("updater")
+                .and_then(|v| v.get("pubkey"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let updater_pubkey = updater::effective_pubkey(config_pubkey);
+            let updater_caps = updater::capabilities_for(
+                &updater_pubkey,
+                updater::detect_bundle_type(),
+                updater::endpoint_override().is_some(),
+            );
             let builder = WebviewWindowBuilder::from_config(app, &win_cfg)?
                 .initialization_script(desktop_chrome_init_script())
                 .initialization_script(desktop_native_gpu_init_script())
+                .initialization_script(desktop_updater_init_script(&updater_caps))
                 .on_navigation(move |url| {
                     let allowed = nav_origin.lock().unwrap().clone();
                     if is_allowed_navigation(url, &allowed) {
@@ -785,6 +927,9 @@ fn main() {
                 web_dir,
                 allowed_origin,
                 launched_at,
+                updater_pubkey,
+                updater_caps,
+                updater_busy: Arc::new(AtomicBool::new(false)),
             });
             launch_server_async(app.handle().clone());
             Ok(())
@@ -794,12 +939,7 @@ fn main() {
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
-            let stop_started = Instant::now();
-            handle.state::<native_gpu::DesktopGpuState>().shutdown();
-            if let Some((child, stdin)) = handle.state::<Server>().0.lock().unwrap().take() {
-                stop_server(child, &stdin);
-                log_timing("shutdown_ms", stop_started.elapsed().as_millis());
-            }
+            shutdown_runtime(handle);
         }
     });
 }
@@ -879,6 +1019,15 @@ mod tests {
             assert!(script.contains(r#"controls:"custom""#));
             assert!(script.contains("resizeEdges:true"));
         }
+    }
+
+    #[test]
+    fn desktop_updater_script_exposes_frozen_capabilities() {
+        let caps = updater::capabilities_for("dW50cnVzdGVk", "deb", false);
+        let script = desktop_updater_init_script(&caps);
+        assert!(script.contains("__PAPRIKA_DESKTOP_UPDATER__=Object.freeze("));
+        assert!(script.contains(r#""supported":true"#));
+        assert!(script.contains(r#""bundleType":"deb""#));
     }
 
     #[test]

@@ -963,9 +963,7 @@ impl TeamFile {
             return Ok(None);
         }
         let (k, at) = (key.to_string(), self.stamp());
-        let sig = hex::encode(
-            me.sign(&rename_bytes(&self.id, &k, &name, at)).to_bytes(),
-        );
+        let sig = hex::encode(me.sign(&rename_bytes(&self.id, &k, &name, at)).to_bytes());
         let x = NameChange {
             key: k,
             name,

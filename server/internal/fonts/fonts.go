@@ -35,7 +35,7 @@ var defaultHosts = []string{"fonts.gstatic.com"}
 
 var (
 	ErrUnknownFamily = errors.New("not on Google Fonts")
-	ErrDisabled      = errors.New("web fonts are off (PAPRIKA_WEB_FONTS)")
+	ErrDisabled      = errors.New("web fonts are off")
 )
 
 type Font struct {
@@ -53,6 +53,7 @@ type Source struct {
 	FileHosts []string
 	Client    *http.Client
 	Offline   bool
+	IsOffline func() bool
 	MaxFile   int64
 	Timeout   time.Duration
 
@@ -83,9 +84,6 @@ func FromEnv(dataDir string) *Source {
 	}
 	if v := strings.TrimSpace(os.Getenv("PAPRIKA_FONT_DIRS")); v != "" {
 		s.Dirs = filepath.SplitList(v)
-	}
-	if v := strings.ToLower(strings.TrimSpace(os.Getenv("PAPRIKA_WEB_FONTS"))); v == "off" || v == "0" || v == "false" {
-		s.Offline = true
 	}
 	return s
 }
@@ -139,7 +137,7 @@ func (s *Source) Face(ctx context.Context, family string, weight int, italic boo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err != nil {
-		if ctx.Err() == nil {
+		if ctx.Err() == nil && !errors.Is(err, ErrDisabled) {
 			if s.failed == nil {
 				s.failed = map[string]failure{}
 			}
@@ -240,7 +238,7 @@ func (s *Source) cssURL(family string, weight int, italic bool, exact bool) stri
 }
 
 func (s *Source) remote(ctx context.Context, family string, weight int, italic bool) (*Font, error) {
-	if s.Offline {
+	if s.Offline || (s.IsOffline != nil && s.IsOffline()) {
 		return nil, ErrDisabled
 	}
 	if s.Timeout > 0 {

@@ -3,8 +3,6 @@ export type CommunityFeature = "explore" | "federation";
 /** What the app knows about one opt-in feature (ADR 0020 section 7). */
 export type FeatureInfo = {
   on: boolean;
-  /** Locked off by PAPRIKA_EXPLORE=off or PAPRIKA_FEDERATION=off. */
-  locked: boolean;
   /** The consent text in force; the consent screen sends it back. */
   version: number;
   /** Who turned it on and when; `current: false` when the text changed since. */

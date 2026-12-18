@@ -141,11 +141,12 @@ func TestExploreAnnounceHearAndFetch(t *testing.T) {
 	if err := sub.svc.Fetch(ctx, e.Ticket, out, 0); err == nil {
 		t.Fatal("nothing is fetched with Explore off")
 	}
-	locked := true
-	pub.svc.Locked = func() bool { return locked }
+	if err := server.RevokeExploreConsent(pub.store.DB()); err != nil {
+		t.Fatal(err)
+	}
 	pub.svc.Tick(ctx)
 	if pub.svc.Running() {
-		t.Fatal("PAPRIKA_EXPLORE=off leaves the topic")
+		t.Fatal("revoking Explore consent leaves the topic")
 	}
 }
 

@@ -41,11 +41,6 @@ func TestExploreCommands(t *testing.T) {
 	if _, msg, err := exp(exploreOptions{Action: "consent"}, "sim\n"); err == nil || !strings.Contains(msg, "tópico") {
 		t.Fatalf("without the phrase nothing is turned on: %v %s", err, msg)
 	}
-	t.Setenv("PAPRIKA_EXPLORE", "off")
-	if _, _, err := exp(exploreOptions{Action: "consent"}, "Entendo os riscos\n"); err == nil || !strings.Contains(err.Error(), "travado") {
-		t.Fatalf("the env var locks it off: %v", err)
-	}
-	t.Setenv("PAPRIKA_EXPLORE", "")
 	if _, _, err := exp(exploreOptions{Action: "consent"}, "Entendo os riscos\n"); err != nil {
 		t.Fatal(err)
 	}

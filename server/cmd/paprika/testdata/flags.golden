@@ -173,7 +173,6 @@
 --desktop-stdin	-	bool	"false"
 --doc	-	string	""
 --exit-on-stdin-close	-	bool	"false"
---federation-listen	-	string	""
 --help	-h	bool	"false"
 --host	-	string	"127.0.0.1"
 --insecure-no-auth	-	bool	"false"

@@ -2,22 +2,30 @@ import { describe, expect, it } from "vitest";
 import type { CommunityState } from "@/data/queries/community";
 import { shortKey, toExploreAnnounced, toCommunityStatus, toCommunitySummary, toExploreCards, toExploreInfo, toFederationInfo, toPublishableLibraries } from "./community";
 
-const feature = { on: false, locked: false, version: 2, consent: null, canChange: true };
+const feature = { on: false, version: 2, consent: null, canChange: true };
 const state: CommunityState = {
   explore: { ...feature, version: 1, running: false, neighbors: 0 },
   federation: { ...feature, on: true, listening: "127.0.0.1:4778", publicUrl: "https://p.example", published: [], following: [], blocks: [], queued: 3 },
 };
 
 describe("community adapters", () => {
-  it("says soon without a state, and locked, on or off with one", () => {
+  it("says soon without a state, and on or off with one", () => {
     expect(toCommunityStatus(undefined)).toEqual({ explore: "soon", federation: "soon" });
     expect(toCommunityStatus(state)).toEqual({ explore: "off", federation: "on" });
-    expect(toCommunityStatus({ ...state, federation: { ...state.federation, locked: true } }).federation).toBe("locked");
   });
 
   it("maps the federation state for the page and the settings card", () => {
     expect(toFederationInfo(state)).toMatchObject({ on: true, listening: "127.0.0.1:4778", queued: 3, following: [] });
-    expect(toCommunitySummary(state).federation).toEqual({ on: true, locked: false, canChange: true, consent: null, listening: "127.0.0.1:4778" });
+    expect(toCommunitySummary(state).federation).toEqual({
+      on: true,
+      canChange: true,
+      consent: null,
+      listening: "127.0.0.1:4778",
+      publicUrl: "https://p.example",
+      listenAddr: "",
+      defaultListenAddr: "",
+      listenError: "",
+    });
   });
 
   it("offers only local libraries that are not archived", () => {

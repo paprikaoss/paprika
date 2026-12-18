@@ -57,8 +57,7 @@ type UpdateChecker struct {
 	Now      func() time.Time
 	Log      func(string)
 
-	db  *sql.DB
-	env string
+	db *sql.DB
 
 	mu        sync.Mutex
 	latest    *Release
@@ -97,19 +96,8 @@ func NewUpdateChecker(db *sql.DB, current string) *UpdateChecker {
 			return rErr == nil, hasSyncSidecar()
 		},
 		db:   db,
-		env:  parseSwitch(os.Getenv("PAPRIKA_UPDATE_CHECK")),
 		wake: make(chan struct{}, 1),
 	}
-}
-
-func parseSwitch(v string) string {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "on", "1", "true", "yes":
-		return "on"
-	case "off", "0", "false", "no":
-		return "off"
-	}
-	return ""
 }
 
 func detectInstall(current string) string {
@@ -154,18 +142,12 @@ func (u *UpdateChecker) Locked() string {
 	if !u.Comparable() {
 		return "dev"
 	}
-	if u.env != "" {
-		return "env"
-	}
 	return ""
 }
 
 func (u *UpdateChecker) Enabled() bool {
 	if !u.Comparable() {
 		return false
-	}
-	if u.env != "" {
-		return u.env == "on"
 	}
 	if u.db == nil {
 		return false
@@ -178,7 +160,6 @@ func (u *UpdateChecker) Enabled() bool {
 }
 
 var (
-	ErrUpdateLocked   = errors.New("update check is set by PAPRIKA_UPDATE_CHECK")
 	ErrUpdateDev      = errors.New("a dev build has no version to compare")
 	ErrUpdateDisabled = errors.New("update check is off")
 	ErrInvalidChannel = errors.New("update channel must be \"stable\" or \"beta\"")
@@ -249,11 +230,8 @@ func (u *UpdateChecker) DismissRollback() error {
 }
 
 func (u *UpdateChecker) SetEnabled(on bool) error {
-	switch u.Locked() {
-	case "dev":
+	if u.Locked() == "dev" {
 		return ErrUpdateDev
-	case "env":
-		return ErrUpdateLocked
 	}
 	value := "off"
 	if on {

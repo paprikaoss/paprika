@@ -24,8 +24,8 @@ import (
 // federation exposes raises the version and changes this text.
 const federationRisks = `Federação (F2P): o que você liga
 
-- Este Paprika passa a ter um endereço público (PAPRIKA_FEDERATION_URL) onde qualquer pessoa ou servidor
-  da internet lê as bibliotecas que você publicar fora: nome, descrição, notas de versão e os pacotes
+- Quando você define um endereço público em Configurações > Comunidade, qualquer pessoa ou servidor da
+  internet lê as bibliotecas que você publicar fora: nome, descrição, notas de versão e os pacotes
   .paprika-lib com os componentes. Publicar fora é um ato por biblioteca (paprika federation publish).
 - O listener de federação é separado do app: o canvas, /api, /ws e /mcp continuam só neste computador.
   Ele recebe tráfego da internet; ponha um proxy reverso com TLS (ou um túnel) na frente.
@@ -37,7 +37,7 @@ const federationRisks = `Federação (F2P): o que você liga
   seu endereço (público ou IP). Só https e só endereços públicos são buscados.
 - Conteúdo de fora é não confiável: pode trazer instruções para agentes e licenças diferentes. Bibliotecas
   que chegam de fora ficam só leitura e só aceitam versões assinadas pela mesma chave.
-- Para desligar: paprika federation off (o listener para de responder na hora) ou PAPRIKA_FEDERATION=off.
+- Para desligar: Configurações > Comunidade ou paprika federation off (o listener para de responder na hora).
 `
 
 const consentPhrase = "entendo os riscos"
@@ -94,7 +94,7 @@ func newFederationCmd(h handlers) *cobra.Command {
 	cmd.AddCommand(
 		sub("consent", "Mostra os riscos e liga a federação depois do seu aceite",
 			"Mostra o que a federação expõe e pede que você digite \""+consentPhrase+"\". O aceite fica registrado\n"+
-				"no banco (quem, quando e a versão do texto); só então serve --federation-listen sobe o listener.", 0,
+				"no banco (quem, quando e a versão do texto); configure o endereço público em Configurações > Comunidade.", 0,
 			func(c *cobra.Command, o *federationOptions) {
 				c.Flags().BoolVar(&o.Yes, "i-understand-the-risks", false, "Aceita sem perguntar (para scripts); o texto dos riscos ainda é mostrado")
 			}),
@@ -111,8 +111,8 @@ func newFederationCmd(h handlers) *cobra.Command {
 		sub("withdraw ID_DA_BIBLIOTECA", "Retira uma biblioteca da federação (responde 410)", "", 1, nil),
 		sub("follow @HANDLE@SERVIDOR", "Segue uma biblioteca publicada em outro servidor",
 			"Acha o ator pelo WebFinger, traz a versão mais nova pelo outbox (só leitura, checada pela assinatura)\n"+
-				"e passa a receber as próximas: por Follow, quando serve --federation-listen está ligado com endereço\n"+
-				"público, ou lendo o outbox a cada 30 minutos enquanto serve roda, sem endereço público.", 1, nil),
+				"e passa a receber as próximas: por Follow quando o endereço público está configurado em Configurações > Comunidade,\n"+
+				"ou lendo o outbox a cada 30 minutos enquanto serve roda, sem endereço público.", 1, nil),
 		sub("unfollow @HANDLE@SERVIDOR", "Deixa de seguir (a biblioteca fica, só leitura)", "", 1, nil),
 		sub("poll", "Lê agora o outbox de todas as bibliotecas seguidas", "", 0, nil),
 		sub("block domain|actor VALOR", "Bloqueia um domínio (e subdomínios) ou um ator",
@@ -122,8 +122,6 @@ func newFederationCmd(h handlers) *cobra.Command {
 	)
 	return cmd
 }
-
-func federationLocked() bool { return strings.EqualFold(os.Getenv("PAPRIKA_FEDERATION"), "off") }
 
 func runFederation(o federationOptions, stdin io.Reader, stdout, stderr io.Writer) error {
 	dbPath, _ := filepath.Abs(o.DB)
@@ -151,7 +149,7 @@ func runFederation(o federationOptions, stdin io.Reader, stdout, stderr io.Write
 		if err != nil {
 			return federationError(o.Library, err)
 		}
-		fmt.Fprintf(stderr, "%q publicada fora como @%s (vale com o listener ligado: serve --federation-listen)\n", f.Name, f.Handle)
+		fmt.Fprintf(stderr, "%q publicada fora como @%s (fica acessível quando o endereço público estiver configurado em Configurações > Comunidade)\n", f.Name, f.Handle)
 		fmt.Fprintln(stdout, f.Handle)
 		return nil
 	case "withdraw":
@@ -181,9 +179,6 @@ func runFederation(o federationOptions, stdin io.Reader, stdout, stderr io.Write
 
 // federationFollow follows, unfollows or reads the outboxes now, from the command line. It needs a current consent.
 func federationFollow(conn *sql.DB, o federationOptions, stdout, stderr io.Writer) error {
-	if federationLocked() {
-		return errors.New("a federação está travada desligada nesta instância (PAPRIKA_FEDERATION=off)")
-	}
 	if c, err := server.ReadFederationConsent(conn); err != nil {
 		return err
 	} else if !c.Current() {
@@ -198,17 +193,12 @@ func federationFollow(conn *sql.DB, o federationOptions, stdout, stderr io.Write
 	}
 	src := &server.FederationSource{DB: func() *sql.DB { return conn }}
 	var h *ap.Handler
-	if raw := os.Getenv("PAPRIKA_FEDERATION_URL"); raw != "" {
-		base, err := ap.ParseBase(raw)
-		if err != nil {
-			return fmt.Errorf("PAPRIKA_FEDERATION_URL: %w", err)
+	if cfg, err := server.ReadFederationConfig(conn); err == nil && cfg.PublicURL != "" {
+		if base, err := ap.ParseBase(cfg.PublicURL); err == nil {
+			h = &ap.Handler{Base: base, Source: src}
 		}
-		h = &ap.Handler{Base: base, Source: src}
 	}
-	fed, err := newFederation(src, h)
-	if err != nil {
-		return err
-	}
+	fed := newFederation(src, h)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	if o.Action == "poll" {
@@ -236,7 +226,7 @@ func federationFollow(conn *sql.DB, o federationOptions, stdout, stderr io.Write
 	}
 	how := "lendo o outbox a cada 30 minutos enquanto serve roda"
 	if h != nil {
-		how = "por Follow, quando serve --federation-listen estiver ligado"
+		how = "por Follow, enquanto serve roda com endereço público configurado"
 	}
 	fmt.Fprintf(stderr, "seguindo %s (%d versão(ões) trazida(s)); as próximas chegam %s\n", l.Acct, n, how)
 	fmt.Fprintln(stdout, l.LibraryID)
@@ -264,9 +254,6 @@ func federationError(id string, err error) error {
 }
 
 func federationConsent(conn *sql.DB, o federationOptions, stdin io.Reader, stdout, stderr io.Writer) error {
-	if federationLocked() {
-		return errors.New("a federação está travada desligada nesta instância (PAPRIKA_FEDERATION=off)")
-	}
 	fmt.Fprint(stderr, federationRisks)
 	if !o.Yes {
 		fmt.Fprintf(stderr, "\nPara ligar, digite %q: ", consentPhrase)
@@ -286,13 +273,17 @@ func federationConsent(conn *sql.DB, o federationOptions, stdin io.Reader, stdou
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(stderr, "federação ligada por %s em %s (texto v%d); agora: paprika serve --federation-listen 127.0.0.1:4778 com PAPRIKA_FEDERATION_URL\n",
+	fmt.Fprintf(stderr, "federação ligada por %s em %s (texto v%d); configure o endereço público em Configurações > Comunidade quando quiser publicar fora\n",
 		c.By, time.UnixMilli(c.At).UTC().Format(time.RFC3339), c.Version)
 	return nil
 }
 
 func federationStatus(conn *sql.DB, stdout io.Writer) error {
 	c, err := server.ReadFederationConsent(conn)
+	if err != nil {
+		return err
+	}
+	cfg, err := server.ReadFederationConfig(conn)
 	if err != nil {
 		return err
 	}
@@ -316,52 +307,125 @@ func federationStatus(conn *sql.DB, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	out := jsonv.NewObject("on", c.Current() && !federationLocked(), "locked", federationLocked(), "consent", consent,
+	out := jsonv.NewObject("on", c.Current(), "consent", consent, "publicUrl", cfg.PublicURL, "listenAddr", cfg.ListenAddr,
 		"libraries", jsonv.FromGo(libs), "following", jsonv.FromGo(following), "blocks", jsonv.FromGo(blocks), "queuedDeliveries", float64(queued))
 	_, err = fmt.Fprintln(stdout, jsonv.Stringify(out, "  "))
 	return err
 }
 
-// startFederation starts the federation listener on addr (PAP-A-169). It refuses to start when federation is locked
-// off, without a public URL or on an exposed bind. Without a current consent it starts but answers nothing: each request
-// checks the consent, so turning federation on in the app (PAP-A-173) or off takes effect at once, without a restart.
-func (r *serverRun) startFederation(addr string, encrypted bool) error {
-	if federationLocked() {
-		return errors.New("--federation-listen: a federação está travada desligada nesta instância (PAPRIKA_FEDERATION=off)")
+func (r *serverRun) stopFederationListener() {
+	r.fedMu.Lock()
+	l := r.federation
+	r.federation = nil
+	r.federationURL = ""
+	r.federationListenCfg = ""
+	r.federationErr = ""
+	r.fedMu.Unlock()
+	r.keyMu.Lock()
+	fed := r.fed
+	r.keyMu.Unlock()
+	if fed != nil {
+		fed.SetAP(nil)
 	}
-	base, err := ap.ParseBase(os.Getenv("PAPRIKA_FEDERATION_URL"))
+	if l != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+		_ = l.Shutdown(ctx)
+		cancel()
+	}
+}
+
+// reconfigureFederation aligns the ActivityPub HTTP listener with the consent and UI configuration in SQLite.
+// Changes in Settings > Community take effect immediately without restarting the server.
+func (r *serverRun) reconfigureFederation() error {
+	r.fedMu.Lock()
+	defer r.fedMu.Unlock()
+
+	s := r.unlockedStore()
+	if s == nil {
+		return nil
+	}
+	db := s.DB()
+	c, err := server.ReadFederationConsent(db)
 	if err != nil {
-		return fmt.Errorf("--federation-listen precisa de PAPRIKA_FEDERATION_URL, o endereço público (https://…): %w", err)
+		return err
+	}
+	cfg, err := server.ReadFederationConfig(db)
+	if err != nil {
+		return err
+	}
+	r.keyMu.Lock()
+	fed := r.fed
+	r.keyMu.Unlock()
+
+	wantListener := c.Current() && cfg.PublicURL != ""
+	if !wantListener {
+		if r.federation != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+			_ = r.federation.Shutdown(ctx)
+			cancel()
+			r.federation = nil
+			logf("federação: listener desligado")
+		}
+		r.federationURL = ""
+		r.federationListenCfg = ""
+		r.federationErr = ""
+		if fed != nil {
+			fed.SetAP(nil)
+		}
+		return nil
+	}
+
+	addr := cfg.ListenAddr
+	if addr == "" {
+		addr = server.DefaultFederationListen()
+	}
+	if r.federation != nil && r.federationURL == cfg.PublicURL && r.federationListenCfg == addr {
+		r.federationErr = ""
+		return nil
+	}
+
+	base, err := ap.ParseBase(cfg.PublicURL)
+	if err != nil {
+		r.federationErr = err.Error()
+		return err
 	}
 	host := addr
 	if h, _, err := net.SplitHostPort(addr); err == nil {
 		host = h
 	}
-	if !isLoopback(host) && os.Getenv("PAPRIKA_BIND_INTERNAL") != "1" {
-		return fmt.Errorf("--federation-listen %s: o listener escuta só no loopback; ponha um proxy reverso com TLS na frente (veja docs/en-US/federation.md)", addr)
+	if !isLoopback(host) && !server.AllowNonLoopbackFederationListen() {
+		err = fmt.Errorf("endereço de escuta %s: o listener escuta só no loopback; ponha um proxy reverso com TLS na frente", addr)
+		r.federationErr = err.Error()
+		return err
 	}
-	if !encrypted {
-		c, err := server.ReadFederationConsent(r.store.DB())
-		if err != nil {
-			return err
-		}
-		if !c.Current() {
-			logf("federação: o listener sobe, mas não responde até alguém ligar a federação (app: Configurações > Comunidade; CLI: paprika federation consent)")
-		}
+
+	if r.federation != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+		_ = r.federation.Shutdown(ctx)
+		cancel()
+		r.federation = nil
 	}
+
 	src := r.federationSource()
 	h := &ap.Handler{Base: base, Source: src, Log: logf}
-	fed, err := newFederation(src, h)
-	if err != nil {
-		return err
+	if fed == nil {
+		fed = newFederation(src, h)
+		r.startFederationWorker(fed)
+	} else {
+		fed.SetAP(h)
 	}
 	h.Inbox = fed
 	l, err := ap.Listen(addr, h)
 	if err != nil {
-		return fmt.Errorf("--federation-listen: %w", err)
+		fed.SetAP(nil)
+		r.federationErr = err.Error()
+		logf("federação: não foi possível escutar em " + addr + ": " + err.Error())
+		return err
 	}
 	r.federation = l
-	r.startFederationWorker(fed)
+	r.federationURL = base.String()
+	r.federationListenCfg = addr
+	r.federationErr = ""
 	logf(fmt.Sprintf("federação: listener em %s · público em %s (só rotas ActivityPub; o app e o MCP seguem locais)", l.Addr, base))
 	return nil
 }
@@ -380,13 +444,12 @@ func (r *serverRun) unlockedStore() *server.Store {
 	return s
 }
 
-// federationSource reads the open store; it answers as locked while the database is locked, federation is locked off
-// or the consent is not current, so paprika federation off stops everything at once.
+// federationSource reads the open store; it answers as locked while the database is locked or consent is off.
 func (r *serverRun) federationSource() *server.FederationSource {
 	return &server.FederationSource{
 		DB: func() *sql.DB {
 			s := r.unlockedStore()
-			if s == nil || federationLocked() {
+			if s == nil {
 				return nil
 			}
 			db := s.DB()
@@ -400,17 +463,13 @@ func (r *serverRun) federationSource() *server.FederationSource {
 }
 
 // newFederation builds the side that talks to other servers. h is nil without a public address.
-func newFederation(src *server.FederationSource, h *ap.Handler) (*server.Federation, error) {
-	allow, err := ap.ParseAllow(os.Getenv("PAPRIKA_FEDERATION_ALLOW_PRIVATE"))
-	if err != nil {
-		return nil, fmt.Errorf("PAPRIKA_FEDERATION_ALLOW_PRIVATE: %w", err)
-	}
+func newFederation(src *server.FederationSource, h *ap.Handler) *server.Federation {
 	return &server.Federation{
 		Source: src,
 		AP:     h,
-		Client: &ap.Client{HTTP: ap.NewHTTPClient(allow, nil), UserAgent: "Paprika/" + server.Version + " (+https://paprikaspice.org)"},
+		Client: &ap.Client{HTTP: ap.NewHTTPClient(nil, nil), UserAgent: "Paprika/" + server.Version + " (+https://paprikaspice.org)"},
 		Log:    logf,
-	}, nil
+	}
 }
 
 // startFederationWorker runs the delivery queue and the outbox reads until shutdown.
@@ -438,70 +497,64 @@ func (r *serverRun) startFederationWorker(fed *server.Federation) {
 	}()
 }
 
-// startFollowWorker reads the outboxes of the libraries followed from here when the listener is off: without a public
-// address there is no inbox, so new versions come by reading. It does nothing until a consent is current.
+// startFollowWorker reads the outboxes of the libraries followed from here when the listener is off.
 func (r *serverRun) startFollowWorker() error {
-	if federationLocked() {
-		return nil
-	}
-	fed, err := newFederation(r.federationSource(), nil)
-	if err != nil {
-		return err
-	}
-	r.startFederationWorker(fed)
+	r.startFederationWorker(newFederation(r.federationSource(), nil))
 	return nil
 }
 
-// outside gives the MCP tools for libraries from outside what they need from this run. A feature locked off by its
-// environment variable gets no hook, so its tools answer that it is off; consent is checked by the store on each call.
+// outside gives the MCP tools and Settings API what they need from this run.
 func (r *serverRun) outside() server.Outside {
-	o := server.Outside{ExploreLocked: exploreLocked(), FederationLocked: federationLocked()}
+	o := server.Outside{
+		ReconfigureFederation: r.reconfigureFederation,
+		ReconfigureExplore:    r.reconfigureExplore,
+	}
 	o.Status = func() server.RuntimeStatus {
+		r.fedMu.Lock()
+		l, pubURL, listenErr := r.federation, r.federationURL, r.federationErr
+		r.fedMu.Unlock()
 		r.keyMu.Lock()
-		l, svc := r.federation, r.explore
+		svc := r.explore
 		r.keyMu.Unlock()
-		var st server.RuntimeStatus
+		st := server.RuntimeStatus{
+			DefaultListenAddr: server.DefaultFederationListen(),
+			ListenError:       listenErr,
+		}
 		if l != nil {
 			st.Listening = l.Addr
-			if u, err := ap.ParseBase(os.Getenv("PAPRIKA_FEDERATION_URL")); err == nil {
-				st.PublicURL = u.String()
-			}
+			st.PublicURL = pubURL
 		}
 		if svc != nil {
 			st.ExploreRunning, st.Neighbors = svc.Running(), svc.Neighbors()
 		}
 		return st
 	}
-	if !federationLocked() {
-		o.Poll = func(ctx context.Context, actor string) (int, error) {
-			r.keyMu.Lock()
-			fed, s := r.fed, r.store
-			r.keyMu.Unlock()
-			if fed == nil || s == nil {
-				return 0, errors.New("a federação não está rodando neste servidor")
-			}
-			return fed.Poll(ctx, s.DB(), actor)
+	o.Poll = func(ctx context.Context, actor string) (int, error) {
+		r.keyMu.Lock()
+		fed, s := r.fed, r.store
+		r.keyMu.Unlock()
+		if fed == nil || s == nil {
+			return 0, errors.New("a federação não está rodando neste servidor")
 		}
-		o.Follow = func(ctx context.Context, acct string) (server.FollowedLibrary, int, error) {
-			r.keyMu.Lock()
-			fed, s := r.fed, r.store
-			r.keyMu.Unlock()
-			if fed == nil || s == nil {
-				return server.FollowedLibrary{}, 0, errors.New("a federação não está rodando neste servidor")
-			}
-			return fed.FollowLibrary(ctx, s.DB(), acct)
-		}
+		return fed.Poll(ctx, s.DB(), actor)
 	}
-	if !exploreLocked() {
-		o.FetchExplore = func(ctx context.Context, ticket, path string, max int64) error {
-			r.keyMu.Lock()
-			svc := r.explore
-			r.keyMu.Unlock()
-			if svc == nil {
-				return errors.New("o Explorar não está rodando neste servidor")
-			}
-			return svc.Fetch(ctx, ticket, path, max)
+	o.Follow = func(ctx context.Context, acct string) (server.FollowedLibrary, int, error) {
+		r.keyMu.Lock()
+		fed, s := r.fed, r.store
+		r.keyMu.Unlock()
+		if fed == nil || s == nil {
+			return server.FollowedLibrary{}, 0, errors.New("a federação não está rodando neste servidor")
 		}
+		return fed.FollowLibrary(ctx, s.DB(), acct)
+	}
+	o.FetchExplore = func(ctx context.Context, ticket, path string, max int64) error {
+		r.keyMu.Lock()
+		svc := r.explore
+		r.keyMu.Unlock()
+		if svc == nil {
+			return errors.New("o Explorar não está rodando neste servidor")
+		}
+		return svc.Fetch(ctx, ticket, path, max)
 	}
 	return o
 }

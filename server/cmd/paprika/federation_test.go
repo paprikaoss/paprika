@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/paprikaoss/paprika/server/internal/libpkg"
+	"github.com/paprikaoss/paprika/server/internal/server"
 )
 
 func TestFederationConsentPublishAndListener(t *testing.T) {
@@ -28,24 +29,37 @@ func TestFederationConsentPublishAndListener(t *testing.T) {
 		t.Fatalf("without the phrase nothing is turned on: %v %s", err, msg)
 	}
 	r, _ := newRun(db, "", "127.0.0.1", "", 0)
-	if _, err := r.openStore(nil); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PAPRIKA_FEDERATION_URL", "http://paprika.test")
-	// Before the consent the listener starts but answers nothing; turning federation on (app or CLI) needs no restart.
-	if err := r.startFederation("127.0.0.1:0", false); err != nil {
+	s, err := r.openStore(nil)
+	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(r.shutdown)
-	base := "http://" + r.federation.Addr
-	if res, err := http.Get(base + "/.well-known/webfinger?resource=acct:marca@paprika.test"); err != nil || res.StatusCode == 200 {
-		t.Fatalf("no answer before consent: %v %v", res, err)
-	} else {
-		res.Body.Close()
+
+	// Save public URL & loopback listen addr in SQLite before consent: listener stays stopped until consent.
+	if _, err := server.SaveFederationConfig(s.DB(), server.FederationConfig{
+		PublicURL:  "http://paprika.test",
+		ListenAddr: "127.0.0.1:0",
+	}, false); err != nil {
+		t.Fatal(err)
 	}
+	if err := r.reconfigureFederation(); err != nil {
+		t.Fatal(err)
+	}
+	if r.federation != nil {
+		t.Fatal("listener stays stopped before consent")
+	}
+
 	if _, _, err := fed(federationOptions{Action: "consent"}, "Entendo os riscos\n"); err != nil {
 		t.Fatal(err)
 	}
+	if err := r.reconfigureFederation(); err != nil {
+		t.Fatal(err)
+	}
+	if r.federation == nil {
+		t.Fatal("reconfigureFederation starts the listener once consent and public URL are set")
+	}
+	base := "http://" + r.federation.Addr
+
 	if _, _, err := fed(federationOptions{Action: "publish", Library: lib}, ""); err == nil {
 		t.Fatal("publish needs --handle")
 	}
@@ -61,20 +75,16 @@ func TestFederationConsentPublishAndListener(t *testing.T) {
 		t.Fatalf("status: %s %v", out, err)
 	}
 
-	for _, c := range []struct{ addr, url, lock, want string }{
-		{"0.0.0.0:0", "http://paprika.test", "", "loopback"},
-		{"127.0.0.1:0", "", "", "PAPRIKA_FEDERATION_URL"},
-		{"127.0.0.1:0", "http://example.org", "", "https"},
-		{"127.0.0.1:0", "http://paprika.test", "off", "travada"},
+	for _, c := range []struct{ addr, url, want string }{
+		{"0.0.0.0:0", "http://paprika.test", "loopback"},
+		{"127.0.0.1:0", "http://example.org", "https"},
+		{"bad-addr", "https://paprika.example", "host:port"},
 	} {
-		t.Setenv("PAPRIKA_FEDERATION_URL", c.url)
-		t.Setenv("PAPRIKA_FEDERATION", c.lock)
-		if err := r.startFederation(c.addr, false); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := server.ValidateFederationConfig(server.FederationConfig{PublicURL: c.url, ListenAddr: c.addr}, false); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%+v: %v", c, err)
 		}
 	}
-	t.Setenv("PAPRIKA_FEDERATION", "")
-	t.Setenv("PAPRIKA_FEDERATION_URL", "http://paprika.test")
+
 	getJSON := func(path string) (int, map[string]any) {
 		res, err := http.Get(base + path)
 		if err != nil {
@@ -118,9 +128,11 @@ func TestFederationConsentPublishAndListener(t *testing.T) {
 	if code, _ := getJSON("/nodeinfo/2.1"); code != http.StatusServiceUnavailable {
 		t.Fatalf("off takes effect at once: %d", code)
 	}
-	t.Setenv("PAPRIKA_FEDERATION", "off")
-	if _, _, err := fed(federationOptions{Action: "consent", Yes: true}, ""); err == nil {
-		t.Fatal("locked off: no consent")
+	if err := r.reconfigureFederation(); err != nil {
+		t.Fatal(err)
+	}
+	if r.federation != nil {
+		t.Fatal("reconfigureFederation stops the listener when federation is turned off")
 	}
 }
 
@@ -168,13 +180,5 @@ func TestFederationFollowAndBlockCommands(t *testing.T) {
 	}
 	if _, _, err := fed(federationOptions{Action: "unblock", Kind: "domain", Library: "spam.example"}); err != nil {
 		t.Fatal(err)
-	}
-	t.Setenv("PAPRIKA_FEDERATION_ALLOW_PRIVATE", "nope")
-	if _, _, err := fed(federationOptions{Action: "follow", Library: "marca@example.org"}); err == nil || !strings.Contains(err.Error(), "ALLOW_PRIVATE") {
-		t.Fatalf("bad allow list: %v", err)
-	}
-	t.Setenv("PAPRIKA_FEDERATION", "off")
-	if _, _, err := fed(federationOptions{Action: "poll"}); err == nil {
-		t.Fatal("locked off")
 	}
 }

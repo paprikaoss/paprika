@@ -48,7 +48,6 @@ type serveOptions struct {
 	BackupTo    string
 	BackupEvery time.Duration
 	KeyFile     string
-	Federation  string
 }
 
 type mcpOptions struct {
@@ -95,7 +94,6 @@ func newServeCmd(h handlers) *cobra.Command {
 	cmd.Flags().BoolVar(&o.Login, "login", os.Getenv("PAPRIKA_LOGIN") == "1", "Experimental: exige o perfil do dono com senha (chaveiro <db>.keys); a API fica travada (423) até destravar ($PAPRIKA_LOGIN=1)")
 	cmd.Flags().StringVar(&o.BackupTo, "backup-to", defaultBackupDir(), "Backup automático para uma pasta ou s3://bucket/pasta; o padrão vem de $PAPRIKA_BACKUP_TO")
 	cmd.Flags().DurationVar(&o.BackupEvery, "backup-every", 24*time.Hour, "Intervalo do backup automático (0 desliga)")
-	cmd.Flags().StringVar(&o.Federation, "federation-listen", os.Getenv("PAPRIKA_FEDERATION_LISTEN"), "Liga o listener de federação ActivityPub neste endereço (ex.: 127.0.0.1:4778), com $PAPRIKA_FEDERATION_URL; só depois de paprika federation consent ($PAPRIKA_FEDERATION_LISTEN)")
 	cmd.Flags().StringVar(&o.KeyFile, "key-file", os.Getenv("PAPRIKA_KEY_FILE"), "Sobe destravado com o arquivo de chave de paprika key-file (0600; só instância configurada, com --login); o navegador ainda pede a senha ($PAPRIKA_KEY_FILE)")
 	return cmd
 }
@@ -146,9 +144,16 @@ type serverRun struct {
 	keyMu sync.Mutex
 	dbKey []byte
 
-	federation     *ap.Listener
-	federationStop context.CancelFunc
-	exploreStop    func()
+	fedMu               sync.Mutex
+	federation          *ap.Listener
+	federationURL       string
+	federationListenCfg string
+	federationErr       string
+	federationStop      context.CancelFunc
+
+	exploreMu        sync.Mutex
+	exploreStop      func()
+	exploreBootstrap string
 
 	// fed and explore back the MCP tools for libraries from outside (follow_library, install_library); read under keyMu.
 	fed     *server.Federation
@@ -197,17 +202,11 @@ func (r *serverRun) startUI() error {
 const shutdownGrace = 5 * time.Second
 
 func (r *serverRun) shutdown() {
-	if r.exploreStop != nil {
-		r.exploreStop()
-	}
+	r.stopExplore()
 	if r.federationStop != nil {
 		r.federationStop()
 	}
-	if r.federation != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
-		_ = r.federation.Shutdown(ctx)
-		cancel()
-	}
+	r.stopFederationListener()
 	if r.http != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 		if err := r.http.Shutdown(ctx); err != nil {
@@ -243,13 +242,25 @@ func openRun(db, doc, host, web string, port int) (*serverRun, string, error) {
 
 func newRun(db, doc, host, web string, port int) (*serverRun, string) {
 	dbPath, _ := filepath.Abs(db)
-	shot := &server.Chrome{Fonts: server.NewWebFonts(filepath.Join(filepath.Dir(dbPath), "font-cache")), Shapes: fonts.FromEnv(filepath.Dir(dbPath)), Log: logf}
+	r := &serverRun{host: host, port: port, web: web, dbPath: dbPath, doc: doc}
+	wf := server.NewWebFonts(filepath.Join(filepath.Dir(dbPath), "font-cache"))
+	wf.Enabled = func() bool {
+		s := r.unlockedStore()
+		return s == nil || server.WebFontsEnabled(s.DB())
+	}
+	shapes := fonts.FromEnv(filepath.Dir(dbPath))
+	shapes.IsOffline = func() bool {
+		s := r.unlockedStore()
+		return s != nil && !server.WebFontsEnabled(s.DB())
+	}
+	shot := &server.Chrome{Fonts: wf, Shapes: shapes, Log: logf}
 	if bin, err := render.FindBinary(); err == nil {
 		shot.Render = render.New(bin)
 		shot.Render.Stderr = os.Stderr
 		shot.Render.FontData = shot.FontData
 	}
-	return &serverRun{shot: shot, host: host, port: port, web: web, dbPath: dbPath, doc: doc}, dbPath
+	r.shot = shot
+	return r, dbPath
 }
 
 func refuseEncrypted(dbPath string) error {
@@ -388,15 +399,11 @@ func runServe(o serveOptions) error {
 	if err := r.startUI(); err != nil {
 		return err
 	}
-	if o.Federation != "" {
-		if err := r.startFederation(o.Federation, encrypted); err != nil {
-			r.shutdown()
-			return err
-		}
-	} else if err := r.startFollowWorker(); err != nil {
+	if err := r.startFollowWorker(); err != nil {
 		r.shutdown()
 		return err
 	}
+	_ = r.reconfigureFederation()
 	r.startExplore()
 	<-ctx.Done()
 	stop()
@@ -563,6 +570,8 @@ func (r *serverRun) unlocked(v server.Vault, dbPath string) {
 	if r.backup != nil {
 		r.backup.Wake()
 	}
+	_ = r.reconfigureFederation()
+	_ = r.reconfigureExplore()
 }
 
 func (r *serverRun) scheduleBackup(o serveOptions, dbPath string, encrypted bool) error {

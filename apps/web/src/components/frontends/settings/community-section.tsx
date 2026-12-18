@@ -1,5 +1,5 @@
 import { Globe, Network, Plus } from "lucide-react";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -22,12 +22,14 @@ type SectionProps = {
   community: SettingsProps["community"];
   onTurnOn: SettingsProps["onCommunityTurnOn"];
   onTurnOff: SettingsProps["onCommunityTurnOff"];
+  onSaveFederationConfig?: SettingsProps["onSaveFederationConfig"];
+  onSaveExploreConfig?: SettingsProps["onSaveExploreConfig"];
   onBlocklistAdd?: SettingsProps["onBlocklistAdd"];
   onBlocklistRemove?: SettingsProps["onBlocklistRemove"];
   onExploreUnblock?: SettingsProps["onExploreUnblock"];
 };
 
-export function CommunitySection({ community, onTurnOn, onTurnOff, ...explore }: SectionProps) {
+export function CommunitySection({ community, onTurnOn, onTurnOff, onSaveFederationConfig, onSaveExploreConfig, ...explore }: SectionProps) {
   if (community === undefined)
     return (
       <div className="flex flex-col gap-4">
@@ -39,10 +41,15 @@ export function CommunitySection({ community, onTurnOn, onTurnOff, ...explore }:
     <>
       {community.explore ? (
         <FeatureCard feature="explore" info={community.explore} onTurnOn={onTurnOn} onTurnOff={onTurnOff}>
+          {community.explore.canChange && onSaveExploreConfig ? <ExploreConfigForm info={community.explore} onSave={onSaveExploreConfig} /> : null}
           {community.explore.on ? <ExploreModeration info={community.explore} {...explore} /> : null}
         </FeatureCard>
       ) : null}
-      {community.federation ? <FeatureCard feature="federation" info={community.federation} onTurnOn={onTurnOn} onTurnOff={onTurnOff} /> : null}
+      {community.federation ? (
+        <FeatureCard feature="federation" info={community.federation} onTurnOn={onTurnOn} onTurnOff={onTurnOff}>
+          {community.federation.canChange && onSaveFederationConfig ? <FederationConfigForm info={community.federation} onSave={onSaveFederationConfig} /> : null}
+        </FeatureCard>
+      ) : null}
     </>
   );
 }
@@ -85,7 +92,7 @@ function FeatureCard({
   const k = `frontends.settings.community.${feature}` as const;
   const when = info.consent ? new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" }).format(info.consent.at) : "";
   const consentLine = info.on && info.consent ? t("frontends.settings.community.onBy", { by: info.consent.by, when, version: info.consent.version }) : null;
-  const termsChanged = !info.on && !info.locked && Boolean(info.consent && !info.consent.current);
+  const termsChanged = !info.on && Boolean(info.consent && !info.consent.current);
   const status = info.on
     ? info.announced !== undefined
       ? { live: true, text: t("frontends.settings.community.explore.announcing", { count: info.announced, peers: info.peers ?? 0 }) }
@@ -96,7 +103,7 @@ function FeatureCard({
           }
         : null
     : null;
-  const canAct = info.canChange && !info.locked;
+  const canAct = info.canChange;
   const hasFooterLeft = Boolean(consentLine || !info.canChange);
   const hasFooter = hasFooterLeft || canAct;
 
@@ -107,14 +114,14 @@ function FeatureCard({
       title={t(`${k}.title`)}
       aside={<Tag tone={info.on ? "green" : "neutral"}>{info.on ? t("frontends.settings.community.on") : t("frontends.settings.community.off")}</Tag>}
     >
-      {info.locked ? <InlineNotice tone="warning">{t(`${k}.locked`)}</InlineNotice> : null}
       {termsChanged ? <InlineNotice tone="warning">{t(`${k}.changed`)}</InlineNotice> : null}
-      {!info.on && !info.locked && !termsChanged ? <p className="text-sm leading-[1.45] text-muted">{t(`${k}.offText`)}</p> : null}
+      {!info.on && !termsChanged ? <p className="text-sm leading-[1.45] text-muted">{t(`${k}.offText`)}</p> : null}
       {status ? (
         <div className="rounded-lg border border-line bg-bg px-3.5 py-2.5">
           <StatusLine on={status.live} text={status.text} className="font-medium" />
         </div>
       ) : null}
+      {info.listenError ? <InlineNotice tone="error">{t("frontends.settings.community.federation.listenError", { error: info.listenError })}</InlineNotice> : null}
       {children}
       {failure ? <InlineNotice tone="error">{failureText(failure)}</InlineNotice> : null}
       {hasFooter ? (
@@ -159,6 +166,150 @@ function FeatureCard({
         <p className="text-sm text-muted">{t("frontends.settings.community.againRisks")}</p>
       </AlertDialog>
     </Card>
+  );
+}
+
+/** Explore's custom bootstrap configuration (hot-restarts the sidecar). */
+function ExploreConfigForm({ info, onSave }: { info: CommunityFeatureSummary; onSave: (bootstrap: string) => Promise<Outcome> }) {
+  const { t } = useTranslation();
+  const failureText = useFailureText();
+  const [bootstrap, setBootstrap] = useState(info.bootstrap ?? "");
+  const [pending, setPending] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [failure, setFailure] = useState<SettingsFailure | undefined>();
+  useEffect(() => {
+    setBootstrap(info.bootstrap ?? "");
+  }, [info.bootstrap]);
+  const k = "frontends.settings.community.explore" as const;
+  const submit = async (next: string) => {
+    setPending(true);
+    setSaved(false);
+    setFailure(undefined);
+    const outcome = await onSave(next.trim());
+    setPending(false);
+    if (outcome.ok) setSaved(true);
+    else setFailure(outcome.failure);
+  };
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4"
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault();
+        void submit(bootstrap);
+      }}
+    >
+      <h4 className="text-xs font-bold tracking-wide text-fg uppercase">{t(`${k}.bootstrapHeading`)}</h4>
+      <TextField
+        label={t(`${k}.bootstrapLabel`)}
+        placeholder={t(`${k}.bootstrapPlaceholder`)}
+        value={bootstrap}
+        onChange={(event) => {
+          setBootstrap(event.target.value);
+          setSaved(false);
+        }}
+        disabled={pending}
+      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 flex-1 text-xs leading-[1.45] text-muted">{t(`${k}.bootstrapHint`)}</p>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={pending || bootstrap === ""}
+            onClick={() => {
+              setBootstrap("");
+              void submit("");
+            }}
+          >
+            {t(`${k}.bootstrapRestore`)}
+          </Button>
+          <Button type="submit" size="sm" variant="primary" disabled={pending}>
+            {t(`${k}.bootstrapSave`)}
+          </Button>
+        </div>
+      </div>
+      {saved ? <InlineNotice tone="info">{t(`${k}.bootstrapSaved`)}</InlineNotice> : null}
+      {failure ? <InlineNotice tone="error">{failureText(failure)}</InlineNotice> : null}
+    </form>
+  );
+}
+
+/** Federation's public HTTPS URL and ActivityPub listener address (hot-reloads the listener). */
+function FederationConfigForm({ info, onSave }: { info: CommunityFeatureSummary; onSave: (publicUrl: string, listenAddr: string) => Promise<Outcome> }) {
+  const { t } = useTranslation();
+  const failureText = useFailureText();
+  const [publicUrl, setPublicUrl] = useState(info.publicUrl ?? "");
+  const [listenAddr, setListenAddr] = useState(info.listenAddr ?? "");
+  const [pending, setPending] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [failure, setFailure] = useState<SettingsFailure | undefined>();
+  useEffect(() => {
+    setPublicUrl(info.publicUrl ?? "");
+    setListenAddr(info.listenAddr ?? "");
+  }, [info.publicUrl, info.listenAddr]);
+  const k = "frontends.settings.community.federation" as const;
+  const defaultAddr = info.defaultListenAddr || "127.0.0.1:4778";
+  const submit = async (nextUrl: string, nextListen: string) => {
+    setPending(true);
+    setSaved(false);
+    setFailure(undefined);
+    const outcome = await onSave(nextUrl.trim(), nextListen.trim());
+    setPending(false);
+    if (outcome.ok) setSaved(true);
+    else setFailure(outcome.failure);
+  };
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4"
+      onSubmit={(event: FormEvent) => {
+        event.preventDefault();
+        void submit(publicUrl, listenAddr);
+      }}
+    >
+      <TextField
+        label={t(`${k}.publicUrlLabel`)}
+        placeholder={t(`${k}.publicUrlPlaceholder`)}
+        description={t(`${k}.publicUrlHint`)}
+        value={publicUrl}
+        onChange={(event) => {
+          setPublicUrl(event.target.value);
+          setSaved(false);
+        }}
+        disabled={pending}
+      />
+      <TextField
+        label={t(`${k}.listenAddrLabel`)}
+        placeholder={defaultAddr}
+        description={t(`${k}.listenAddrHint`, { defaultAddr })}
+        value={listenAddr}
+        onChange={(event) => {
+          setListenAddr(event.target.value);
+          setSaved(false);
+        }}
+        disabled={pending}
+      />
+      <InlineNotice tone="info">{t(`${k}.hotReloadHint`)}</InlineNotice>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" size="sm" variant="primary" disabled={pending}>
+          {t(`${k}.saveConfig`)}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          disabled={pending || publicUrl === ""}
+          onClick={() => {
+            setPublicUrl("");
+            void submit("", listenAddr);
+          }}
+        >
+          {t(`${k}.clearPublicUrl`)}
+        </Button>
+      </div>
+      {saved ? <InlineNotice tone="info">{t(`${k}.configSaved`)}</InlineNotice> : null}
+      {failure ? <InlineNotice tone="error">{failureText(failure)}</InlineNotice> : null}
+    </form>
   );
 }
 

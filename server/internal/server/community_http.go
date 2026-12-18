@@ -27,8 +27,12 @@ type TeamRole interface {
 type RuntimeStatus struct {
 	// Listening is the federation listener's address ("" when it is not started).
 	Listening string `json:"listening"`
-	// PublicURL is PAPRIKA_FEDERATION_URL, the address other servers use ("" without one).
+	// PublicURL is the configured public HTTPS address ("" without one).
 	PublicURL string `json:"publicUrl"`
+	// DefaultListenAddr is the default listener bind address for this install.
+	DefaultListenAddr string `json:"defaultListenAddr"`
+	// ListenError holds the last listener start error, if any.
+	ListenError string `json:"listenError"`
 	// ExploreRunning says the Explore node is on the gossip topic.
 	ExploreRunning bool `json:"exploreRunning"`
 	// Neighbors is how many peers the Explore node talks to directly.
@@ -61,6 +65,19 @@ var libraryIDBody = z.Object(z.Field{Name: "libraryId", Schema: z.String().Min(1
 var federationBlockBody = z.Object(
 	z.Field{Name: "kind", Schema: z.Enum("domain", "actor")},
 	z.Field{Name: "value", Schema: z.String().Min(1).Max(600)},
+)
+
+var federationConfigBody = z.Object(
+	z.Field{Name: "publicUrl", Schema: z.Optional(z.String().Max(512))},
+	z.Field{Name: "listenAddr", Schema: z.Optional(z.String().Max(256))},
+)
+
+var exploreConfigBody = z.Object(
+	z.Field{Name: "bootstrap", Schema: z.String().Max(4096)},
+)
+
+var fontSettingsBody = z.Object(
+	z.Field{Name: "webFonts", Schema: z.Bool()},
 )
 
 type communityEnv struct {
@@ -106,14 +123,18 @@ func (e communityEnv) state(r *http.Request) (*jsonv.Object, error) {
 	if err != nil {
 		return nil, err
 	}
+	bootstrap, err := ReadExploreBootstrap(db)
+	if err != nil {
+		return nil, err
+	}
 	explore := jsonv.NewObject(
-		"on", ec != nil && ec.Version == ExploreConsentVersion && !hooks.ExploreLocked,
-		"locked", hooks.ExploreLocked,
+		"on", ec != nil && ec.Version == ExploreConsentVersion,
 		"version", float64(ExploreConsentVersion),
 		"consent", consentOut(ec, ExploreConsentVersion),
 		"canChange", can,
 		"running", rt.ExploreRunning,
 		"neighbors", float64(rt.Neighbors),
+		"bootstrap", bootstrap,
 	)
 	if err := e.exploreState(explore); err != nil {
 		return nil, err
@@ -122,6 +143,18 @@ func (e communityEnv) state(r *http.Request) (*jsonv.Object, error) {
 	fc, err := readConsent(db, federationConsentKey)
 	if err != nil {
 		return nil, err
+	}
+	fedCfg, err := ReadFederationConfig(db)
+	if err != nil {
+		return nil, err
+	}
+	pubURL := fedCfg.PublicURL
+	if pubURL == "" {
+		pubURL = rt.PublicURL
+	}
+	defaultListen := rt.DefaultListenAddr
+	if defaultListen == "" {
+		defaultListen = DefaultFederationListen()
 	}
 	libs, err := ListFederatedLibraries(db)
 	if err != nil {
@@ -153,13 +186,15 @@ func (e communityEnv) state(r *http.Request) (*jsonv.Object, error) {
 		return nil, err
 	}
 	federation := jsonv.NewObject(
-		"on", fc != nil && fc.Version == FederationConsentVersion && !hooks.FederationLocked,
-		"locked", hooks.FederationLocked,
+		"on", fc != nil && fc.Version == FederationConsentVersion,
 		"version", float64(FederationConsentVersion),
 		"consent", consentOut(fc, FederationConsentVersion),
 		"canChange", can,
 		"listening", rt.Listening,
-		"publicUrl", rt.PublicURL,
+		"publicUrl", pubURL,
+		"listenAddr", fedCfg.ListenAddr,
+		"defaultListenAddr", defaultListen,
+		"listenError", rt.ListenError,
 		"published", followers,
 		"following", jsonv.FromGo(following),
 		"blocks", jsonv.FromGo(blocks),
@@ -224,14 +259,11 @@ func registerCommunityRoutes(engine *gin.Engine, e communityEnv) {
 			return
 		}
 		hooks := e.store.outsideHooks()
-		locked, version, key := hooks.ExploreLocked, ExploreConsentVersion, exploreConsentKey
+		version, key := ExploreConsentVersion, exploreConsentKey
 		if feature == featureFederation {
-			locked, version, key = hooks.FederationLocked, FederationConsentVersion, federationConsentKey
+			version, key = FederationConsentVersion, federationConsentKey
 		}
 		switch {
-		case locked:
-			send(c.Writer, 409, errBody("locked off on this instance by PAPRIKA_"+strings.ToUpper(feature)+"=off"), "")
-			return
 		case !parsed.Bool("understood"):
 			send(c.Writer, 422, errBody(`tick "I understand the risks" first`), "")
 			return
@@ -242,6 +274,12 @@ func registerCommunityRoutes(engine *gin.Engine, e communityEnv) {
 		if _, err := recordConsent(e.store.db, key, "app", version); err != nil {
 			send(c.Writer, 500, errBody(err.Error()), "")
 			return
+		}
+		if feature == featureFederation && hooks.ReconfigureFederation != nil {
+			_ = hooks.ReconfigureFederation()
+		}
+		if feature == featureExplore && hooks.ReconfigureExplore != nil {
+			_ = hooks.ReconfigureExplore()
 		}
 		e.sendState(c, 200)
 	})
@@ -262,7 +300,77 @@ func registerCommunityRoutes(engine *gin.Engine, e communityEnv) {
 			send(c.Writer, 500, errBody(err.Error()), "")
 			return
 		}
+		hooks := e.store.outsideHooks()
+		if feature == featureFederation && hooks.ReconfigureFederation != nil {
+			_ = hooks.ReconfigureFederation()
+		}
+		if feature == featureExplore && hooks.ReconfigureExplore != nil {
+			_ = hooks.ReconfigureExplore()
+		}
 		e.sendState(c, 200)
+	})
+	engine.PATCH("/api/community/federation/config", func(c *gin.Context) {
+		if !e.guardChange(c) {
+			return
+		}
+		parsed, ok := parseJSON(c, federationConfigBody)
+		if !ok {
+			return
+		}
+		cur, err := ReadFederationConfig(e.store.db)
+		if err != nil {
+			send(c.Writer, 500, errBody(err.Error()), "")
+			return
+		}
+		if parsed.Has("publicUrl") {
+			cur.PublicURL = parsed.Str("publicUrl")
+		}
+		if parsed.Has("listenAddr") {
+			cur.ListenAddr = parsed.Str("listenAddr")
+		}
+		allowInternal := AllowNonLoopbackFederationListen()
+		if _, err := SaveFederationConfig(e.store.db, cur, allowInternal); err != nil {
+			send(c.Writer, 422, errBody(err.Error()), "")
+			return
+		}
+		if hooks := e.store.outsideHooks(); hooks.ReconfigureFederation != nil {
+			_ = hooks.ReconfigureFederation()
+		}
+		e.sendState(c, 200)
+	})
+	engine.PATCH("/api/community/explore/config", func(c *gin.Context) {
+		if !e.guardChange(c) {
+			return
+		}
+		parsed, ok := parseJSON(c, exploreConfigBody)
+		if !ok {
+			return
+		}
+		if _, err := SaveExploreBootstrap(e.store.db, parsed.Str("bootstrap")); err != nil {
+			send(c.Writer, 422, errBody(err.Error()), "")
+			return
+		}
+		if hooks := e.store.outsideHooks(); hooks.ReconfigureExplore != nil {
+			_ = hooks.ReconfigureExplore()
+		}
+		e.sendState(c, 200)
+	})
+	engine.GET("/api/settings/fonts", func(c *gin.Context) {
+		send(c.Writer, 200, jsonv.NewObject("webFonts", WebFontsEnabled(e.store.db), "canChange", e.canChange(c.Request)), "")
+	})
+	engine.PATCH("/api/settings/fonts", func(c *gin.Context) {
+		if !e.guardChange(c) {
+			return
+		}
+		parsed, ok := parseJSON(c, fontSettingsBody)
+		if !ok {
+			return
+		}
+		if err := SetWebFontsEnabled(e.store.db, parsed.Bool("webFonts")); err != nil {
+			send(c.Writer, 500, errBody(err.Error()), "")
+			return
+		}
+		send(c.Writer, 200, jsonv.NewObject("webFonts", WebFontsEnabled(e.store.db), "canChange", true), "")
 	})
 
 	engine.POST("/api/federation/follow", func(c *gin.Context) {

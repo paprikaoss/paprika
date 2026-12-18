@@ -46,7 +46,6 @@ Em **Configurações › Comunidade**, você pode ver e desbloquear seus própri
 1. Aceite os riscos executando `paprika explore consent`. O comando mostra o texto de aviso e pede para você digitar `entendo os riscos`.
    - O banco registra quem aceitou, quando e qual versão do texto (`explore.consent`). Esse registro fica separado do consentimento da federação, então aceitar um nunca liga o outro.
    - Se uma versão futura expuser algo novo, a versão do texto sobe e o Explorar fica desligado até você aceitar de novo.
-   - Definir `PAPRIKA_EXPLORE=off` trava o Explorar desligado na instância.
 2. Rode o `paprika serve`. Ele entra no tópico em segundos e registra `explorar: no tópico como <id do nó>`. Rodar `paprika explore off` faz o nó sair na checagem seguinte (a cada 10 segundos).
 3. Anuncie uma biblioteca local que já esteja publicada (`publish_library`):
 
@@ -130,14 +129,7 @@ Os resultados vêm com `untrusted: true`, e o guia do MCP orienta os agentes a n
 
 Um nó só ouve o que os vizinhos repassam, então ele precisa alcançar pelo menos um nó que já esteja no tópico. A lista embutida vai incluir o nó de entrada do projeto quando ele estiver no ar; hoje ela está vazia.
 
-`PAPRIKA_EXPLORE_BOOTSTRAP` substitui a lista embutida por um ou mais ids de nó (ou endereços em JSON), separados por espaço. Inclua a palavra `default` entre eles para manter também os nós embutidos.
-
-| Variável | Significado |
-| --- | --- |
-| `PAPRIKA_EXPLORE` | `off` trava o Explorar desligado |
-| `PAPRIKA_EXPLORE_BOOTSTRAP` | Nós por onde entrar, separados por espaço, no lugar da lista embutida (`default` a mantém) |
-| `PAPRIKA_EXPLORE_BIND` | Endereço UDP local do sidecar (padrão: qualquer) |
-| `PAPRIKA_EXPLORE_NO_RELAY` | `1` desliga os relays do Iroh (só conexão direta; o IP sempre aparece) |
+Para substituir ou adicionar nós de bootstrap personalizados, abra **Configurações › Comunidade** e informe um ou mais IDs de nó (ou endereços em JSON), separados por espaço. Inclua a palavra `default` entre eles para manter também os nós embutidos. Ao salvar, o sidecar do Explorar reinicia a quente sem derrubar o servidor.
 
 ## Rodando um nó permanente
 
@@ -147,7 +139,7 @@ Um nó permanente guarda e repassa entradas para todo mundo. Assim, quem chega t
 paprika-sync --explore --node --data /var/lib/paprika-explore --bind 0.0.0.0:4779
 ```
 
-Ao iniciar, ele imprime o endereço uma vez no formato `{"t":"ready","mode":"explore-node","id":…,"addr":…}`, valor que outras instâncias colocam em `PAPRIKA_EXPLORE_BOOTSTRAP`. Ele guarda a chave e as entradas em `--data` e encerra com SIGINT ou SIGTERM. Não tem banco, canvas nem API; a única porta é o UDP do Iroh.
+Ao iniciar, ele imprime o endereço uma vez no formato `{"t":"ready","mode":"explore-node","id":…,"addr":…}`, valor que outras instâncias colam em **Configurações › Comunidade › Explorar (Avançado)**. Ele guarda a chave e as entradas em `--data` e encerra com SIGINT ou SIGTERM. Não tem banco, canvas nem API; a única porta é o UDP do Iroh.
 
 No Docker, rode `docker compose build && docker compose --profile explore-node up -d explore-node` (UDP 4779 publicado) e depois `docker compose logs explore-node` para ver o endereço.
 
@@ -162,7 +154,8 @@ No Docker, rode `docker compose build && docker compose --profile explore-node u
 | `POST /api/explore/{publish,withdraw}` | Anuncia ou retira uma biblioteca |
 | `POST /api/explore/{block,unblock}` | Adiciona ou remove um bloqueio local |
 | `POST /api/explore/blocklists/{subscribe,unsubscribe}` | Assina ou remove a assinatura de uma lista de bloqueio |
-| `GET /api/community` | Traz as bibliotecas anunciadas, os bloqueios, as listas seguidas e quantas entradas foram ouvidas |
+| `PATCH /api/community/explore/config` | Salva nós de bootstrap personalizados e reinicia o sidecar do Explorar a quente |
+| `GET /api/community` | Traz as bibliotecas anunciadas, os bloqueios, as listas seguidas, a configuração de bootstrap e quantas entradas foram ouvidas |
 
 Buscar e instalar exigem o Explorar ligado (`409` caso contrário). Anunciar bibliotecas e gerenciar bloqueios ou listas são configurações de usuário (`403` para tokens de acesso e não admins). Esses endpoints, a instalação de bibliotecas, as ferramentas do MCP e as telas do app correspondem a PAP-A-173 a PAP-A-175.
 

@@ -68,7 +68,7 @@ export type OverviewView =
   | { kind: "project"; id: string };
 
 /** The state of an opt-in community feature in the sidebar (ADR 0020 section 7): `soon` while the app has no screen for it. */
-export type CommunityStatus = "soon" | "off" | "on" | "locked";
+export type CommunityStatus = "soon" | "off" | "on";
 
 export type ActionResult = void | Promise<unknown>;
 

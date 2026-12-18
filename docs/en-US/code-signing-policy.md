@@ -26,7 +26,7 @@ This program will not transfer any information to other networked systems unless
 
 Paprika is a local-first application that stores designs in a local SQLite database and binds to loopback (`127.0.0.1`) by default, with no accounts, analytics, or telemetry. Outbound network connections occur only in the explicit, documented cases listed in [SECURITY.md](../../SECURITY.md):
 
-- Fetching font files from Google Fonts when a document uses a family other than Inter (disabled with `PAPRIKA_WEB_FONTS=off`).
+- Fetching font files from Google Fonts when a document uses a family other than Inter (can be turned off in **Settings › Fonts**).
 - Checking GitHub's public releases API when the user explicitly opts in to the new-version notice (off by default, anonymous, no workspace data).
 - Peer-to-peer team sync ([Team sync](team-sync.md)), [Federation](federation.md), and [Explore](explore.md), all strictly opt-in and inactive unless enabled by the user.
 

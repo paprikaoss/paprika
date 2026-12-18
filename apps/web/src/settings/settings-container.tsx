@@ -27,10 +27,10 @@ import { RegionProfiler } from "@/perf";
 import { ConsentDialog } from "@/components/frontends/community";
 import { useCommunity, useCommunityActions, type CommunityFeature } from "@/data/queries/community";
 import { toCommunitySummary } from "@/adapters/community";
-import { fetchUserFontGlyph, fetchUserFontGlyphs, userFontDownloadUrl, userFontsQuery, useUserFontActions } from "@/data/queries/user-fonts";
+import { fetchUserFontGlyph, fetchUserFontGlyphs, fontSettingsQuery, userFontDownloadUrl, userFontsQuery, useUserFontActions } from "@/data/queries/user-fonts";
 
 const recoveryCodesTotal = 6;
-const noLoginSections: readonly SettingsSection[] = ["fonts", "team"];
+const noLoginSections: readonly SettingsSection[] = ["fonts", "team", "community"];
 
 async function outcome<T>(run: () => Promise<T>): Promise<Outcome<T>> {
   try {
@@ -57,7 +57,7 @@ export type SettingsContainerProps = {
   onOpenWorkspaces: () => void;
 };
 
-/** `/settings`: full settings when signed in with login on, or Fonts + Team when running without `--login`. */
+/** `/settings`: full settings when signed in with login on, or Fonts + Team + Community when running without `--login`. */
 export function SettingsContainer({ section, onSectionChange, onBack, onOpenWorkspaces }: SettingsContainerProps) {
   const queryClient = useQueryClient();
   const auth = useAuthState();
@@ -75,6 +75,7 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   const team = useQuery({ ...settingsTeamQuery(), enabled: canUsePublicSections });
   const backup = useQuery({ ...backupStatusQuery(), enabled: signedIn });
   const userFonts = useQuery({ ...userFontsQuery(), enabled: canUsePublicSections && effectiveSection === "fonts" });
+  const fontSettings = useQuery({ ...fontSettingsQuery(), enabled: canUsePublicSections && effectiveSection === "fonts" });
   const workspaces = useQuery({ ...workspacesQuery(), enabled: canUsePublicSections && effectiveSection === "team" });
   const libraries = useQuery({ ...librariesQuery(), enabled: canUsePublicSections && effectiveSection === "team" });
 
@@ -92,7 +93,6 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
     () => toTeamSharedItems(rawTeam, workspaces.data?.workspaces ?? [], libraries.data ?? []),
     [rawTeam, workspaces.data, libraries.data],
   );
-
   const fontActions = useUserFontActions();
   const actions = useSettingsActions();
   const backupActions = useBackupActions();
@@ -101,14 +101,18 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
   const teamSummary = useMemo(() => (rawTeam !== undefined ? toTeamSummary(rawTeam) : undefined), [rawTeam]);
   const fingerprint = rawTeam && typeof rawTeam.fingerprint === "string" && rawTeam.fingerprint ? rawTeam.fingerprint : undefined;
   const mcpUrl = useMemo(() => mcpEndpoint(), []);
-  const community = useCommunity(signedIn && effectiveSection === "community");
+  const community = useCommunity(canUsePublicSections && effectiveSection === "community");
   const communityActions = useCommunityActions();
   const [consenting, setConsenting] = useState<CommunityFeature | null>(null);
   const communitySummary = useMemo(() => (community.data ? toCommunitySummary(community.data) : undefined), [community.data]);
   const onCommunityTurnOff = useCallback((feature: CommunityFeature) => done(() => communityActions.turnOff(feature)), [communityActions]);
+  const onSaveFederationConfig = useCallback((publicUrl: string, listenAddr: string) => done(() => communityActions.saveFederationConfig(publicUrl, listenAddr)), [communityActions]);
+  const onSaveExploreConfig = useCallback((bootstrap: string) => done(() => communityActions.saveExploreConfig(bootstrap)), [communityActions]);
   const onBlocklistAdd = useCallback((url: string, key: string) => done(() => communityActions.subscribeBlocklist(url, key)), [communityActions]);
   const onBlocklistRemove = useCallback((url: string) => done(() => communityActions.unsubscribeBlocklist(url)), [communityActions]);
   const onExploreUnblock = useCallback((kind: "publisher" | "library", value: string) => done(() => communityActions.exploreUnblock(kind, value)), [communityActions]);
+  const onWebFontsChange = useCallback((enabled: boolean) => done(() => fontActions.setWebFonts(enabled)), [fontActions]);
+  const webFonts = useMemo(() => (fontSettings.data ? { enabled: fontSettings.data.webFonts, canChange: fontSettings.data.canChange } : undefined), [fontSettings.data]);
   const onConsentChange = useCallback((open: boolean) => {
     if (!open) setConsenting(null);
   }, []);
@@ -303,9 +307,13 @@ export function SettingsContainer({ section, onSectionChange, onBack, onOpenWork
           community={communitySummary}
           onCommunityTurnOn={setConsenting}
           onCommunityTurnOff={onCommunityTurnOff}
+          onSaveFederationConfig={onSaveFederationConfig}
+          onSaveExploreConfig={onSaveExploreConfig}
           onBlocklistAdd={onBlocklistAdd}
           onBlocklistRemove={onBlocklistRemove}
           onExploreUnblock={onExploreUnblock}
+          webFonts={webFonts}
+          onWebFontsChange={onWebFontsChange}
           fonts={userFonts.data}
           fontsError={userFonts.isError ? errorText(userFonts.error) : null}
           onImportFont={onImportFont}

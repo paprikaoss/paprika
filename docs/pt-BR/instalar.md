@@ -98,7 +98,7 @@ Com o aviso ligado:
 - **Pular esta versão** esconde o aviso até o próximo lançamento.
 - O Paprika nunca baixa nem instala atualizações sozinho.
 
-Para definir esse comportamento para todos os navegadores, configure `PAPRIKA_UPDATE_CHECK=on` ou `off` no servidor. Isso trava a caixa de seleção no app. Builds de desenvolvimento (`dev`) não têm versão para comparar, então nunca verificam.
+Builds de desenvolvimento (`dev`) não têm versão para comparar, então nunca verificam.
 
 ## Bom saber
 

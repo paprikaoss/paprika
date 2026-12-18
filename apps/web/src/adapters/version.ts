@@ -2,7 +2,7 @@ import type { UpdateChannel, UpdateInstall, UpdateLock, VersionInfo } from "@/co
 import type { ServerVersion } from "@/data/queries/version";
 
 const installs = new Set<UpdateInstall>(["desktop", "compose", "image", "source"]);
-const locks = new Set<UpdateLock>(["", "env", "dev"]);
+const locks = new Set<UpdateLock>(["", "dev"]);
 
 export function toVersionInfo(status: ServerVersion | undefined): VersionInfo | undefined {
   if (!status || typeof status.version !== "string" || !status.version) return undefined;

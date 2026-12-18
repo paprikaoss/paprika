@@ -27,11 +27,8 @@ describe("AboutDialog", () => {
     expect(onEnabledChange).toHaveBeenCalledWith(true);
   });
 
-  it("locks the box when the environment or a dev build decides", () => {
-    const { rerender } = render(<AboutDialog open onOpenChange={vi.fn()} info={{ ...base, locked: "env", enabled: true }} onEnabledChange={vi.fn()} onCheckNow={vi.fn()} />);
-    expect(screen.getByRole("checkbox")).toBeDisabled();
-    expect(screen.getByText("Set by PAPRIKA_UPDATE_CHECK on the server.")).toBeInTheDocument();
-    rerender(<AboutDialog open onOpenChange={vi.fn()} info={{ ...base, version: "dev", locked: "dev" }} onEnabledChange={vi.fn()} onCheckNow={vi.fn()} />);
+  it("locks the box on a development build", () => {
+    render(<AboutDialog open onOpenChange={vi.fn()} info={{ ...base, version: "dev", locked: "dev" }} onEnabledChange={vi.fn()} onCheckNow={vi.fn()} />);
     expect(screen.getByRole("checkbox")).toBeDisabled();
     expect(screen.getByText("Development build: there is no version to compare.")).toBeInTheDocument();
   });

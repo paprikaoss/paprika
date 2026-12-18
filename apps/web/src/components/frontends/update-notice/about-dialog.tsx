@@ -127,7 +127,7 @@ export function AboutDialog({
         checked={info.enabled}
         disabled={locked || save.pending}
         onCheckedChange={(next) => void save.run(() => onEnabledChange(next === true))}
-        description={locked ? t(info.locked === "env" ? "frontends.updateNotice.about.lockedEnv" : "frontends.updateNotice.about.lockedDev") : undefined}
+        description={locked ? t("frontends.updateNotice.about.lockedDev") : undefined}
       />
       <p className="text-sm leading-[1.45] text-muted">{t("frontends.updateNotice.about.privacy")}</p>
       {info.rollback ? (

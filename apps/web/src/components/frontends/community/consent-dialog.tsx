@@ -22,7 +22,7 @@ export function ConsentDialog({ feature, open, onOpenChange, info, listening, pu
     if (!open) setUnderstood(false);
   }, [open]);
   const k = `frontends.community.${feature}` as const;
-  const blocked = info.locked || !info.canChange;
+  const blocked = !info.canChange;
   const changed = info.consent !== null && !info.consent.current;
   const title = changed ? t(`${k}.changedTitle`) : blocked ? t(`${k}.name`) : t(`${k}.consentTitle`);
   return (
@@ -58,8 +58,8 @@ export function ConsentDialog({ feature, open, onOpenChange, info, listening, pu
     >
       {blocked ? (
         <>
-          <StatusLine on={false} text={info.locked ? t(`${k}.lockedStatus`) : t(`${k}.offStatus`)} />
-          <InlineNotice tone={info.locked ? "warning" : "info"}>{info.locked ? t(`${k}.locked`) : t("frontends.community.adminOnly")}</InlineNotice>
+          <StatusLine on={false} text={t(`${k}.offStatus`)} />
+          <InlineNotice tone="info">{t("frontends.community.adminOnly")}</InlineNotice>
         </>
       ) : (
         <>

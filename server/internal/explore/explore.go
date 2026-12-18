@@ -27,8 +27,6 @@ import (
 type Service struct {
 	// DB returns the open database, or nil while it is locked.
 	DB func() *sql.DB
-	// Locked says Explore is locked off for the instance (PAPRIKA_EXPLORE=off).
-	Locked func() bool
 	// Publisher returns the key that signs entries and packages, and its rotations.
 	Publisher func() (ed25519.PrivateKey, []libpkg.Rotation, error)
 	// Actor returns the ActivityPub actor of a library published outside, or "".
@@ -87,9 +85,6 @@ func (s *Service) Run(ctx context.Context) {
 
 // on says whether Explore should run now.
 func (s *Service) on() (*sql.DB, bool) {
-	if s.Locked != nil && s.Locked() {
-		return nil, false
-	}
 	db := s.DB()
 	if db == nil {
 		return nil, false
@@ -348,17 +343,17 @@ func (s *Service) sendBlocks(ctx context.Context, db *sql.DB, side *team.Sidecar
 }
 
 // DefaultBootstrap lists the nodes a new instance joins the topic through: the project's bootstrap node (decision D6
-// of ADR 0020) once it runs. Empty until then; PAPRIKA_EXPLORE_BOOTSTRAP adds or replaces nodes.
+// of ADR 0020) once it runs. Empty until then; custom bootstrap nodes from Settings > Community add or replace nodes.
 var DefaultBootstrap = []string{}
 
 // DefaultBlocklists lists the block lists subscribed by default: the project's list once it is published. Empty until
 // then.
 var DefaultBlocklists = []server.BlocklistSubscription{}
 
-// Bootstrap resolves PAPRIKA_EXPLORE_BOOTSTRAP: empty means the defaults; otherwise the listed nodes replace them, and
+// Bootstrap resolves a custom bootstrap list: empty means the defaults; otherwise the listed nodes replace them, and
 // the word "default" among them brings the defaults back.
-func Bootstrap(env string) []string {
-	fields := strings.Fields(env)
+func Bootstrap(raw string) []string {
+	fields := strings.Fields(raw)
 	if len(fields) == 0 {
 		return slices.Clone(DefaultBootstrap)
 	}

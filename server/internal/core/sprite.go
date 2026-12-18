@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"math"
@@ -11,71 +12,74 @@ import (
 
 const b64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
-var b64Index = func() map[byte]int {
-	m := map[byte]int{}
-	for i := range len(b64Alphabet) {
-		m[b64Alphabet[i]] = i
+var b64LUT = func() [256]int8 {
+	var lut [256]int8
+	for i := range lut {
+		lut[i] = -1
 	}
-	return m
+	for i := range len(b64Alphabet) {
+		lut[b64Alphabet[i]] = int8(i)
+	}
+	return lut
 }()
 
 func Base64Encode(b []byte) string {
-	out := make([]byte, 0, (len(b)+2)/3*4)
-	for i := 0; i < len(b); i += 3 {
-		a := int(b[i])
-		x, y := 0, 0
-		if i+1 < len(b) {
-			x = int(b[i+1])
-		}
-		if i+2 < len(b) {
-			y = int(b[i+2])
-		}
-		out = append(out, b64Alphabet[a>>2], b64Alphabet[(a&3)<<4|x>>4])
-		if i+1 < len(b) {
-			out = append(out, b64Alphabet[(x&15)<<2|y>>6])
-		} else {
-			out = append(out, '=')
-		}
-		if i+2 < len(b) {
-			out = append(out, b64Alphabet[y&63])
-		} else {
-			out = append(out, '=')
-		}
-	}
-	return string(out)
+	return base64.StdEncoding.EncodeToString(b)
 }
 
 func Base64Decode(s string) ([]byte, bool) {
-	if len(s)%4 != 0 {
+	nLen := len(s)
+	if nLen%4 != 0 {
 		return nil, false
 	}
-	pad := 0
-	if len(s) >= 2 && s[len(s)-2:] == "==" {
-		pad = 2
-	} else if len(s) >= 1 && s[len(s)-1] == '=' {
-		pad = 1
+	if nLen == 0 {
+		return []byte{}, true
 	}
-	out := make([]byte, len(s)/4*3-pad)
+	pad := 0
+	if s[nLen-1] == '=' {
+		pad = 1
+		if s[nLen-2] == '=' {
+			pad = 2
+		}
+	}
+	out := make([]byte, nLen/4*3-pad)
+	fullEnd := nLen
+	if pad > 0 {
+		fullEnd -= 4
+	}
 	o := 0
-	for i := 0; i < len(s); i += 4 {
-		var v [4]int
-		for k := range 4 {
-			ch := s[i+k]
-			if ch == '=' && i+4 == len(s) && k >= 4-pad {
-				continue
-			}
-			n, ok := b64Index[ch]
-			if !ok {
+	for i := 0; i < fullEnd; i += 4 {
+		v0 := int(b64LUT[s[i]])
+		v1 := int(b64LUT[s[i+1]])
+		v2 := int(b64LUT[s[i+2]])
+		v3 := int(b64LUT[s[i+3]])
+		if (v0 | v1 | v2 | v3) < 0 {
+			return nil, false
+		}
+		n := v0<<18 | v1<<12 | v2<<6 | v3
+		out[o] = byte(n >> 16)
+		out[o+1] = byte(n >> 8)
+		out[o+2] = byte(n)
+		o += 3
+	}
+	if pad > 0 {
+		i := fullEnd
+		v0 := int(b64LUT[s[i]])
+		v1 := int(b64LUT[s[i+1]])
+		if (v0 | v1) < 0 {
+			return nil, false
+		}
+		v2 := 0
+		if pad == 1 {
+			v2 = int(b64LUT[s[i+2]])
+			if v2 < 0 {
 				return nil, false
 			}
-			v[k] = n
 		}
-		n := v[0]<<18 | v[1]<<12 | v[2]<<6 | v[3]
-		for _, b := range []byte{byte(n >> 16), byte(n >> 8), byte(n)} {
-			if o < len(out) {
-				out[o] = b
-				o++
-			}
+		n := v0<<18 | v1<<12 | v2<<6
+		out[o] = byte(n >> 16)
+		if pad == 1 {
+			out[o+1] = byte(n >> 8)
 		}
 	}
 	return out, true
@@ -99,7 +103,7 @@ func samePixel(px []byte, a, b, bpp int) bool {
 
 func RLEEncode(px []byte, bpp int) []byte {
 	n := len(px) / bpp
-	out := []byte{}
+	out := make([]byte, 0, len(px)/2+16)
 	for i := 0; i < n; {
 		run := 1
 		for i+run < n && run < 129 && samePixel(px, i, i+run, bpp) {
@@ -146,6 +150,21 @@ func RLEDecode(data []byte, bpp, pixels int) ([]byte, string) {
 		if literal {
 			copy(out[o:], data[i:i+need])
 			o += need
+		} else if bpp == 1 {
+			v := data[i]
+			end := o + count
+			for ; o < end; o++ {
+				out[o] = v
+			}
+		} else if bpp == 4 {
+			b0, b1, b2, b3 := data[i], data[i+1], data[i+2], data[i+3]
+			end := o + count*4
+			for ; o < end; o += 4 {
+				out[o] = b0
+				out[o+1] = b1
+				out[o+2] = b2
+				out[o+3] = b3
+			}
 		} else {
 			for range count {
 				copy(out[o:], data[i:i+bpp])

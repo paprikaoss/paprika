@@ -4,41 +4,84 @@ import { rigLayerTransforms, rotSpriteSampleReady, scale3xCel, transformedCelBou
 import { modeOf, resolveValue } from "./style.js";
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const B64_INDEX = new Map([...B64].map((c, i) => [c, i]));
+const B64_CODES = Uint8Array.from(B64, (c) => c.charCodeAt(0));
+const B64_LUT = (() => {
+  const lut = new Int8Array(128).fill(-1);
+  for (let i = 0; i < B64.length; i++) lut[B64.charCodeAt(i)] = i;
+  return lut;
+})();
 
 export function base64Encode(bytes: Uint8Array): string {
-  let out = "";
-  for (let i = 0; i < bytes.length; i += 3) {
+  const len = bytes.length;
+  if (len === 0) return "";
+  const outLen = Math.ceil(len / 3) * 4;
+  const codes = new Uint8Array(outLen);
+  let o = 0;
+  let i = 0;
+  for (; i + 2 < len; i += 3) {
     const a = bytes[i]!;
-    const b = i + 1 < bytes.length ? bytes[i + 1]! : 0;
-    const c = i + 2 < bytes.length ? bytes[i + 2]! : 0;
-    out += B64[a >> 2]! + B64[((a & 3) << 4) | (b >> 4)]!;
-    out += i + 1 < bytes.length ? B64[((b & 15) << 2) | (c >> 6)]! : "=";
-    out += i + 2 < bytes.length ? B64[c & 63]! : "=";
+    const b = bytes[i + 1]!;
+    const c = bytes[i + 2]!;
+    codes[o++] = B64_CODES[a >> 2]!;
+    codes[o++] = B64_CODES[((a & 3) << 4) | (b >> 4)]!;
+    codes[o++] = B64_CODES[((b & 15) << 2) | (c >> 6)]!;
+    codes[o++] = B64_CODES[c & 63]!;
+  }
+  if (i < len) {
+    const a = bytes[i]!;
+    const b = i + 1 < len ? bytes[i + 1]! : 0;
+    codes[o++] = B64_CODES[a >> 2]!;
+    codes[o++] = B64_CODES[((a & 3) << 4) | (b >> 4)]!;
+    codes[o++] = i + 1 < len ? B64_CODES[(b & 15) << 2]! : 61;
+    codes[o++] = 61;
+  }
+  if (outLen <= 32768) return String.fromCharCode(...codes);
+  let out = "";
+  for (let p = 0; p < outLen; p += 32768) {
+    out += String.fromCharCode(...codes.subarray(p, Math.min(p + 32768, outLen)));
   }
   return out;
 }
 
 export function base64Decode(s: string): Uint8Array | undefined {
-  if (s.length % 4 !== 0) return undefined;
-  const pad = s.endsWith("==") ? 2 : s.endsWith("=") ? 1 : 0;
-  const out = new Uint8Array((s.length / 4) * 3 - pad);
+  const len = s.length;
+  if (len % 4 !== 0) return undefined;
+  if (len === 0) return new Uint8Array(0);
+  const pad = s.charCodeAt(len - 1) === 61 ? (s.charCodeAt(len - 2) === 61 ? 2 : 1) : 0;
+  const outLen = (len >>> 2) * 3 - pad;
+  const out = new Uint8Array(outLen);
+  const fullEnd = pad > 0 ? len - 4 : len;
   let o = 0;
-  for (let i = 0; i < s.length; i += 4) {
-    const v: number[] = [];
-    for (let k = 0; k < 4; k++) {
-      const ch = s[i + k]!;
-      if (ch === "=" && i + 4 === s.length && k >= 4 - pad) v.push(0);
-      else {
-        const n = B64_INDEX.get(ch);
-        if (n === undefined) return undefined;
-        v.push(n);
-      }
-    }
-    const n = (v[0]! << 18) | (v[1]! << 12) | (v[2]! << 6) | v[3]!;
-    if (o < out.length) out[o++] = (n >> 16) & 255;
-    if (o < out.length) out[o++] = (n >> 8) & 255;
-    if (o < out.length) out[o++] = n & 255;
+  for (let i = 0; i < fullEnd; i += 4) {
+    const c0 = s.charCodeAt(i);
+    const c1 = s.charCodeAt(i + 1);
+    const c2 = s.charCodeAt(i + 2);
+    const c3 = s.charCodeAt(i + 3);
+    if ((c0 | c1 | c2 | c3) >= 128) return undefined;
+    const v0 = B64_LUT[c0]!;
+    const v1 = B64_LUT[c1]!;
+    const v2 = B64_LUT[c2]!;
+    const v3 = B64_LUT[c3]!;
+    if ((v0 | v1 | v2 | v3) < 0) return undefined;
+    const n = (v0 << 18) | (v1 << 12) | (v2 << 6) | v3;
+    out[o++] = (n >>> 16) & 255;
+    out[o++] = (n >>> 8) & 255;
+    out[o++] = n & 255;
+  }
+  if (pad > 0) {
+    const i = fullEnd;
+    const c0 = s.charCodeAt(i);
+    const c1 = s.charCodeAt(i + 1);
+    const c2 = s.charCodeAt(i + 2);
+    if ((c0 | c1) >= 128) return undefined;
+    const v0 = B64_LUT[c0]!;
+    const v1 = B64_LUT[c1]!;
+    if ((v0 | v1) < 0) return undefined;
+    const v2 = pad === 2 ? 0 : c2 < 128 ? B64_LUT[c2]! : -1;
+    if (v2 < 0) return undefined;
+    const n = (v0 << 18) | (v1 << 12) | (v2 << 6);
+    out[o++] = (n >>> 16) & 255;
+    if (pad === 1) out[o++] = (n >>> 8) & 255;
   }
   return out;
 }
@@ -48,20 +91,25 @@ export function bytesPerPixel(sprite: SpriteNode): number {
 }
 
 function samePixel(px: Uint8Array, a: number, b: number, bpp: number): boolean {
-  for (let k = 0; k < bpp; k++) if (px[a * bpp + k] !== px[b * bpp + k]) return false;
-  return true;
+  const ao = a * bpp;
+  const bo = b * bpp;
+  if (bpp === 1) return px[ao] === px[bo];
+  return px[ao] === px[bo] && px[ao + 1] === px[bo + 1] && px[ao + 2] === px[bo + 2] && px[ao + 3] === px[bo + 3];
 }
 
 export function rleEncode(px: Uint8Array, bpp: number): Uint8Array {
   const n = px.length / bpp;
-  const out: number[] = [];
+  if (n === 0) return new Uint8Array(0);
+  const out = new Uint8Array(px.length + n);
+  let o = 0;
   let i = 0;
   while (i < n) {
     let run = 1;
     while (i + run < n && run < 129 && samePixel(px, i, i + run, bpp)) run++;
     if (run >= 2) {
-      out.push(run + 126);
-      for (let k = 0; k < bpp; k++) out.push(px[i * bpp + k]!);
+      out[o++] = run + 126;
+      const base = i * bpp;
+      for (let k = 0; k < bpp; k++) out[o++] = px[base + k]!;
       i += run;
       continue;
     }
@@ -70,35 +118,55 @@ export function rleEncode(px: Uint8Array, bpp: number): Uint8Array {
       if (i + 1 < n && samePixel(px, i, i + 1, bpp)) break;
       i++;
     }
-    out.push(i - start - 1);
-    for (let k = start * bpp; k < i * bpp; k++) out.push(px[k]!);
+    out[o++] = i - start - 1;
+    const srcStart = start * bpp;
+    const srcEnd = i * bpp;
+    out.set(px.subarray(srcStart, srcEnd), o);
+    o += srcEnd - srcStart;
   }
-  return Uint8Array.from(out);
+  return out.slice(0, o);
 }
 
 export function rleDecode(data: Uint8Array, bpp: number, pixels: number): Uint8Array | string {
-  const out = new Uint8Array(pixels * bpp);
+  const outLen = pixels * bpp;
+  const out = new Uint8Array(outLen);
+  const dataLen = data.length;
   let o = 0;
   let i = 0;
-  while (i < data.length) {
+  while (i < dataLen) {
     const h = data[i++]!;
-    const count = h < 128 ? h + 1 : h - 126;
-    const literal = h < 128;
-    const need = literal ? count * bpp : bpp;
-    if (i + need > data.length) return "data ends inside a run";
-    if (o + count * bpp > out.length) return `data holds more than ${pixels} pixels`;
-    if (literal) {
+    if (h < 128) {
+      const need = (h + 1) * bpp;
+      if (i + need > dataLen) return "data ends inside a run";
+      if (o + need > outLen) return `data holds more than ${pixels} pixels`;
       out.set(data.subarray(i, i + need), o);
       o += need;
+      i += need;
     } else {
-      for (let c = 0; c < count; c++) {
-        out.set(data.subarray(i, i + bpp), o);
-        o += bpp;
+      const count = h - 126;
+      const bytes = count * bpp;
+      if (i + bpp > dataLen) return "data ends inside a run";
+      if (o + bytes > outLen) return `data holds more than ${pixels} pixels`;
+      if (bpp === 1) {
+        out.fill(data[i]!, o, o + count);
+        o += count;
+      } else {
+        const b0 = data[i]!;
+        const b1 = data[i + 1]!;
+        const b2 = data[i + 2]!;
+        const b3 = data[i + 3]!;
+        const end = o + bytes;
+        for (; o < end; o += 4) {
+          out[o] = b0;
+          out[o + 1] = b1;
+          out[o + 2] = b2;
+          out[o + 3] = b3;
+        }
       }
+      i += bpp;
     }
-    i += need;
   }
-  if (o !== out.length) return `data holds ${o / bpp} pixels; it needs ${pixels}`;
+  if (o !== outLen) return `data holds ${o / bpp} pixels; it needs ${pixels}`;
   return out;
 }
 
@@ -255,30 +323,37 @@ export function spriteRaster(doc: Document, spriteId: string, frame = 0): Sprite
   const palette = sprite.colorMode === "indexed" ? paletteRGBA(doc, sprite) : [];
   const transforms = sprite.rig && sprite.rig.bones.length > 0 ? rigLayerTransforms(sprite.rig, frame) : null;
   const useRotSprite = sprite.rig?.rotationFilter === "rotsprite";
-  const src: RGBA8 = [0, 0, 0, 0];
+  const transparentIdx = sprite.transparentIndex;
+  const blendRGBA = (d: number, r: number, g: number, b: number, sa: number, op: number) => {
+    const a = op === 255 ? sa : (((sa * op + 127) / 255) | 0);
+    if (a === 0) return;
+    const da = out[d + 3]!;
+    if (a === 255 || da === 0) {
+      out[d] = r;
+      out[d + 1] = g;
+      out[d + 2] = b;
+      out[d + 3] = a;
+      return;
+    }
+    const t = ((da * (255 - a) + 127) / 255) | 0;
+    const oa = a + t;
+    const half = oa >> 1;
+    out[d] = ((r * a + out[d]! * t + half) / oa) | 0;
+    out[d + 1] = ((g * a + out[d + 1]! * t + half) / oa) | 0;
+    out[d + 2] = ((b * a + out[d + 2]! * t + half) / oa) | 0;
+    out[d + 3] = oa;
+  };
   const blendAt = (x: number, y: number, px: Uint8Array, p: number, op: number) => {
+    const d = (y * W + x) * 4;
     if (bpp === 1) {
       const v = px[p]!;
-      if (v === sprite.transparentIndex) return;
+      if (v === transparentIdx) return;
       const c = palette[v];
       if (!c) return;
-      src[0] = c[0];
-      src[1] = c[1];
-      src[2] = c[2];
-      src[3] = c[3];
+      blendRGBA(d, c[0], c[1], c[2], c[3], op);
     } else {
-      src[0] = px[p]!;
-      src[1] = px[p + 1]!;
-      src[2] = px[p + 2]!;
-      src[3] = px[p + 3]!;
+      blendRGBA(d, px[p]!, px[p + 1]!, px[p + 2]!, px[p + 3]!, op);
     }
-    const a = div255(src[3] * op);
-    if (a === 0) return;
-    const d = (y * W + x) * 4;
-    const t = div255(out[d + 3]! * (255 - a));
-    const oa = a + t;
-    for (let k = 0; k < 3; k++) out[d + k] = Math.floor((src[k]! * a + out[d + k]! * t + (oa >> 1)) / oa);
-    out[d + 3] = oa;
   };
   for (const lid of sprite.children) {
     const layer = doc.nodes[lid];
@@ -330,13 +405,64 @@ export function spriteRaster(doc: Document, spriteId: string, frame = 0): Sprite
       }
       continue;
     }
-    for (let cy = 0; cy < cel.h!; cy++) {
-      const y = cel.y! + cy;
-      if (y >= H) break;
-      for (let cx = 0; cx < cel.w!; cx++) {
-        const x = cel.x! + cx;
-        if (x >= W) break;
-        blendAt(x, y, px, (cy * cel.w! + cx) * bpp, op);
+    const celX = cel.x!;
+    const celY = cel.y!;
+    const celW = cel.w!;
+    const maxY = Math.min(cel.h!, H - celY);
+    const maxX = Math.min(celW, W - celX);
+    if (bpp === 1) {
+      for (let cy = 0; cy < maxY; cy++) {
+        let p = cy * celW;
+        let d = ((celY + cy) * W + celX) * 4;
+        for (let cx = 0; cx < maxX; cx++, p++, d += 4) {
+          const v = px[p]!;
+          if (v === transparentIdx) continue;
+          const c = palette[v];
+          if (!c) continue;
+          const a = op === 255 ? c[3] : (((c[3] * op + 127) / 255) | 0);
+          if (a === 0) continue;
+          const da = out[d + 3]!;
+          if (a === 255 || da === 0) {
+            out[d] = c[0];
+            out[d + 1] = c[1];
+            out[d + 2] = c[2];
+            out[d + 3] = a;
+          } else {
+            const t = ((da * (255 - a) + 127) / 255) | 0;
+            const oa = a + t;
+            const half = oa >> 1;
+            out[d] = ((c[0] * a + out[d]! * t + half) / oa) | 0;
+            out[d + 1] = ((c[1] * a + out[d + 1]! * t + half) / oa) | 0;
+            out[d + 2] = ((c[2] * a + out[d + 2]! * t + half) / oa) | 0;
+            out[d + 3] = oa;
+          }
+        }
+      }
+    } else {
+      for (let cy = 0; cy < maxY; cy++) {
+        let p = cy * celW * 4;
+        let d = ((celY + cy) * W + celX) * 4;
+        for (let cx = 0; cx < maxX; cx++, p += 4, d += 4) {
+          const sa = px[p + 3]!;
+          if (sa === 0) continue;
+          const a = op === 255 ? sa : (((sa * op + 127) / 255) | 0);
+          if (a === 0) continue;
+          const da = out[d + 3]!;
+          if (a === 255 || da === 0) {
+            out[d] = px[p]!;
+            out[d + 1] = px[p + 1]!;
+            out[d + 2] = px[p + 2]!;
+            out[d + 3] = a;
+          } else {
+            const t = ((da * (255 - a) + 127) / 255) | 0;
+            const oa = a + t;
+            const half = oa >> 1;
+            out[d] = ((px[p]! * a + out[d]! * t + half) / oa) | 0;
+            out[d + 1] = ((px[p + 1]! * a + out[d + 1]! * t + half) / oa) | 0;
+            out[d + 2] = ((px[p + 2]! * a + out[d + 2]! * t + half) / oa) | 0;
+            out[d + 3] = oa;
+          }
+        }
       }
     }
   }

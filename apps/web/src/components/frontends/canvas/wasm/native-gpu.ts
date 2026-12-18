@@ -48,11 +48,12 @@ export interface NativeGpuStats {
  * Encodes `setScene` into the little-endian binary packet read by `crates/render/src/native_gpu.rs`:
  * `[u32 data_len][f32 * data_len][u32 paths_len][utf8][u32 texts_len][utf8][u32 gradients_len][utf8][u32 images_len][u32 * images_len]`.
  */
+const textEncoder = new TextEncoder();
+
 export function encodeScenePacket(data: Float32Array, paths: string, texts: string, gradients: string, images: Uint32Array): Uint8Array {
-  const encoder = new TextEncoder();
-  const pathsBytes = encoder.encode(paths);
-  const textsBytes = encoder.encode(texts);
-  const gradientsBytes = encoder.encode(gradients);
+  const pathsBytes = textEncoder.encode(paths);
+  const textsBytes = textEncoder.encode(texts);
+  const gradientsBytes = textEncoder.encode(gradients);
   const total = 4 + data.byteLength + 4 + pathsBytes.byteLength + 4 + textsBytes.byteLength + 4 + gradientsBytes.byteLength + 4 + images.byteLength;
   const out = new Uint8Array(total);
   const view = new DataView(out.buffer);

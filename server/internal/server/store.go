@@ -99,7 +99,11 @@ func ListDocuments(db *sql.DB) ([]DocInfo, error) {
 	return out, rows.Err()
 }
 
-func LoadDocument(q querier, id string) (*core.Document, int64, error) {
+func LoadDocumentRaw(q querier, id string) (*jsonv.Object, int64, error) {
+	return loadDocumentRaw(q, id, false)
+}
+
+func loadDocumentRaw(q querier, id string, lenient bool) (*jsonv.Object, int64, error) {
 	var format, name, roots, designSystem string
 	var version int64
 	err := q.QueryRow(`SELECT format, name, root_ids, version, design_system FROM documents WHERE id = ?`, id).Scan(&format, &name, &roots, &version, &designSystem)
@@ -111,7 +115,10 @@ func LoadDocument(q querier, id string) (*core.Document, int64, error) {
 	}
 	rootIDs, err := jsonv.Parse([]byte(roots))
 	if err != nil {
-		return nil, 0, err
+		if !lenient {
+			return nil, 0, err
+		}
+		rootIDs = roots
 	}
 	tokens, err := loadTokens(q, id)
 	if err != nil {
@@ -133,7 +140,7 @@ func LoadDocument(q querier, id string) (*core.Document, int64, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	nodes, err := loadNodes(q, id)
+	nodes, err := loadNodesRaw(q, id, lenient)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -155,9 +162,20 @@ func LoadDocument(q querier, id string) (*core.Document, int64, error) {
 	if designSystem != "" {
 		ds, err := jsonv.Parse([]byte(designSystem))
 		if err != nil {
-			return nil, 0, err
+			if !lenient {
+				return nil, 0, err
+			}
+			ds = designSystem
 		}
 		raw.Set("designSystem", ds)
+	}
+	return raw, version, nil
+}
+
+func LoadDocument(q querier, id string) (*core.Document, int64, error) {
+	raw, version, err := LoadDocumentRaw(q, id)
+	if err != nil {
+		return nil, 0, err
 	}
 	doc, err := core.ParseDocument(raw)
 	if err != nil {
@@ -192,7 +210,7 @@ func loadTokens(q querier, id string) (*jsonv.Object, error) {
 	return tokens, nil
 }
 
-func loadNodes(q querier, id string) (*jsonv.Object, error) {
+func loadNodesRaw(q querier, id string, lenient bool) (*jsonv.Object, error) {
 	rows, err := q.Query(`SELECT id, data FROM nodes WHERE doc_id = ? ORDER BY ord`, id)
 	if err != nil {
 		return nil, err
@@ -232,7 +250,11 @@ func loadNodes(q querier, id string) (*jsonv.Object, error) {
 	nodes := jsonv.NewObject()
 	for i, nid := range ids {
 		if errs[i] != nil {
-			return nil, errs[i]
+			if !lenient {
+				return nil, errs[i]
+			}
+			nodes.Set(nid, string(raw[i]))
+			continue
 		}
 		nodes.Set(nid, parsed[i])
 	}
@@ -1292,13 +1314,31 @@ func OpenStore(path string, opts OpenOptions) (*Store, error) {
 }
 
 func writeDocumentTx(db *sql.DB, doc *core.Document, version, now int64) error {
+	return writeDocumentInFolderTx(db, doc, "", version, now)
+}
+
+func writeDocumentInFolderTx(db *sql.DB, doc *core.Document, folderID string, version, now int64) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if folderID != "" {
+		var n int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM folders WHERE id = ?`, folderID).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrNoFolder
+		}
+	}
 	if err := writeDocument(tx, doc, nil, version, now, nil); err != nil {
 		return err
+	}
+	if folderID != "" {
+		if _, err := tx.Exec(`UPDATE documents SET folder_id = ? WHERE id = ?`, folderID, doc.Str("id")); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -2610,10 +2650,47 @@ func (s *Store) CreateWorkspaceWithPage(name, page, actor string) (WorkspaceInfo
 	return s.workspaceInfo(doc.Str("id"))
 }
 
+type InvalidImportError struct {
+	Err error
+}
+
+func (e *InvalidImportError) Error() string { return e.Err.Error() }
+func (e *InvalidImportError) Unwrap() error { return e.Err }
+
+func (s *Store) RawWorkspaceJSON(id string) (*jsonv.Object, string, error) {
+	var name string
+	err := s.db.QueryRow(`SELECT name FROM documents WHERE id = ?`, id).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, "", ErrNoWorkspace
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	raw, _, err := loadDocumentRaw(s.db, id, true)
+	if err != nil {
+		return nil, "", err
+	}
+	return raw, name, nil
+}
+
 func (s *Store) ImportWorkspace(input any, name, actor string) (WorkspaceInfo, error) {
+	return s.ImportWorkspaceInFolder(input, name, "", actor)
+}
+
+func (s *Store) ImportWorkspaceInFolder(input any, name, folderID, actor string) (WorkspaceInfo, error) {
+	folderID = strings.TrimSpace(folderID)
+	if folderID != "" {
+		var n int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM folders WHERE id = ?`, folderID).Scan(&n); err != nil {
+			return WorkspaceInfo{}, err
+		}
+		if n == 0 {
+			return WorkspaceInfo{}, ErrNoFolder
+		}
+	}
 	doc, err := core.ParseDocument(input)
 	if err != nil {
-		return WorkspaceInfo{}, fmt.Errorf("document: %w", err)
+		return WorkspaceInfo{}, &InvalidImportError{Err: fmt.Errorf("document: %w", err)}
 	}
 	if n := strings.TrimSpace(name); n != "" {
 		doc.Set("name", n)
@@ -2629,14 +2706,83 @@ func (s *Store) ImportWorkspace(input any, name, actor string) (WorkspaceInfo, e
 		return WorkspaceInfo{}, err
 	}
 	now := time.Now().UnixMilli()
-	if err := writeDocumentTx(s.db, doc, 0, now); err != nil {
+	if err := writeDocumentInFolderTx(s.db, doc, folderID, 0, now); err != nil {
 		return WorkspaceInfo{}, err
 	}
 	info, err := s.workspaceInfo(id)
 	if err == nil {
-		s.logWorkspaceOp(actor, "create", id, info.Name, map[string]any{"source": "import"})
+		meta := map[string]any{"source": "import"}
+		if folderID != "" {
+			meta["folderId"] = folderID
+		}
+		s.logWorkspaceOp(actor, "create", id, info.Name, meta)
 	}
 	return info, err
+}
+
+func (s *Store) ImportMarkupWorkspace(kind, content, name, folderID, actor string) (WorkspaceInfo, []string, error) {
+	folderID = strings.TrimSpace(folderID)
+	if folderID != "" {
+		var n int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM folders WHERE id = ?`, folderID).Scan(&n); err != nil {
+			return WorkspaceInfo{}, nil, err
+		}
+		if n == 0 {
+			return WorkspaceInfo{}, nil, ErrNoFolder
+		}
+	}
+	wsName := strings.TrimSpace(name)
+	if wsName == "" {
+		wsName = "Untitled"
+	}
+	var res core.ImportResult
+	var err error
+	opts := core.ImportOptions{}
+	if strings.TrimSpace(name) != "" {
+		n := wsName
+		opts.Name = &n
+	}
+	switch kind {
+	case "svg":
+		res, err = core.ImportSVG(content, opts)
+	case "html":
+		res, err = core.ImportHTML(content, opts)
+	default:
+		return WorkspaceInfo{}, nil, &InvalidImportError{Err: fmt.Errorf("unsupported import kind %q", kind)}
+	}
+	if err != nil {
+		return WorkspaceInfo{}, nil, &InvalidImportError{Err: err}
+	}
+	if len(res.Nodes) == 0 {
+		msg := strings.Join(res.Warnings, "; ")
+		if msg == "" {
+			msg = "nothing to import"
+		}
+		return WorkspaceInfo{}, nil, &InvalidImportError{Err: errors.New(msg)}
+	}
+	doc := core.CreateDocument(wsName, "")
+	ops := make([]any, len(res.Nodes))
+	for i, n := range res.Nodes {
+		ops[i] = jsonv.NewObject("op", "create", "parentId", nil, "node", n)
+	}
+	applied, err := core.ApplyOps(doc, ops)
+	if err != nil {
+		return WorkspaceInfo{}, nil, &InvalidImportError{Err: err}
+	}
+	now := time.Now().UnixMilli()
+	if err := writeDocumentInFolderTx(s.db, applied.Doc, folderID, 0, now); err != nil {
+		return WorkspaceInfo{}, nil, err
+	}
+	id := applied.Doc.Str("id")
+	info, err := s.workspaceInfo(id)
+	if err == nil {
+		meta := map[string]any{"source": "import-" + kind}
+		if folderID != "" {
+			meta["folderId"] = folderID
+		}
+		s.logWorkspaceOp(actor, "create", id, info.Name, meta)
+	}
+	return info, res.Warnings, err
 }
 
 var ErrLastWorkspace = errors.New("cannot delete the only workspace")

@@ -64,6 +64,12 @@ describe("workspaces adapter", () => {
     expect(entry?.canDelete).toBe(false);
     expect(entry?.canArchive).toBe(true);
   });
+
+  it("preserves the server validation error on damaged workspaces", () => {
+    const damaged = toWorkspaceEntry(ws("bad", { error: "nodes.hero: missing type" }), true);
+    expect(damaged.error).toBe("nodes.hero: missing type");
+    expect(toWorkspaceEntry(ws("ok"), true).error).toBeUndefined();
+  });
 });
 
 describe("openFailureOf", () => {

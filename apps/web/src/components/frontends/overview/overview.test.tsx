@@ -876,6 +876,100 @@ describe("Overview", () => {
       expect(onCreate).toHaveBeenLastCalledWith("Project doc", "p1");
     });
   });
+
+  describe("overview import dialog (PAP-A-082)", () => {
+    it("imports a .paprika.json, .svg, or .html file and defaults the project to the active project view", async () => {
+      const user = userEvent.setup();
+      const onImportWorkspace = vi.fn().mockResolvedValue(undefined);
+      setup({ onImportWorkspace });
+
+      await user.click(screen.getByRole("button", { name: /^North studio/ }));
+      await user.click(screen.getByRole("button", { name: "Import…" }));
+      expect(screen.getByRole("dialog", { name: "Import workspace" })).toBeInTheDocument();
+
+      const input = screen.getByLabelText("Choose file to import") as HTMLInputElement;
+      const svgFile = new File(['<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#123456"/></svg>'], "hero-banner.svg", {
+        type: "image/svg+xml",
+      });
+      fireEvent.change(input, { target: { files: [svgFile] } });
+
+      await waitFor(() => expect(screen.getByRole("textbox", { name: "Workspace name" })).toHaveValue("hero-banner"));
+      expect(screen.getByRole("combobox", { name: "Project (optional)" })).toHaveTextContent("North studio");
+
+      await user.click(screen.getByRole("button", { name: "Import & open" }));
+      await waitFor(() =>
+        expect(onImportWorkspace).toHaveBeenCalledWith({
+          kind: "svg",
+          svg: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#123456"/></svg>',
+          name: "hero-banner",
+          projectId: "p1",
+        }),
+      );
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Import workspace" })).not.toBeInTheDocument());
+    });
+
+    it("shows an inline error for invalid JSON and server rejection without closing", async () => {
+      const user = userEvent.setup();
+      const onImportWorkspace = vi.fn().mockRejectedValue(new Error("invalid svg payload"));
+      setup({ onImportWorkspace });
+
+      await user.click(screen.getByRole("button", { name: "Import…" }));
+      const input = screen.getByLabelText("Choose file to import") as HTMLInputElement;
+
+      const badJson = new File(["{not json"], "broken.paprika.json", { type: "application/json" });
+      fireEvent.change(input, { target: { files: [badJson] } });
+      expect(await screen.findByRole("alert")).toHaveTextContent("The selected JSON file could not be parsed.");
+      expect(screen.getByRole("button", { name: "Import & open" })).toBeDisabled();
+
+      const htmlFile = new File(["<div><p>Hello</p></div>"], "landing.html", { type: "text/html" });
+      fireEvent.change(input, { target: { files: [htmlFile] } });
+      await waitFor(() => expect(screen.getByRole("button", { name: "Import & open" })).toBeEnabled());
+      await user.click(screen.getByRole("button", { name: "Import & open" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Could not import workspace: invalid svg payload");
+      expect(screen.getByRole("dialog", { name: "Import workspace" })).toBeInTheDocument();
+    });
+  });
+
+  describe("damaged workspace card (PAP-A-084)", () => {
+    it("renders a damaged badge and error preview, blocks opening, and restricts the menu to raw JSON export, archive, and delete", async () => {
+      const user = userEvent.setup();
+      const onExportRaw = vi.fn();
+      const damagedList: WorkspaceEntry[] = [
+        ...workspaces,
+        {
+          id: "w-bad",
+          name: "Broken checkout",
+          nodes: 0,
+          updatedAt: NOW - 120_000,
+          error: 'nodes.bad: src "$gone" does not match an asset',
+        },
+      ];
+      const { onOpen } = setup({ workspaces: damagedList, onExportRaw });
+
+      const card = document.querySelector<HTMLElement>('li[data-workspace-id="w-bad"]')!;
+      expect(card).toHaveAttribute("data-damaged", "");
+      expect(within(card).getByText("Damaged")).toBeInTheDocument();
+      expect(within(card).getByText('nodes.bad: src "$gone" does not match an asset')).toBeInTheDocument();
+      expect(within(card).queryByRole("button", { name: "Broken checkout" })).toBeNull();
+      expect(within(card).queryByRole("button", { name: /Favorite/ })).toBeNull();
+      expect(within(card).queryByRole("button", { name: /Select Broken checkout/ })).toBeNull();
+
+      await user.click(within(card).getByText("Broken checkout"));
+      expect(onOpen).not.toHaveBeenCalled();
+
+      await user.click(within(card).getByRole("button", { name: "More actions" }));
+      const menu = await screen.findByRole("menu");
+      const items = within(menu).getAllByRole("menuitem");
+      expect(items).toHaveLength(3);
+      expect(items[0]).toHaveTextContent("Export stored JSON");
+      expect(items[1]).toHaveTextContent("Archive");
+      expect(items[2]).toHaveTextContent(/^Delete/);
+      for (const item of items) expect(item.querySelector("svg")).toBeNull();
+
+      await user.click(within(menu).getByRole("menuitem", { name: "Export stored JSON" }));
+      expect(onExportRaw).toHaveBeenCalledWith("w-bad", "Broken checkout");
+    });
+  });
 });
 
 function cleanupAll() {

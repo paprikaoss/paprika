@@ -2,6 +2,8 @@ package server
 
 import (
 	"errors"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -124,5 +126,78 @@ func TestHTTPOpenInvalidWorkspace(t *testing.T) {
 	out, isErr := callText(t, m, "open_workspace", obj("id", bad.ID))
 	if !isErr || !strings.Contains(out, "does not match an asset") || !strings.Contains(out, bad.ID) {
 		t.Fatalf("mcp open invalid: %v %q", isErr, out)
+	}
+}
+
+func TestHTTPRawAndDamagedWorkspaceRoutes(t *testing.T) {
+	s, path := openTemp(t)
+	bad, err := s.CreateWorkspace("quebrado", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	corruptWorkspace(t, s, bad.ID)
+	s.Close()
+	s2, err := OpenStore(path, OpenOptions{Poll: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s2.Close() })
+	shot := &sceneShot{memShot: memShot{png: []byte("fake"), w: 10, h: 10}}
+	srv, err := StartHTTP(s2, HTTPOptions{Host: "127.0.0.1", Port: 0, Shot: shot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	// GET /api/workspaces/:id/raw exports stored JSON even when invalid.
+	resp, err := http.Get(srv.URL + "/api/workspaces/" + bad.ID + "/raw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("GET raw status = %d %s", resp.StatusCode, string(body))
+	}
+	if cd := resp.Header.Get("content-disposition"); !strings.Contains(cd, ".paprika.json") {
+		t.Fatalf("expected attachment filename in content-disposition, got %q", cd)
+	}
+	parsed, err := jsonv.Parse(body)
+	if err != nil {
+		t.Fatalf("raw response not valid json: %v\n%s", err, string(body))
+	}
+	docObj := parsed.(*jsonv.Object)
+	if docObj.Str("id") != bad.ID || docObj.Obj("nodes").Obj("bad").Str("src") != "$gone" {
+		t.Fatalf("raw json did not preserve damaged document: %s", string(body))
+	}
+
+	// Unknown workspace -> 404, non-GET -> 405.
+	resp, err = http.Get(srv.URL + "/api/workspaces/missing/raw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Fatalf("missing raw status = %d, want 404", resp.StatusCode)
+	}
+	resp, err = http.Post(srv.URL+"/api/workspaces/"+bad.ID+"/raw", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 405 {
+		t.Fatalf("POST raw status = %d, want 405", resp.StatusCode)
+	}
+
+	// Damaged workspace on /api/screenshot and /api/svg returns 422.
+	for _, route := range []string{"/api/screenshot?workspaceId=" + bad.ID, "/api/svg?workspaceId=" + bad.ID} {
+		resp, err = http.Get(srv.URL + route)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 422 {
+			t.Fatalf("%s on damaged workspace = %d, want 422", route, resp.StatusCode)
+		}
 	}
 }

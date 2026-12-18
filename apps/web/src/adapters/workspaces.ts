@@ -30,6 +30,7 @@ export function toWorkspaceEntry(workspace: ServerWorkspace, canChange: boolean)
       cover: workspace.cover,
       canArchive: workspace.archived ? true : canChange,
       canDelete: canChange,
+      ...(workspace.error ? { error: workspace.error } : {}),
     };
     byFlag.set(key, entry);
   }

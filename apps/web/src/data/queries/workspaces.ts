@@ -1,6 +1,6 @@
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
-import { api, jsonRequest, workspacePath } from "../api";
+import { api, ApiError, isGatewayStatus, jsonRequest, noServer, workspacePath } from "../api";
 import { useLiveClient } from "../live/hooks";
 
 export type PreviewShape = { x: number; y: number; w: number; h: number; fill: string };
@@ -42,8 +42,36 @@ export const workspacesQuery = () =>
 
 export const useWorkspaces = () => useQuery(workspacesQuery());
 
+export type ImportWorkspacePayload =
+  | { kind: "document"; document: unknown; name?: string; folderId?: string | null }
+  | { kind: "svg"; svg: string; name?: string; folderId?: string | null }
+  | { kind: "html"; html: string; name?: string; folderId?: string | null };
+
 /** `POST /api/workspaces/:id/open`: makes it the active workspace of the server (the editor navigates first, then calls this). */
 export const openWorkspace = (id: string) => api<{ workspace: ServerWorkspace; version: number }>(`${workspacePath(id)}/open`, jsonRequest("POST"));
+
+/** `GET /api/workspaces/:id/raw`: fetches the raw stored document JSON even when the workspace is damaged. */
+export async function fetchRawWorkspace(id: string, signal?: AbortSignal): Promise<Blob> {
+  const path = `${workspacePath(id)}/raw`;
+  let response: Response;
+  try {
+    response = await fetch(path, { signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ApiError("network", noServer(), 0, path);
+  }
+  const type = response.headers.get("content-type") ?? "";
+  if (!response.ok || !type.includes("json")) {
+    if (isGatewayStatus(response.status)) throw new ApiError("network", noServer(), response.status, path);
+    let message = response.statusText || `HTTP ${response.status}`;
+    if (type.includes("json")) {
+      const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+      if (typeof body?.error === "string" && body.error) message = body.error;
+    }
+    throw new ApiError("http", message, response.status, path);
+  }
+  return response.blob();
+}
 
 export const refreshWorkspaces = (client: QueryClient) =>
   client.invalidateQueries({ predicate: (query) => query.queryKey[0] === workspacesKey[0] || query.queryKey[0] === librariesKey[0] });
@@ -65,6 +93,8 @@ export function createWorkspaceActions(client: QueryClient) {
   return {
     create: (name: string, folderId?: string | null) =>
       run(async () => (await api<{ workspace: ServerWorkspace }>("/api/workspaces", jsonRequest("POST", folderId ? { name, folderId } : { name }))).workspace),
+    importWorkspace: (payload: ImportWorkspacePayload) =>
+      run(() => api<{ workspace: ServerWorkspace; warnings?: string[] }>("/api/workspaces/import", jsonRequest("POST", payload))),
     rename: async (id: string, name: string) => {
       await client.cancelQueries({ queryKey: workspacesKey });
       const before = client.getQueriesData<WorkspaceList>({ queryKey: workspacesKey });

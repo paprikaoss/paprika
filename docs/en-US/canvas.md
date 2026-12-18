@@ -34,12 +34,16 @@ Opening a workspace from the overview (design `"App · nova interface"`, page `"
 
 | Route | Behavior |
 | --- | --- |
-| `GET /api/workspaces` | Lists workspaces. |
-| `POST /api/workspaces` | Creates a workspace (`{ "name" }`). |
+| `GET /api/workspaces` | Lists workspaces (includes `error` when a stored document fails validation). |
+| `POST /api/workspaces` | Creates a workspace (`{ "name", "folderId"? }`). |
+| `POST /api/workspaces/import` | Creates a workspace atomically from a `.paprika.json` (`document`), `.svg` (`svg`), or `.html` (`html`) payload with optional `name` and `folderId` (validates before writing so failures never leave an orphan workspace). |
 | `POST /api/workspaces/<id>/open` | Sets the active workspace. |
 | `PATCH /api/workspaces/<id>` | Renames a workspace (`{ "name" }`). |
 | `DELETE /api/workspaces/<id>` | Deletes a workspace (returns `409` if it is the only workspace). |
 | `GET`/`PUT`/`DELETE /api/workspaces/<id>/cover` | Reads, sets, or removes the cover. `PUT` accepts raw PNG, JPEG, WebP, or GIF up to 2 MiB; SVG is rejected. |
+| `GET /api/workspaces/<id>/raw` | Downloads the raw stored document JSON for recovery even when the workspace fails validation (`404` unknown id). |
+| `GET /api/screenshot` | Renders a PNG of the active workspace (or `?workspaceId=<id>` without switching the active workspace; `404` unknown id, `422` invalid document). |
+| `GET /api/svg` | Exports the SVG of the active workspace (or `?workspaceId=<id>` without switching the active workspace; `404` unknown id, `422` invalid document). |
 
 ### Component libraries
 

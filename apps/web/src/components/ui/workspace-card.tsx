@@ -18,6 +18,8 @@ export type WorkspaceCardProps = Omit<ComponentProps<"div">, "children" | "title
   preview: ReactNode;
   active?: boolean;
   activeLabel?: string;
+  damaged?: boolean;
+  damagedLabel?: string;
   selected?: boolean;
   dragging?: boolean;
   archivedLabel?: string;
@@ -51,6 +53,8 @@ export function WorkspaceCard({
   preview,
   active = false,
   activeLabel,
+  damaged = false,
+  damagedLabel,
   selected = false,
   dragging = false,
   archivedLabel,
@@ -91,6 +95,7 @@ export function WorkspaceCard({
   return (
     <div
       data-active={active ? "" : undefined}
+      data-damaged={damaged ? "" : undefined}
       data-selected={selected ? "" : undefined}
       data-dragging={dragging ? "" : undefined}
       data-dropping={dropping ? "" : undefined}
@@ -99,7 +104,7 @@ export function WorkspaceCard({
         // The 2 px frame of the states is the border plus this 1 px overlay: an overlay (not an inset ring on the card) so the preview, which is painted above the card's own shadow, does not cover it.
         "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:content-['']",
         "hover:border-select hover:after:shadow-[inset_0_0_0_1px_var(--color-select)] focus-within:border-select focus-within:after:shadow-[inset_0_0_0_1px_var(--color-select)]",
-        "data-active:border-green data-active:after:shadow-[inset_0_0_0_1px_var(--color-green)] data-selected:border-select data-selected:after:shadow-[inset_0_0_0_1px_var(--color-select)] data-dragging:opacity-50 data-dropping:border-dashed data-dropping:border-select data-dropping:after:shadow-[inset_0_0_0_1px_var(--color-select)]",
+        "data-active:border-green data-active:after:shadow-[inset_0_0_0_1px_var(--color-green)] data-damaged:border-red-ink data-damaged:after:shadow-[inset_0_0_0_1px_var(--color-red-ink)] data-damaged:hover:border-red-ink data-damaged:hover:after:shadow-[inset_0_0_0_1px_var(--color-red-ink)] data-selected:border-select data-selected:after:shadow-[inset_0_0_0_1px_var(--color-select)] data-dragging:opacity-50 data-dropping:border-dashed data-dropping:border-select data-dropping:after:shadow-[inset_0_0_0_1px_var(--color-select)]",
         "forced-colors:hover:border-[Highlight] forced-colors:data-active:border-[Highlight] forced-colors:data-selected:border-[Highlight]",
         openFocus,
         className,
@@ -108,7 +113,7 @@ export function WorkspaceCard({
     >
       <div className="relative h-42 shrink-0 overflow-hidden bg-canvas">
         {preview}
-        {active && activeLabel ? <Tag tone="green" className="absolute start-2.5 top-2.5">{activeLabel}</Tag> : null}
+        {active && activeLabel && !damaged ? <Tag tone="green" className="absolute start-2.5 top-2.5">{activeLabel}</Tag> : null}
         {favorite ? (
           <span
             className={cn(
@@ -130,7 +135,14 @@ export function WorkspaceCard({
           </span>
         ) : null}
         {menu ? (
-          <span className="absolute end-3 bottom-3 z-10 flex opacity-0 transition-opacity group-focus-within/card:opacity-100 group-hover/card:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none">
+          <span
+            className={cn(
+              "absolute end-3 bottom-3 z-10 flex transition-opacity motion-reduce:transition-none",
+              damaged
+                ? "opacity-100"
+                : "opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100",
+            )}
+          >
             {menu}
           </span>
         ) : null}
@@ -154,6 +166,8 @@ export function WorkspaceCard({
               onBlur={(event) => finish(event.currentTarget.value)}
               className="-my-0.5 h-7 min-w-0 flex-1 rounded-sm border-[1.5px] border-select bg-field-bg px-1.5 text-base font-semibold text-fg outline-none forced-colors:border-[Highlight]"
             />
+          ) : damaged ? (
+            <span className="min-w-0 flex-1 truncate text-start text-base leading-5 font-semibold text-fg">{name}</span>
           ) : (
             <ButtonPrimitive
               ref={openRef}
@@ -168,6 +182,11 @@ export function WorkspaceCard({
               {name}
             </ButtonPrimitive>
           )}
+          {damaged && damagedLabel ? (
+            <Tag tone="red" className="h-5.5 shrink-0">
+              {damagedLabel}
+            </Tag>
+          ) : null}
           {archivedLabel ? (
             <Pill icon={<Archive aria-hidden="true" className="size-3" />} className="h-5.5 shrink-0">
               {archivedLabel}

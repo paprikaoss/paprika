@@ -34,12 +34,16 @@ Abrir um workspace pela página de workspaces (desenho `"App · nova interface"`
 
 | Rota | Comportamento |
 | --- | --- |
-| `GET /api/workspaces` | Lista os workspaces. |
-| `POST /api/workspaces` | Cria um workspace (`{ "name" }`). |
+| `GET /api/workspaces` | Lista os workspaces (inclui `error` quando um documento armazenado falha na validação). |
+| `POST /api/workspaces` | Cria um workspace (`{ "name", "folderId"? }`). |
+| `POST /api/workspaces/import` | Cria um workspace atomicamente a partir de um `.paprika.json` (`document`), `.svg` (`svg`) ou `.html` (`html`), com `name` e `folderId` opcionais (valida antes de gravar para nunca deixar um workspace órfão em caso de erro). |
 | `POST /api/workspaces/<id>/open` | Define o workspace ativo. |
 | `PATCH /api/workspaces/<id>` | Renomeia um workspace (`{ "name" }`). |
 | `DELETE /api/workspaces/<id>` | Exclui um workspace (responde `409` se for o único). |
 | `GET`/`PUT`/`DELETE /api/workspaces/<id>/cover` | Lê, define ou remove a capa. O `PUT` recebe PNG, JPEG, WebP ou GIF cru de até 2 MiB; SVG é recusado. |
+| `GET /api/workspaces/<id>/raw` | Baixa o JSON bruto armazenado no banco para recuperação mesmo quando o workspace falha na validação (`404` id desconhecido). |
+| `GET /api/screenshot` | Renderiza um PNG do workspace ativo (ou `?workspaceId=<id>` sem trocar o workspace ativo; `404` id desconhecido, `422` documento inválido). |
+| `GET /api/svg` | Exporta o SVG do workspace ativo (ou `?workspaceId=<id>` sem trocar o workspace ativo; `404` id desconhecido, `422` documento inválido). |
 
 ### Bibliotecas de componentes
 

@@ -14,6 +14,8 @@ export type WorkspaceEntry = {
   cover?: string | null;
   canArchive?: boolean;
   canDelete?: boolean;
+  /** Validation error from the server when the stored document cannot be opened. */
+  error?: string;
 };
 
 export type LibraryEntry = {
@@ -70,6 +72,11 @@ export type CommunityStatus = "soon" | "off" | "on" | "locked";
 
 export type ActionResult = void | Promise<unknown>;
 
+export type OverviewImportInput =
+  | { kind: "document"; document: unknown; name?: string; projectId?: string | null }
+  | { kind: "svg"; svg: string; name?: string; projectId?: string | null }
+  | { kind: "html"; html: string; name?: string; projectId?: string | null };
+
 export type OverviewProps = {
   workspaces: readonly WorkspaceEntry[];
   projects?: readonly ProjectEntry[];
@@ -103,6 +110,10 @@ export type OverviewProps = {
   /** Offers the name field of a new project in the sidebar (the "+" opens it); resolves when the project exists, rejects to keep the field open and show the failure. */
   onSubmitProject?: (name: string) => ActionResult;
   onOpenImport?: () => void;
+  /** Creates a workspace from a `.paprika.json`, `.svg`, or `.html` file; when given, "Import…" opens the overview import dialog. */
+  onImportWorkspace?: (input: OverviewImportInput) => ActionResult;
+  /** Exports the raw stored JSON of a workspace (used to recover damaged workspaces). */
+  onExportRaw?: (id: string, name: string) => ActionResult;
   onOpenConnectAgent?: () => void;
   onOpenProfile?: () => void;
   /** Theme and language controls in the footer of the sidebar (each pair appears only with its value and callback); the owner applies and persists them. */

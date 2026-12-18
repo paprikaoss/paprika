@@ -1,5 +1,5 @@
 import type { ComponentDrag } from "../_shared";
-import type { ConnectorEnd, Document, Layout, Op } from "@paprika/core";
+import type { BooleanOp, ConnectorEnd, Document, Layout, Op } from "@paprika/core";
 import type { ComponentType } from "react";
 import type { CanvasCollabFeed } from "./collab";
 import type { CanvasRuntime } from "./runtime";
@@ -153,6 +153,8 @@ export type CanvasProps = {
   onError?: (message: string) => void;
   /** The layers menu asked to turn these layers (a rectangle or an ellipse) into a path. */
   onConvertToPath?: (ids: readonly string[]) => void;
+  /** The layers menu asked to combine 2+ selected shapes with a boolean operation. */
+  onCombinePaths?: (ids: readonly string[], operation: BooleanOp) => void;
   /** The layers menu asked to centre the content of these layers. */
   onCenterContent?: (ids: readonly string[]) => void;
   onCopyLink?: (ids: readonly string[]) => void;

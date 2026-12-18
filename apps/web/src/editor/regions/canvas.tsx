@@ -1,3 +1,4 @@
+import type { BooleanOp } from "@paprika/core";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -77,6 +78,7 @@ export function CanvasRegion() {
   );
   // The layers menu acts on the ids it was opened on.
   const onConvertToPath = useCallback((ids: readonly string[]) => void selection.convert(ids), [selection]);
+  const onCombinePaths = useCallback((ids: readonly string[], operation: BooleanOp) => void selection.combine(operation, ids), [selection]);
   const onCenterContent = useCallback((ids: readonly string[]) => void selection.center(ids), [selection]);
   const copyLink = useCopyLink();
   const onCopyLink = useCallback((ids: readonly string[]) => void copyLink.nodes(ids), [copyLink]);
@@ -170,6 +172,7 @@ export function CanvasRegion() {
         onRendererStatus={onRendererStatus}
         onRendererError={onRendererError}
         onConvertToPath={onConvertToPath}
+        onCombinePaths={onCombinePaths}
         onCenterContent={onCenterContent}
         onCopyLink={onCopyLink}
         onOpenLibrary={onOpenLibrary}

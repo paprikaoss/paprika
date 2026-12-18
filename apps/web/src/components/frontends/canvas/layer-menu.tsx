@@ -1,22 +1,55 @@
-import { centerContentOps, contentTarget, copyOwner, isScene, type Document } from "@paprika/core";
+import { centerContentOps, contentTarget, copyOwner, instanceOwner, isScene, type BooleanOp, type Document, type Node } from "@paprika/core";
 import { createMenuController } from "@ui-sdk/react/menu";
 import { Circle, Component, Diamond, Frame, Group, Image, MoveUpRight, PenTool, RectangleHorizontal, Square, Type, type LucideIcon } from "lucide-react";
 import { useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Kbd } from "@/components/ui/kbd";
 import { libraryComponentOf } from "../_shared";
-import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuSeparator, shortcutKeys } from "@/components/ui/menu";
+import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, shortcutKeys } from "@/components/ui/menu";
 import type { CanvasProps, CanvasRuntime } from "./types";
 
 /** The key the editor binds to "centre content" (`editor/shortcuts.ts`): the menu shows it, the key itself is the editor's. */
 const CENTER_KEY = "Alt+C";
 const LINK_KEY = "alt+l";
 
+const COMBINE_TYPES = new Set<Node["type"]>(["rect", "ellipse", "path", "shape"]);
+
+const BOOLEAN_ACTIONS: readonly { op: BooleanOp; key: "combineUnion" | "combineSubtract" | "combineIntersect" | "combineExclude"; d: string }[] = [
+  { op: "union", key: "combineUnion", d: "M3 5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4h4a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-4H5a2 2 0 0 1-2-2Z" },
+  { op: "subtract", key: "combineSubtract", d: "M3 5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4H9v6H5a2 2 0 0 1-2-2Z M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z" },
+  { op: "intersect", key: "combineIntersect", d: "M3 5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M9 11a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2Z" },
+  { op: "exclude", key: "combineExclude", d: "M4 4h10v10H4Z M10 10h10v10H10Z" },
+];
+
+function BooleanIcon({ d }: { d: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <path d={d} />
+    </svg>
+  );
+}
+
+function combinableFor(doc: Document, selection: readonly string[]): readonly string[] | null {
+  const unique = [...new Set(selection)];
+  if (unique.length < 2) return null;
+  let parentId: string | null | undefined;
+  for (const id of unique) {
+    const node = doc.nodes[id];
+    if (!node || !COMBINE_TYPES.has(node.type)) return null;
+    if (copyOwner(doc, node) || instanceOwner(doc, node.parentId)) return null;
+    if (parentId === undefined) parentId = node.parentId;
+    else if (node.parentId !== parentId) return null;
+  }
+  return unique;
+}
+
 type Payload = {
   /** The layers under the pointer, topmost first. */
   ids: readonly string[];
   /** The rectangle or ellipse that can become a path. */
   convert: string | null;
+  /** The 2+ selected shapes with the same parent that can be boolean-combined. */
+  combine: readonly string[] | null;
   /** The layers whose content can be centred, and whether it already is. */
   center: { ids: readonly string[]; centered: boolean } | null;
   link: readonly string[];
@@ -56,6 +89,7 @@ function payloadFor(doc: Document, ids: readonly string[], selection: readonly s
   return {
     ids,
     convert: convert ?? null,
+    combine: combinableFor(doc, selection),
     center: targets.length ? { ids: targets, centered: centerContentOps(doc, targets).centered } : null,
     link: selected.length ? selected : ids.slice(0, 1),
     library: ids.find((id) => libraryComponentOf(doc, id)) ?? null,
@@ -88,6 +122,8 @@ export function useLayerMenu(rt: CanvasRuntime, props: RefObject<CanvasProps>): 
     else if (key === "convert" && payload.convert) {
       props.current?.onConvertToPath?.([payload.convert]);
       rt.select([payload.convert]);
+    } else if (key.startsWith("combine:") && payload.combine) {
+      props.current?.onCombinePaths?.(payload.combine, key.slice(8) as BooleanOp);
     } else if (key === "link" && payload.link.length) props.current?.onCopyLink?.(payload.link);
     else if (key === "library" && payload.library) props.current?.onOpenLibrary?.(payload.library);
   };
@@ -105,6 +141,7 @@ export function useLayerMenu(rt: CanvasRuntime, props: RefObject<CanvasProps>): 
           const doc = rt.doc();
           const link = payload.link.length > 0 && !!props.current?.onCopyLink;
           const library = payload.library !== null && !!props.current?.onOpenLibrary;
+          const combine = payload.combine !== null && !!props.current?.onCombinePaths;
           return (
             <>
               {payload.ids.map((id) => {
@@ -116,7 +153,7 @@ export function useLayerMenu(rt: CanvasRuntime, props: RefObject<CanvasProps>): 
                   </MenuItem>
                 );
               })}
-              {payload.center || payload.convert || link || library ? <MenuSeparator /> : null}
+              {payload.center || payload.convert || combine || link || library ? <MenuSeparator /> : null}
               {payload.center ? (
                 <MenuCheckboxItem value="center" checked={!payload.center.centered} onCheckedChange={onCenter} closeOnSelect aria-keyshortcuts={CENTER_KEY} data-testid="center-content">
                   <span className="flex items-center justify-between gap-3">
@@ -133,6 +170,18 @@ export function useLayerMenu(rt: CanvasRuntime, props: RefObject<CanvasProps>): 
                 <MenuItem value="convert" data-testid="convert-to-path">
                   {t("frontends.canvas.select.menu.convert")}
                 </MenuItem>
+              ) : null}
+              {combine ? (
+                <MenuSub>
+                  <MenuSubTrigger data-testid="combine-paths-trigger">{t("frontends.canvas.select.menu.combine")}</MenuSubTrigger>
+                  <MenuSubContent>
+                    {BOOLEAN_ACTIONS.map(({ op, key, d }) => (
+                      <MenuItem key={op} value={`combine:${op}`} icon={<BooleanIcon d={d} />} data-testid={`combine-paths-${op}`}>
+                        {t(`frontends.canvas.select.menu.${key}`)}
+                      </MenuItem>
+                    ))}
+                  </MenuSubContent>
+                </MenuSub>
               ) : null}
               {library ? (
                 <MenuItem value="library" data-testid="open-library">

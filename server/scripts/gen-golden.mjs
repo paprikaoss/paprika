@@ -1660,6 +1660,7 @@ const htmlCases = [
   'texto solto',
   '',
   '<div data-paprika-type="rect" style="position:absolute;left:0px;top:0px;width:100px;height:80px;background:#fff;box-shadow:0px 8px 16px 0px #00000055, inset 0px 2px 4px 0px #4cc7d8;outline:2px dashed #4cc7d8;outline-offset:2px;filter:blur(1px) saturate(1.2) hue-rotate(15deg);backdrop-filter:blur(8px)"></div>',
+  '<div style="display:flex; width:400px; gap:8px"><div style="width:80px; flex-grow:1; background:#eee">a</div><div style="flex-grow:2.5; background:#ddd">b</div><div style="flex:3 1 0%; background:#ccc">c</div><div style="flex:1; background:#bbb">d</div><div style="position:absolute; left:10px; top:10px; flex-grow:4">e</div><div style="flex:2; flex-grow:0">f</div></div>',
 ];
 for (const [name, doc] of Object.entries(docs)) {
   htmlCases.push(renderHTML(doc).html);

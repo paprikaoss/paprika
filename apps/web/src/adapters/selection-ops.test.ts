@@ -1,6 +1,6 @@
 import type { Document } from "@paprika/core";
 import { describe, expect, it } from "vitest";
-import { centerPlan, convertToFramePlan, convertToFrameTarget, convertToPathPlan, deletePlan, duplicatePlan, escapeSelection, groupPlan, nudgePlan, rememberNudges, selectAllIds, ungroupPlan, wrapPlan } from "./selection-ops";
+import { centerPlan, combinableSelection, combinePathsPlan, convertToFramePlan, convertToFrameTarget, convertToPathPlan, deletePlan, duplicatePlan, escapeSelection, groupPlan, nudgePlan, rememberNudges, selectAllIds, ungroupPlan, wrapPlan } from "./selection-ops";
 
 const n = (id: string, type: string, parentId: string, extra: Record<string, unknown> = {}) => ({ id, name: id, type, parentId, visible: true, locked: false, x: 5, y: 6, width: 10, height: 10, rotation: 0, opacity: 1, ...extra });
 const doc = {
@@ -109,5 +109,29 @@ describe("selection ops", () => {
     expect(convertToFrameTarget(shapes, ["f"])).toBeNull();
     expect(convertToFrameTarget(shapes, ["c"])).toEqual({ id: "c", copy: true });
     expect(convertToFramePlan(shapes, ["c"])).toBeNull();
+  });
+
+  it("plans boolean combine_paths for 2+ combinable same-parent shapes and returns an error on empty result", () => {
+    const shapes = {
+      ...doc,
+      nodes: {
+        ...doc.nodes,
+        f: { ...doc.nodes.f, children: ["r1", "r2", "far"] },
+        r1: n("r1", "rect", "f", { x: 0, y: 0, width: 40, height: 40 }),
+        r2: n("r2", "rect", "f", { x: 20, y: 0, width: 40, height: 40 }),
+        far: n("far", "rect", "f", { x: 200, y: 200, width: 20, height: 20 }),
+      },
+    } as unknown as Document;
+    expect(combinableSelection(shapes, ["r1", "r2"])).toEqual(["r1", "r2"]);
+    expect(combinableSelection(shapes, ["r1"])).toBeNull();
+    expect(combinableSelection(shapes, ["r1", "g"])).toBeNull();
+    expect(combinePathsPlan(shapes, ["r1", "r2"], "union", () => "u1")).toEqual({
+      ops: [{ op: "combine_paths", ids: ["r1", "r2"], operation: "union", id: "u1" }],
+      label: "combineUnion",
+      select: ["u1"],
+    });
+    expect(combinePathsPlan(shapes, ["r1", "far"], "intersect", () => "i1")).toMatchObject({
+      error: expect.stringMatching(/empty path/i),
+    });
   });
 });

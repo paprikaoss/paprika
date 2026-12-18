@@ -1,8 +1,9 @@
-import type { Document } from "@paprika/core";
+import type { BooleanOp, Document } from "@paprika/core";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
   centerPlan,
+  combinePathsPlan,
   convertToFramePlan,
   convertToPathPlan,
   deletePlan,
@@ -70,6 +71,10 @@ export function useSelectionActions() {
       center: on((d, ids) => centerPlan(d, ids).plan),
       convert: on(convertToPathPlan),
       toFrame: on(convertToFramePlan),
+      combine: (operation: BooleanOp, ids?: readonly string[]) => {
+        const d = doc();
+        return d ? run(combinePathsPlan(d, ids ?? selection(), operation)) : Promise.resolve();
+      },
       nudge: (dx: number, dy: number) => {
         const d = doc();
         if (!d) return Promise.resolve();

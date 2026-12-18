@@ -207,6 +207,7 @@ export const appEn = {
       sameParent: "Only layers with the same parent can be grouped or wrapped.",
       flowLayout: "The layers follow the flow of an auto layout ({{layout}}) and cannot be grouped. Set the layout to none, or wrap them in a frame.",
       notGroup: "The selected layer is not a group.",
+      combineEmpty: "That boolean operation produces an empty path.",
       other: "This change is not possible with this selection ({{detail}}).",
     },
     labels: {
@@ -249,6 +250,10 @@ export const appEn = {
       center: "center content",
       convert: "convert to path",
       toFrame: "convert to frame",
+      combineUnion: "union paths",
+      combineSubtract: "subtract paths",
+      combineIntersect: "intersect paths",
+      combineExclude: "exclude paths",
     },
     layerMenu: {
       group: "Group",
@@ -617,6 +622,7 @@ export const appPtBR: typeof appEn = {
       sameParent: "Só camadas com o mesmo pai podem ser agrupadas ou envolvidas.",
       flowLayout: "As camadas seguem o fluxo de um auto layout ({{layout}}) e não podem ser agrupadas. Troque o layout para nenhum, ou envolva-as num frame.",
       notGroup: "A camada selecionada não é um grupo.",
+      combineEmpty: "Essa operação booleana produz um caminho vazio.",
       other: "Esta alteração não é possível com esta seleção ({{detail}}).",
     },
     labels: {
@@ -659,6 +665,10 @@ export const appPtBR: typeof appEn = {
       center: "centralizar conteúdo",
       convert: "converter em caminho",
       toFrame: "converter em frame",
+      combineUnion: "unir caminhos",
+      combineSubtract: "subtrair caminhos",
+      combineIntersect: "interseção de caminhos",
+      combineExclude: "excluir caminhos",
     },
     layerMenu: {
       group: "Agrupar",

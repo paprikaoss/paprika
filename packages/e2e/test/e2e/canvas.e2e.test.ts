@@ -1342,6 +1342,38 @@ describe("E2E: canvas + agente via MCP", () => {
     }
   });
 
+  it("overview: Importar… cria um workspace atômico a partir de SVG e abre direto no canvas (PAP-A-082)", async () => {
+    const POLL = { timeout: 10_000 };
+    const { id: demo } = await doc();
+    let importedId = "";
+    try {
+      await page.goto(url);
+      const sidebar = page.getByRole("complementary", { name: "Menu de workspaces" });
+      await sidebar.getByRole("button", { name: "Importar…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Importar workspace" });
+      await expect.poll(() => dialog.count(), POLL).toBe(1);
+
+      const svgContent = '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect x="0" y="0" width="160" height="90" fill="#247a3e"/></svg>';
+      await dialog.getByLabel("Escolher arquivo para importar").setInputFiles({
+        name: "cartao-importado.svg",
+        mimeType: "image/svg+xml",
+        buffer: Buffer.from(svgContent, "utf8"),
+      });
+      await expect.poll(() => dialog.getByRole("textbox", { name: "Nome do workspace" }).inputValue(), POLL).toBe("cartao-importado");
+      await dialog.getByRole("button", { name: "Importar e abrir" }).click();
+
+      await expect.poll(() => new URL(page.url()).pathname, POLL).toMatch(/^\/w\//);
+      importedId = new URL(page.url()).pathname.replace(/^\/w\//, "");
+      await expect.poll(async () => (await doc()).name, POLL).toBe("cartao-importado");
+      await expect.poll(() => page.locator("[data-paprika-id]").count(), POLL).toBeGreaterThan(0);
+    } finally {
+      await fetch(`${url}/api/workspaces/${demo}/open`, { method: "POST" });
+      if (importedId && importedId !== demo) {
+        await fetch(`${url}/api/workspaces/${importedId}`, { method: "DELETE" });
+      }
+    }
+  });
+
   it("páginas: a Nova página leva o conteúdo solto para a Página 1, o duplo clique renomeia e desfazer volta num passo", async () => {
     const POLL = { timeout: 10_000 };
     const demo = (await doc()).id;
@@ -1506,7 +1538,7 @@ describe("E2E: canvas + agente via MCP", () => {
       createdInProject = new URL(page.url()).pathname.slice(3);
       await expect.poll(() => folderOf(createdInProject!), POLL).toBe(folder);
     } finally {
-      await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: demo } });
+      await fetch(`${url}/api/workspaces/${demo}/open`, { method: "POST" });
       await fetch(`${url}/api/workspaces/${ws1}`, { method: "DELETE" });
       await fetch(`${url}/api/workspaces/${ws2}`, { method: "DELETE" });
       if (createdInProject) await fetch(`${url}/api/workspaces/${createdInProject}`, { method: "DELETE" });

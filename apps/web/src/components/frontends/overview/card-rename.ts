@@ -12,6 +12,7 @@ export function useCardRename(
   buttons: RefObject<Map<string, HTMLButtonElement>>,
   onRename: (id: string, name: string) => void,
   onRequestDelete: ((id: string) => void) | null,
+  canRename = true,
 ) {
   const actions = OverviewRegion.useRegionActions();
   const renaming = OverviewRegion.useRegion((s) => s.renamingId === id);
@@ -49,7 +50,7 @@ export function useCardRename(
     if (next && next !== name) onRename(id, next);
   };
 
-  useHotkey("F2", startRename, { target: item, enabled: !renaming });
+  useHotkey("F2", startRename, { target: item, enabled: canRename && !renaming });
   useHotkey("Delete", () => onRequestDelete?.(id), { target: item, enabled: !renaming && onRequestDelete !== null });
 
   return { item, openRef, renaming, startRename, finishRename };

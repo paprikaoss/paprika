@@ -15,6 +15,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { CreateForm } from "./create-form";
 import { DeleteDialog, type DeleteDialogProps } from "./delete-dialog";
+import { OverviewImportDialog } from "./import-dialog";
 import { filterLibraries, filterWorkspaces, matchesLibrary, sameView, workspacesView } from "./model";
 import { LibraryItem } from "./library-item";
 import { Sidebar } from "./sidebar";
@@ -31,7 +32,7 @@ export function Overview(props: OverviewProps) {
   );
 }
 
-type FailureKind = "create" | "createLibrary" | "rename" | "delete" | "archive" | "restore" | "favorite" | "cover" | "move" | "project";
+type FailureKind = "create" | "createLibrary" | "rename" | "delete" | "archive" | "restore" | "favorite" | "cover" | "move" | "project" | "exportRaw";
 type PendingFocus = { removedId: string; targetId: string | null };
 type DeletingEntry = DeleteDialogProps["workspace"];
 type MoveUndoEntry = { id: string; name: string; projectId: string | null };
@@ -72,6 +73,8 @@ function OverviewView({
   onCreateProject,
   onSubmitProject,
   onOpenImport,
+  onImportWorkspace,
+  onExportRaw,
   onOpenConnectAgent,
   onOpenProfile,
   theme,
@@ -100,6 +103,7 @@ function OverviewView({
   const [failure, setFailure] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [moveNotice, setMoveNotice] = useState<MoveNotice | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const lastSelectedId = useRef<string | null>(null);
   const requestedView = controlledView ?? innerView;
   const view = requestedView.kind === "libraries" && libraries === undefined ? workspacesView : requestedView;
@@ -177,8 +181,8 @@ function OverviewView({
   const libraryCount = useMemo(() => (libraries === undefined ? undefined : libraries.filter((library) => library.archived !== true).length), [libraries]);
   // The cards are memoized: what they receive must keep its identity while their own data does not change, so the owner's
   // callbacks are read through a ref and the handlers below depend only on `run`.
-  const owner = useRef({ onRename, onArchive, onRestore, onToggleFavorite, onChangeCover, onMoveToProject, workspaces });
-  owner.current = { onRename, onArchive, onRestore, onToggleFavorite, onChangeCover, onMoveToProject, workspaces };
+  const owner = useRef({ onRename, onArchive, onRestore, onToggleFavorite, onChangeCover, onMoveToProject, onExportRaw, workspaces });
+  owner.current = { onRename, onArchive, onRestore, onToggleFavorite, onChangeCover, onMoveToProject, onExportRaw, workspaces };
   const visibleRef = useRef<readonly { id: string }[]>(visible);
   const renameCard = useCallback((id: string, name: string) => void run("rename", () => owner.current.onRename(id, name)), [run]);
   const archiveCard = useCallback((id: string) => void run("archive", () => owner.current.onArchive(id)), [run]);
@@ -190,6 +194,13 @@ function OverviewView({
     [run],
   );
   const favoriteHandler = onToggleFavorite ? toggleFavoriteCard : undefined;
+  const exportRawCard = useCallback(
+    (id: string, name: string) => {
+      if (owner.current.onExportRaw) void run("exportRaw", () => owner.current.onExportRaw?.(id, name));
+    },
+    [run],
+  );
+  const exportRawHandler = onExportRaw ? exportRawCard : undefined;
   const dropCover = useCallback((id: string, file: File) => void run("cover", () => owner.current.onChangeCover(id, file)), [run]);
   const removeCover = useCallback((id: string) => void run("cover", () => owner.current.onChangeCover(id, null)), [run]);
 
@@ -457,7 +468,7 @@ function OverviewView({
         onOpen={onOpen}
         onCreateProject={onCreateProject}
         onSubmitProject={onSubmitProject ? (name) => run("project", () => onSubmitProject(name)) : undefined}
-        onOpenImport={onOpenImport}
+        onOpenImport={onImportWorkspace ? () => setImportOpen(true) : onOpenImport}
         onOpenConnectAgent={onOpenConnectAgent}
         onOpenProfile={onOpenProfile}
         theme={theme}
@@ -648,6 +659,7 @@ function OverviewView({
                   onDropCover={dropCover}
                   onRemoveCover={removeCover}
                   onMove={moveCard}
+                  onExportRaw={exportRawHandler}
                 />
               ))}
             </ul>
@@ -712,6 +724,15 @@ function OverviewView({
             confirmed.current = true;
             await confirmDelete(id);
           }}
+        />
+      ) : null}
+      {importOpen && onImportWorkspace ? (
+        <OverviewImportDialog
+          open
+          onOpenChange={setImportOpen}
+          projects={projects}
+          defaultProjectId={project?.id ?? null}
+          onImport={onImportWorkspace}
         />
       ) : null}
     </div>

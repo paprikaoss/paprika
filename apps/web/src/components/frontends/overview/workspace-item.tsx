@@ -1,8 +1,8 @@
-import { Check, Star } from "lucide-react";
+import { Check, Ellipsis, Star, TriangleAlert } from "lucide-react";
 import { memo, useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { IconButton } from "@/components/ui/icon-button";
-import { MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger } from "@/components/ui/menu";
+import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from "@/components/ui/menu";
 import { WorkspaceCard } from "@/components/ui/workspace-card";
 import { cn } from "@/lib/utils";
 import { relativeTime } from "./model";
@@ -63,6 +63,7 @@ export type WorkspaceItemProps = {
   onDropCover: (id: string, file: File) => void;
   onRemoveCover: (id: string) => void;
   onMove: (id: string, projectId: string | null) => void;
+  onExportRaw?: (id: string, name: string) => void;
 };
 
 export const WorkspaceItem = memo(function WorkspaceItem({
@@ -86,17 +87,19 @@ export const WorkspaceItem = memo(function WorkspaceItem({
   onDropCover,
   onRemoveCover,
   onMove,
+  onExportRaw,
 }: WorkspaceItemProps) {
   const { t } = useTranslation();
   const [dropping, setDropping] = useState(false);
   const { id, name } = workspace;
+  const damaged = Boolean(workspace.error);
   const archived = workspace.archived === true;
   const favorited = workspace.favorited === true;
   const canDelete = workspace.canDelete !== false;
   const canArchive = workspace.canArchive !== false;
   const metaOpened = showOpenedAt && (workspace.lastOpenedAt ?? 0) > 0;
   const metaAt = metaOpened ? (workspace.lastOpenedAt ?? workspace.updatedAt) : workspace.updatedAt;
-  const { item, openRef, renaming, startRename, finishRename } = useCardRename(id, name, buttons, onRename, canDelete ? onRequestDelete : null);
+  const { item, openRef, renaming, startRename, finishRename } = useCardRename(id, name, buttons, onRename, canDelete ? onRequestDelete : null, !damaged);
 
   const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
   const projectValue = workspace.projectId ?? noProject;
@@ -111,19 +114,37 @@ export const WorkspaceItem = memo(function WorkspaceItem({
     return false;
   };
 
+  const damagedPreview = damaged ? (
+    <div className="flex size-full flex-col items-center justify-center gap-2 bg-red-soft/50 px-5 text-center">
+      <span
+        aria-hidden="true"
+        className="flex size-9 items-center justify-center rounded-full border border-red-ink/50 bg-red-soft text-red-soft-ink"
+      >
+        <TriangleAlert className="size-4.5" />
+      </span>
+      <span className="text-xs font-semibold text-red-soft-ink">{t("frontends.overview.card.damagedHeading")}</span>
+      <span title={workspace.error} className="line-clamp-2 max-w-full text-xs text-muted">
+        {workspace.error}
+      </span>
+    </div>
+  ) : null;
+
   return (
     <li
       ref={item}
       data-workspace-id={id}
+      data-damaged={damaged ? "" : undefined}
       onDragOver={(event) => {
-        if (!hasFiles(event)) return;
+        if (damaged || !hasFiles(event)) return;
         event.preventDefault();
         setDropping(true);
       }}
       onDragLeave={(event) => {
+        if (damaged) return;
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
       }}
       onDrop={(event) => {
+        if (damaged) return;
         setDropping(false);
         const file = event.dataTransfer.files[0];
         if (!file || !imageTypes.includes(file.type)) return;
@@ -133,25 +154,27 @@ export const WorkspaceItem = memo(function WorkspaceItem({
     >
       <WorkspaceCard
         name={name}
-        meta={<CardMeta count={workspace.nodes} at={metaAt} opened={metaOpened} now={now} />}
-        preview={<CoverPreview cover={workspace.cover} name={name} custom={preview} />}
-        active={workspace.active === true}
+        meta={damaged ? t("frontends.overview.card.damagedMeta") : <CardMeta count={workspace.nodes} at={metaAt} opened={metaOpened} now={now} />}
+        preview={damaged ? damagedPreview : <CoverPreview cover={workspace.cover} name={name} custom={preview} />}
+        active={!damaged && workspace.active === true}
         activeLabel={t("frontends.overview.card.active")}
-        selected={selected}
-        dragging={dragging}
+        damaged={damaged}
+        damagedLabel={damaged ? t("frontends.overview.card.damaged") : undefined}
+        selected={!damaged && selected}
+        dragging={!damaged && dragging}
         archivedLabel={archived ? t("frontends.overview.card.archived") : undefined}
-        dropping={dropping}
+        dropping={!damaged && dropping}
         droppingLabel={t("frontends.overview.card.dropCover")}
-        renaming={renaming}
+        renaming={!damaged && renaming}
         renameLabel={t("frontends.overview.card.renameLabel")}
-        openRef={openRef}
-        onOpen={() => onOpen(id)}
-        onOpenClick={handleOpenClick}
+        openRef={damaged ? undefined : openRef}
+        onOpen={damaged ? undefined : () => onOpen(id)}
+        onOpenClick={damaged ? undefined : handleOpenClick}
         onRename={finishRename}
         onRenameCancel={() => finishRename(null)}
-        favoriteVisible={favorited}
+        favoriteVisible={!damaged && favorited}
         favorite={
-          renaming || !onToggleFavorite ? null : (
+          damaged || renaming || !onToggleFavorite ? null : (
             <IconButton
               size="sm"
               bordered
@@ -168,9 +191,9 @@ export const WorkspaceItem = memo(function WorkspaceItem({
             </IconButton>
           )
         }
-        selectionVisible={selected || selectionActive}
+        selectionVisible={!damaged && (selected || selectionActive)}
         selection={
-          renaming || !onToggleSelect ? null : (
+          damaged || renaming || !onToggleSelect ? null : (
             <IconButton
               size="sm"
               bordered
@@ -188,7 +211,31 @@ export const WorkspaceItem = memo(function WorkspaceItem({
           )
         }
         menu={
-          renaming ? null : (
+          renaming ? null : damaged ? (
+            <Menu pendingAnnouncement={t("common.working")}>
+              <MenuTrigger render={<IconButton size="sm" bordered aria-label={t("frontends.overview.card.more")} className="bg-popover" />}>
+                <Ellipsis aria-hidden="true" />
+              </MenuTrigger>
+              <MenuContent align="end" className="w-63.75">
+                {onExportRaw ? (
+                  <>
+                    <MenuItem onSelect={() => onExportRaw(id, name)}>{t("frontends.overview.card.exportRaw")}</MenuItem>
+                    <MenuSeparator />
+                  </>
+                ) : null}
+                {archived ? (
+                  <MenuItem onSelect={() => onRestore(id)}>{t("frontends.overview.card.restore")}</MenuItem>
+                ) : (
+                  <MenuItem disabled={!canArchive} onSelect={() => onArchive(id)}>
+                    {t("frontends.overview.card.archive")}
+                  </MenuItem>
+                )}
+                <MenuItem destructive shortcut="Del" disabled={!canDelete} onSelect={() => onRequestDelete(id)}>
+                  {t("frontends.overview.card.delete")}
+                </MenuItem>
+              </MenuContent>
+            </Menu>
+          ) : (
             <CardMenu
               cover={!!workspace.cover}
               favorited={favorited}

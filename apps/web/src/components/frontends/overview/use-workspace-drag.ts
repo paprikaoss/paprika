@@ -51,6 +51,7 @@ export function useWorkspaceDrag({ root, selectedIds, canDrag, dragLabel, onDrop
       const source = event.target instanceof Element ? event.target : null;
       const cardEl = source?.closest<HTMLElement>("li[data-workspace-id]");
       if (!cardEl || !root.current?.contains(cardEl)) return;
+      if (cardEl.hasAttribute("data-damaged")) return;
       if (source?.closest("input, textarea, [data-card-select], [data-card-favorite], [aria-haspopup]")) return;
       const id = cardEl.dataset.workspaceId;
       if (!id) return;

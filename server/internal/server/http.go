@@ -167,6 +167,24 @@ func send(w http.ResponseWriter, status int, body any, contentType string) {
 
 func errBody(msg string) *jsonv.Object { return jsonv.NewObject("error", msg) }
 
+func readWorkspaceDoc(c *gin.Context, store *Store) (*core.Document, bool) {
+	id := strings.TrimSpace(c.Query("workspaceId"))
+	head, err := store.ReadWorkspace(id)
+	if errors.Is(err, ErrNoWorkspace) {
+		send(c.Writer, 404, errBody(`workspace "`+id+`" does not exist`), "")
+		return nil, false
+	}
+	if _, ok := errors.AsType[*InvalidDocumentError](err); ok {
+		send(c.Writer, 422, errBody(err.Error()), "")
+		return nil, false
+	}
+	if err != nil {
+		send(c.Writer, 500, errBody(err.Error()), "")
+		return nil, false
+	}
+	return head.Doc, true
+}
+
 func postWorkspace(c *gin.Context, store *Store, run func(id, actor string) (WorkspaceInfo, error)) {
 	if c.Request.Method != http.MethodPost {
 		send(c.Writer, 405, errBody("method not allowed"), "")
@@ -233,6 +251,14 @@ var apiOpsBody = z.Object(
 )
 
 var workspaceBody = z.Object(
+	z.Field{Name: "name", Schema: z.Optional(z.String().Max(120))},
+	z.Field{Name: "folderId", Schema: z.Optional(z.Nullable(z.String().Max(64)))},
+)
+var importWorkspaceBody = z.Object(
+	z.Field{Name: "kind", Schema: z.Optional(z.Enum("document", "svg", "html"))},
+	z.Field{Name: "document", Schema: z.Optional(z.Unknown())},
+	z.Field{Name: "svg", Schema: z.Optional(z.String().Min(1).Max(2_000_000))},
+	z.Field{Name: "html", Schema: z.Optional(z.String().Min(1).Max(2_000_000))},
 	z.Field{Name: "name", Schema: z.Optional(z.String().Max(120))},
 	z.Field{Name: "folderId", Schema: z.Optional(z.Nullable(z.String().Max(64)))},
 )
@@ -812,6 +838,79 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 			send(c.Writer, 405, errBody("method not allowed"), "")
 		}
 	})
+	engine.Any("/api/workspaces/import", func(c *gin.Context) {
+		if c.Request.Method != http.MethodPost {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		parsed, ok := parseJSON(c, importWorkspaceBody)
+		if !ok {
+			return
+		}
+		folderID := ""
+		if v, has := parsed.Get("folderId"); has && v != nil {
+			if s, ok := v.(string); ok {
+				folderID = s
+			}
+		}
+		name := parsed.Str("name")
+		kind := parsed.Str("kind")
+		if kind == "" {
+			switch {
+			case parsed.Has("document"):
+				kind = "document"
+			case parsed.Has("svg"):
+				kind = "svg"
+			case parsed.Has("html"):
+				kind = "html"
+			default:
+				send(c.Writer, 400, errBody("expected document, svg, or html payload"), "")
+				return
+			}
+		}
+		var (
+			info     WorkspaceInfo
+			warnings []string
+			err      error
+		)
+		switch kind {
+		case "document":
+			docVal, has := parsed.Get("document")
+			if !has || docVal == nil {
+				send(c.Writer, 400, errBody("document payload is required"), "")
+				return
+			}
+			info, err = store.ImportWorkspaceInFolder(docVal, name, folderID, "user")
+		case "svg":
+			if !parsed.Has("svg") {
+				send(c.Writer, 400, errBody("svg payload is required"), "")
+				return
+			}
+			info, warnings, err = store.ImportMarkupWorkspace("svg", parsed.Str("svg"), name, folderID, "user")
+		case "html":
+			if !parsed.Has("html") {
+				send(c.Writer, 400, errBody("html payload is required"), "")
+				return
+			}
+			info, warnings, err = store.ImportMarkupWorkspace("html", parsed.Str("html"), name, folderID, "user")
+		}
+		if _, ok := errors.AsType[*InvalidImportError](err); ok {
+			send(c.Writer, 400, errBody(err.Error()), "")
+			return
+		}
+		switch {
+		case errors.Is(err, ErrNoFolder):
+			send(c.Writer, 404, errBody(`folder "`+strings.TrimSpace(folderID)+`" does not exist`), "")
+		case err != nil:
+			send(c.Writer, 500, errBody(err.Error()), "")
+		default:
+			ws := make([]any, len(warnings))
+			for i, w := range warnings {
+				ws[i] = w
+			}
+			send(c.Writer, 201, jsonv.NewObject("workspace", jsonv.FromGo(info), "warnings", ws), "")
+		}
+	})
 	engine.Any("/api/workspaces/:id", func(c *gin.Context) {
 		id := c.Param("id")
 		switch c.Request.Method {
@@ -1037,6 +1136,24 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		}
 		send(c.Writer, 200, jsonv.NewObject("workspace", jsonv.FromGo(info), "active", store.DocID()), "")
 	})
+	engine.Any("/api/workspaces/:id/raw", func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		id := c.Param("id")
+		raw, name, err := store.RawWorkspaceJSON(id)
+		if errors.Is(err, ErrNoWorkspace) {
+			send(c.Writer, 404, errBody(`workspace "`+id+`" does not exist`), "")
+			return
+		}
+		if err != nil {
+			send(c.Writer, 500, errBody(err.Error()), "")
+			return
+		}
+		c.Writer.Header().Set("content-disposition", `attachment; filename="`+safeFileName(name)+`.paprika.json"`)
+		send(c.Writer, 200, jsonv.Stringify(raw, "  ")+"\n", "application/json")
+	})
 	engine.Any("/api/workspaces/:id/open", func(c *gin.Context) {
 		if c.Request.Method != http.MethodPost {
 			send(c.Writer, 405, errBody("method not allowed"), "")
@@ -1099,7 +1216,10 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 			send(c.Writer, 400, errBody(err.Error()), "")
 			return
 		}
-		doc := store.Doc()
+		doc, ok := readWorkspaceDoc(c, store)
+		if !ok {
+			return
+		}
 		if onion != nil {
 			targetSprite := ""
 			if rid := c.Query("root"); rid != "" {
@@ -1327,7 +1447,10 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 			send(c.Writer, 405, errBody("method not allowed"), "")
 			return
 		}
-		doc := store.Doc()
+		doc, ok := readWorkspaceDoc(c, store)
+		if !ok {
+			return
+		}
 		fonts, cancelFonts := layoutFontsOf(c.Request.Context(), opts.Shot, doc)
 		defer cancelFonts()
 		root := c.Query("root")

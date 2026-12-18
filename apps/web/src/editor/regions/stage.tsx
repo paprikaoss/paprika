@@ -1,15 +1,18 @@
-import { ArrowUpRight, Circle, Cloud, Cpu, Cylinder, Diamond, Eraser, Frame, MapPin, Monitor, MousePointer2, PaintBucket, Pencil, PenTool, Pipette, Shapes, Slash, Square, StickyNote, Triangle, Type } from "lucide-react";
+import { ArrowUpRight, Circle, Cloud, Cpu, Cylinder, Diamond, Eraser, Frame, MapPin, Minimize2, Monitor, MousePointer2, PaintBucket, Pencil, PenTool, Pipette, Shapes, Slash, Square, StickyNote, Triangle, Type } from "lucide-react";
 import { pixelTools, type PixelTool } from "@/components/frontends/canvas";
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Toolbar, type ToolbarTool } from "@/components/frontends/toolbar";
-import { ZoomBar, type ZoomRenderer } from "@/components/frontends/zoom-bar";
+import { ZoomBar, type ZoomNudgeStep, type ZoomRenderer } from "@/components/frontends/zoom-bar";
+import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { NoticeCard } from "@/components/ui/notice-card";
 import { Spinner } from "@/components/ui/spinner";
 import { useLive, useLiveActions } from "@/data/live";
 import { resolvePageId } from "@/adapters/pages";
 import { RegionProfiler } from "@/perf";
 import { hasDesktopNativeGpu } from "../desktop-gpu-transport";
+import { writeNudgePreference } from "../nudge-preference";
 import { hasWebGpu, writeRendererPreference } from "../renderer-preference";
 import { writeSnapPreference } from "../snap-preference";
 import { editorTools, MAX_ZOOM, MIN_ZOOM, useEditor, useEditorActions, useEditorStore, type EditorRenderer, type EditorTool } from "../editor-store";
@@ -18,6 +21,7 @@ import { useHistoryActions } from "../use-history-actions";
 import { wasmAvailable } from "../wasm-module";
 import { useActivePageReady } from "../use-active-page";
 import { AnimationTimelineRegion } from "./animation-timeline";
+import { BuildCodeRegion } from "./build-code";
 import { CanvasRegion } from "./canvas";
 import { ChatRegion } from "./chat";
 import { DesignSystemRegion } from "./design-system";
@@ -153,6 +157,8 @@ const StageZoom = memo(function StageZoom() {
   const { t } = useTranslation();
   const zoom = useEditor((s) => s.zoom);
   const snap = useEditor((s) => s.snap);
+  const nudge = useEditor((s) => s.nudge);
+  const focusMode = useEditor((s) => s.focusMode);
   const renderer = useEditor((s) => s.renderer);
   const backend = useEditor((s) => s.rendererStatus.backend);
   const editor = useEditorActions();
@@ -189,6 +195,14 @@ const StageZoom = memo(function StageZoom() {
     },
     [editor],
   );
+  const onNudgeChange = useCallback(
+    (next: ZoomNudgeStep) => {
+      writeNudgePreference(next);
+      editor.setNudge(next);
+    },
+    [editor],
+  );
+  const onFocusModeChange = useCallback((on: boolean) => editor.setFocusMode(on), [editor]);
   return (
     <ZoomBar
       zoom={zoom}
@@ -199,6 +213,10 @@ const StageZoom = memo(function StageZoom() {
       onFit={editor.fit}
       snap={snap}
       onSnapChange={onSnapChange}
+      nudge={nudge}
+      onNudgeChange={onNudgeChange}
+      focusMode={focusMode}
+      onFocusModeChange={onFocusModeChange}
       renderers={renderers}
       renderer={renderer}
       switching={renderer !== "dom" && backend === "loading"}
@@ -208,13 +226,36 @@ const StageZoom = memo(function StageZoom() {
   );
 });
 
+const FocusModePill = memo(function FocusModePill() {
+  const { t } = useTranslation();
+  const focusMode = useEditor((s) => s.focusMode);
+  const { setFocusMode } = useEditorActions();
+  if (!focusMode) return null;
+  return (
+    <div
+      data-testid="focus-mode-pill"
+      className="absolute top-3 end-3 z-20 flex items-center gap-2 rounded-full border border-line bg-panel ps-3 pe-2 py-1 shadow-md"
+    >
+      <Minimize2 aria-hidden="true" className="size-3.5 text-select" />
+      <span className="text-xs font-semibold text-fg">{t("app.focusMode.active")}</span>
+      <Button type="button" variant="secondary" size="sm" className="h-6 rounded-full px-2.5 text-xs" onClick={() => setFocusMode(false)} data-testid="focus-mode-exit">
+        {t("app.focusMode.exit")}
+      </Button>
+      <Kbd>{t("app.focusMode.shortcut")}</Kbd>
+    </div>
+  );
+});
+
 /** Toolbar and zoom bar, hidden while the Design system page covers the canvas. */
 const StageChrome = memo(function StageChrome() {
   const designSystem = useEditor((s) => s.designSystemOpen);
+  const focusMode = useEditor((s) => s.focusMode);
   if (designSystem) return null;
   return (
     <>
-      <StageToolbar />
+      {focusMode ? null : <StageToolbar />}
+      <FocusModePill />
+      <BuildCodeRegion />
       <RegionProfiler id="verify">
         <VerifyRegion />
       </RegionProfiler>

@@ -1,6 +1,7 @@
 import { isRootFrame, type Document } from "@paprika/core";
-import { Eye, Pencil } from "lucide-react";
+import { Code2, Eye, Pencil } from "lucide-react";
 import { memo, useCallback, useLayoutEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { toneSurface, type AgentColor } from "@/components/ui/agent-tone";
 import { Cursor } from "@/components/ui/cursor";
 import { useCollab, type CanvasAgent } from "../collab";
@@ -62,8 +63,33 @@ type Refs = {
 const noPan = { "--view-x": "0px", "--view-y": "0px" } as React.CSSProperties;
 const scaled = { transformOrigin: "0 0", scale: "calc(1 / var(--view-zoom))" } as const;
 
+function activeFrameId(doc: Document, agent: CanvasAgent): string | null {
+  if (agent.activity !== "writing" || agent.idle) return null;
+  for (const id of agent.nodes) {
+    const top = topFrameId(doc, id);
+    if (top) return top;
+  }
+  return null;
+}
+
 /** One agent: a box around each node it touches, its cursor at the corner of them, a tag above, and the frame it is writing in. Placed by the parent. */
-const AgentMark = memo(function AgentMark({ agent, refs, working, target }: { agent: CanvasAgent; refs: (id: string) => Refs; working: string; target: string }) {
+const AgentMark = memo(function AgentMark({
+  agent,
+  refs,
+  working,
+  target,
+  frameId,
+  codeLabel,
+  onInspectCode,
+}: {
+  agent: CanvasAgent;
+  refs: (id: string) => Refs;
+  working: string;
+  target: string;
+  frameId: string | null;
+  codeLabel: string;
+  onInspectCode?: (frameId: string) => void;
+}) {
   const mine = refs(agent.id);
   const writing = agent.activity === "writing" && !agent.idle;
   const nodes = agent.nodes.length > MAX_OUTLINES ? agent.nodes.slice(0, MAX_OUTLINES) : agent.nodes;
@@ -73,12 +99,29 @@ const AgentMark = memo(function AgentMark({ agent, refs, working, target }: { ag
       {writing ? (
         <div data-testid="agent-working" ref={(el) => void (mine.frame = el)} className="absolute hidden">
           <div aria-hidden="true" className="absolute inset-0 rounded-xs" style={ring(2, toneVar[agent.tone])} />
-          <span
-            className={`absolute top-0 left-1/2 rounded-md px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap ${toneSurface[agent.tone]}`}
-            style={{ transformOrigin: "50% 100%", transform: "translate(-50%, -100%) scale(calc(1 / var(--view-zoom)))" }}
+          <div
+            className="absolute top-0 left-1/2 flex items-center gap-1.5"
+            style={{ transformOrigin: "50% 100%", transform: "translate(-50%, calc(-100% - 4px)) scale(calc(1 / var(--view-zoom)))" }}
           >
-            {working}
-          </span>
+            <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap ${toneSurface[agent.tone]}`}>
+              {working}
+            </span>
+            {frameId && onInspectCode ? (
+              <button
+                type="button"
+                data-testid="build-code-button"
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onInspectCode(frameId);
+                }}
+                className="pointer-events-auto inline-flex cursor-pointer items-center gap-1 rounded-md border border-select bg-panel px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-fg shadow-xs transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-select"
+              >
+                <Code2 aria-hidden="true" className="size-3" />
+                {codeLabel}
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
       {nodes.map((id, i) => (
@@ -94,14 +137,14 @@ const AgentMark = memo(function AgentMark({ agent, refs, working, target }: { ag
         />
       ))}
       {!agent.idle ? (
-        <div ref={(el) => void (mine.tag = el)} data-testid="agent-frame-state" data-activity={agent.activity} className="absolute hidden" style={scaled}>
+        <div aria-hidden="true" ref={(el) => void (mine.tag = el)} data-testid="agent-frame-state" data-activity={agent.activity} className="absolute hidden" style={scaled}>
           <span className={`inline-flex -translate-y-full items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap ${toneSurface[agent.tone]}`}>
             <Icon aria-hidden="true" className="size-3" />
             {agent.name} {agent.tool}
           </span>
         </div>
       ) : null}
-      <div ref={(el) => void (mine.cursor = el)} className="absolute top-0 left-0 hidden transition-[translate] duration-550 ease-out motion-reduce:transition-none" style={scaled}>
+      <div aria-hidden="true" ref={(el) => void (mine.cursor = el)} className="absolute top-0 left-0 hidden transition-[translate] duration-550 ease-out motion-reduce:transition-none" style={scaled}>
         <Cursor tone={agent.tone} label={target ? `${agent.name} · ${agent.verb} ${target}` : `${agent.name} · ${agent.verb}`} />
       </div>
     </div>
@@ -124,6 +167,7 @@ const show = (el: HTMLElement | null, on: boolean) => {
  * something and written to the elements; a presence heartbeat renders nothing, and a node never re-renders for an agent.
  */
 export function AgentCursors() {
+  const { t } = useTranslation();
   const rt = useCanvasRuntime();
   const agents = useCollab(rt.collab, (c) => c.agents);
   const working = useCollab(rt.collab, (c) => c.working);
@@ -211,10 +255,22 @@ export function AgentCursors() {
   }, [rt, agents, docVersion]);
 
   if (agents.length === 0) return null;
+  const doc = rt.doc();
+  const codeLabel = t("frontends.canvas.buildReplay.code");
+  const onInspectCode = rt.inspectBuildCode;
   return (
-    <div data-testid="agent-layer" aria-hidden="true" style={noPan}>
+    <div data-testid="agent-layer" style={noPan}>
       {agents.map((agent) => (
-        <AgentMark key={agent.id} agent={agent} refs={refs} working={working} target={targetName(rt.doc(), agent)} />
+        <AgentMark
+          key={agent.id}
+          agent={agent}
+          refs={refs}
+          working={working}
+          target={targetName(doc, agent)}
+          frameId={activeFrameId(doc, agent)}
+          codeLabel={codeLabel}
+          onInspectCode={onInspectCode}
+        />
       ))}
     </div>
   );

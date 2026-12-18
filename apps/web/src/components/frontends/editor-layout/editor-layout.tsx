@@ -46,6 +46,7 @@ export function EditorLayout({
   storageKey,
   expandLeftRequest,
   expandRightRequest,
+  hidePanels = false,
   labels,
   className,
 }: EditorLayoutProps) {
@@ -59,6 +60,7 @@ export function EditorLayout({
   const [collapsed, setCollapsed] = useState({ left: false, right: false });
   const collapsedRef = useRef(collapsed);
   const focusHandle = useRef<EditorLayoutSide | null>(null);
+  const preFocusCollapsed = useRef<{ left: boolean; right: boolean } | null>(null);
   const [rtl, setRtl] = useState(false);
   const [syncTick, setSyncTick] = useState(0);
   const openKey = storageKey && !value ? `ui-sdk-resizable:${storageKey}:open` : undefined;
@@ -173,6 +175,26 @@ export function EditorLayout({
   }, [expandRightRequest]);
 
   useEffect(() => {
+    if (hidePanels) {
+      if (preFocusCollapsed.current === null) {
+        preFocusCollapsed.current = {
+          left: controller.isCollapsed(ids.left),
+          right: controller.isCollapsed(ids.right),
+        };
+      }
+      if (!controller.isCollapsed(ids.left)) controller.collapse(ids.left);
+      if (!controller.isCollapsed(ids.right)) controller.collapse(ids.right);
+      return;
+    }
+    if (preFocusCollapsed.current !== null) {
+      const prev = preFocusCollapsed.current;
+      preFocusCollapsed.current = null;
+      if (!prev.left && controller.isCollapsed(ids.left)) controller.expand(ids.left);
+      if (!prev.right && controller.isCollapsed(ids.right)) controller.expand(ids.right);
+    }
+  }, [hidePanels, controller, ids.left, ids.right]);
+
+  useEffect(() => {
     const side = focusHandle.current;
     if (!side || !collapsed[side]) return;
     focusHandle.current = null;
@@ -217,31 +239,35 @@ export function EditorLayout({
         <EdgePanel side="left" id={ids.left} panelRef={panels.left} size={leftSize} initialSize={initialSize("left")} label={text.left.region} onCollapsed={reportCollapsed}>
           {left}
         </EdgePanel>
-        <HandleSlot
-          side="left"
-          rtl={rtl}
-          labels={text.left}
-          collapsed={collapsed.left}
-          controls={ids.left}
-          icon={<Layers />}
-          buttonRef={handles.left}
-          onToggle={() => toggle("left")}
-        />
-        <ResizableHandle aria-label={text.left.resize} />
+        {hidePanels ? null : (
+          <HandleSlot
+            side="left"
+            rtl={rtl}
+            labels={text.left}
+            collapsed={collapsed.left}
+            controls={ids.left}
+            icon={<Layers />}
+            buttonRef={handles.left}
+            onToggle={() => toggle("left")}
+          />
+        )}
+        <ResizableHandle aria-label={text.left.resize} className={hidePanels ? "hidden" : undefined} />
         <ResizablePanel id={ids.center} ref={panels.center} minSize={`${centerMinWidth}px`}>
           {center}
         </ResizablePanel>
-        <ResizableHandle aria-label={text.right.resize} />
-        <HandleSlot
-          side="right"
-          rtl={rtl}
-          labels={text.right}
-          collapsed={collapsed.right}
-          controls={ids.right}
-          icon={<Settings2 />}
-          buttonRef={handles.right}
-          onToggle={() => toggle("right")}
-        />
+        <ResizableHandle aria-label={text.right.resize} className={hidePanels ? "hidden" : undefined} />
+        {hidePanels ? null : (
+          <HandleSlot
+            side="right"
+            rtl={rtl}
+            labels={text.right}
+            collapsed={collapsed.right}
+            controls={ids.right}
+            icon={<Settings2 />}
+            buttonRef={handles.right}
+            onToggle={() => toggle("right")}
+          />
+        )}
         <EdgePanel side="right" id={ids.right} panelRef={panels.right} size={rightSize} initialSize={initialSize("right")} label={text.right.region} onCollapsed={reportCollapsed}>
           {right}
         </EdgePanel>

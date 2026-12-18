@@ -650,6 +650,12 @@ export const propertiesPanelEn = {
     exclude: "Exclude",
     hint: "Subtract cuts subsequent shapes from the first selected shape.",
   },
+  selectionColors: {
+    title: "Selection colors",
+    replace: "Replace color {{color}}",
+    uses_one: "{{count}} use",
+    uses_other: "{{count}} uses",
+  },
   multi: {
     selected_one: "{{count}} element selected",
     selected_other: "{{count}} elements selected",
@@ -671,6 +677,7 @@ export const propertiesPanelEn = {
     combineSubtract: "subtract paths",
     combineIntersect: "intersect paths",
     combineExclude: "exclude paths",
+    selectionColor: "change selection color",
     rotate: "rotate",
     opacity: "change opacity",
     ignoreLayout: "ignore layout",
@@ -1378,6 +1385,12 @@ export const propertiesPanelPtBR = {
     exclude: "Excluir",
     hint: "Subtrair remove as formas seguintes da primeira selecionada.",
   },
+  selectionColors: {
+    title: "Cores da seleção",
+    replace: "Substituir cor {{color}}",
+    uses_one: "{{count}} uso",
+    uses_other: "{{count}} usos",
+  },
   multi: {
     selected_one: "{{count}} elemento selecionado",
     selected_other: "{{count}} elementos selecionados",
@@ -1399,6 +1412,7 @@ export const propertiesPanelPtBR = {
     combineSubtract: "subtrair caminhos",
     combineIntersect: "interseção de caminhos",
     combineExclude: "excluir caminhos",
+    selectionColor: "mudar cor da seleção",
     rotate: "girar",
     opacity: "mudar opacidade",
     ignoreLayout: "ignorar layout",

@@ -3,6 +3,7 @@ import type { LinkSearch, ReturnTo } from "@/lib/node-link";
 import { RegionProfiler } from "@/perf";
 import { readPersisted } from "@/lib/persist";
 import { EditorProvider, initialEditorState, useEditor, type EditorToolbarDock } from "./editor-store";
+import { readNudgePreference } from "./nudge-preference";
 import { readRatioLockPreference } from "./ratio-lock-preference";
 import { readRendererPreference } from "./renderer-preference";
 import { readSnapPreference } from "./snap-preference";
@@ -35,14 +36,27 @@ export type EditorProps = {
   onDismissBack?: () => void;
 };
 
+function EditorHeaderChrome() {
+  const focusMode = useEditor((s) => s.focusMode);
+  return (
+    <div className={focusMode ? "hidden" : undefined}>
+      <RegionProfiler id="header">
+        <Header />
+      </RegionProfiler>
+    </div>
+  );
+}
+
 function EditorWorkspaceLayout() {
   const expandLeftRequest = useEditor((s) => s.leftSearchFocusSeq);
   const expandRightRequest = useEditor((s) => s.rightExpandSeq);
+  const focusMode = useEditor((s) => s.focusMode);
   return (
     <EditorLayout
       storageKey="layout"
       expandLeftRequest={expandLeftRequest}
       expandRightRequest={expandRightRequest}
+      hidePanels={focusMode}
       left={<LeftPanel />}
       center={
         <RegionProfiler id="stage">
@@ -61,14 +75,12 @@ const readToolbarDock = (): EditorToolbarDock => {
 
 export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: EditorProps = {}) {
   return (
-    <EditorProvider initial={() => initialEditorState({ renderer: readRendererPreference(), toolbarDock: readToolbarDock(), snap: readSnapPreference(), ratioLocked: readRatioLockPreference() })}>
+    <EditorProvider initial={() => initialEditorState({ renderer: readRendererPreference(), toolbarDock: readToolbarDock(), snap: readSnapPreference(), ratioLocked: readRatioLockPreference(), nudge: readNudgePreference() })}>
       <WorkspaceFonts />
       {link ? <OpenLink link={link} onOpened={onLinkOpened} /> : null}
       <EditorBoundary>
         <div data-workspace-route="editor" className="vt-open-target flex h-(--app-height,100dvh) min-h-0 flex-col bg-bg text-fg">
-          <RegionProfiler id="header">
-            <Header />
-          </RegionProfiler>
+          <EditorHeaderChrome />
           {back && onBack ? (
             <RegionProfiler id="return">
               <ReturnBar back={back} onBack={onBack} onDismiss={onDismissBack} />

@@ -22,6 +22,19 @@ export const appEn = {
   untitled: "Untitled",
   offline: "Offline. Reconnecting…",
   stage: "Canvas",
+  focusMode: {
+    active: "Focus mode",
+    exit: "Exit",
+    shortcut: "Ctrl+\\",
+  },
+  buildCode: {
+    title: "{{name}} · JSX",
+    copy: "Copy",
+    copied: "Copied",
+    close: "Close code preview",
+    openExport: "Export…",
+    empty: "Frame no longer exists.",
+  },
   pageLoading: {
     title: "Loading “{{name}}”…",
     description: "Only this page comes from the server.",
@@ -437,6 +450,19 @@ export const appPtBR: typeof appEn = {
   untitled: "Sem título",
   offline: "Sem conexão. Reconectando…",
   stage: "Canvas",
+  focusMode: {
+    active: "Modo foco",
+    exit: "Sair",
+    shortcut: "Ctrl+\\",
+  },
+  buildCode: {
+    title: "{{name}} · JSX",
+    copy: "Copiar",
+    copied: "Copiado",
+    close: "Fechar prévia de código",
+    openExport: "Exportar…",
+    empty: "O frame não existe mais.",
+  },
   pageLoading: {
     title: "Carregando “{{name}}”…",
     description: "Só esta página vem do servidor.",

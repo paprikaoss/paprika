@@ -76,7 +76,7 @@ func TestSetupLinkExplainsAServerWithoutLogin(t *testing.T) {
 	}
 	t.Cleanup(func() { srv.Close() })
 	var out, errOut bytes.Buffer
-	if err := runSetupLink(setupLinkOptions{Port: srv.Port}, &out, &errOut, http.DefaultClient); err == nil || !strings.Contains(err.Error(), "login ligado") {
+	if err := runSetupLink(setupLinkOptions{Port: srv.Port}, &out, &errOut, http.DefaultClient); err == nil || !strings.Contains(err.Error(), "estado de autenticação") {
 		t.Fatalf("without login: %v", err)
 	}
 	srv.Close()

@@ -17,7 +17,7 @@ import { useLibraries, useLibraryActions } from "@/data/queries/libraries";
 import { fetchRawWorkspace, openWorkspace, useWorkspaceActions, useWorkspaces, useWorkspacesFollow, type PreviewShape } from "@/data/queries/workspaces";
 import { useVersion, useVersionActions } from "@/data/queries/version";
 import { useDesktopUpdater } from "@/data/desktop-updater";
-import { mcpEndpoint, useAuthState, useBackupActions } from "@/data/queries/auth";
+import { isOwnerSignedIn, mcpEndpoint, useAuthState, useBackupActions } from "@/data/queries/auth";
 import { paprikaRepository } from "@/lib/issue-url";
 import { prefersReducedMotion } from "@/lib/reduced-motion";
 import { usePersistedState } from "@/lib/use-persisted-state";
@@ -237,7 +237,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
   const mcpUrl = useMemo(() => mcpEndpoint(), []);
   const language = i18n.resolvedLanguage ?? "en";
   const auth = useAuthState();
-  const owner = auth.data?.login === true && auth.data.state === "unlocked" && auth.data.authenticated ? auth.data : null;
+  const owner = isOwnerSignedIn(auth.data) ? auth.data : null;
   const communityQuery = useCommunity();
   const communityActions = useCommunityActions();
   const community = useMemo(() => toCommunityStatus(communityQuery.data), [communityQuery.data]);
@@ -397,7 +397,6 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
         open={versionDialog === "connectAgent"}
         onOpenChange={onConnectAgentChange}
         mcpUrl={mcpUrl}
-        authRequired
         desktop={versionInfo?.install === "desktop"}
         onOpenAgentTokens={owner ? onOpenAgentTokens : undefined}
       />

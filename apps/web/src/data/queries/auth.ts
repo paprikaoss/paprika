@@ -28,6 +28,12 @@ export const twoFactorRequired = "two-factor code required";
 
 export const isTwoFactorRequired = (error: unknown) => error instanceof ApiError && error.status === 401 && error.message === twoFactorRequired;
 
+export type SignedInAuthState = Extract<AuthState, { login: true }>;
+
+export function isOwnerSignedIn(state: AuthState | undefined): state is SignedInAuthState {
+  return state?.login === true && state.state === "unlocked" && state.authenticated;
+}
+
 export type UnlockResult = { state: "unlocked"; recoveryCodesLeft: number; remembered?: boolean };
 
 export const authKey = ["auth", "state"] as const;

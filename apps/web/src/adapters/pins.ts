@@ -101,9 +101,16 @@ function referencesOf(pin: ServerPin): PinReference[] | undefined {
 
 const cache = new WeakMap<ServerPin, { key: string; entry: PinEntry }>();
 
+function pinCacheKey(pin: ServerPin, tones: AgentTones, people: PinPeople): string {
+  const actors = [pin.author, pin.claimedBy, ...(pin.replies?.map((reply) => reply.author) ?? []), pin.resolvedBy, pin.to];
+  const actorTones = actors.map((actor) => (actor ? (tones[actor] ?? "") : "")).join("|");
+  const memberNames = people.members.map((member) => member.name).join(",");
+  return `${actorTones}|${people.team}|${people.self ?? ""}|${memberNames}`;
+}
+
 /** Server pin to panel entry; the same pin with the same tones gives the same object (a refetch of unchanged pins re-renders no row). */
 export function toPinEntry(pin: ServerPin, tones: AgentTones, people: PinPeople = NO_PEOPLE): PinEntry {
-  const key = [pin.author, pin.claimedBy ?? "", ...(pin.replies?.map((reply) => reply.author) ?? []), pin.resolvedBy ?? "", pin.to ?? ""].map((actor) => (actor ? (tones[actor] ?? "") : "")).join("|") + `|${people.team}|${people.self ?? ""}|${people.members.map((member) => member.name).join(",")}`;
+  const key = pinCacheKey(pin, tones, people);
   const hit = cache.get(pin);
   if (hit && hit.key === key) return hit.entry;
   const references = referencesOf(pin);

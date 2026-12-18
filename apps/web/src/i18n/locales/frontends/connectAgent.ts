@@ -31,7 +31,6 @@ export const connectAgentEn = {
   hints: {
     claudeCode: "Run in your terminal. Claude Code discovers Paprika's tools immediately.",
     cursor: "Paste into .cursor/mcp.json in your project or ~/.cursor/mcp.json.",
-    codexLocal: "Run in your terminal to register Paprika over Streamable HTTP.",
     codexAuth: "Add to ~/.codex/config.toml and export PAPRIKA_AGENT_TOKEN in your shell.",
     vscode: "Paste into .vscode/mcp.json in your workspace.",
     otherHttp: "For any MCP client that speaks Streamable HTTP.",
@@ -74,7 +73,6 @@ export const connectAgentPtBR = {
   hints: {
     claudeCode: "Execute no terminal. O Claude Code descobre as ferramentas do Paprika na hora.",
     cursor: "Cole em .cursor/mcp.json no projeto ou em ~/.cursor/mcp.json.",
-    codexLocal: "Execute no terminal para registrar o Paprika por Streamable HTTP.",
     codexAuth: "Adicione em ~/.codex/config.toml e exporte PAPRIKA_AGENT_TOKEN no terminal.",
     vscode: "Cole em .vscode/mcp.json no seu workspace.",
     otherHttp: "Para qualquer cliente MCP compatível com Streamable HTTP.",

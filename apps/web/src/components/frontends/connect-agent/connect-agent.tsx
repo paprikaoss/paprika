@@ -26,7 +26,6 @@ export function ConnectAgentDialog({
   open,
   onOpenChange,
   mcpUrl,
-  authRequired = true,
   desktop = false,
   onOpenAgentTokens,
   defaultClient = "claudeCode",
@@ -39,8 +38,8 @@ export function ConnectAgentDialog({
   const [copied, setCopied] = useState<"url" | "config" | null>(null);
   const altPort = isAlternateDesktopPort(mcpUrl, desktop);
 
-  const snippet = buildAgentSnippet(client, mcpUrl, authRequired, transport);
-  const hintKey = hintKeyFor(client, authRequired, transport);
+  const snippet = buildAgentSnippet(client, mcpUrl, transport);
+  const hintKey = hintKeyFor(client, transport);
 
   const handleCopy = async (what: "url" | "config") => {
     const ok = await copy(what === "url" ? mcpUrl : snippet);
@@ -87,30 +86,28 @@ export function ConnectAgentDialog({
         </NoticeCard>
       ) : null}
 
-      {authRequired ? (
-        <NoticeCard
-          variant="band"
-          status="info"
-          title={t("frontends.connectAgent.authTitle")}
-          actions={
-            onOpenAgentTokens ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  onOpenChange(false);
-                  onOpenAgentTokens();
-                }}
-              >
-                <KeyRound aria-hidden="true" />
-                {t("frontends.connectAgent.authAction")}
-              </Button>
-            ) : undefined
-          }
-        >
-          {t("frontends.connectAgent.authText")}
-        </NoticeCard>
-      ) : null}
+      <NoticeCard
+        variant="band"
+        status="info"
+        title={t("frontends.connectAgent.authTitle")}
+        actions={
+          onOpenAgentTokens ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                onOpenChange(false);
+                onOpenAgentTokens();
+              }}
+            >
+              <KeyRound aria-hidden="true" />
+              {t("frontends.connectAgent.authAction")}
+            </Button>
+          ) : undefined
+        }
+      >
+        {t("frontends.connectAgent.authText")}
+      </NoticeCard>
 
       <Tabs
         value={client}

@@ -11,6 +11,7 @@ import {
   authRefusal,
   backupDocsUrl,
   backupStatusQuery,
+  isOwnerSignedIn,
   mcpEndpoint,
   sessionsQuery,
   settingsTeamQuery,
@@ -60,7 +61,7 @@ export type SettingsContainerProps = {
 export function SettingsContainer({ section, onSectionChange, onBack, onOpenWorkspaces }: SettingsContainerProps) {
   const queryClient = useQueryClient();
   const auth = useAuthState();
-  const signedIn = auth.data?.login === true && auth.data.state === "unlocked" && auth.data.authenticated;
+  const signedIn = isOwnerSignedIn(auth.data);
   const agents = useQuery({ ...agentsQuery(), enabled: signedIn });
   const sessions = useQuery({ ...sessionsQuery(), enabled: signedIn && section === "security" });
   const team = useQuery({ ...settingsTeamQuery(), enabled: signedIn });

@@ -153,7 +153,7 @@ func backupRecipient(dbPath, keyPath string) (*age.HybridRecipient, error) {
 	pub := backup.PubPath(dbPath)
 	r, err := backup.LoadRecipient(pub)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("%w: este banco tem login e a chave de backup ainda não está no chaveiro; destrave o Paprika uma vez (paprika serve --login)", backup.ErrNotReady)
+		return nil, fmt.Errorf("%w: a chave de backup ainda não está no chaveiro; destrave o Paprika uma vez (paprika serve)", backup.ErrNotReady)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("chave pública de backup %s: %w", pub, err)
@@ -239,7 +239,7 @@ func vaultIdentity(sealed *keystore.Sealed, stdin io.Reader, stderr io.Writer) (
 	defer ks.Wipe()
 	raw := ks.Key(backup.VaultKey)
 	if len(raw) == 0 {
-		return vaultKeys{}, errors.New("o chaveiro não tem chave de backup: destrave o Paprika uma vez (paprika serve --login) para criá-la")
+		return vaultKeys{}, errors.New("o chaveiro não tem chave de backup: destrave o Paprika uma vez (paprika serve) para criá-la")
 	}
 	defer clear(raw)
 	id, err := backup.ParseIdentity(raw)
@@ -276,7 +276,7 @@ func runExportKey(o exportKeyOptions, stdin io.Reader, out, stderr io.Writer) er
 		defer clearKeyMap(keys)
 		raw := keys[backup.VaultKey]
 		if len(raw) == 0 {
-			return errors.New("o chaveiro não tem chave de backup: destrave o Paprika uma vez (paprika serve --login) para criá-la")
+			return errors.New("o chaveiro não tem chave de backup: destrave o Paprika uma vez (paprika serve) para criá-la")
 		}
 		id, err = backup.ParseIdentity(raw)
 		if err != nil {

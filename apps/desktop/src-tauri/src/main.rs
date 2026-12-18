@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod keychain;
 mod native_gpu;
 mod updater;
 
@@ -21,8 +22,6 @@ const PREFERRED_PORT: u16 = 4777;
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(7);
 const READY_PREFIX: &str = "[paprika] canvas: ";
 const DESKTOP_PREFIX: &str = "paprika-desktop/1 ";
-const KEYRING_SERVICE: &str = "org.paprikaspice.desktop";
-const KEYRING_USER: &str = "vault-key";
 
 type Stdin = Arc<Mutex<Option<ChildStdin>>>;
 
@@ -192,55 +191,12 @@ fn with_window(mut url: Url, window: &str) -> Url {
     url
 }
 
-fn keychain_kind() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "macos"
-    } else if cfg!(windows) {
-        "windows"
-    } else {
-        "secret-service"
-    }
-}
-
-fn keychain_entry() -> keyring::Result<keyring::Entry> {
-    keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
-}
-
-fn probe_keychain() -> (&'static str, String) {
-    match keychain_entry().and_then(|entry| entry.get_password()) {
-        Ok(key) => (keychain_kind(), key),
-        Err(keyring::Error::NoEntry) => (keychain_kind(), String::new()),
-        Err(_) => ("none", String::new()),
-    }
-}
-
-fn keychain_request(line: &str) -> serde_json::Value {
-    let mut request: serde_json::Value = serde_json::from_str(line).unwrap_or_default();
-    let result = match request["op"].as_str() {
-        Some("remember") => match request["key"].as_str() {
-            Some(key) if !key.is_empty() => {
-                keychain_entry().and_then(|entry| entry.set_password(key))
-            }
-            _ => Err(keyring::Error::Invalid("key".into(), "missing".into())),
-        },
-        Some("forget") => keychain_entry().and_then(|entry| match entry.delete_credential() {
-            Err(keyring::Error::NoEntry) => Ok(()),
-            other => other,
-        }),
-        _ => Err(keyring::Error::Invalid("op".into(), "unknown".into())),
-    };
-    if let Some(serde_json::Value::String(ref mut k)) = request.get_mut("key") {
-        k.zeroize();
-    }
-    match result {
-        Ok(()) => serde_json::json!({ "id": request["id"] }),
-        Err(e) => serde_json::json!({ "id": request["id"], "error": e.to_string() }),
-    }
-}
-
 fn answer_keychain(stdout: std::process::ChildStdout, stdin: Stdin) {
+    let store = keychain::OsKeychain;
     for mut line in BufReader::new(stdout).lines().map_while(Result::ok) {
-        let reply = line.strip_prefix(DESKTOP_PREFIX).map(keychain_request);
+        let reply = line
+            .strip_prefix(DESKTOP_PREFIX)
+            .map(|payload| keychain::handle_request(payload, &store));
         line.zeroize();
         let Some(reply) = reply else {
             continue;
@@ -305,7 +261,7 @@ fn spawn_server(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("could not start paprika: {e}"))?;
-    let (kind, mut key) = probe_keychain();
+    let (kind, mut key) = keychain::probe(&keychain::OsKeychain);
     let mut hello =
         serde_json::json!({ "window": window, "keychain": kind, "key": key }).to_string();
     key.zeroize();

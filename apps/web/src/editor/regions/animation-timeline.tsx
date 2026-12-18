@@ -4,13 +4,9 @@ import { resolvePageId } from "@/adapters/pages";
 import { AnimationTimeline, type TimelineSpeed } from "@/components/frontends/animation-timeline";
 import type { PreviewPatch } from "@/components/frontends/canvas";
 import { useLive } from "@/data/live";
+import { useReducedMotion } from "@/lib/reduced-motion";
 import { useEditor, useEditorActions } from "../editor-store";
 import { useApplyOps } from "../use-apply";
-
-function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
 
 const AnimationTimelineBody = memo(function AnimationTimelineBody() {
   const doc = useLive((s) => s.doc);
@@ -24,15 +20,7 @@ const AnimationTimelineBody = memo(function AnimationTimelineBody() {
 
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<TimelineSpeed>(1);
-  const [reducedMotion, setReducedMotion] = useState(prefersReducedMotion);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const onChange = () => setReducedMotion(mq.matches);
-    mq.addEventListener?.("change", onChange);
-    return () => mq.removeEventListener?.("change", onChange);
-  }, []);
+  const reducedMotion = useReducedMotion();
 
   const pageId = useMemo(() => resolvePageId(doc, pageChoice), [doc, pageChoice]);
   const selectedId = selection[selection.length - 1] ?? null;

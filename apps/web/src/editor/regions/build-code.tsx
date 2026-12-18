@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { useLive } from "@/data/live";
+import { copyText } from "@/lib/copy-text";
 import { useEditor, useEditorActions } from "../editor-store";
 
 /**
@@ -37,8 +38,9 @@ function BuildCodePanel({ frameId }: { frameId: string }) {
   }, [doc, frameId]);
 
   const onCopy = useCallback(() => {
-    if (!code || typeof navigator === "undefined" || !navigator.clipboard?.writeText) return;
-    void navigator.clipboard.writeText(code).then(() => {
+    if (!code) return;
+    void copyText(code).then((ok) => {
+      if (!ok) return;
       setCopied(true);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), 1600);

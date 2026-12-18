@@ -27,14 +27,211 @@ struct Cpu {
     ctx: CanvasRenderingContext2d,
 }
 
-enum Backend {
-    Gpu(Box<Gpu>),
-    Cpu(Box<Cpu>),
+struct FrameSpec {
+    view: Affine,
+    background: [f32; 4],
+    width: u32,
+    height: u32,
+    present: bool,
+}
+
+trait CanvasBackend {
+    fn name(&self) -> &'static str;
+    fn adapter_info(&self) -> String;
+    fn device_error(&self) -> String;
+    fn resize(&mut self, width: u32, height: u32);
+    fn render(
+        &mut self,
+        scene: &scene::Scene,
+        fonts: &crate::text::Fonts,
+        frame: FrameSpec,
+    ) -> Result<(), JsValue>;
+    fn read_pixels(&mut self, width: u32, height: u32) -> js_sys::Promise;
+    fn take_pixels(&mut self, width: u32, height: u32) -> Result<Vec<u8>, JsValue>;
+    fn finish(&self) -> js_sys::Promise;
+}
+
+impl CanvasBackend for Gpu {
+    fn name(&self) -> &'static str {
+        "webgpu"
+    }
+
+    fn adapter_info(&self) -> String {
+        self.adapter_info.clone()
+    }
+
+    fn device_error(&self) -> String {
+        self.failure.lock().map(|f| f.clone()).unwrap_or_default()
+    }
+
+    fn resize(&mut self, width: u32, height: u32) {
+        self.config.width = width;
+        self.config.height = height;
+        self.surface.configure(&self.device, &self.config);
+        (self.target_tex, self.target) = target_view(&self.device, width, height);
+    }
+
+    fn render(
+        &mut self,
+        doc_scene: &scene::Scene,
+        fonts: &crate::text::Fonts,
+        frame: FrameSpec,
+    ) -> Result<(), JsValue> {
+        if let Some(f) = self.failure.lock().ok().filter(|f| !f.is_empty()) {
+            return Err(err(&*f));
+        }
+        self.scene.reset();
+        scene::encode_gpu(&mut self.scene, doc_scene, fonts, frame.view);
+        let params = RenderParams {
+            base_color: Color::new(frame.background),
+            width: frame.width,
+            height: frame.height,
+            antialiasing_method: AaConfig::Area,
+        };
+        self.renderer
+            .render_to_texture(
+                &self.device,
+                &self.queue,
+                &self.scene,
+                &self.target,
+                &params,
+            )
+            .map_err(err)?;
+        if !frame.present {
+            return Ok(());
+        }
+        let frame = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(f)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
+            other => return Err(err(format!("surface texture unavailable: {other:?}"))),
+        };
+        let target_view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("blit"),
+            });
+        self.blitter
+            .copy(&self.device, &mut enc, &self.target, &target_view);
+        self.queue.submit([enc.finish()]);
+        self.queue.present(frame);
+        Ok(())
+    }
+
+    fn read_pixels(&mut self, width: u32, height: u32) -> js_sys::Promise {
+        let row = (width * 4).div_ceil(256) * 256;
+        let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("readback"),
+            size: (row * height) as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        enc.copy_texture_to_buffer(
+            self.target_tex.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buf,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: Some(height),
+                },
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.queue.submit([enc.finish()]);
+        let slice = buf.slice(..);
+        let promise = js_sys::Promise::new(&mut |resolve, reject| {
+            slice.map_async(wgpu::MapMode::Read, move |r| {
+                let _ = match r {
+                    Ok(()) => resolve.call0(&JsValue::NULL),
+                    Err(e) => reject.call1(&JsValue::NULL, &e.to_string().into()),
+                };
+            });
+        });
+        self.readback = Some((buf, row));
+        promise
+    }
+
+    fn take_pixels(&mut self, width: u32, height: u32) -> Result<Vec<u8>, JsValue> {
+        let (buf, row) = self.readback.take().ok_or("call readPixels first")?;
+        let data = buf.slice(..).get_mapped_range().map_err(err)?;
+        let mut out = Vec::with_capacity((width * height * 4) as usize);
+        for y in 0..height {
+            let o = (y * row) as usize;
+            out.extend_from_slice(&data[o..o + (width * 4) as usize]);
+        }
+        drop(data);
+        buf.unmap();
+        Ok(out)
+    }
+
+    fn finish(&self) -> js_sys::Promise {
+        let queue = self.queue.clone();
+        js_sys::Promise::new(&mut move |resolve, _reject| {
+            queue.on_submitted_work_done(move || {
+                let _ = resolve.call0(&JsValue::NULL);
+            });
+        })
+    }
+}
+
+impl CanvasBackend for Cpu {
+    fn name(&self) -> &'static str {
+        "cpu"
+    }
+
+    fn adapter_info(&self) -> String {
+        "vello_cpu (wasm32, single thread)".into()
+    }
+
+    fn device_error(&self) -> String {
+        String::new()
+    }
+
+    fn resize(&mut self, width: u32, height: u32) {
+        self.renderer.resize(width as u16, height as u16);
+    }
+
+    fn render(
+        &mut self,
+        doc_scene: &scene::Scene,
+        fonts: &crate::text::Fonts,
+        frame: FrameSpec,
+    ) -> Result<(), JsValue> {
+        let buf = self
+            .renderer
+            .render(doc_scene, fonts, frame.view, frame.background);
+        let img =
+            ImageData::new_with_u8_clamped_array_and_sh(Clamped(buf), frame.width, frame.height)?;
+        self.ctx.put_image_data(&img, 0.0, 0.0)?;
+        Ok(())
+    }
+
+    fn read_pixels(&mut self, _width: u32, _height: u32) -> js_sys::Promise {
+        js_sys::Promise::reject(&"cpu backend: read the 2d canvas".into())
+    }
+
+    fn take_pixels(&mut self, _width: u32, _height: u32) -> Result<Vec<u8>, JsValue> {
+        Err("cpu backend".into())
+    }
+
+    fn finish(&self) -> js_sys::Promise {
+        js_sys::Promise::resolve(&JsValue::NULL)
+    }
 }
 
 #[wasm_bindgen]
 pub struct Renderer {
-    backend: Backend,
+    backend: Box<dyn CanvasBackend>,
     scene: scene::Scene,
     fonts: crate::text::Fonts,
     width: u32,
@@ -218,18 +415,18 @@ fn init_cpu(canvas: &HtmlCanvasElement) -> Result<Cpu, JsValue> {
 #[wasm_bindgen(js_name = createRenderer)]
 pub async fn create_renderer(canvas: HtmlCanvasElement, mode: String) -> Result<Renderer, JsValue> {
     let (width, height) = (canvas.width().max(1), canvas.height().max(1));
-    let (backend, fallback_reason) = match mode.as_str() {
+    let (backend, fallback_reason): (Box<dyn CanvasBackend>, String) = match mode.as_str() {
         "cpu" => (
-            Backend::Cpu(Box::new(init_cpu(&canvas)?)),
+            Box::new(init_cpu(&canvas)?),
             "forced by mode=cpu".to_string(),
         ),
         "gpu" => (
-            Backend::Gpu(Box::new(init_gpu(&canvas, true).await.map_err(err)?)),
+            Box::new(init_gpu(&canvas, true).await.map_err(err)?),
             String::new(),
         ),
         _ => match init_gpu(&canvas, false).await {
-            Ok(g) => (Backend::Gpu(Box::new(g)), String::new()),
-            Err(reason) => (Backend::Cpu(Box::new(init_cpu(&canvas)?)), reason),
+            Ok(g) => (Box::new(g), String::new()),
+            Err(reason) => (Box::new(init_cpu(&canvas)?), reason),
         },
     };
     Ok(Renderer {
@@ -248,26 +445,17 @@ pub async fn create_renderer(canvas: HtmlCanvasElement, mode: String) -> Result<
 impl Renderer {
     #[wasm_bindgen(getter)]
     pub fn backend(&self) -> String {
-        match self.backend {
-            Backend::Gpu(_) => "webgpu".into(),
-            Backend::Cpu(_) => "cpu".into(),
-        }
+        self.backend.name().into()
     }
 
     #[wasm_bindgen(getter, js_name = adapterInfo)]
     pub fn adapter_info(&self) -> String {
-        match &self.backend {
-            Backend::Gpu(g) => g.adapter_info.clone(),
-            Backend::Cpu(_) => "vello_cpu (wasm32, single thread)".into(),
-        }
+        self.backend.adapter_info()
     }
 
     #[wasm_bindgen(getter, js_name = deviceError)]
     pub fn device_error(&self) -> String {
-        match &self.backend {
-            Backend::Gpu(g) => g.failure.lock().map(|f| f.clone()).unwrap_or_default(),
-            Backend::Cpu(_) => String::new(),
-        }
+        self.backend.device_error()
     }
 
     #[wasm_bindgen(getter, js_name = fallbackReason)]
@@ -324,15 +512,7 @@ impl Renderer {
         let (width, height) = (width.max(1), height.max(1));
         self.width = width;
         self.height = height;
-        match &mut self.backend {
-            Backend::Gpu(g) => {
-                g.config.width = width;
-                g.config.height = height;
-                g.surface.configure(&g.device, &g.config);
-                (g.target_tex, g.target) = target_view(&g.device, width, height);
-            }
-            Backend::Cpu(c) => c.renderer.resize(width as u16, height as u16),
-        }
+        self.backend.resize(width, height);
     }
 
     pub fn render(&mut self, tx: f64, ty: f64, zoom: f64) -> Result<(), JsValue> {
@@ -345,130 +525,27 @@ impl Renderer {
     }
 
     fn render_inner(&mut self, tx: f64, ty: f64, zoom: f64, present: bool) -> Result<(), JsValue> {
-        let view = Affine::translate((tx, ty)) * Affine::scale(zoom);
-        let (w, h) = (self.width, self.height);
-        match &mut self.backend {
-            Backend::Gpu(g) => {
-                if let Some(f) = g.failure.lock().ok().filter(|f| !f.is_empty()) {
-                    return Err(err(&*f));
-                }
-                g.scene.reset();
-                scene::encode_gpu(&mut g.scene, &self.scene, &self.fonts, view);
-                let params = RenderParams {
-                    base_color: Color::new(self.background),
-                    width: w,
-                    height: h,
-                    antialiasing_method: AaConfig::Area,
-                };
-                g.renderer
-                    .render_to_texture(&g.device, &g.queue, &g.scene, &g.target, &params)
-                    .map_err(err)?;
-                if !present {
-                    return Ok(());
-                }
-                let frame = g.surface.get_current_texture();
-                let frame = match frame {
-                    wgpu::CurrentSurfaceTexture::Success(f)
-                    | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
-                    other => return Err(err(format!("surface texture unavailable: {other:?}"))),
-                };
-                let view = frame
-                    .texture
-                    .create_view(&wgpu::TextureViewDescriptor::default());
-                let mut enc = g
-                    .device
-                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                        label: Some("blit"),
-                    });
-                g.blitter.copy(&g.device, &mut enc, &g.target, &view);
-                g.queue.submit([enc.finish()]);
-                g.queue.present(frame);
-            }
-            Backend::Cpu(c) => {
-                let buf = c
-                    .renderer
-                    .render(&self.scene, &self.fonts, view, self.background);
-                let img = ImageData::new_with_u8_clamped_array_and_sh(Clamped(buf), w, h)?;
-                c.ctx.put_image_data(&img, 0.0, 0.0)?;
-            }
-        }
-        Ok(())
+        let frame = FrameSpec {
+            view: Affine::translate((tx, ty)) * Affine::scale(zoom),
+            background: self.background,
+            width: self.width,
+            height: self.height,
+            present,
+        };
+        self.backend.render(&self.scene, &self.fonts, frame)
     }
 
     #[wasm_bindgen(js_name = readPixels)]
     pub fn read_pixels(&mut self) -> js_sys::Promise {
-        let Backend::Gpu(g) = &mut self.backend else {
-            return js_sys::Promise::reject(&"cpu backend: read the 2d canvas".into());
-        };
-        let (w, h) = (self.width, self.height);
-        let row = (w * 4).div_ceil(256) * 256;
-        let buf = g.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("readback"),
-            size: (row * h) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut enc = g
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        enc.copy_texture_to_buffer(
-            g.target_tex.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buf,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(row),
-                    rows_per_image: Some(h),
-                },
-            },
-            wgpu::Extent3d {
-                width: w,
-                height: h,
-                depth_or_array_layers: 1,
-            },
-        );
-        g.queue.submit([enc.finish()]);
-        let slice = buf.slice(..);
-        let promise = js_sys::Promise::new(&mut |resolve, reject| {
-            slice.map_async(wgpu::MapMode::Read, move |r| {
-                let _ = match r {
-                    Ok(()) => resolve.call0(&JsValue::NULL),
-                    Err(e) => reject.call1(&JsValue::NULL, &e.to_string().into()),
-                };
-            });
-        });
-        g.readback = Some((buf, row));
-        promise
+        self.backend.read_pixels(self.width, self.height)
     }
 
     #[wasm_bindgen(js_name = takePixels)]
     pub fn take_pixels(&mut self) -> Result<Vec<u8>, JsValue> {
-        let Backend::Gpu(g) = &mut self.backend else {
-            return Err("cpu backend".into());
-        };
-        let (buf, row) = g.readback.take().ok_or("call readPixels first")?;
-        let data = buf.slice(..).get_mapped_range().map_err(err)?;
-        let mut out = Vec::with_capacity((self.width * self.height * 4) as usize);
-        for y in 0..self.height {
-            let o = (y * row) as usize;
-            out.extend_from_slice(&data[o..o + (self.width * 4) as usize]);
-        }
-        drop(data);
-        buf.unmap();
-        Ok(out)
+        self.backend.take_pixels(self.width, self.height)
     }
 
     pub fn finish(&self) -> js_sys::Promise {
-        match &self.backend {
-            Backend::Gpu(g) => {
-                let queue = g.queue.clone();
-                js_sys::Promise::new(&mut move |resolve, _reject| {
-                    queue.on_submitted_work_done(move || {
-                        let _ = resolve.call0(&JsValue::NULL);
-                    });
-                })
-            }
-            Backend::Cpu(_) => js_sys::Promise::resolve(&JsValue::NULL),
-        }
+        self.backend.finish()
     }
 }

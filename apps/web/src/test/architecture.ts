@@ -342,7 +342,7 @@ const frontendPackages = [
 
 const testPackages = [/^@testing-library\/(?:react|user-event|dom|jest-dom)$/, /^vitest$/, /^react-dom(?:\/server|\/test-utils)?$/, /^react\/jsx-runtime$/];
 
-const allowedLib = new Set(["utils", "persist", "use-persisted-state", "use-reorder-motion", "numeric-input", "token-parsing", "use-now", "use-async-action", "copy-text", "relative-time", "history-model", "issue-url"]);
+const allowedLib = new Set(["utils", "persist", "use-persisted-state", "use-reorder-motion", "numeric-input", "token-parsing", "use-now", "use-async-action", "copy-text", "relative-time", "history-model", "issue-url", "reduced-motion"]);
 /** The lib modules an adapter may follow: only the ones that are pure (no storage, no timers, no clipboard, no hooks). */
 const adapterLib = new Set(["utils", "numeric-input", "token-parsing", "relative-time", "history-model", "issue-url"]);
 const libPackages = [/^react$/, /^clsx$/, /^tailwind-merge$/];

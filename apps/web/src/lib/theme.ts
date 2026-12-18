@@ -1,3 +1,5 @@
+import { readRawPersisted, writeRawPersisted } from "./persist";
+
 export type ThemePreference = "system" | "light" | "dark";
 
 export const themePreferences: readonly ThemePreference[] = ["system", "light", "dark"];
@@ -9,12 +11,8 @@ function isThemePreference(value: unknown): value is ThemePreference {
 }
 
 export function readThemePreference(): ThemePreference {
-  try {
-    const stored = window.localStorage.getItem(themeStorageKey);
-    return isThemePreference(stored) ? stored : "system";
-  } catch {
-    return "system";
-  }
+  const stored = readRawPersisted(themeStorageKey);
+  return isThemePreference(stored) ? stored : "system";
 }
 
 export function applyThemePreference(preference: ThemePreference) {
@@ -24,12 +22,7 @@ export function applyThemePreference(preference: ThemePreference) {
 }
 
 export function writeThemePreference(preference: ThemePreference) {
-  try {
-    if (preference === "system") window.localStorage.removeItem(themeStorageKey);
-    else window.localStorage.setItem(themeStorageKey, preference);
-  } catch {
-    return;
-  }
+  writeRawPersisted(themeStorageKey, preference === "system" ? null : preference);
 }
 
 const themeChangeEvent = "paprika-theme-change";

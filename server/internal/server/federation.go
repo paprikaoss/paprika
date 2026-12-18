@@ -7,7 +7,6 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"database/sql"
-	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -58,16 +57,8 @@ type consent struct {
 }
 
 func readConsent(db *sql.DB, key string) (*consent, error) {
-	var raw string
-	err := db.QueryRow(`SELECT value FROM meta WHERE key = ?`, key).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var c consent
-	if err := json.Unmarshal([]byte(raw), &c); err != nil {
+	c, ok, err := readMetaJSON[consent](newSQLiteMetaStore(db), key)
+	if err != nil || !ok {
 		return nil, err
 	}
 	return &c, nil
@@ -75,17 +66,12 @@ func readConsent(db *sql.DB, key string) (*consent, error) {
 
 func recordConsent(db *sql.DB, key, by string, version int) (consent, error) {
 	c := consent{By: by, At: time.Now().UnixMilli(), Version: version}
-	raw, err := json.Marshal(c)
-	if err != nil {
-		return c, err
-	}
-	_, err = db.Exec(`INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, string(raw))
+	err := writeMetaJSON(newSQLiteMetaStore(db), key, c)
 	return c, err
 }
 
 func revokeConsent(db *sql.DB, key string) error {
-	_, err := db.Exec(`DELETE FROM meta WHERE key = ?`, key)
-	return err
+	return newSQLiteMetaStore(db).Delete(key)
 }
 
 // FederatedLibrary is a library published outside.

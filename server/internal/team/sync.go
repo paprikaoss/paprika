@@ -277,6 +277,19 @@ func stateOf(doc *core.Document) json.RawMessage {
 	return raw(jsonv.NewObject("name", v.name, "rootIds", roots, "nodes", nodes, "tokens", v.tokens, "modes", v.modes))
 }
 
+func (s *syncer) syncShared(shared map[string]bool) {
+	for id := range s.shared {
+		if !shared[id] {
+			delete(s.shared, id)
+			delete(s.pinSnaps, id)
+			delete(s.chatSnaps, id)
+		}
+	}
+	for id := range shared {
+		s.shared[id] = true
+	}
+}
+
 func (s *syncer) share(doc string) error {
 	if s.shared[doc] {
 		return fmt.Errorf("workspace %s is already shared", doc)
@@ -289,10 +302,28 @@ func (s *syncer) share(doc string) error {
 	if m, err := s.t.store.SyncMeta(doc); err == nil {
 		state.(map[string]any)["meta"] = metaState(m)
 	}
-	if _, err := s.call(map[string]any{"t": "share", "doc": doc, "author": "user", "state": state}); err != nil {
+	res, err := s.call(map[string]any{"t": "share", "doc": doc, "author": "user", "state": state})
+	if err != nil {
 		return err
 	}
 	s.shared[doc] = true
+	var reply struct {
+		Reshared bool `json:"reshared"`
+	}
+	_ = json.Unmarshal(res, &reply)
+	if reply.Reshared {
+		if raw, err := s.call(map[string]any{"t": "state", "doc": doc}); err == nil {
+			if curState, err := stateDoc(raw); err == nil {
+				if changes := Diff(curState, d); len(changes) > 0 {
+					if _, err := s.call(map[string]any{"t": "local", "doc": doc, "author": "user", "changes": changes}); err != nil {
+						s.t.log("sync: " + err.Error())
+					}
+				}
+			}
+			s.syncMeta(doc, raw)
+			s.adoptVersions(doc, raw)
+		}
+	}
 	if exported, err := s.t.store.ExportPins(doc); err == nil {
 		if s.pinSnaps == nil {
 			s.pinSnaps = map[string]*pinSnap{}
@@ -312,6 +343,16 @@ func (s *syncer) share(doc string) error {
 		s.last = d
 	}
 	s.setSynced(doc, s.docVersion(doc))
+	return nil
+}
+
+func (s *syncer) unshare(doc string) error {
+	if _, err := s.call(map[string]any{"t": "unshare", "doc": doc}); err != nil {
+		return err
+	}
+	delete(s.shared, doc)
+	delete(s.pinSnaps, doc)
+	delete(s.chatSnaps, doc)
 	return nil
 }
 

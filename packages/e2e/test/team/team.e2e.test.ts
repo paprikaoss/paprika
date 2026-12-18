@@ -50,11 +50,6 @@ async function activeId(base: string): Promise<string> {
   return ((await (await fetch(`${base}/api/workspaces`)).json()) as { active: string }).active;
 }
 
-/** The right panel's tabs (Propriedades | Time) show only in team mode. */
-async function rightTab(page: Page, name: "Propriedades" | "Time") {
-  await page.getByLabel("Painel direito").getByText(name, { exact: true }).click();
-}
-
 describe.skipIf(!enabled)("E2E: team mode between two browsers", () => {
   let browser: Browser;
   let ana: Peer;
@@ -75,9 +70,10 @@ describe.skipIf(!enabled)("E2E: team mode between two browsers", () => {
     await Promise.all([ana?.server.stop(), bruno?.server.stop()]);
   });
 
-  it("creates the team, invites, joins with the link and shares the workspace", async () => {
+  it("creates the team, invites, joins directly in Settings and shares the workspace", async () => {
     const a = ana.page;
-    await rightTab(a, "Time");
+    await a.goto(`${ana.server.url}/settings?section=team`);
+    await a.getByTestId("team-create-card").waitFor({ timeout: 20_000 });
     await a.getByRole("textbox", { name: "Nome" }).fill("Estúdio Norte");
     await a.getByRole("button", { name: "Criar time" }).click();
     await a.getByRole("button", { name: "Convidar" }).click();
@@ -87,23 +83,26 @@ describe.skipIf(!enabled)("E2E: team mode between two browsers", () => {
     await a.keyboard.press("Escape");
 
     const b = bruno.page;
-    await b.goto(`${bruno.server.url}/w/${encodeURIComponent(await activeId(bruno.server.url))}`);
-    await b.waitForSelector('[data-testid="viewport"] [data-paprika-id]');
-    await rightTab(b, "Time");
-    await b.getByRole("button", { name: "Entrar com convite" }).click();
-    await b.getByRole("textbox", { name: "Link de convite" }).fill(link);
-    await b.getByTestId("invite-preview").waitFor({ timeout: 20_000 });
-    await b.getByRole("button", { name: "Entrar", exact: true }).click();
+    await b.goto(`${bruno.server.url}/settings?section=team`);
+    const joinCard = b.getByTestId("team-join-card");
+    await joinCard.waitFor({ timeout: 20_000 });
+    await joinCard.getByRole("textbox", { name: "Link de convite" }).fill(link);
+    await joinCard.getByTestId("invite-preview").waitFor({ timeout: 20_000 });
+    await joinCard.getByRole("button", { name: "Entrar no time", exact: true }).click();
     await b
-      .getByText("Você entrou no time.", { exact: false })
+      .getByTestId("team-overview-card")
       .waitFor({ timeout: 30_000 })
       .catch(async (e: Error) => {
         throw new Error(`${e.message}\nalerts: ${(await b.getByRole("alert").allInnerTexts()).join(" | ")}\nserver: ${bruno.server.log().slice(-3000)}`);
       });
-    await b.keyboard.press("Escape");
 
-    await a.getByRole("button", { name: "Compartilhar este workspace" }).click();
-    await a.getByText(/Sincronizado/).waitFor({ timeout: 30_000 });
+    const sharedRow = a.locator(`[data-shared-doc="${docId}"]`);
+    await sharedRow.waitFor({ timeout: 20_000 });
+    await sharedRow.getByRole("switch").click();
+    await expect.poll(() => sharedRow.getByRole("switch").getAttribute("aria-checked"), { timeout: 30_000 }).toBe("true");
+
+    await a.goto(`${ana.server.url}/w/${encodeURIComponent(docId)}`);
+    await a.waitForSelector('[data-testid="viewport"] [data-paprika-id="login"]', { timeout: 30_000 });
     await expect.poll(() => a.locator("header button", { hasText: /Estúdio Norte · 2 online/ }).count(), { timeout: 30_000 }).toBe(1);
 
     await expect
@@ -117,7 +116,6 @@ describe.skipIf(!enabled)("E2E: team mode between two browsers", () => {
   it("an edit in one browser reaches the other one's canvas, both ways", async () => {
     const opacityOf = (page: Page) => page.locator('[data-testid="viewport"] [data-paprika-id="login"]').evaluate((el) => getComputedStyle(el).opacity);
     const setOpacity = async (page: Page, value: string) => {
-      await rightTab(page, "Propriedades");
       await page.locator('[data-layer-id="login"]').click();
       await expect.poll(() => page.getByLabel("Nome", { exact: true }).inputValue(), { timeout: 10_000 }).toBe("Login · mobile");
       const field = page.getByLabel("Opacidade", { exact: true });

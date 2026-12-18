@@ -70,9 +70,24 @@ export type TeamInvitePreview = {
   expired: boolean;
 };
 
+export type TeamSharedItem = {
+  id: string;
+  name: string;
+  kind: "workspace" | "library";
+  shared: boolean;
+  envelopes: number;
+  nodes?: number;
+  components?: number;
+  version?: number;
+  archived?: boolean;
+  readOnly?: boolean;
+};
+
 export type TeamActions = {
   onCreateTeam: (name: string) => Promise<unknown>;
   onShareWorkspace?: () => Promise<unknown>;
+  onShareDoc?: (id: string) => Promise<unknown>;
+  onUnshareDoc?: (id: string) => Promise<unknown>;
   onCreateInvite: (ttlSecs: number, role: Exclude<TeamRole, "admin">) => Promise<TeamInvite>;
   onRevokeInvites: () => Promise<unknown>;
   onInspectInvite: (link: string) => Promise<TeamInvitePreview>;
@@ -90,6 +105,12 @@ export type TeamClock = { now?: number; clock?: () => number };
 export type TeamProps = TeamActions &
   TeamClock & {
     status: TeamStatus | null;
+    /** Settings page card layout vs compact panel layout. */
+    layout?: "panel" | "settings";
+    /** True when the server has no team binary / team mode available at all. */
+    unavailable?: boolean;
+    /** Local workspaces and libraries that can be toggled for team sharing. */
+    sharedItems?: readonly TeamSharedItem[];
     className?: string;
   };
 

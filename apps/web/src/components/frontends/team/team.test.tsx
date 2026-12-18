@@ -509,3 +509,80 @@ describe("Team elsewhere", () => {
     expect(renderToString(<Team status={status()} now={NOW} {...handlers} />)).toContain("North Studio");
   });
 });
+
+describe("Team settings layout", () => {
+  it("shows the unavailable state when team mode is not available", () => {
+    setup({ layout: "settings", status: null, unavailable: true });
+    expect(screen.getByTestId("team-unavailable")).toBeInTheDocument();
+    expect(screen.getByText("paprika serve --team")).toBeInTheDocument();
+  });
+
+  it("lets a person create a team or join directly with an invite link in Settings", async () => {
+    const user = userEvent.setup();
+    const { onInspectInvite, onJoin } = setup({ layout: "settings", status: status({ team: null }) });
+    expect(screen.getByTestId("team-create-card")).toBeInTheDocument();
+    const joinCard = screen.getByTestId("team-join-card");
+    const joinBtn = within(joinCard).getByRole("button", { name: "Join team" });
+    expect(joinBtn).toBeDisabled();
+    const field = within(joinCard).getByRole("textbox", { name: "Invite link" });
+    await user.click(field);
+    await user.paste("paprika://join/direct");
+    expect(await within(joinCard).findByTestId("invite-preview")).toHaveTextContent("Studio");
+    expect(onInspectInvite).toHaveBeenLastCalledWith("paprika://join/direct");
+    await user.click(joinBtn);
+    expect(onJoin).toHaveBeenCalledWith("paprika://join/direct");
+    expect(await within(joinCard).findByText(/You joined the team/)).toBeInTheDocument();
+  });
+
+  it("toggles workspaces and libraries shared with the team and respects read-only libraries", async () => {
+    const user = userEvent.setup();
+    const onShareDoc = vi.fn(() => Promise.resolve());
+    const onUnshareDoc = vi.fn(() => Promise.resolve());
+    setup({
+      layout: "settings",
+      onShareDoc,
+      onUnshareDoc,
+      sharedItems: [
+        { id: "w1", name: "Checkout", kind: "workspace", shared: true, envelopes: 12, nodes: 40 },
+        { id: "w2", name: "Sandbox", kind: "workspace", shared: false, envelopes: 0, nodes: 10 },
+        { id: "l1", name: "Design System", kind: "library", shared: false, envelopes: 0, components: 18, version: 2 },
+        { id: "l2", name: "External Kit", kind: "library", shared: false, envelopes: 0, components: 6, version: 1, readOnly: true },
+      ],
+    });
+    const card = screen.getByTestId("team-shared-card");
+    expect(within(card).getByTestId("team-shared-count")).toHaveTextContent("1 of 3 shared");
+
+    const ws1Switch = within(card).getByRole("switch", { name: "Share Checkout with the team" });
+    const ws2Switch = within(card).getByRole("switch", { name: "Share Sandbox with the team" });
+    const lib1Switch = within(card).getByRole("switch", { name: "Share Design System with the team" });
+    const extSwitch = within(card).getByRole("switch", { name: "Share External Kit with the team" });
+
+    expect(ws1Switch).toBeChecked();
+    expect(ws2Switch).not.toBeChecked();
+    expect(lib1Switch).not.toBeChecked();
+    expect(extSwitch).toBeDisabled();
+
+    await user.click(ws1Switch);
+    expect(onUnshareDoc).toHaveBeenCalledWith("w1");
+
+    await user.click(ws2Switch);
+    expect(onShareDoc).toHaveBeenCalledWith("w2");
+
+    await user.click(lib1Switch);
+    expect(onShareDoc).toHaveBeenCalledWith("l1");
+  });
+
+  it("disables sharing switches for viewers and commenters", () => {
+    const team = status().team as NonNullable<TeamStatus["team"]>;
+    setup({
+      layout: "settings",
+      status: status({ team: { ...team, role: "viewer", canInvite: false, canRemove: false, canChangeRoles: false } }),
+      onShareDoc: vi.fn(() => Promise.resolve()),
+      onUnshareDoc: vi.fn(() => Promise.resolve()),
+      sharedItems: [{ id: "w1", name: "Checkout", kind: "workspace", shared: true, envelopes: 5, nodes: 20 }],
+    });
+    const card = screen.getByTestId("team-shared-card");
+    expect(within(card).getByRole("switch", { name: "Share Checkout with the team" })).toBeDisabled();
+    expect(within(card).getByText("Only editors and admins can change what is shared with the team.")).toBeInTheDocument();
+  });
+});

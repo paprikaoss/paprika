@@ -22,11 +22,11 @@
     "url": "https://github.com/paprikaoss/paprika",
     "source": "github"
   },
-  "version": "1.8.0",
+  "version": "2.0.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/paprikaoss/paprika:1.8.0",
+      "identifier": "ghcr.io/paprikaoss/paprika:2.0.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "streamable-http",
@@ -43,44 +43,45 @@
           "type": "named",
           "name": "-v",
           "value": "paprika-data:/data",
-          "description": "Persist workspaces in a Docker volume"
+          "description": "Persist encrypted workspaces and keystore in a Docker volume"
         }
       ],
       "environmentVariables": [
         {
-          "name": "PAPRIKA_TOKEN",
-          "description": "Optional bearer token required on /mcp, /api, /ws, and the web app",
+          "name": "PAPRIKA_KEY_FILE",
+          "description": "Optional path to a key file created by paprika key-file for headless encrypted startup",
           "isRequired": false,
-          "isSecret": true
+          "isSecret": false
         }
       ]
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/paprikaoss/paprika:1.8.0",
+      "identifier": "ghcr.io/paprikaoss/paprika:2.0.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
       },
-      "runtimeArguments": [
-        {
-          "type": "named",
-          "name": "-v",
-          "value": "paprika-data:/data",
-          "description": "Persist workspaces in a Docker volume"
-        }
-      ],
       "packageArguments": [
         {
           "type": "positional",
           "valueHint": "subcommand",
           "value": "mcp",
-          "description": "Run Paprika as a stdio MCP server"
+          "description": "Proxy stdio MCP requests to a running Paprika server"
         },
         {
           "type": "named",
-          "name": "--no-ui",
-          "description": "Disable the embedded HTTP canvas listener when running over stdio"
+          "name": "--url",
+          "value": "http://127.0.0.1:4777/mcp",
+          "description": "HTTP MCP endpoint of the running Paprika server"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "PAPRIKA_AGENT_TOKEN",
+          "description": "Per-agent bearer token (ppk_...) created in Settings › Agents",
+          "isRequired": true,
+          "isSecret": true
         }
       ]
     }

@@ -242,10 +242,6 @@ pub fn decode_render_view_packet(buf: &[u8]) -> Result<RenderViewPacket, String>
     })
 }
 
-fn gpu_timings_enabled() -> bool {
-    std::env::var("PAPRIKA_DESKTOP_GPU_TIMINGS").is_ok_and(|v| v == "1" || v == "true")
-}
-
 struct ThreadWaker(std::thread::Thread);
 
 impl Wake for ThreadWaker {
@@ -602,12 +598,6 @@ impl NativeGpuRenderer {
         let scene_us = t0.elapsed().as_micros() as u64;
         self.timings.scene_us = scene_us;
         self.timings.scene_cache_hit = false;
-        if gpu_timings_enabled() {
-            eprintln!(
-                "[paprika-native-gpu] timing scene_us={scene_us} items={}",
-                self.scene.items.len()
-            );
-        }
         Ok(true)
     }
 
@@ -739,11 +729,6 @@ impl NativeGpuRenderer {
                 self.timings.readback_us = readback_us;
                 self.timings.width = width;
                 self.timings.height = height;
-                if gpu_timings_enabled() {
-                    eprintln!(
-                        "[paprika-native-gpu] timing append_us={append_us} submit_us={submit_us} readback_us={readback_us} size={width}x{height}"
-                    );
-                }
                 Ok(out)
             }
             Err(err) => {

@@ -5,7 +5,7 @@ import { readPersisted } from "@/lib/persist";
 import { EditorProvider, initialEditorState, useEditor, type EditorToolbarDock } from "./editor-store";
 import { readNudgePreference } from "./nudge-preference";
 import { readRatioLockPreference } from "./ratio-lock-preference";
-import { readRendererPreference } from "./renderer-preference";
+import { readRendererMode, readRendererPreference } from "./renderer-preference";
 import { readSnapPreference } from "./snap-preference";
 import { EditorBoundary } from "./regions/boundary";
 import { Export } from "./regions/export";
@@ -75,7 +75,7 @@ const readToolbarDock = (): EditorToolbarDock => {
 
 export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: EditorProps = {}) {
   return (
-    <EditorProvider initial={() => initialEditorState({ renderer: readRendererPreference(), toolbarDock: readToolbarDock(), snap: readSnapPreference(), ratioLocked: readRatioLockPreference(), nudge: readNudgePreference() })}>
+    <EditorProvider initial={() => initialEditorState({ renderer: readRendererPreference(), rendererMode: readRendererMode(), toolbarDock: readToolbarDock(), snap: readSnapPreference(), ratioLocked: readRatioLockPreference(), nudge: readNudgePreference() })}>
       <WorkspaceFonts />
       {link ? <OpenLink link={link} onOpened={onLinkOpened} /> : null}
       <EditorBoundary>

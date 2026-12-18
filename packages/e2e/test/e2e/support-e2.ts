@@ -16,8 +16,9 @@ export async function workspaceCanvasUrl(base: string): Promise<string> {
   return `${base}/w/${encodeURIComponent(active)}`;
 }
 
-/** The three modes of the renderer menu (`?renderer=`); the old single `wasm` is only read for the old links. */
-export type Renderer = "dom" | "cpu";
+/** User-facing menu items (`auto` or `dom`) and explicit URL backends (`cpu`, `gpu`). */
+export type Renderer = "dom" | "cpu" | "auto";
+export type MenuRenderer = "dom" | "auto";
 
 /**
  * Opens the workspace in the given renderer and waits until it is painting: for the WASM the layer has a backend and the DOM has handed
@@ -39,44 +40,12 @@ export async function openCanvas(page: Page, base: string, renderer: Renderer) {
 
 export const rendererMenu = (page: Page) => page.getByRole("button", { name: /^Renderizador: / });
 
-const menuItem: Record<Renderer, string> = { dom: "DOM (SVG)", cpu: "WASM · CPU" };
+const menuItem: Record<MenuRenderer, string> = { dom: "Modo compatibilidade (DOM)", auto: "Automático" };
 
 /** Picks a renderer in the zoom bar's menu, the way a person does. */
-export async function chooseRenderer(page: Page, renderer: Renderer) {
+export async function chooseRenderer(page: Page, renderer: MenuRenderer) {
   await rendererMenu(page).click();
   await page.getByRole("menuitemradio", { name: menuItem[renderer], exact: true }).click();
-}
-
-/**
- * Picks `cpu` in the menu and returns the milliseconds from the click on the item until the layer paints again (the backend is ready
- * and the DOM has handed its shapes over), measured inside the page so the protocol round trips do not count.
- */
-export async function timedChoose(page: Page): Promise<number> {
-  await rendererMenu(page).click();
-  await page.evaluate(() => {
-    document.addEventListener(
-      "click",
-      (e) => {
-        if ((e.target as Element).closest('[role="menuitemradio"]')) (window as unknown as { __pick: number }).__pick = performance.now();
-      },
-      { capture: true, once: true },
-    );
-  });
-  await page.getByRole("menuitemradio", { name: menuItem.cpu, exact: true }).click();
-  return page.evaluate(
-    (world) =>
-      new Promise<number>((ok) => {
-        const tick = () => {
-          const layer = document.querySelector<HTMLElement>('[data-testid="wasm-layer"]');
-          const painting = document.querySelector<HTMLElement>(world)?.dataset.wasmActive === "1";
-          if (layer?.dataset.requested === "cpu" && (layer.dataset.backend === "cpu" || layer.dataset.backend === "webgpu") && painting)
-            ok(Math.round(performance.now() - (window as unknown as { __pick: number }).__pick));
-          else requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }),
-    WORLD,
-  );
 }
 
 /**

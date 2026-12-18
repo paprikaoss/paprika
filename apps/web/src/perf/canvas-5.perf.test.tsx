@@ -21,12 +21,14 @@ beforeAll(() => {
 });
 beforeEach(() => {
   restoreLayout = stubLayout();
-  window.localStorage.removeItem("paprika.renderer");
+  window.localStorage.setItem("paprika.renderer", "dom");
+  Object.defineProperty(navigator, "gpu", { value: {}, configurable: true });
 });
 afterEach(() => {
   restoreLayout();
   vi.useRealTimers();
   window.localStorage.removeItem("paprika.renderer");
+  delete (navigator as unknown as { gpu?: unknown }).gpu;
 });
 
 const elapse = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -65,8 +67,8 @@ async function choose(name: RegExp, settled: RegExp) {
   vi.useFakeTimers({ toFake: [...FAKED] });
   await elapse(300);
 }
-const chooseWasm = (_view: View) => choose(/^WASM · CPU$/, /^Renderer: WASM · CPU$/);
-const chooseDom = () => choose(/^DOM/, /^Renderer: DOM$/);
+const chooseWasm = (_view: View) => choose(/^Automatic$/, /^Renderer: Auto · GPU$/);
+const chooseDom = () => choose(/^Compatibility mode \(DOM\)$/, /^Renderer: DOM$/);
 
 describe("the WASM layer with 5 000 nodes", { timeout: 60_000 }, () => {
   it("switching to WASM renders the painted nodes once each at most (no node twice), and measures one pass for the scene", async () => {

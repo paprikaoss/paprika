@@ -44,11 +44,6 @@ pub fn enabled() -> bool {
     cfg!(target_os = "linux")
 }
 
-#[cfg(target_os = "linux")]
-fn allow_software() -> bool {
-    std::env::var("PAPRIKA_DESKTOP_GPU_ALLOW_SOFTWARE").is_ok_and(|v| v == "1" || v == "true")
-}
-
 pub struct DesktopGpuState {
     #[cfg(target_os = "linux")]
     renderer: Arc<Mutex<Option<NativeGpuRenderer>>>,
@@ -115,7 +110,7 @@ fn with_renderer<T>(
     let mut guard = slot
         .lock()
         .map_err(|_| "native GPU state lock poisoned".to_string())?;
-    let renderer = guard.get_or_insert_with(|| NativeGpuRenderer::new(allow_software()));
+    let renderer = guard.get_or_insert_with(|| NativeGpuRenderer::new(false));
     f(renderer)
 }
 

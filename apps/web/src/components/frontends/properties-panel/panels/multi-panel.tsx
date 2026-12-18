@@ -30,6 +30,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { PanelSection } from "../panel-section";
 import { combinableIds } from "../node-helpers";
 import { ArrangeSection } from "../sections/arrange-section";
+import { SelectionColorsSection } from "../sections/selection-colors-section";
 import type { ApplyResult, PropertiesPanelShortcuts } from "../types";
 import { SectionList } from "../section-list";
 
@@ -178,6 +179,7 @@ export function MultiPanel({ doc, ids, shortcuts, onApply, onSelect, onError }: 
           </IconButton>
         </div>
       </PanelSection>
+      <SelectionColorsSection doc={doc} ids={ids} onApply={onApply} defaultOpen />
       <ArrangeSection ids={ids} onApply={onApply} defaultOpen />
       <p className="border-t border-line px-3.5 py-3.5 text-xs text-muted">{t("frontends.propertiesPanel.multi.hint")}</p>
     </SectionList>

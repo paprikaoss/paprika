@@ -137,6 +137,7 @@ export function CanvasRegion() {
     [editor],
   );
   const onStartPresent = useCallback((frameId: string) => editor.actions.openPresent(frameId), [editor]);
+  const onInspectBuildCode = useCallback((frameId: string) => editor.actions.setBuildCodeFrame(frameId), [editor]);
 
   // The screenshot asks for a page along with the node.
   useEffect(() => {
@@ -188,6 +189,7 @@ export function CanvasRegion() {
         onPixelLocked={onPixelLocked}
         onPixelLinked={onPixelLinked}
         onStartPresent={onStartPresent}
+        onInspectBuildCode={onInspectBuildCode}
       />
       {source}
     </>

@@ -47,6 +47,8 @@ export type EditorLayoutProps = {
   expandLeftRequest?: number;
   /** Incrementing counter that expands the right panel when collapsed (e.g. clicking the team chip in the header). */
   expandRightRequest?: number;
+  /** Focus mode: collapse both side panels and hide their handles while keeping center mounted, restoring prior state on exit. */
+  hidePanels?: boolean;
   labels?: { [Side in EditorLayoutSide]?: Partial<EditorLayoutPanelLabels> };
   className?: string;
 };

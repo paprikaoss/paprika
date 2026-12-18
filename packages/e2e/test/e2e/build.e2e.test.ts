@@ -63,6 +63,14 @@ describe.skipIf(!existsSync(webDist))("E2E: construção ao vivo", () => {
     const label = page.getByTestId("agent-working");
     await expect.poll(() => label.count()).toBeGreaterThan(0);
     await expect.poll(() => label.first().innerText()).toMatch(/trabalhando/);
+    const codeBtn = page.getByRole("button", { name: /^Código$/ });
+    await expect.poll(() => codeBtn.count()).toBeGreaterThan(0);
+    await codeBtn.first().click({ force: true });
+    const codePanel = page.getByRole("region", { name: /Build live · JSX/ });
+    await expect.poll(() => codePanel.count()).toBe(1);
+    await expect.poll(() => codePanel.innerText()).toMatch(/BuildLiveRow/);
+    await page.getByRole("button", { name: /Fechar prévia de código/ }).click();
+    await expect.poll(() => codePanel.count()).toBe(0);
 
     const solid = async (id: string) =>
       page.locator(`[data-paprika-id="${id}"]`).evaluate((el) => {

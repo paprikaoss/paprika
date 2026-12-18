@@ -15,6 +15,7 @@ import { LayoutSection } from "../sections/layout-section";
 import { NotesSection } from "../sections/notes-section";
 import { ImageSection } from "../sections/image-section";
 import { PositionSection } from "../sections/position-section";
+import { SelectionColorsSection } from "../sections/selection-colors-section";
 import { ShapeSection } from "../sections/shape-section";
 import { ThemeModeSection } from "../sections/theme-mode-section";
 import { TokenUsesSection } from "../sections/token-uses-section";
@@ -50,6 +51,7 @@ export function NodePanel({ doc, node, set, onApply, onSelect, onError, renderFo
         </>
       ) : null}
       <TokenUsesSection node={node} onApply={onApply} />
+      {node.type === "frame" && node.children.length > 0 ? <SelectionColorsSection doc={doc} ids={[node.id]} onApply={onApply} defaultOpen={false} /> : null}
       <BindSection doc={doc} node={node} set={set} />
       <InteractionsSection doc={doc} node={node} set={set} />
       <AnimationSection doc={doc} node={node} onApply={onApply} onOpenTimeline={onOpenTimeline} getAnimationTimeMs={getAnimationTimeMs} />

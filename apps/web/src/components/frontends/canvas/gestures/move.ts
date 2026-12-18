@@ -1,3 +1,4 @@
+import { isContainer, newId, type Document, type Node, type NodeInput, type Op } from "@paprika/core";
 import { dropUi, localFor, resolveDrop, sameDropUi, type DropSpot, type DropUi } from "../drop";
 import { coveredBox, unionBox } from "../geometry";
 import { SNAP_GUIDES_KEY } from "../overlays/smart-guides";
@@ -5,8 +6,28 @@ import { collectSnapCandidates, snapMove, snapThreshold, type SnapCandidate } fr
 import { DRAG_THRESHOLD } from "../transform";
 import { isAbsolute, isDeep, isToggle, movableNodes, pickTarget } from "../target";
 import type { Box, Gesture, PreviewPatch } from "../types";
-import type { Op } from "@paprika/core";
 import { cornerOf, isRotateHandle, watchModifiers } from "./shared";
+
+export const UI_DUPLICATE_DRAG = "duplicateDrag";
+
+function cloneNodeInput(doc: Document, id: string): NodeInput {
+  const node = doc.nodes[id] as Node;
+  const { id: _id, parentId: _parent, ...rest } = node as Record<string, unknown> & { id: string; parentId: string | null };
+  const input: NodeInput = { ...(rest as Omit<NodeInput, "id">), type: node.type, id: newId() };
+  if (isContainer(node)) input.children = node.children.map((child) => cloneNodeInput(doc, child));
+  else delete input.children;
+  if (node.type === "group") {
+    delete input.width;
+    delete input.height;
+  }
+  if (node.type === "connector") for (const key of ["x", "y", "width", "height", "d"]) delete (input as Record<string, unknown>)[key];
+  return input;
+}
+
+const siblingsOf = (doc: Document, parentId: string | null): readonly string[] => {
+  const parent = parentId ? doc.nodes[parentId] : undefined;
+  return isContainer(parent) ? parent.children : doc.rootIds;
+};
 
 /**
  * A press on a node: it selects it (the group or the instance it belongs to; Ctrl takes the node itself) and, once the pointer
@@ -42,6 +63,14 @@ export const move: Gesture = {
     let startUnion: Box | null = null;
     let lastClient = { x: event.clientX, y: event.clientY };
     let bypass = event.ctrlKey || event.metaKey;
+    let altDuplicate = event.altKey;
+    let shownDuplicate = false;
+
+    const syncDuplicateHint = (next: boolean) => {
+      if (shownDuplicate === next) return;
+      shownDuplicate = next;
+      rt.overlay.set(UI_DUPLICATE_DRAG, next ? true : null);
+    };
 
     const spotAt = (cx: number, cy: number): DropSpot => {
       const spot = resolveDrop(rt, cx, cy, dragged);
@@ -109,13 +138,19 @@ export const move: Gesture = {
       show(last);
     };
     const unwatch = watchModifiers((keys) => {
-      const next = keys.ctrl || keys.meta;
-      if (next === bypass) return;
-      bypass = next;
+      const nextBypass = keys.ctrl || keys.meta;
+      const nextAlt = keys.alt;
+      if (nextAlt !== altDuplicate) {
+        altDuplicate = nextAlt;
+        if (moved) syncDuplicateHint(altDuplicate);
+      }
+      if (nextBypass === bypass) return;
+      bypass = nextBypass;
       if (moved) updatePosition();
     });
     const finish = () => {
       unwatch();
+      syncDuplicateHint(false);
       rt.overlay.set("drop", null);
       rt.overlay.set(SNAP_GUIDES_KEY, null);
     };
@@ -128,14 +163,63 @@ export const move: Gesture = {
         moved = true;
         lastClient = { x: ev.clientX, y: ev.clientY };
         bypass = ev.ctrlKey || ev.metaKey;
+        altDuplicate = ev.altKey;
+        syncDuplicateHint(altDuplicate);
         updatePosition();
       },
       up: (ev) => {
+        const duplicate = altDuplicate || ev.altKey;
         finish();
         if (!moved) return;
         const spot = spotAt(ev.clientX, ev.clientY);
         const dest = spot.highlightId;
         const ids = movable.map((n) => n.id);
+        if (duplicate) {
+          const ops: Op[] = [];
+          const created: string[] = [];
+          if (dest && spot.flow) {
+            let index = spot.index ?? 0;
+            for (const n of movable) {
+              const input = cloneNodeInput(doc, n.id);
+              ops.push({ op: "create", node: input, parentId: dest, index: index++ });
+              created.push(input.id as string);
+            }
+          } else if (dest && movable.some((n) => n.parentId !== dest)) {
+            for (const n of movable) {
+              const input = cloneNodeInput(doc, n.id);
+              const props = last[n.id];
+              if (props) {
+                input.x = props.x;
+                input.y = props.y;
+              } else {
+                const local = localFor(rt, dest, ev.clientX, ev.clientY);
+                input.x = Math.round(local.x);
+                input.y = Math.round(local.y);
+              }
+              ops.push({ op: "create", node: input, parentId: dest });
+              created.push(input.id as string);
+            }
+          } else if (Object.keys(last).length > 0 && absOnly) {
+            for (const n of movable) {
+              const props = last[n.id];
+              if (!props) continue;
+              const input = cloneNodeInput(doc, n.id);
+              input.x = props.x;
+              input.y = props.y;
+              const sib = siblingsOf(doc, n.parentId);
+              const idx = sib.indexOf(n.id);
+              ops.push({ op: "create", node: input, parentId: n.parentId, ...(idx >= 0 ? { index: idx + 1 } : {}) });
+              created.push(input.id as string);
+            }
+          }
+          rt.preview.clear(ids);
+          if (ops.length > 0) {
+            void rt.apply(ops, rt.text("history.duplicate")).then((ok) => {
+              if (ok && created.length > 0) rt.select(created);
+            });
+          }
+          return;
+        }
         const ops: Op[] = [];
         if (dest && spot.flow) {
           let index = spot.index ?? 0;

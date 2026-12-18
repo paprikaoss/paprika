@@ -9,6 +9,11 @@ export type ZoomRenderer = {
   reason?: string;
 };
 
+export type ZoomNudgeStep = {
+  small: number;
+  big: number;
+};
+
 export type ZoomBarProps = {
   zoom: number;
   minZoom?: number;
@@ -18,6 +23,10 @@ export type ZoomBarProps = {
   onFit: () => void;
   snap?: boolean;
   onSnapChange?: (on: boolean) => void;
+  nudge?: ZoomNudgeStep;
+  onNudgeChange?: (next: ZoomNudgeStep) => void;
+  focusMode?: boolean;
+  onFocusModeChange?: (on: boolean) => void;
   renderers?: readonly ZoomRenderer[];
   renderer?: string;
   switching?: boolean;

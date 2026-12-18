@@ -3,7 +3,6 @@ import { useMemo } from "react";
 import type { PixelTool } from "@/components/frontends/canvas";
 import { useEditorStore, type EditorTool } from "./editor-store";
 import { stackStep } from "@/adapters/canvas-keys";
-import { NUDGE, NUDGE_BIG } from "@/adapters/selection-ops";
 import { useHistoryActions } from "./use-history-actions";
 import { usePixelEdit } from "./use-pixel-edit";
 import { useCopyLink } from "./use-node-link";
@@ -64,6 +63,7 @@ export const shortcutTable = [
   ["Mod+O", "open import"],
   ["Mod+E", "open export"],
   ["Mod+K, Mod+F", "search pages and layers"],
+  ["Mod+\\", "toggle focus mode (hide UI)"],
   ["Mod+A", "select all (siblings of the selection, or the page)"],
   ["Mod+G", "group"],
   ["Mod+Alt+G", "wrap in frame"],
@@ -73,7 +73,7 @@ export const shortcutTable = [
   ["Alt+L", "copy a link to the selection, else to the page"],
   ["Delete, Backspace", "delete"],
   ["Escape", "close history, else close pins, else tool select and parent selected"],
-  ["Arrows, Shift+Arrows", "move 1 px, 10 px"],
+  ["Arrows, Shift+Arrows", "move by configured nudge step (default 1 px, 10 px)"],
   ["Shift+I", "toggle pins"],
   ["Shift+C", "toggle chat"],
   ["Shift+P", "open interactive Present / Demo mode"],
@@ -144,7 +144,6 @@ export function useEditorShortcuts() {
       (event: KeyboardEvent): void => {
         if (editor.state.pixel === null) callback(event);
       };
-    const nudge = (dx: number, dy: number) => act(() => void selection.nudge(dx, dy), "arrows");
     const pixelKey = (action: () => void) => (event: KeyboardEvent) => {
       if (editor.state.pixel === null || !singleKeyShortcutsOn() || standsAside(event, "letters")) return;
       event.preventDefault();
@@ -173,6 +172,7 @@ export function useEditorShortcuts() {
       { hotkey: "Mod+E", callback: act(() => actions.openDialog("export"), "app") },
       { hotkey: "Mod+K", callback: act(() => actions.focusLeftSearch(), "app") },
       { hotkey: "Mod+F", callback: act(() => actions.focusLeftSearch(), "app") },
+      { hotkey: "Mod+\\", callback: act(() => actions.toggleFocusMode(), "app") },
       { hotkey: "Mod+A", callback: act(selection.selectAll, "edit") },
       { hotkey: "Mod+G", callback: act(() => void selection.group(), "edit") },
       { hotkey: "Mod+Alt+G", callback: act(() => void selection.wrap(), "edit") },
@@ -193,6 +193,7 @@ export function useEditorShortcuts() {
           else if (dialogs.chat) actions.closeDialog("chat");
           else if (dialogs.timeline) actions.closeTimeline();
           else if (dialogs.verify) actions.closeDialog("verify");
+          else if (editor.state.buildCodeFrameId !== null) actions.setBuildCodeFrame(null);
           else if (editor.state.pixel !== null) {
             event.preventDefault();
             pixels.exit();
@@ -200,14 +201,14 @@ export function useEditorShortcuts() {
           else if (!standsAside(event, "edit")) selection.escape();
         },
       },
-      { hotkey: "ArrowLeft", callback: nudge(-NUDGE, 0) },
-      { hotkey: "ArrowRight", callback: nudge(NUDGE, 0) },
-      { hotkey: "ArrowUp", callback: nudge(0, -NUDGE) },
-      { hotkey: "ArrowDown", callback: nudge(0, NUDGE) },
-      { hotkey: "Shift+ArrowLeft", callback: nudge(-NUDGE_BIG, 0) },
-      { hotkey: "Shift+ArrowRight", callback: nudge(NUDGE_BIG, 0) },
-      { hotkey: "Shift+ArrowUp", callback: nudge(0, -NUDGE_BIG) },
-      { hotkey: "Shift+ArrowDown", callback: nudge(0, NUDGE_BIG) },
+      { hotkey: "ArrowLeft", callback: act(() => void selection.nudge(-editor.state.nudge.small, 0), "arrows") },
+      { hotkey: "ArrowRight", callback: act(() => void selection.nudge(editor.state.nudge.small, 0), "arrows") },
+      { hotkey: "ArrowUp", callback: act(() => void selection.nudge(0, -editor.state.nudge.small), "arrows") },
+      { hotkey: "ArrowDown", callback: act(() => void selection.nudge(0, editor.state.nudge.small), "arrows") },
+      { hotkey: "Shift+ArrowLeft", callback: act(() => void selection.nudge(-editor.state.nudge.big, 0), "arrows") },
+      { hotkey: "Shift+ArrowRight", callback: act(() => void selection.nudge(editor.state.nudge.big, 0), "arrows") },
+      { hotkey: "Shift+ArrowUp", callback: act(() => void selection.nudge(0, -editor.state.nudge.big), "arrows") },
+      { hotkey: "Shift+ArrowDown", callback: act(() => void selection.nudge(0, editor.state.nudge.big), "arrows") },
       { hotkey: "Shift+I", callback: (event) => void (singleKeyShortcutsOn() && act(() => actions.toggleDialog("pins"), "app")(event)) },
       { hotkey: "Shift+C", callback: (event) => void (singleKeyShortcutsOn() && act(() => actions.toggleDialog("chat"), "app")(event)) },
       { hotkey: "Shift+P", callback: (event) => void (singleKeyShortcutsOn() && act(() => actions.openPresent(), "app")(event)) },
@@ -224,7 +225,7 @@ export function useEditorShortcuts() {
       { hotkey: "Mod+PageUp", callback: act(() => void selection.stack(stackStep("PageUp", true)), "arrows") },
       { hotkey: "Mod+PageDown", callback: act(() => void selection.stack(stackStep("PageDown", true)), "arrows") },
     ];
-    const always = new Set(["Mod+Z", "Mod+Shift+Z", "Mod+Y", "Mod+H", "Mod+O", "Mod+E", "Mod+K", "Mod+F", "Escape", "Shift+I", "Shift+C", "Shift+P", "Shift+A", "Enter", "X", ",", "."]);
+    const always = new Set(["Mod+Z", "Mod+Shift+Z", "Mod+Y", "Mod+H", "Mod+O", "Mod+E", "Mod+K", "Mod+F", "Mod+\\", "Escape", "Shift+I", "Shift+C", "Shift+P", "Shift+A", "Enter", "X", ",", "."]);
     return list.map((item) => (always.has(item.hotkey) ? item : { ...item, callback: design(item.callback) }));
   }, [editor, selection, history, pixels, link]);
 

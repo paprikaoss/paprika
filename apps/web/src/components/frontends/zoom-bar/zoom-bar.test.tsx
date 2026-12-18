@@ -147,4 +147,34 @@ describe("ZoomBar", () => {
     await user.click(screen.getByRole("button", { name: "Renderer: DOM" }));
     expect(await screen.findByRole("menuitemradio", { name: "DOM (SVG)" })).toBeChecked();
   });
+
+  it("opens the nudge step popover, emits updated small/big steps, resets defaults, and toggles focus mode", async () => {
+    const user = userEvent.setup();
+    const onNudgeChange = vi.fn();
+    const onFocusModeChange = vi.fn();
+    const { rerender } = setup({ nudge: { small: 1, big: 10 }, onNudgeChange, focusMode: false, onFocusModeChange });
+    await user.click(screen.getByTestId("nudge-step-trigger"));
+    const smallInput = await screen.findByTestId("nudge-small-input");
+    await user.clear(smallInput);
+    await user.type(smallInput, "4{Enter}");
+    expect(onNudgeChange).toHaveBeenCalledWith({ small: 4, big: 10 });
+
+    rerender(
+      <ZoomBar
+        zoom={1}
+        nudge={{ small: 4, big: 16 }}
+        onNudgeChange={onNudgeChange}
+        focusMode={false}
+        onFocusModeChange={onFocusModeChange}
+        onZoomOut={vi.fn()}
+        onZoomIn={vi.fn()}
+        onFit={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByTestId("nudge-reset"));
+    expect(onNudgeChange).toHaveBeenLastCalledWith({ small: 1, big: 10 });
+
+    await user.click(screen.getByTestId("focus-mode-toggle"));
+    expect(onFocusModeChange).toHaveBeenCalledWith(true);
+  });
 });

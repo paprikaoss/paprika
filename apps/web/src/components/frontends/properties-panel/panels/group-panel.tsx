@@ -9,6 +9,7 @@ import { ConstraintsSection } from "../sections/constraints-section";
 import { InteractionsSection } from "../sections/interactions-section";
 import { NotesSection } from "../sections/notes-section";
 import { PositionSection } from "../sections/position-section";
+import { SelectionColorsSection } from "../sections/selection-colors-section";
 import type { NodePanelBase } from "./shared";
 import { SectionList } from "../section-list";
 
@@ -41,6 +42,7 @@ export function GroupPanel({ doc, node, set, onApply, onSelect, onError }: NodeP
         }
       />
       <ConstraintsSection doc={doc} node={node} set={set} />
+      <SelectionColorsSection doc={doc} ids={[node.id]} onApply={onApply} />
       <BindSection doc={doc} node={node} set={set} />
       <InteractionsSection doc={doc} node={node} set={set} />
       <ArrangeSection ids={[node.id]} onApply={onApply} />

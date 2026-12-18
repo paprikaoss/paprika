@@ -1557,4 +1557,27 @@ describe("boolean operations in MultiPanel (PAP-A-094) and layoutGrow in Positio
     expect(screen.queryByTestId("layout-grow-control")).toBeNull();
     absView.unmount();
   });
+
+  it("lists selection colors in MultiPanel and replaces matching colors in a single undoable batch", async () => {
+    const doc = applyOps(buildDocument(), [
+      { op: "create", parentId: "p1", node: { type: "rect", id: "sc1", name: "S1", x: 0, y: 0, width: 40, height: 40, fill: "#c43d27" } },
+      { op: "create", parentId: "p1", node: { type: "rect", id: "sc2", name: "S2", x: 50, y: 0, width: 40, height: 40, fill: "#c43d27" } },
+    ] as Op[]).doc;
+    const { onApply } = setup({ doc, id: ["sc1", "sc2"] });
+    const list = screen.getByTestId("selection-colors-list");
+    expect(within(list).getAllByTestId("selection-color-row")).toHaveLength(1);
+    expect(within(list).getByText("2")).toBeInTheDocument();
+
+    await userEvent.click(within(list).getByRole("button", { name: /Replace color #c43d27/ }));
+    const valueInput = await screen.findByRole("textbox", { name: "Value" });
+    await userEvent.clear(valueInput);
+    await userEvent.type(valueInput, "#1fa3b5{Enter}");
+    expect(onApply).toHaveBeenCalledWith(
+      [
+        { op: "update", id: "sc1", props: { fill: "#1fa3b5" } },
+        { op: "update", id: "sc2", props: { fill: "#1fa3b5" } },
+      ],
+      "change selection color",
+    );
+  });
 });

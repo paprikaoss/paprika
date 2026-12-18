@@ -1,19 +1,128 @@
-import { ChevronDown, ChevronUp, Magnet } from "lucide-react";
+import { ChevronDown, ChevronUp, Magnet, Maximize2, Minimize2 } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
+import { Popover } from "@/components/ui/popover";
+import { TextField } from "@/components/ui/text-field";
 import { ToolbarButton, ToolbarToggle } from "@/components/ui/toolbar-button";
 import { ToolbarSeparator } from "@/components/ui/toolbar-group";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ZoomControl } from "@/components/ui/zoom-control";
-import type { ZoomBarProps } from "./types";
+import type { ZoomBarProps, ZoomNudgeStep } from "./types";
 
-export function ZoomBar({ zoom, minZoom, maxZoom, onZoomOut, onZoomIn, onFit, snap = true, onSnapChange, renderers, renderer, switching = false, onRendererChange, className }: ZoomBarProps) {
+const clampStep = (raw: string, max: number, fallback: number): number => {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(1, Math.round(n)));
+};
+
+function NudgeStepPopover({ nudge, onChange }: { nudge: ZoomNudgeStep; onChange: (next: ZoomNudgeStep) => void }) {
+  const { t } = useTranslation();
+  const [smallDraft, setSmallDraft] = useState(String(nudge.small));
+  const [bigDraft, setBigDraft] = useState(String(nudge.big));
+  const [seen, setSeen] = useState(`${nudge.small}:${nudge.big}`);
+  const current = `${nudge.small}:${nudge.big}`;
+  if (seen !== current) {
+    setSeen(current);
+    setSmallDraft(String(nudge.small));
+    setBigDraft(String(nudge.big));
+  }
+
+  const commitSmall = () => {
+    const next = clampStep(smallDraft, 100, nudge.small);
+    setSmallDraft(String(next));
+    if (next !== nudge.small) onChange({ small: next, big: nudge.big });
+  };
+  const commitBig = () => {
+    const next = clampStep(bigDraft, 200, nudge.big);
+    setBigDraft(String(next));
+    if (next !== nudge.big) onChange({ small: nudge.small, big: next });
+  };
+
+  return (
+    <Popover
+      side="top"
+      align="end"
+      title={t("frontends.zoomBar.nudgeTitle")}
+      description={t("frontends.zoomBar.nudgeSaved")}
+      contentProps={{ className: "w-64" }}
+      trigger={
+        <ToolbarButton
+          aria-label={t("frontends.zoomBar.nudgeButton", { small: nudge.small, big: nudge.big })}
+          data-testid="nudge-step-trigger"
+          className="h-7 w-auto px-2 text-xs font-semibold tabular-nums text-fg"
+        >
+          {`${nudge.small}/${nudge.big} px`}
+        </ToolbarButton>
+      }
+    >
+      <div className="grid grid-cols-2 gap-2.5">
+        <TextField
+          label={t("frontends.zoomBar.nudgeSmall")}
+          type="number"
+          min={1}
+          max={100}
+          value={smallDraft}
+          className="h-8 text-sm"
+          data-testid="nudge-small-input"
+          onChange={(event) => setSmallDraft(event.target.value)}
+          onBlur={commitSmall}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commitSmall();
+          }}
+        />
+        <TextField
+          label={t("frontends.zoomBar.nudgeBig")}
+          type="number"
+          min={1}
+          max={200}
+          value={bigDraft}
+          className="h-8 text-sm"
+          data-testid="nudge-big-input"
+          onChange={(event) => setBigDraft(event.target.value)}
+          onBlur={commitBig}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commitBig();
+          }}
+        />
+      </div>
+      {nudge.small !== 1 || nudge.big !== 10 ? (
+        <Button type="button" variant="secondary" size="sm" data-testid="nudge-reset" onClick={() => onChange({ small: 1, big: 10 })}>
+          {t("frontends.zoomBar.nudgeReset")}
+        </Button>
+      ) : null}
+    </Popover>
+  );
+}
+
+export function ZoomBar({
+  zoom,
+  minZoom,
+  maxZoom,
+  onZoomOut,
+  onZoomIn,
+  onFit,
+  snap = true,
+  onSnapChange,
+  nudge,
+  onNudgeChange,
+  focusMode = false,
+  onFocusModeChange,
+  renderers,
+  renderer,
+  switching = false,
+  onRendererChange,
+  className,
+}: ZoomBarProps) {
   const { t } = useTranslation();
   const percent = Math.round(zoom * 100);
   const active = renderers?.find((option) => option.id === renderer);
   const label = switching ? t("frontends.zoomBar.switching") : (active?.shortLabel ?? active?.label ?? t("frontends.zoomBar.renderer"));
   const hasRenderers = Boolean(renderers && renderers.length > 0);
-  const hasTrailing = Boolean(onSnapChange || hasRenderers);
+  const hasNudge = Boolean(nudge && onNudgeChange);
+  const hasControls = Boolean(onSnapChange || hasNudge || onFocusModeChange);
+  const hasTrailing = Boolean(hasControls || hasRenderers);
 
   return (
     <ZoomControl
@@ -44,7 +153,21 @@ export function ZoomBar({ zoom, minZoom, maxZoom, onZoomOut, onZoomIn, onFit, sn
                 </ToolbarToggle>
               </Tooltip>
             ) : null}
-            {onSnapChange && hasRenderers ? <ToolbarSeparator /> : null}
+            {hasNudge ? <NudgeStepPopover nudge={nudge!} onChange={onNudgeChange!} /> : null}
+            {onFocusModeChange ? (
+              <Tooltip content={t(focusMode ? "frontends.zoomBar.focusTooltipOn" : "frontends.zoomBar.focusTooltipOff")}>
+                <ToolbarToggle
+                  pressed={focusMode}
+                  onPressedChange={(pressed) => onFocusModeChange(pressed)}
+                  aria-label={t(focusMode ? "frontends.zoomBar.focusOn" : "frontends.zoomBar.focusOff")}
+                  data-testid="focus-mode-toggle"
+                  className="h-7 w-7 [&_svg]:size-3.5"
+                >
+                  {focusMode ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+                </ToolbarToggle>
+              </Tooltip>
+            ) : null}
+            {hasControls && hasRenderers ? <ToolbarSeparator /> : null}
             {hasRenderers ? (
               <Menu pendingAnnouncement={t("common.working")}>
                 <MenuTrigger

@@ -93,7 +93,7 @@ fn validate_server_url(raw: &str) -> Result<Url, String> {
 }
 
 fn is_allowed_navigation(url: &Url, allowed_origin: &Option<String>) -> bool {
-    if url.as_str() == "about:blank" {
+    if matches!(url.as_str(), "about:blank" | "about:srcdoc") {
         return true;
     }
     if matches!(url.scheme(), "tauri" | "asset") {
@@ -968,6 +968,22 @@ mod tests {
             &Url::parse("tauri://localhost/index.html").unwrap(),
             &allowed
         ));
+        assert!(is_allowed_navigation(
+            &Url::parse("about:blank").unwrap(),
+            &allowed
+        ));
+        assert!(is_allowed_navigation(
+            &Url::parse("about:srcdoc").unwrap(),
+            &allowed
+        ));
+        assert!(!is_allowed_navigation(
+            &Url::parse("about:config").unwrap(),
+            &allowed
+        ));
+        assert!(!is_allowed_navigation(
+            &Url::parse("data:text/html,<h1>hi</h1>").unwrap(),
+            &allowed
+        ));
         assert!(!is_allowed_navigation(
             &Url::parse("https://evil.example/phish").unwrap(),
             &allowed
@@ -1018,6 +1034,21 @@ mod tests {
             assert!(script.contains(r#"platform:"linux""#));
             assert!(script.contains(r#"controls:"custom""#));
             assert!(script.contains("resizeEdges:true"));
+        }
+    }
+
+    #[test]
+    fn desktop_native_gpu_script_is_enabled_by_default_on_linux() {
+        let script = desktop_native_gpu_init_script();
+        #[cfg(target_os = "linux")]
+        {
+            assert!(native_gpu::enabled());
+            assert!(script.contains("__PAPRIKA_DESKTOP_NATIVE_GPU__=true"));
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            assert!(!native_gpu::enabled());
+            assert!(script.is_empty());
         }
     }
 

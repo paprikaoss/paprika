@@ -1,7 +1,8 @@
-//! Opt-in Linux native GPU (wgpu / Vulkan) Tauri IPC bridge (ADR 0026, Phase 1 spike).
+//! Linux native GPU (wgpu / Vulkan) Tauri IPC bridge (ADR 0026).
 //!
-//! Disabled by default unless `PAPRIKA_DESKTOP_NATIVE_GPU=1` is set on Linux.
-//! Binary IPC avoids JSON/base64 overhead for scene uploads and RGBA frame readback.
+//! Enabled by default on Linux in the Tauri desktop shell, with automatic fallback to `vello_cpu`/DOM
+//! when no hardware Vulkan adapter is available. Binary IPC avoids JSON/base64 overhead for scene uploads
+//! and RGBA frame readback.
 
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
@@ -41,7 +42,6 @@ pub struct DesktopGpuTimings {
 
 pub fn enabled() -> bool {
     cfg!(target_os = "linux")
-        && std::env::var("PAPRIKA_DESKTOP_NATIVE_GPU").is_ok_and(|v| v == "1" || v == "true")
 }
 
 #[cfg(target_os = "linux")]
@@ -133,17 +133,6 @@ fn to_timings(t: NativeGpuTimings) -> DesktopGpuTimings {
 }
 
 pub async fn info(state: &DesktopGpuState) -> DesktopGpuInfo {
-    if !enabled() {
-        return DesktopGpuInfo {
-            enabled: false,
-            supported: false,
-            adapter_name: String::new(),
-            backend: "Vulkan".to_string(),
-            device_type: String::new(),
-            driver: String::new(),
-            reason: "PAPRIKA_DESKTOP_NATIVE_GPU is not enabled".to_string(),
-        };
-    }
     #[cfg(target_os = "linux")]
     {
         let slot = state.renderer.clone();
@@ -195,11 +184,6 @@ pub async fn info(state: &DesktopGpuState) -> DesktopGpuInfo {
 }
 
 pub async fn set_scene(state: &DesktopGpuState, request: Request<'_>) -> Result<bool, String> {
-    if !enabled() {
-        return Err(
-            "native GPU backend is disabled (set PAPRIKA_DESKTOP_NATIVE_GPU=1)".to_string(),
-        );
-    }
     #[cfg(target_os = "linux")]
     {
         let bytes = raw_body(&request)?;
@@ -230,11 +214,6 @@ pub async fn render_view(
     state: &DesktopGpuState,
     request: Request<'_>,
 ) -> Result<Response, String> {
-    if !enabled() {
-        return Err(
-            "native GPU backend is disabled (set PAPRIKA_DESKTOP_NATIVE_GPU=1)".to_string(),
-        );
-    }
     #[cfg(target_os = "linux")]
     {
         let bytes = raw_body(&request)?;
@@ -264,11 +243,6 @@ pub async fn render_view(
 }
 
 pub async fn add_image(state: &DesktopGpuState, request: Request<'_>) -> Result<(), String> {
-    if !enabled() {
-        return Err(
-            "native GPU backend is disabled (set PAPRIKA_DESKTOP_NATIVE_GPU=1)".to_string(),
-        );
-    }
     #[cfg(target_os = "linux")]
     {
         let bytes = raw_body(&request)?;
@@ -290,9 +264,6 @@ pub async fn add_image(state: &DesktopGpuState, request: Request<'_>) -> Result<
 }
 
 pub async fn remove_image(state: &DesktopGpuState, id: u32) -> Result<(), String> {
-    if !enabled() {
-        return Ok(());
-    }
     #[cfg(target_os = "linux")]
     {
         let slot = state.renderer.clone();
@@ -313,11 +284,6 @@ pub async fn remove_image(state: &DesktopGpuState, id: u32) -> Result<(), String
 }
 
 pub async fn add_font(state: &DesktopGpuState, request: Request<'_>) -> Result<(), String> {
-    if !enabled() {
-        return Err(
-            "native GPU backend is disabled (set PAPRIKA_DESKTOP_NATIVE_GPU=1)".to_string(),
-        );
-    }
     #[cfg(target_os = "linux")]
     {
         let bytes = raw_body(&request)?;

@@ -145,6 +145,9 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     const width = Math.max(1, Math.ceil(grid((rect.left + rect.width) * k)) - x0);
     const height = Math.max(1, Math.ceil(grid((rect.top + rect.height) * k)) - y0);
     offset = { x: left - x0, y: top - y0 };
+    if (renderer?.setTargetSize) {
+      return renderer.setTargetSize(width, height, { left: -offset.x / k, top: -offset.y / k, width: width / k, height: height / k });
+    }
     const place = `${offset.x},${offset.y},${width},${height},${k}`;
     if (place !== placed) {
       placed = place;
@@ -167,6 +170,7 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     renderer?.free();
     renderer = null;
     rendererMode = null;
+    placed = "";
     pictures.clear();
     decoding.clear();
     undecodable.clear();

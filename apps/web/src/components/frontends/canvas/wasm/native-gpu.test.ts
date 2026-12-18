@@ -87,6 +87,7 @@ function makeFakeWebGl2Canvas(width = 4, height = 2) {
   const canvas = {
     width,
     height,
+    style: { left: "", top: "", right: "", bottom: "", width: "", height: "" },
     getContext: vi.fn((kind: string) => (kind === "webgl2" ? gl : null)),
   } as unknown as HTMLCanvasElement & { __paprikaNativeGpuStats?: NativeGpuStats };
   return { canvas, gl, texImage2D, texSubImage2D, drawArrays, deleteTexture, deleteProgram };
@@ -261,5 +262,81 @@ describe("createNativeGpuRenderer", () => {
       addFont: vi.fn(async () => {}),
     };
     await expect(createNativeGpuRenderer(canvas, transport)).rejects.toThrow("llvmpipe");
+  });
+
+  it("defers canvas resize until each async frame blits and never drops in-flight frames during continuous panel resize", async () => {
+    const { canvas, gl, drawArrays } = makeFakeWebGl2Canvas(4, 2);
+    const pending: Array<{ width: number; height: number; resolve: (buf: ArrayBuffer) => void }> = [];
+    const blits: Array<{ w: number; h: number; styleW: string; styleLeft: string }> = [];
+    drawArrays.mockImplementation(() => {
+      blits.push({ w: canvas.width, h: canvas.height, styleW: canvas.style.width, styleLeft: canvas.style.left });
+    });
+
+    const transport: DesktopGpuTransport = {
+      info: vi.fn(async () => readyInfo),
+      setScene: vi.fn(async () => true),
+      renderView: vi.fn((pkt: Uint8Array) => {
+        const dv = new DataView(pkt.buffer, pkt.byteOffset, pkt.byteLength);
+        const w = dv.getUint32(24, true);
+        const h = dv.getUint32(28, true);
+        return new Promise<ArrayBuffer>((resolve) => {
+          pending.push({ width: w, height: h, resolve });
+        });
+      }),
+      addImage: vi.fn(async () => {}),
+      removeImage: vi.fn(async () => {}),
+      addFont: vi.fn(async () => {}),
+    };
+
+    const r = await createNativeGpuRenderer(canvas, transport);
+    expect(canvas.getContext).toHaveBeenCalledWith("webgl2", expect.objectContaining({ preserveDrawingBuffer: true }));
+
+    // Initial render at 4x2.
+    expect(r.setTargetSize?.(4, 2, { left: 0, top: 0, width: 4, height: 2 })).toBe(true);
+    r.render(0, 0, 1);
+    expect(pending).toHaveLength(1);
+    pending.shift()!.resolve(new Uint8Array(4 * 2 * 4).buffer);
+    await r.finish();
+    expect(blits).toEqual([{ w: 4, h: 2, styleW: "4px", styleLeft: "0px" }]);
+
+    // Panel resize starts: target size changes to 6x2, then 8x2 while 6x2 is still in flight.
+    expect(r.setTargetSize?.(6, 2, { left: -0.5, top: 0, width: 6, height: 2 })).toBe(true);
+    // Canvas backing buffer and style must NOT be cleared/changed before the 6x2 frame arrives!
+    expect(canvas.width).toBe(4);
+    expect(canvas.style.width).toBe("4px");
+    r.render(0, 0, 1);
+    expect(pending).toHaveLength(1);
+    expect(pending[0]!.width).toBe(6);
+
+    // Another resize tick arrives before 6x2 finishes.
+    expect(r.setTargetSize?.(8, 2, { left: -0.25, top: 0, width: 8, height: 2 })).toBe(true);
+    expect(canvas.width).toBe(4);
+    expect(canvas.style.width).toBe("4px");
+    r.render(0, 0, 1);
+
+    // 6x2 finishes: it must STILL blit atomically (no dropped frame / blank canvas during continuous drag).
+    pending.shift()!.resolve(new Uint8Array(6 * 2 * 4).buffer);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(blits).toEqual([
+      { w: 4, h: 2, styleW: "4px", styleLeft: "0px" },
+      { w: 6, h: 2, styleW: "6px", styleLeft: "-0.5px" },
+    ]);
+    expect(gl.viewport).toHaveBeenLastCalledWith(0, 0, 6, 2);
+
+    // Follow-up 8x2 frame was immediately kicked off and blits cleanly when resolved.
+    expect(pending).toHaveLength(1);
+    expect(pending[0]!.width).toBe(8);
+    pending.shift()!.resolve(new Uint8Array(8 * 2 * 4).buffer);
+    await r.finish();
+    expect(blits).toEqual([
+      { w: 4, h: 2, styleW: "4px", styleLeft: "0px" },
+      { w: 6, h: 2, styleW: "6px", styleLeft: "-0.5px" },
+      { w: 8, h: 2, styleW: "8px", styleLeft: "-0.25px" },
+    ]);
+    expect(canvas.width).toBe(8);
+    expect(canvas.style.width).toBe("8px");
+    expect(canvas.style.left).toBe("-0.25px");
+    r.free();
   });
 });

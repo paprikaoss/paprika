@@ -18,7 +18,7 @@ export type EditorRightTab = (typeof editorRightTabs)[number];
 export const editorPixelTabs = ["palette", "rig"] as const;
 export type EditorPixelTab = (typeof editorPixelTabs)[number];
 
-/** `cpu` and `gpu` are the WASM renderer with that backend forced; `native-gpu` is the opt-in Linux desktop Vulkan backend (ADR 0026). */
+/** `cpu` and `gpu` are the WASM renderer with that backend forced; `native-gpu` is the Linux desktop Vulkan backend (ADR 0026). */
 export type EditorRenderer = "dom" | "cpu" | "gpu" | "native-gpu";
 
 import type { VerifyOverlayMode } from "@/components/frontends/verify-report";

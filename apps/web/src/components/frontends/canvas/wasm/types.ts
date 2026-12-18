@@ -2,6 +2,13 @@
  * What the canvas needs of the renderer module of `crates/render` (a `wasm-bindgen` build). The frontend never imports it: its
  * owner hands a loader in (`CanvasProps.wasm`), so a build without the artifact still builds and the canvas paints with the DOM.
  */
+export type CanvasPlacement = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
+
 export interface WasmRenderer {
   readonly backend: string;
   readonly adapterInfo: string;
@@ -14,11 +21,17 @@ export interface WasmRenderer {
   removeImage(id: number): void;
   addFont(weight: number, bytes: Uint8Array): void;
   resize(width: number, height: number): void;
+  /**
+   * Optional async-safe resize hook: when implemented (e.g. Linux desktop native GPU over IPC), the renderer records
+   * the target pixel size and CSS placement and applies them to the `<canvas>` atomically when a rendered frame is
+   * blitted, avoiding clearing the `<canvas>` mid-resize while IPC is in flight.
+   */
+  setTargetSize?(width: number, height: number, placement: CanvasPlacement): boolean;
   render(tx: number, ty: number, zoom: number): void;
   free(): void;
 }
 
-/** What `createRenderer` is asked for: CPU rasteriser, WebGPU, or opt-in Linux desktop native Vulkan GPU (ADR 0026). */
+/** What `createRenderer` is asked for: CPU rasteriser, WebGPU, or Linux desktop native Vulkan GPU (ADR 0026). */
 export type WasmMode = "cpu" | "gpu" | "native-gpu";
 
 export type DecodedImage = { width: number; height: number; data: Uint8Array };

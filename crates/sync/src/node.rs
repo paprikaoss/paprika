@@ -1647,9 +1647,7 @@ impl Node {
                     .map(|d| {
                         d.docs
                             .keys()
-                            .filter(|k| {
-                                !crate::team::is_subdoc(k) && !st.roster.is_unshared(k)
-                            })
+                            .filter(|k| !crate::team::is_subdoc(k) && !st.roster.is_unshared(k))
                             .collect()
                     })
                     .unwrap_or_default();

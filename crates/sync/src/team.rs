@@ -337,7 +337,11 @@ fn doc_share_bytes(team: &str, doc: &str, shared: bool, by: &str, at: u64) -> Ve
         b"paprika-doc-share/1".as_slice(),
         team.as_bytes(),
         doc.as_bytes(),
-        if shared { b"1".as_slice() } else { b"0".as_slice() },
+        if shared {
+            b"1".as_slice()
+        } else {
+            b"0".as_slice()
+        },
         by.as_bytes(),
         at.to_string().as_bytes(),
     ]

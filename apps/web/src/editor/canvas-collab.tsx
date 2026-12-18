@@ -7,6 +7,7 @@ import { resolvePageId } from "@/adapters/pages";
 import { useLive, useLiveClient, type LiveState } from "@/data/live";
 import { usePins, type ServerPin } from "@/data/queries/pins";
 import type { AppT } from "@/i18n/resources";
+import { prefersReducedMotion } from "@/lib/reduced-motion";
 import { useEditor, useEditorStore, type EditorActions, type EditorState } from "./editor-store";
 import { VerifyCanvasSource } from "./regions/verify";
 
@@ -16,7 +17,7 @@ type CollabStore = ReturnType<typeof createCollabStore>;
 /** How often "who is idle" is looked at again while any agent is shown (nobody sends a message when an agent goes quiet). */
 export const COLLAB_TICK_MS = 2000;
 
-const reducedMotion = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reducedMotion = prefersReducedMotion;
 
 /** The sentence of what a tool does ("editing"); a tool the app has no sentence for is shown as the server names it. */
 export const verbOf = (t: AppT) => (tool: string) => (t as (key: string, options: object) => string)(`app.canvas.collab.verbs.${tool}`, { defaultValue: tool });

@@ -47,6 +47,20 @@
           "connect-agent.html",
           "conectar-agente.html"
         ]
+      },
+      {
+        "title": [
+          "Upgrading to 2.0",
+          "Atualizando para a 2.0"
+        ],
+        "src": [
+          "docs/en-US/upgrading-v2.md",
+          "docs/pt-BR/atualizando-v2.md"
+        ],
+        "out": [
+          "upgrading-v2.html",
+          "atualizando-v2.html"
+        ]
       }
     ]
   },

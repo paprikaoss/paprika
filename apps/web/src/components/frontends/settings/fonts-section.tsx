@@ -12,6 +12,7 @@ import { SearchField } from "@/components/ui/search-field";
 import { StatusLine } from "@/components/ui/status-line";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
+import { copyText } from "@/lib/copy-text";
 import { cn, focusRing } from "@/lib/utils";
 import { backupSize } from "./model";
 import { Card, useFailureText } from "./parts";
@@ -253,8 +254,9 @@ export function FontsSection({ webFonts, onWebFontsChange, fonts, fontsError, on
 
   const copySelectedChar = () => {
     const ch = glyphChar(glyphDetailState.data?.codepoints);
-    if (!ch || typeof navigator === "undefined" || !navigator.clipboard?.writeText) return;
-    void navigator.clipboard.writeText(ch).then(() => {
+    if (!ch) return;
+    void copyText(ch).then((ok) => {
+      if (!ok) return;
       setCopiedChar(true);
       setTimeout(() => setCopiedChar(false), 1400);
     });

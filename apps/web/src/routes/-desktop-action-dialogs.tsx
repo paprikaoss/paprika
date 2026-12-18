@@ -53,7 +53,7 @@ function DesktopActionDialogsHost({
   const backupActions = useBackupActions();
   const versionInfo = useMemo(() => toVersionInfo(versionQuery.data), [versionQuery.data]);
   const auth = useQuery({ ...authStateQuery(), enabled: dialog === "connectAgent" });
-  const authRequired = auth.data?.login === true;
+  const authRequired = true;
   const ownerSignedIn = auth.data?.login === true && auth.data.state === "unlocked" && auth.data.authenticated;
   const mcpUrl = useMemo(() => mcpEndpoint(), []);
   const language = i18n.resolvedLanguage ?? "en";

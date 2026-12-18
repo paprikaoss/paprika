@@ -5,6 +5,6 @@ Uso:
 
 Opções:
   -h, --help               Mostra a ajuda
-      --token string       Token bearer opcional (padrão: PAPRIKA_TOKEN)
+      --token string       Token bearer opcional (padrão: PAPRIKA_AGENT_TOKEN)
       --url string         URL do servidor Paprika (default "http://127.0.0.1:4777")
       --workspace string   Id do workspace alvo (padrão: workspace ativo)

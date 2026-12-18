@@ -29,8 +29,8 @@ server/bin/paprika serve --team --team-name Ana
 | Flag | Padrão | Significado |
 | --- | --- | --- |
 | `--team` | desligado | Sobe o sidecar logo na inicialização. Sem essa flag, se o binário `paprika-sync` existir ao lado do `paprika` (ou via `PAPRIKA_SYNC`), o modo time é ativado sob demanda na primeira vez em que você cria ou entra em um time em **Configurações › Time** (e reconecta automaticamente nas próximas inicializações quando `team.json` existir). Sem o binário, o servidor roda só localmente. |
-| `--team-dir` | `<db>.team/` | Pasta da chave de membro (`key`, modo `0600`; com `serve --login`, a chave fica no keystore), arquivo de time, convites e logs de operações. |
-| `--team-name` | `$USER` (ou nome do perfil do dono) | Nome exibido para os outros membros. Quando há nome configurado no perfil do dono (com `--login` ou salvo em Configurações › Perfil), ele tem prioridade e sincroniza com o time ao ser alterado. |
+| `--team-dir` | `<db>.team/` | Pasta de arquivos do time, convites e logs selados de operações (a chave de membro fica no keystore cifrado). |
+| `--team-name` | `$USER` (ou nome do perfil do dono) | Nome exibido para os outros membros. Quando há nome configurado no perfil do dono (salvo em Configurações › Perfil), ele tem prioridade e sincroniza com o time ao ser alterado. |
 | `--team-no-relay` | desligado | Desativa relays públicos e busca de endereço por DNS; restringe as conexões a loopback e rede local (usado em testes). |
 | `--team-bind` | qualquer | Endereço UDP do endpoint Iroh, por exemplo `127.0.0.1:0`. |
 
@@ -38,7 +38,7 @@ A imagem Docker já inclui o `paprika-sync` ao lado do `paprika`. No Docker Comp
 
 ## Em Configurações e no canvas
 
-O gerenciamento do time fica em **Configurações › Time** (`apps/web/src/settings/settings-container.tsx`, acessível com `Ctrl+,` ou pela barra lateral da tela inicial mesmo sem `--login`). Quando esta instância está em um time, a barra superior do editor exibe um chip compacto de status (`Nome · N online`) e, nos workspaces compartilhados onde seu papel não edita, o selo de somente leitura / só comentários; clicar no chip abre **Configurações › Time**.
+O gerenciamento do time fica em **Configurações › Time** (`apps/web/src/settings/settings-container.tsx`, acessível com `Ctrl+,` ou pela barra lateral da tela inicial). Quando esta instância está em um time, a barra superior do editor exibe um chip compacto de status (`Nome · N online`) e, nos workspaces compartilhados onde seu papel não edita, o selo de somente leitura / só comentários; clicar no chip abre **Configurações › Time**.
 
 ### Criar, entrar e compartilhar
 
@@ -150,9 +150,9 @@ A troca segue esta sequência:
 2. Ele grava a chave nova em `key.next`, salva o arquivo de time atualizado, revoga todos os convites ativos (cujos links carregam o endereço antigo), envia o arquivo de time aos peers conectados e retorna.
 3. O servidor Go reinicia o sidecar. Ao iniciar, o sidecar adota `key.next` somente se o arquivo de time tiver a troca correspondente. Os endereços conhecidos continuam em `addrs.json` para as primeiras conexões após o reinício.
 
-### Armazenamento de chaves com `serve --login`
+### Armazenamento de chaves
 
-Com `serve --login` (`PAP-A-182`), o sidecar só sobe depois que o dono destrava a instância. Em vez de ler um arquivo `key` em disco, ele recebe a chave de membro pelo stdin (`--key-stdin`, primeira linha `{"key": "<hex>", "next": "<hex>"}`) vinda da entrada `iroh` no keystore.
+O sidecar só sobe depois que o dono destrava a instância. Em vez de ler um arquivo `key` em disco, ele recebe a chave de membro pelo stdin (`--key-stdin`, primeira linha `{"key": "<hex>", "next": "<hex>"}`) vinda da entrada `iroh` no keystore.
 
 - Uma instância nova nunca grava `key` em disco. Uma instância antiga copia `key` (e `key.next`) para o keystore no primeiro destravamento, mantendo o arquivo antigo até a migração do `PAP-A-187`.
 - Em uma troca de chave, o sidecar devolve o segredo novo apenas ao servidor Go em `nextSecret` (removido da resposta HTTP), que o guarda como `iroh.next`. Na partida seguinte, o Go passa ambas as chaves; o sidecar adota `next` apenas se o arquivo de time contiver a troca e avisa no evento `ready` (`adopted`), permitindo que o servidor promova ou descarte `iroh.next`.
@@ -329,7 +329,7 @@ Quando o autor é um agente, `cert` traz `{member, agent, name, cap?, sig}`, ass
 
 `cap` (`editor`, `commenter` ou `viewer`) limita o que os agentes daquele membro podem fazer e é configurado via `agents.cap` ou `PUT /api/team/agents/cap`. Certificados com `cap` são assinados sobre `paprika-cert/2` (os campos de `/1` mais `cap`). Todo peer recusa envelopes de agentes que ultrapassem o `cap` ou o papel do membro, e o próprio servidor do membro barra a escrita antes com o mesmo `403` usado para papéis.
 
-Com `serve --login`, um agente que conecta com o próprio token (`PAP-A-183`) recebe o nome do token e assina usando o escopo do token como `cap`, substituindo o teto da instância para aquele agente. O comando `local` do sidecar envia esse valor como `scope`. O limite efetivo de um agente nunca ultrapassa o papel do membro.
+Um agente que conecta com o próprio token (`ppk_…`) recebe o nome do token e assina usando o escopo do token como `cap`, substituindo o teto da instância para aquele agente. O comando `local` do sidecar envia esse valor como `scope`. O limite efetivo de um agente nunca ultrapassa o papel do membro.
 
 ## Limites (v1)
 

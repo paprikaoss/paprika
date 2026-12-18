@@ -4,10 +4,9 @@ import { join, resolve } from "node:path";
 import type { Browser, Page } from "playwright";
 import { launchBrowser } from "../browser.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { pinLocale } from "./locale.js";
 import { seedTwoPages, type WorkspaceCall } from "./two-pages.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticateContext, mcpTransport, startServer, type ExternalServer } from "../harness.js";
 
 const root = resolve(import.meta.dirname, "../../../..");
 const webRoot = join(root, "apps/web/dist/client");
@@ -27,7 +26,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: abrir o workspace por página (ADR 0
     external = await startServer({ webRoot });
     browser = await launchBrowser();
     agent = new Client({ name: "pages-agent", version: "0" });
-    await agent.connect(new StreamableHTTPClientTransport(new URL(`${external.url}/mcp`)));
+    await agent.connect(mcpTransport(external.url));
     ({ id: ws, call } = await seedTwoPages(agent, "Páginas"));
   }, 60_000);
 
@@ -39,6 +38,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: abrir o workspace por página (ADR 0
 
   const open = async () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await authenticateContext(context, external.url);
     const page = await context.newPage();
     await pinLocale(page, "pt-BR");
     const frames: Frame[] = [];

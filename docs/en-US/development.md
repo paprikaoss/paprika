@@ -114,8 +114,8 @@ source <(server/bin/paprika completion bash)    # also zsh and fish
 ## Security
 
 - The server binds to `127.0.0.1` by default and validates Host and Origin to block DNS rebinding and CSRF from pages open in the browser.
-- Setting `--host` beyond loopback requires `PAPRIKA_TOKEN` or `--insecure-no-auth` (which leaves the document open to the network). With the token set, every surface requires it ([mcp](mcp.md#connecting-an-agent)). Password login comes with PAP-A-182.
-- The Docker image binds `0.0.0.0` inside the container. Publish it on the host's loopback (`-p 127.0.0.1:4777:4777`, as `compose.yaml` does), and set `PAPRIKA_TOKEN` before publishing it elsewhere ([docker.md](docker.md)).
+- Owner login and encryption at rest are always active in v2.0. Agents authenticate with per-agent tokens (`ppk_…`, created in **Settings › Agents**; see [mcp](mcp.md#connecting-an-agent)).
+- The Docker image binds `0.0.0.0` inside the container. Publish it on the host's loopback (`-p 127.0.0.1:4777:4777`, as `compose.yaml` does), and put TLS in front before exposing it elsewhere ([docker.md](docker.md)).
 - Chromium fetches `https://` images when taking screenshots.
 
 To report a vulnerability, see [SECURITY.md](../../SECURITY.md).

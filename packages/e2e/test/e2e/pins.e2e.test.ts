@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright";
 import { launchBrowser } from "../browser.js";
-import { repoRoot, startServer, waitFor, type ExternalServer } from "../harness.js";
+import { authenticatePage, repoRoot, startServer, waitFor, type ExternalServer } from "../harness.js";
 import { pinLocale } from "./locale.js";
 import { webDist as webRoot } from "./seededCanvas.js";
 const NODE = '[data-paprika-id="plano"]';
@@ -16,11 +16,16 @@ describe.skipIf(!existsSync(webRoot))("E2E: comentários (apontamentos)", () => 
   let page: Page;
   let session = "";
 
-  const pins = async () => ((await (await fetch(`${server.url}/api/pins?status=all`)).json()) as { pins: Pin[] }).pins;
+  const pins = async () => ((await (await server.fetch("/api/pins?status=all")).json()) as { pins: Pin[] }).pins;
   const mcp = async (method: string, params: unknown) => {
     const res = await fetch(`${server.url}/mcp`, {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(session ? { "mcp-session-id": session } : {}) },
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        ...server.mcpHeaders,
+        ...(session ? { "mcp-session-id": session } : {}),
+      },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     });
     session = res.headers.get("mcp-session-id") ?? session;
@@ -34,7 +39,8 @@ describe.skipIf(!existsSync(webRoot))("E2E: comentários (apontamentos)", () => 
     browser = await launchBrowser();
     page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await pinLocale(page, "pt-BR");
-    const { active } = (await (await fetch(`${server.url}/api/workspaces`)).json()) as { active: string };
+    await authenticatePage(page, server.url);
+    const { active } = (await (await server.fetch("/api/workspaces")).json()) as { active: string };
     await page.goto(`${server.url}/w/${encodeURIComponent(active)}`);
     await page.waitForSelector(NODE);
     await page.waitForTimeout(300);

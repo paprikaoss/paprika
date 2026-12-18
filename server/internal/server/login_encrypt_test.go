@@ -65,7 +65,7 @@ func encryptionOf(t *testing.T, r reply) map[string]any {
 }
 
 func TestEncryptingAPlainInstanceLive(t *testing.T) {
-	e, c := startPlainLogin(t, "tok-antigo-0123456789")
+	e, c := startPlainLogin(t, "")
 	if setup, _ := e.browser(t).do("GET", "/api/auth/state", nil).body["setup"].(map[string]any); setup == nil || setup["plainDatabase"] != true {
 		t.Fatalf("setup should announce a plain database: %v", setup)
 	}
@@ -84,7 +84,7 @@ func TestEncryptingAPlainInstanceLive(t *testing.T) {
 		t.Fatalf("encrypt with a wrong password: %d", r.status)
 	}
 	r := owner.do("POST", "/api/auth/encrypt", map[string]string{"password": ownerPassword})
-	if r.status != 200 || r.body["importedAgent"] != true {
+	if r.status != 200 || r.body["importedAgent"] != false {
 		t.Fatalf("encrypt: %d %s", r.status, r.raw)
 	}
 	enc = encryptionOf(t, r)
@@ -97,10 +97,6 @@ func TestEncryptingAPlainInstanceLive(t *testing.T) {
 	w := owner.do("GET", "/api/workspaces", nil)
 	if w.status != 200 || !strings.Contains(w.raw, "Segredo Gama") {
 		t.Fatalf("workspaces after encrypting: %d %s", w.status, w.raw)
-	}
-	agents := owner.do("GET", "/api/auth/agents", nil)
-	if !strings.Contains(agents.raw, ImportedAgentName) {
-		t.Fatalf("imported agent missing: %s", agents.raw)
 	}
 	if r := owner.do("POST", "/api/auth/encrypt", map[string]string{"password": ownerPassword}); r.status != http.StatusConflict {
 		t.Fatalf("second encrypt: %d", r.status)

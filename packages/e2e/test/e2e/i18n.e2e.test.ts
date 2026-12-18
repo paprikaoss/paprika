@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import type { Browser, Page } from "playwright";
 import { launchBrowser } from "../browser.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticatePage, startServer, type ExternalServer } from "../harness.js";
 import { pinLocale } from "./locale.js";
 import { webDist } from "./seededCanvas.js";
 
@@ -23,6 +23,7 @@ describe.skipIf(!existsSync(webDist))("E2E: i18n en + pt-BR", () => {
   async function openOverview(locale: "en" | "pt-BR"): Promise<Page> {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await pinLocale(page, locale);
+    await authenticatePage(page, external!.url);
     await page.goto(external!.url);
     await page.getByRole("button", { name: /^(Idioma|Language):/ }).waitFor();
     return page;

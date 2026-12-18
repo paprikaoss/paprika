@@ -4,10 +4,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Browser, Page } from "playwright";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { launchBrowser, supportsCDP } from "../browser.js";
 import { pinLocale } from "./locale.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticatePage, createAgentToken, mcpTransport, startServer, type ExternalServer } from "../harness.js";
 
 export const repoRoot = resolve(import.meta.dirname, "../../../..");
 export const webDist = join(repoRoot, "apps/web/dist/client");
@@ -42,7 +41,8 @@ export async function openSeededCanvas(prefix: string, opts: { env?: Record<stri
     consoleTail.push(`${message.type()}: ${message.text()}`);
     if (consoleTail.length > 20) consoleTail.shift();
   });
-  const { active } = (await (await fetch(`${external.url}/api/workspaces`)).json()) as { active: string };
+  const { active } = (await (await external.fetch("/api/workspaces")).json()) as { active: string };
+  await authenticatePage(page, external.url);
   await page.goto(`${external.url}/w/${encodeURIComponent(active)}`);
   await page.waitForSelector('[data-testid="viewport"] [data-paprika-id="login"]');
   expect(pageErrors).toEqual([]);
@@ -58,8 +58,9 @@ export async function closeSeededCanvas(session: CanvasSession | undefined, clie
 }
 
 export async function connectAgent(url: string, name: string, clients: Client[]) {
+  const token = await createAgentToken(url, name);
   const client = new Client({ name, version: "0" });
-  await client.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)));
+  await client.connect(mcpTransport(url, { Authorization: `Bearer ${token}` }));
   clients.push(client);
   return client;
 }

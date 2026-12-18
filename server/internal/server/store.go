@@ -298,52 +298,8 @@ func (s *Store) invalidReason(id string) string {
 	return s.invalid[id]
 }
 
-func loadModes(q querier, id string) (*jsonv.Object, error) {
-	rows, err := q.Query(`SELECT name, tokens FROM modes WHERE doc_id = ? ORDER BY ord`, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var modes *jsonv.Object
-	for rows.Next() {
-		var k, v string
-		if err := rows.Scan(&k, &v); err != nil {
-			return nil, err
-		}
-		val, err := jsonv.Parse([]byte(v))
-		if err != nil {
-			return nil, err
-		}
-		if modes == nil {
-			modes = jsonv.NewObject()
-		}
-		modes.Set(k, val)
-	}
-	return modes, rows.Err()
-}
-
-func loadAssets(q querier, id string) (*jsonv.Object, error) {
-	rows, err := q.Query(`SELECT name, src FROM assets WHERE doc_id = ? ORDER BY ord`, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var assets *jsonv.Object
-	for rows.Next() {
-		var k, v string
-		if err := rows.Scan(&k, &v); err != nil {
-			return nil, err
-		}
-		if assets == nil {
-			assets = jsonv.NewObject()
-		}
-		assets.Set(k, v)
-	}
-	return assets, rows.Err()
-}
-
-func loadFonts(q querier, id string) (*jsonv.Object, error) {
-	rows, err := q.Query(`SELECT name, data FROM fonts WHERE doc_id = ? ORDER BY ord`, id)
+func loadKeyValueObject(q querier, query, id string, parseJSON bool) (*jsonv.Object, error) {
+	rows, err := q.Query(query, id)
 	if err != nil {
 		return nil, err
 	}
@@ -354,40 +310,36 @@ func loadFonts(q querier, id string) (*jsonv.Object, error) {
 		if err := rows.Scan(&k, &raw); err != nil {
 			return nil, err
 		}
-		v, err := jsonv.Parse([]byte(raw))
-		if err != nil {
-			return nil, err
+		var val any = raw
+		if parseJSON {
+			parsed, err := jsonv.Parse([]byte(raw))
+			if err != nil {
+				return nil, err
+			}
+			val = parsed
 		}
 		if out == nil {
 			out = jsonv.NewObject()
 		}
-		out.Set(k, v)
+		out.Set(k, val)
 	}
 	return out, rows.Err()
 }
 
+func loadModes(q querier, id string) (*jsonv.Object, error) {
+	return loadKeyValueObject(q, `SELECT name, tokens FROM modes WHERE doc_id = ? ORDER BY ord`, id, true)
+}
+
+func loadAssets(q querier, id string) (*jsonv.Object, error) {
+	return loadKeyValueObject(q, `SELECT name, src FROM assets WHERE doc_id = ? ORDER BY ord`, id, false)
+}
+
+func loadFonts(q querier, id string) (*jsonv.Object, error) {
+	return loadKeyValueObject(q, `SELECT name, data FROM fonts WHERE doc_id = ? ORDER BY ord`, id, true)
+}
+
 func loadTokenMeta(q querier, id string) (*jsonv.Object, error) {
-	rows, err := q.Query(`SELECT name, meta FROM token_meta WHERE doc_id = ? ORDER BY ord`, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var meta *jsonv.Object
-	for rows.Next() {
-		var k, v string
-		if err := rows.Scan(&k, &v); err != nil {
-			return nil, err
-		}
-		val, err := jsonv.Parse([]byte(v))
-		if err != nil {
-			return nil, err
-		}
-		if meta == nil {
-			meta = jsonv.NewObject()
-		}
-		meta.Set(k, val)
-	}
-	return meta, rows.Err()
+	return loadKeyValueObject(q, `SELECT name, meta FROM token_meta WHERE doc_id = ? ORDER BY ord`, id, true)
 }
 
 type querier interface {

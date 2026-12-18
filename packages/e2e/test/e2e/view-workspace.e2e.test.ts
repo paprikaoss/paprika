@@ -4,9 +4,8 @@ import { join, resolve } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright";
 import { launchBrowser } from "../browser.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { pinLocale } from "./locale.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticateContext, mcpTransport, startServer, type ExternalServer } from "../harness.js";
 
 const root = resolve(import.meta.dirname, "../../../..");
 const webRoot = join(root, "apps/web/dist/client");
@@ -21,7 +20,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: abrir /w/<id> não troca o workspace
   let b: string;
 
   const structured = (r: unknown) => (r as { structuredContent: Record<string, any> }).structuredContent;
-  const active = async () => ((await (await fetch(`${external.url}/api/workspaces`)).json()) as { active: string }).active;
+  const active = async () => ((await (await external.fetch("/api/workspaces")).json()) as { active: string }).active;
   const outline = async (workspaceId: string) =>
     (await agent.callTool({ name: "get_document_outline", arguments: { workspaceId } })).content as { text: string }[];
   const outlineText = async (workspaceId: string) => (await outline(workspaceId)).map((c) => c.text).join("\n");
@@ -36,8 +35,9 @@ describe.skipIf(!existsSync(webRoot))("E2E: abrir /w/<id> não troca o workspace
     a = (await external.doc()).id;
     browser = await launchBrowser();
     context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await authenticateContext(context, external.url);
     agent = new Client({ name: "view-agent", version: "0" });
-    await agent.connect(new StreamableHTTPClientTransport(new URL(`${external.url}/mcp`)));
+    await agent.connect(mcpTransport(external.url));
     await agent.callTool({ name: "create_nodes", arguments: { nodes: [{ type: "frame", id: "a-frame", name: "Frame A", width: 200, height: 120, fill: "#ffffff" }] } });
     b = structured(await agent.callTool({ name: "create_workspace", arguments: { name: "Workspace B" } })).workspace.id;
     await agent.callTool({

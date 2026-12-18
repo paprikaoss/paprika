@@ -34,7 +34,7 @@ func (s *served) stop() {
 func serveHelper(t *testing.T, db string, env ...string) *served {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestEncryptedServeHelper$")
-	cmd.Env = append(os.Environ(), "PAPRIKA_HELPER_ENCRYPTED=1", "PAPRIKA_LOGIN=1", "PAPRIKA_HELPER_DB="+db, "PAPRIKA_TOKEN=", "PAPRIKA_KEY_FILE=")
+	cmd.Env = append(os.Environ(), "PAPRIKA_HELPER_ENCRYPTED=1", "PAPRIKA_HELPER_DB="+db, "PAPRIKA_KEY_FILE=")
 	cmd.Env = append(cmd.Env, env...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -144,11 +144,8 @@ func TestEncryptedDatabaseEndToEnd(t *testing.T) {
 			t.Errorf("plain text in %s", f)
 		}
 	}
-	if _, err := encryptedMode(db, false); err == nil || !strings.Contains(err.Error(), "--login") {
-		t.Errorf("serve without login on an encrypted database: %v", err)
-	}
-	if _, _, err := openRun(db, "", "127.0.0.1", "", 0); err == nil || !strings.Contains(err.Error(), "cifrado") {
-		t.Errorf("mcp stdio on an encrypted database: %v", err)
+	if enc, err := encryptedMode(db); err != nil || !enc {
+		t.Errorf("encryptedMode on encrypted db with keystore: %v %v", enc, err)
 	}
 
 	names := func(p, secret string) string {

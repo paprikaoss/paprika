@@ -202,18 +202,6 @@ func bearerSecret(r *http.Request) (string, bool) {
 	return secret, secret != ""
 }
 
-func (l *login) agentKnown(secret string) bool {
-	if secret == "" {
-		return false
-	}
-	db := l.db()
-	if db == nil {
-		return false
-	}
-	var n int
-	return db.QueryRow(`SELECT count(*) FROM agent_tokens WHERE hash = ?`, agentHash(secret)).Scan(&n) == nil && n > 0
-}
-
 func (l *login) agentFor(r *http.Request) (AgentToken, bool) {
 	secret, ok := bearerSecret(r)
 	if !ok {

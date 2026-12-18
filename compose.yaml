@@ -19,15 +19,10 @@ services:
       # Files an agent imports by path (import_image, import_sprite, compare_reference, analyze_image): the container
       # does not see the host's disk, so put them in ./import (or PAPRIKA_IMPORT_HOST) and pass /import/<name>. Read-only.
       - ${PAPRIKA_IMPORT_HOST:-./import}:/import:ro
-    # Empty by default: the instance answers without a credential on the host's loopback. Set it
-    # (PAPRIKA_TOKEN=... docker compose up -d) to require it on /api, /ws, /mcp and the app: agents send
-    # Authorization: Bearer <token>, a browser opens http://localhost:4777/?token=<token> once. Required before publishing
-    # the port beyond 127.0.0.1.
+    # Login and encryption at rest are always on in Paprika v2.0. On first start, run
+    # `docker compose exec paprika /app/paprika setup-link` and open the link to create the owner profile.
+    # For unattended restarts, mount a 0600 key file from `paprika key-file` and pass PAPRIKA_KEY_FILE.
     environment:
-      # Login (experimental, off by default): PAPRIKA_LOGIN=1 docker compose up -d. The first setup then asks for
-      # `docker compose exec paprika /app/paprika setup-link` (see docs/en-US/docker.md, "First setup with login").
-      PAPRIKA_LOGIN: ${PAPRIKA_LOGIN:-}
-      PAPRIKA_TOKEN: ${PAPRIKA_TOKEN:-}
       PAPRIKA_IMPORT_DIRS: ${PAPRIKA_IMPORT_DIRS:-/import}
       # Federation (F2P) and Explore (Community) are off by default and configured in Settings > Community
       # (no environment variables). In Docker the federation listener defaults to 0.0.0.0:4778 when a public
@@ -58,7 +53,6 @@ services:
   # Optional TLS in front of the federation listener (PAP-A-169), only with --profile federation. Caddy gets a
   # certificate for PAPRIKA_FEDERATION_DOMAIN (which must point at this host, ports 80 and 443 open) and forwards
   # to the listener; the canvas, /api, /ws and /mcp are not on that listener, so they stay unreachable from outside.
-  # Set PAPRIKA_TOKEN or PAPRIKA_LOGIN=1 before enabling --profile federation so the internal API stays protected.
   federation-proxy:
     profiles: [federation]
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0

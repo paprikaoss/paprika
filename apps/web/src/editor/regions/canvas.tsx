@@ -14,7 +14,7 @@ import { useCanvasInputHandler } from "../canvas-input";
 import { readCaptureParams } from "../capture";
 import { useEditorStore } from "../editor-store";
 import { createWasmLoader } from "../wasm-module";
-import { writeRendererPreference } from "../renderer-preference";
+import { isExplicitRendererUrl, markGpuUnavailable, writeRendererPreference } from "../renderer-preference";
 import { useApplyOps } from "../use-apply";
 import { useOpenInLibrary } from "../use-open-library";
 import { usePixelEdit } from "../use-pixel-edit";
@@ -104,15 +104,24 @@ export function CanvasRegion() {
   const onRendererError = useCallback(
     (message: string, mode: WasmMode) => {
       if (working.current === mode) working.current = null;
-      // A GPU (or native-gpu) that does not start goes to the CPU when this build has it; a CPU that fails has nowhere but the DOM.
-      const back = working.current ?? ((mode === "gpu" || mode === "native-gpu") && wasm ? "cpu" : "dom");
+      const isGpu = mode === "gpu" || mode === "native-gpu";
+      if (isGpu) markGpuUnavailable(mode);
+      // In Automatic mode, a missing or rejected hardware GPU adapter falls back silently to DOM
+      // while keeping the user's preference on Automatic (`Auto · DOM`).
+      if (isGpu && !isExplicitRendererUrl(mode)) {
+        editor.actions.setRenderer(working.current ?? "dom");
+        return;
+      }
+      // Explicit `?renderer=gpu` / `?renderer=native-gpu` falls back to CPU if available; CPU falls back to DOM.
+      const back = working.current ?? (isGpu && wasm ? "cpu" : "dom");
       editor.actions.setRenderer(back);
-      // Saved, so the next opening starts on what works and the warning is said once.
-      writeRendererPreference(back);
       // The exception ("Failed to fetch dynamically imported module: ...") is for the console; the person gets a sentence.
       console.warn(`[paprika] WASM renderer (${mode}) stopped:`, message);
+      if (back === "dom" && !isExplicitRendererUrl(mode)) {
+        editor.actions.setRendererMode("dom");
+        writeRendererPreference("dom");
+      }
       const backLabel = t(`app.shell.renderers.${back === "dom" ? "dom" : back === "native-gpu" ? "gpu" : back}`);
-      const isGpu = mode === "gpu" || mode === "native-gpu";
       showStatusToast({
         status: "danger",
         title: t(isGpu ? "app.canvas.renderer.gpuFailedTitle" : "app.canvas.renderer.failedTitle"),

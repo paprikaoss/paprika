@@ -4,10 +4,9 @@ import { join, resolve } from "node:path";
 import type { Browser, Page, WebSocketRoute } from "playwright";
 import { launchBrowser } from "../browser.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { pinLocale } from "./locale.js";
 import { seedTwoPages } from "./two-pages.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticateContext, mcpTransport, startServer, type ExternalServer } from "../harness.js";
 
 const root = resolve(import.meta.dirname, "../../../..");
 const webRoot = join(root, "apps/web/dist/client");
@@ -27,7 +26,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: reconectar não leva para a primeira
     active = (await external.doc()).id;
     browser = await launchBrowser();
     agent = new Client({ name: "reconnect-agent", version: "0" });
-    await agent.connect(new StreamableHTTPClientTransport(new URL(`${external.url}/mcp`)));
+    await agent.connect(mcpTransport(external.url));
     await agent.callTool({ name: "create_nodes", arguments: { nodes: [{ type: "frame", id: "ativo-frame", name: "Frame ativo", width: 200, height: 120, fill: "#ffffff" }] } });
     ws = (await seedTwoPages(agent, "Outro")).id;
   }, 60_000);
@@ -43,6 +42,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: reconectar não leva para a primeira
   it("um view atrasado na reconexão (a página ocupada) não troca o workspace na tela nem volta para a primeira página", async () => {
     expect((await external.doc()).id).toBe(active);
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await authenticateContext(context, external.url);
     const page = await context.newPage();
     await pinLocale(page, "pt-BR");
     const routes: WebSocketRoute[] = [];

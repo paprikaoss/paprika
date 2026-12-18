@@ -486,19 +486,16 @@ The timeline below the canvas displays layers (top first) across frames. A solid
 
 The playback bar lets you step frames (`,` and `.`), play or pause (`Enter`, including from a timeline cell), toggle onion skin, edit the current frame's duration (`D`, in milliseconds, committing one `update` of the sprite's `frames`), and toggle looping. Playback respects each frame's duration. If the current frame sits inside a tag, playback loops or plays that tag in its direction (forward, reverse, or ping-pong); outside a tag, it plays every frame. Playback is purely local editor state and writes nothing to the document.
 
-## Renderer: DOM, WASM CPU or WASM GPU
+## Renderer: Automatic or Compatibility mode (DOM)
 
-The menu to the right of the zoom pill chooses how the canvas draws shapes ([ADR 0002](adr/0002-canvas-renderer-rust-wasm.md)):
+The menu to the right of the zoom pill chooses how the canvas draws shapes ([ADR 0002](adr/0002-canvas-renderer-rust-wasm.md), [ADR 0026](adr/0026-desktop-native-gpu-canvas-linux.md)):
 
-- **DOM** (default): renders every node as an HTML element styled by `nodeStyle`, using the same engine as screenshots and exports.
-- **WASM · CPU** (`cpu`): renders frames, rectangles, ellipses, paths, and plain Inter text with `crates/render` (Rust, [vello](https://github.com/linebender/vello), `vello_cpu`) onto a `<canvas>` beneath the DOM. It works in any browser while keeping images, other text, selection, and hit testing in the DOM. Core handles text layout (using the same Inter advances, kerning, and line breaks as `get_bounds`, [ADR 0012](adr/0012-server-render-without-chromium.md)), and the renderer draws glyph outlines from the Inter files served at `/fonts/` (falling back to DOM text if they fail to load). The DOM text element keeps its box with transparent text so selection and editing still work, and actively edited text is painted by the DOM.
-- **WASM · GPU** (`gpu`): runs the same renderer on WebGPU. The option is disabled (`"no WebGPU"`) when the browser lacks `navigator.gpu`. If the browser exposes WebGPU but startup fails (no adapter or lost device), the canvas shows a warning and switches back to WASM · CPU, saving that fallback mode.
+- **Automatic** (default): picks the fastest hardware backend automatically — **Linux desktop native Vulkan** (`native-gpu`), then **browser WebGPU** (`gpu`), falling back silently to **DOM** (`Auto · DOM`) when no hardware GPU is available (so pan/zoom and single-node edits never regress to single-threaded software rendering). The zoom bar shows the active backend (`Auto · Vulkan`, `Auto · GPU`, or `Auto · DOM`). When a GPU backend is active, core handles text layout (using the same Inter advances, kerning, and line breaks as `get_bounds`, [ADR 0012](adr/0012-server-render-without-chromium.md)), and the renderer draws glyph outlines from the Inter files served at `/fonts/` (falling back to DOM text if they fail to load).
+- **Compatibility mode (DOM)** (`dom`): renders every node as an HTML element styled by `nodeStyle`, useful for diagnostics or unstable graphics drivers.
 
 ### Persistence and URL overrides
 
-Your renderer choice is stored in `localStorage` under `paprika.renderer`. You can override it per URL with `?renderer=dom`, `?renderer=cpu`, or `?renderer=gpu`.
-
-The legacy value `wasm` (whether saved in `localStorage` or passed as `?renderer=wasm`) resolves to `gpu` when the browser supports WebGPU and `cpu` otherwise. When `?capture=` is present for server screenshots, `wasm` always resolves to `cpu` so captures never depend on host GPU hardware. `render_screenshot` defaults to DOM; passing `renderer: "wasm"` opens the page with `?renderer=wasm&capture=<id>`.
+Your choice (`auto` or `dom`) is stored in `localStorage` under `paprika.renderer`. Automated tests and benchmarks can still force a specific backend per URL with `?renderer=dom`, `?renderer=cpu`, `?renderer=gpu`, `?renderer=native-gpu`, or `?renderer=auto`. Captures (`?capture=`) always use `cpu` for GPU modes so results never depend on host GPU hardware.
 
 ### Fallback to DOM
 

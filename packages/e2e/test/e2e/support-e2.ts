@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "playwright";
+import { authenticatePage, serverAuth } from "../harness.js";
 import { webDist } from "./seededCanvas.js";
 
 /** The world element of the canvas: the nodes live under it. */
@@ -12,18 +13,21 @@ export const ready = (backend: string | null | undefined) => backend === "cpu" |
 export const hasWasmAsset = () => existsSync(join(webDist, "assets")) && readdirSync(join(webDist, "assets")).some((f) => f.endsWith(".wasm"));
 
 export async function workspaceCanvasUrl(base: string): Promise<string> {
-  const active = ((await (await fetch(`${base}/api/workspaces`)).json()) as { active: string }).active;
+  const auth = serverAuth(base);
+  const active = ((await (await fetch(`${base}/api/workspaces`, { headers: auth?.authHeaders })).json()) as { active: string }).active;
   return `${base}/w/${encodeURIComponent(active)}`;
 }
 
-/** The three modes of the renderer menu (`?renderer=`); the old single `wasm` is only read for the old links. */
-export type Renderer = "dom" | "cpu";
+/** User-facing menu items (`auto` or `dom`) and explicit URL backends (`cpu`, `gpu`). */
+export type Renderer = "dom" | "cpu" | "auto";
+export type MenuRenderer = "dom" | "auto";
 
 /**
  * Opens the workspace in the given renderer and waits until it is painting: for the WASM the layer has a backend and the DOM has handed
  * its shapes over (`data-wasm-active`), so a screenshot taken now is the layer's.
  */
 export async function openCanvas(page: Page, base: string, renderer: Renderer) {
+  await authenticatePage(page, base);
   await page.goto(`${await workspaceCanvasUrl(base)}?renderer=${renderer}`);
   await page.waitForSelector('[data-paprika-id="board"]');
   if (renderer !== "dom") {
@@ -39,44 +43,12 @@ export async function openCanvas(page: Page, base: string, renderer: Renderer) {
 
 export const rendererMenu = (page: Page) => page.getByRole("button", { name: /^Renderizador: / });
 
-const menuItem: Record<Renderer, string> = { dom: "DOM (SVG)", cpu: "WASM · CPU" };
+const menuItem: Record<MenuRenderer, string> = { dom: "Modo compatibilidade (DOM)", auto: "Automático" };
 
 /** Picks a renderer in the zoom bar's menu, the way a person does. */
-export async function chooseRenderer(page: Page, renderer: Renderer) {
+export async function chooseRenderer(page: Page, renderer: MenuRenderer) {
   await rendererMenu(page).click();
   await page.getByRole("menuitemradio", { name: menuItem[renderer], exact: true }).click();
-}
-
-/**
- * Picks `cpu` in the menu and returns the milliseconds from the click on the item until the layer paints again (the backend is ready
- * and the DOM has handed its shapes over), measured inside the page so the protocol round trips do not count.
- */
-export async function timedChoose(page: Page): Promise<number> {
-  await rendererMenu(page).click();
-  await page.evaluate(() => {
-    document.addEventListener(
-      "click",
-      (e) => {
-        if ((e.target as Element).closest('[role="menuitemradio"]')) (window as unknown as { __pick: number }).__pick = performance.now();
-      },
-      { capture: true, once: true },
-    );
-  });
-  await page.getByRole("menuitemradio", { name: menuItem.cpu, exact: true }).click();
-  return page.evaluate(
-    (world) =>
-      new Promise<number>((ok) => {
-        const tick = () => {
-          const layer = document.querySelector<HTMLElement>('[data-testid="wasm-layer"]');
-          const painting = document.querySelector<HTMLElement>(world)?.dataset.wasmActive === "1";
-          if (layer?.dataset.requested === "cpu" && (layer.dataset.backend === "cpu" || layer.dataset.backend === "webgpu") && painting)
-            ok(Math.round(performance.now() - (window as unknown as { __pick: number }).__pick));
-          else requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }),
-    WORLD,
-  );
 }
 
 /**

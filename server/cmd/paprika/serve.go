@@ -123,20 +123,22 @@ func newMCPCmd(h handlers) *cobra.Command {
 }
 
 type serverRun struct {
-	store    *server.Store
-	shot     *server.Chrome
-	teamSvc  *team.Service
-	teamHTTP server.TeamRoutes
-	teamOpts team.Options
-	http     *server.RunningServer
-	host     string
-	port     int
-	web      string
-	token    string
-	login    *server.LoginOptions
-	backup   *backup.Schedule
-	dbPath   string
-	doc      string
+	store       *server.Store
+	shot        *server.Chrome
+	teamSvc     *team.Service
+	teamHTTP    server.TeamRoutes
+	teamOpts    team.Options
+	teamEnabled bool
+	teamLazy    bool
+	http        *server.RunningServer
+	host        string
+	port        int
+	web         string
+	token       string
+	login       *server.LoginOptions
+	backup      *backup.Schedule
+	dbPath      string
+	doc         string
 
 	teamKeys *teamKeys
 	vault    server.Vault
@@ -173,7 +175,7 @@ func (r *serverRun) startUI() error {
 	r.keyMu.Lock()
 	r.http = srv
 	r.keyMu.Unlock()
-	logf(accessLine(r.token, r.host, r.teamHTTP != nil))
+	logf(accessLine(r.token, r.host, r.teamEnabled && !r.teamLazy))
 	if r.login != nil {
 		writeServeInfo(r.dbPath, r.http.Port)
 		line := loginLine(r.login.KeysPath, r.login.VaultKey != nil)
@@ -348,8 +350,13 @@ func runServe(o serveOptions) error {
 		r.login = &server.LoginOptions{KeysPath: dbPath + ".keys", OnUnlock: func(v server.Vault) { r.unlocked(v, dbPath) }, VaultKey: vaultKey, Desktop: desk}
 	}
 	if o.Team {
-		if err := r.setupTeam(o, dbPath, encrypted); err != nil {
+		if err := r.setupTeam(o, dbPath, encrypted, false); err != nil {
 			return err
+		}
+	} else if _, err := team.FindBinary(); err == nil {
+		lazy := !teamExists(teamDirFor(o, dbPath))
+		if err := r.setupTeam(o, dbPath, encrypted, lazy); err != nil {
+			logf("time: desativado (" + err.Error() + ")")
 		}
 	}
 	if encrypted {
@@ -401,6 +408,11 @@ func runServe(o serveOptions) error {
 	return nil
 }
 
+func teamExists(dir string) bool {
+	st, err := os.Stat(filepath.Join(dir, "team.json"))
+	return err == nil && !st.IsDir()
+}
+
 func teamDirFor(o serveOptions, dbPath string) string {
 	if o.TeamDir != "" {
 		return o.TeamDir
@@ -408,10 +420,48 @@ func teamDirFor(o serveOptions, dbPath string) string {
 	return strings.TrimSuffix(dbPath, filepath.Ext(dbPath)) + ".team"
 }
 
-func (r *serverRun) setupTeam(o serveOptions, dbPath string, encrypted bool) error {
+func (r *serverRun) wireTeamOnDemand(svc *team.Service, dir string, loginMode bool) {
+	svc.SetOnDemand(func(ctx context.Context) error {
+		r.keyMu.Lock()
+		keys := r.teamKeys
+		v := r.vault
+		r.keyMu.Unlock()
+		if loginMode {
+			if v == nil || keys == nil {
+				return team.ErrNotStarted
+			}
+			if err := keys.beginErr(ctx, svc, v); err != nil {
+				return err
+			}
+			r.keyMu.Lock()
+			r.teamLazy = false
+			r.keyMu.Unlock()
+			return nil
+		}
+		if err := svc.Begin(ctx); err != nil {
+			return err
+		}
+		r.keyMu.Lock()
+		r.teamLazy = false
+		r.keyMu.Unlock()
+		logf(fmt.Sprintf("time: chave %s · dados em %s", svc.Sidecar().ID, dir))
+		return nil
+	})
+}
+
+func (r *serverRun) setupTeam(o serveOptions, dbPath string, encrypted, lazy bool) error {
 	dir := teamDirFor(o, dbPath)
 	topts := team.Options{DataDir: dir, Name: o.TeamName, NoRelay: o.TeamNoRelay, Bind: o.TeamBind, Stderr: os.Stderr}
+	r.teamEnabled = true
+	r.teamLazy = lazy
 	if r.login == nil {
+		r.teamOpts = topts
+		if lazy {
+			svc := team.NewDeferred(r.store, topts, logf)
+			r.wireTeamOnDemand(svc, dir, false)
+			r.teamSvc, r.teamHTTP = svc, svc
+			return nil
+		}
 		svc, err := team.New(context.Background(), r.store, topts, logf)
 		if err != nil {
 			r.store.Close()
@@ -426,16 +476,26 @@ func (r *serverRun) setupTeam(o serveOptions, dbPath string, encrypted bool) err
 	topts.Keys = keys.source()
 	r.teamOpts = topts
 	if !encrypted {
-		r.teamSvc = team.NewDeferred(r.store, topts, logf)
-		r.teamHTTP = r.teamSvc
+		svc := team.NewDeferred(r.store, topts, logf)
+		if lazy {
+			r.wireTeamOnDemand(svc, dir, true)
+		}
+		r.teamSvc = svc
+		r.teamHTTP = svc
 	}
 	r.login.OnUnlock = func(v server.Vault) {
 		r.unlocked(v, dbPath)
-		if r.teamSvc != nil {
-			keys.begin(r.teamSvc, v)
+		r.keyMu.Lock()
+		svc := r.teamSvc
+		isLazy := r.teamLazy
+		r.keyMu.Unlock()
+		if svc != nil && (!isLazy || teamExists(dir)) {
+			keys.begin(svc, v)
 		}
 	}
-	logf("time: sobe quando o dono destravar (a chave do membro fica no chaveiro)")
+	if !lazy {
+		logf("time: sobe quando o dono destravar (a chave do membro fica no chaveiro)")
+	}
 	return nil
 }
 
@@ -444,12 +504,19 @@ func (r *serverRun) openEncrypted(o serveOptions, dbPath string, key []byte) (*s
 	if err != nil {
 		return nil, nil, err
 	}
-	if !o.Team {
+	if !r.teamEnabled {
 		return store, nil, nil
 	}
-	r.teamSvc = team.NewDeferred(store, r.teamOpts, logf)
-	r.teamHTTP = r.teamSvc
-	return store, r.teamSvc, nil
+	r.keyMu.Lock()
+	opts := r.teamOpts
+	svc := team.NewDeferred(store, opts, logf)
+	if r.teamLazy {
+		r.wireTeamOnDemand(svc, teamDirFor(o, dbPath), true)
+	}
+	r.teamSvc = svc
+	r.teamHTTP = svc
+	r.keyMu.Unlock()
+	return store, svc, nil
 }
 
 func (r *serverRun) unlocked(v server.Vault, dbPath string) {

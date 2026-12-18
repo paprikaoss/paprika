@@ -17,6 +17,7 @@ import { InviteDialog } from "./invite-dialog";
 import { JoinDialog } from "./join-dialog";
 import { KeysDialog } from "./keys-dialog";
 import { DemoteDialog, HandoverDialog, LeaveTeamDialog, RemoveMemberDialog, RotateKeyDialog } from "./confirm-dialogs";
+import { SettingsActiveTeamView, SettingsNoTeamView, SettingsUnavailableView } from "./settings-view";
 import { TeamRegion, initialTeamState } from "./store";
 import { summarizeTeam } from "./team-model";
 import type { TeamAgentCap, TeamConnection, TeamInfo, TeamMemberEntry, TeamProps, TeamRole, TeamStatus } from "./types";
@@ -50,7 +51,7 @@ const roleOrder: readonly TeamRole[] = ["admin", "editor", "commenter", "viewer"
 const roleRank = (role: TeamRole) => roleOrder.length - roleOrder.indexOf(role);
 
 function TeamView(props: TeamProps) {
-  const { status, className, now, clock } = props;
+  const { status, layout = "panel", unavailable = false, className, now, clock } = props;
   const { t } = useTranslation();
   const dialog = TeamRegion.useRegion((s) => s.dialog);
   const memberId = TeamRegion.useRegion((s) => s.memberId);
@@ -69,9 +70,22 @@ function TeamView(props: TeamProps) {
   }, [dialog]);
 
   const team = status?.team ?? null;
-  const rootProps = { ref: root, tabIndex: -1, "aria-label": t("frontends.team.title"), "data-testid": "team-panel", className: cn("flex flex-col gap-3.5 p-3.5 outline-none", className) } as const;
+  const rootProps = {
+    ref: root,
+    tabIndex: -1,
+    "aria-label": t("frontends.team.title"),
+    "data-testid": "team-panel",
+    className: cn(layout === "settings" ? "flex flex-col gap-4 outline-none" : "flex flex-col gap-3.5 p-3.5 outline-none", className),
+  } as const;
 
   if (!status) {
+    if (layout === "settings" && unavailable) {
+      return (
+        <section {...rootProps}>
+          <SettingsUnavailableView />
+        </section>
+      );
+    }
     return (
       <section {...rootProps}>
         <p className="m-0 text-sm text-muted">{t("frontends.team.connecting")}</p>
@@ -83,7 +97,27 @@ function TeamView(props: TeamProps) {
   const you = team?.members.find((member) => member.you);
   return (
     <section {...rootProps}>
-      {team ? (
+      {layout === "settings" ? (
+        team ? (
+          <SettingsActiveTeamView
+            status={status}
+            sharedItems={props.sharedItems}
+            onShareDoc={props.onShareDoc}
+            onUnshareDoc={props.onUnshareDoc}
+            renderMembers={() => <MembersList team={team} onSetRole={props.onSetRole} />}
+            renderAgentCap={() => <AgentCap cap={team.agentCap} onSetAgentCap={props.onSetAgentCap} showTitle={false} />}
+          />
+        ) : (
+          <SettingsNoTeamView
+            status={status}
+            onCreateTeam={props.onCreateTeam}
+            onInspectInvite={props.onInspectInvite}
+            onJoin={props.onJoin}
+            now={now}
+            clock={clock}
+          />
+        )
+      ) : team ? (
         <Overview status={status} onShareWorkspace={props.onShareWorkspace} onSetRole={props.onSetRole} onSetAgentCap={props.onSetAgentCap} />
       ) : (
         <NoTeam onCreateTeam={props.onCreateTeam} />
@@ -246,17 +280,19 @@ const capOptions = [
 ] as const;
 
 /** What the agents of this instance may do. It goes in the certificate of each agent, so the whole team checks it. */
-function AgentCap({ cap, onSetAgentCap }: { cap: TeamAgentCap; onSetAgentCap: TeamProps["onSetAgentCap"] }) {
+function AgentCap({ cap, onSetAgentCap, showTitle = true }: { cap: TeamAgentCap; onSetAgentCap: TeamProps["onSetAgentCap"]; showTitle?: boolean }) {
   const { t } = useTranslation();
   const set = useAsyncAction();
   const value = cap === "commenter" || cap === "viewer" ? cap : "";
   return (
-    <div className="flex flex-col gap-1.5 pt-1" data-testid="team-agent-cap">
-      <span id="team-agent-cap-label" className="text-xs font-bold tracking-[0.8px] text-muted uppercase">
-        {t("frontends.team.agentCap.title")}
-      </span>
+    <div className={cn("flex flex-col gap-1.5", showTitle && "pt-1")} data-testid="team-agent-cap">
+      {showTitle ? (
+        <span id="team-agent-cap-label" className="text-xs font-bold tracking-[0.8px] text-muted uppercase">
+          {t("frontends.team.agentCap.title")}
+        </span>
+      ) : null}
       <RadioGroup
-        aria-labelledby="team-agent-cap-label"
+        {...(showTitle ? { "aria-labelledby": "team-agent-cap-label" } : { "aria-label": t("frontends.team.agentCap.title") })}
         value={value}
         className="gap-1.5"
         onValueChange={(next) => {
@@ -281,6 +317,69 @@ function AgentCap({ cap, onSetAgentCap }: { cap: TeamAgentCap; onSetAgentCap: Te
       {set.error !== null ? (
         <p role="alert" className="m-0 text-xs font-medium text-red-ink">
           {t("frontends.team.failed", { message: errorOrFallback(set.error, t("frontends.team.unknownError")) })}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function MembersList({ team, onSetRole }: { team: TeamInfo; onSetRole: TeamProps["onSetRole"] }) {
+  const { t } = useTranslation();
+  const [roleError, setRoleError] = useState<string | null>(null);
+  const you = team.members.find((member) => member.you);
+  return (
+    <div className="flex flex-col gap-2.5">
+      <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
+        {team.members.map((member) => (
+          <li key={member.id}>
+            <MemberRow
+              data-member={member.id}
+              avatar={<Avatar initials={member.name.slice(0, 2).toUpperCase()} tone={member.tone ?? (member.you ? "select-pill" : "agent-4")} />}
+              name={
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate">{member.you ? t("frontends.team.nameYou", { name: member.name }) : member.name}</span>
+                  <MemberTags member={member} />
+                </span>
+              }
+              subtitle={subtitle(t, member)}
+              status={
+                <span className="flex shrink-0 items-center gap-1">
+                  <Tag tone={chipTone[member.connection]}>{t(`frontends.team.state.${member.connection}`)}</Tag>
+                  {team.canChangeRoles && team.member && !member.you && !member.founder ? (
+                    <MemberMenu
+                      team={team}
+                      member={member}
+                      you={you}
+                      onSetRole={(id, role) => {
+                        setRoleError(null);
+                        return onSetRole(id, role);
+                      }}
+                      onError={(error) => setRoleError(errorMessageOr(error, t("frontends.team.unknownError")))}
+                    />
+                  ) : null}
+                </span>
+              }
+            >
+              {member.agents.map((agent) => (
+                <div key={agent.id} className="flex items-center gap-2 text-xs">
+                  <Bot aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
+                  <span className="flex-1 truncate text-fg">{agent.name}</span>
+                  <span className="text-muted">{agent.tool ?? t("frontends.team.kindAgent")}</span>
+                </div>
+              ))}
+            </MemberRow>
+          </li>
+        ))}
+      </ul>
+      {roleError !== null ? (
+        <p role="alert" className="m-0 text-xs font-medium text-red-ink">
+          {t("frontends.team.failed", { message: roleError })}
+        </p>
+      ) : null}
+      {team.member && team.role === "editor" ? <p className="m-0 text-xs text-muted">{t("frontends.team.adminsOnly")}</p> : null}
+      {team.removed.length > 0 ? (
+        <p className="m-0 text-xs text-muted" data-testid="team-removed-count">
+          {t("frontends.team.removedCount", { count: team.removed.length, names: team.removed.map((removed) => removed.name).join(", ") })}
         </p>
       ) : null}
     </div>

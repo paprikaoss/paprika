@@ -1,5 +1,7 @@
-import type { TeamAgentCap, TeamAgentEntry, TeamConnection, TeamInfo, TeamInvite, TeamInvitePreview, TeamMemberEntry, TeamRole, TeamStatus } from "@/components/frontends/team";
+import type { TeamAgentCap, TeamAgentEntry, TeamConnection, TeamInfo, TeamInvite, TeamInvitePreview, TeamMemberEntry, TeamRole, TeamSharedItem, TeamStatus } from "@/components/frontends/team";
 import type { RawTeamStatus } from "@/data/live/protocol";
+import type { ServerLibrary } from "@/data/queries/libraries";
+import type { ServerWorkspace } from "@/data/queries/workspaces";
 import { agentLabel, type AgentPresence } from "./agents";
 
 /**
@@ -143,4 +145,52 @@ export function headerTeam(status: TeamStatus | null): HeaderTeam | null {
   const role = status.team.role;
   const access = status.workspace?.shared && (role === "commenter" || role === "viewer") ? role : undefined;
   return { name: status.team.name, online: status.peers.direct + status.peers.relay + 1, ...(access ? { access } : {}) };
+}
+
+/**
+ * Workspaces and libraries that can be shared with the team (or unshared). Archived items stay out unless they are
+ * still actively shared, so the person can turn sharing off.
+ */
+export function toTeamSharedItems(
+  raw: RawTeamStatus | null | undefined,
+  workspaces: readonly ServerWorkspace[],
+  libraries: readonly ServerLibrary[],
+): TeamSharedItem[] {
+  const shared = new Map<string, number>();
+  if (raw && typeof raw === "object") {
+    for (const doc of list(raw.docs)) {
+      const id = text(doc.id);
+      if (id) shared.set(id, num(doc.envelopes));
+    }
+  }
+  const items: TeamSharedItem[] = [];
+  for (const workspace of workspaces) {
+    const isShared = shared.has(workspace.id);
+    if (workspace.archived && !isShared) continue;
+    items.push({
+      id: workspace.id,
+      name: workspace.name,
+      kind: "workspace",
+      shared: isShared,
+      envelopes: shared.get(workspace.id) ?? 0,
+      nodes: workspace.nodes,
+      ...(workspace.archived ? { archived: true } : {}),
+    });
+  }
+  for (const library of libraries) {
+    const isShared = shared.has(library.id);
+    if (library.archived && !isShared) continue;
+    items.push({
+      id: library.id,
+      name: library.name,
+      kind: "library",
+      shared: isShared,
+      envelopes: shared.get(library.id) ?? 0,
+      components: library.components,
+      version: library.version,
+      ...(library.archived ? { archived: true } : {}),
+      ...(library.readOnly ? { readOnly: true } : {}),
+    });
+  }
+  return items;
 }

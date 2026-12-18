@@ -21,8 +21,9 @@ type Service struct {
 	opts  Options
 	log   func(string)
 
-	scMu sync.Mutex
-	sc   *Sidecar
+	scMu    sync.Mutex
+	sc      *Sidecar
+	onStart func(context.Context) error
 
 	mu        sync.Mutex
 	status    json.RawMessage
@@ -83,6 +84,44 @@ func (t *Service) start(ctx context.Context) (*Sidecar, error) {
 		}
 	}
 	return sc, nil
+}
+
+func (t *Service) SetOnDemand(fn func(context.Context) error) {
+	t.scMu.Lock()
+	t.onStart = fn
+	t.scMu.Unlock()
+}
+
+func (t *Service) ensureStarted(ctx context.Context) error {
+	t.scMu.Lock()
+	sc := t.sc
+	fn := t.onStart
+	t.scMu.Unlock()
+	if sc != nil {
+		return nil
+	}
+	if fn == nil {
+		return ErrNotStarted
+	}
+	return fn(ctx)
+}
+
+func (t *Service) dormantStatus() json.RawMessage {
+	t.scMu.Lock()
+	name := t.opts.Name
+	t.scMu.Unlock()
+	b, _ := json.Marshal(map[string]any{
+		"id":           "",
+		"name":         name,
+		"fingerprint":  "",
+		"team":         nil,
+		"peers":        []any{},
+		"docs":         []any{},
+		"rejected":     0,
+		"lastRejected": nil,
+		"started":      false,
+	})
+	return b
 }
 
 func (t *Service) Begin(ctx context.Context) error {
@@ -224,6 +263,13 @@ func (t *Service) onEvent(ev Event) {
 		t.status = raw
 		t.access = acc
 		t.mu.Unlock()
+		if acc.shared != nil {
+			sharedCopy := make(map[string]bool, len(acc.shared))
+			for id := range acc.shared {
+				sharedCopy[id] = true
+			}
+			t.sync.enqueue(func() { t.sync.syncShared(sharedCopy) })
+		}
 		t.broadcast(t.statusMessage(raw))
 	case "presence":
 		peer, _ := ev["peer"].(string)
@@ -365,6 +411,19 @@ func (t *Service) call(w http.ResponseWriter, r *http.Request, cmd map[string]an
 	t.reply(w, res, err)
 }
 
+func (t *Service) callStarting(w http.ResponseWriter, r *http.Request, cmd map[string]any) {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	if t.side() == nil {
+		if err := t.ensureStarted(ctx); err != nil {
+			errJSON(w, 400, err)
+			return
+		}
+	}
+	res, err := t.side().Call(ctx, cmd)
+	t.reply(w, res, err)
+}
+
 func (t *Service) reply(w http.ResponseWriter, res json.RawMessage, err error) {
 	if err != nil {
 		errJSON(w, 400, err)
@@ -383,6 +442,22 @@ func (t *Service) Share(doc string) error {
 	}
 	errc := make(chan error, 1)
 	if !t.sync.enqueue(func() { errc <- t.sync.share(doc) }) {
+		return ErrNotStarted
+	}
+	select {
+	case err := <-errc:
+		return err
+	case <-t.sync.stopped:
+		return ErrNotStarted
+	}
+}
+
+func (t *Service) Unshare(doc string) error {
+	if doc == "" {
+		doc = t.store.DocID()
+	}
+	errc := make(chan error, 1)
+	if !t.sync.enqueue(func() { errc <- t.sync.unshare(doc) }) {
 		return ErrNotStarted
 	}
 	select {
@@ -413,7 +488,22 @@ func (t *Service) Routes(r gin.IRoutes) {
 		}
 		writeJSON(c.Writer, 200, map[string]any{"doc": body.Doc})
 	})
+	r.DELETE("/api/team/share/:doc", func(c *gin.Context) {
+		doc := c.Param("doc")
+		if err := t.Unshare(doc); err != nil {
+			errJSON(c.Writer, 400, err)
+			return
+		}
+		writeJSON(c.Writer, 200, map[string]any{"doc": doc, "shared": false})
+	})
 	r.GET("/api/team", func(c *gin.Context) {
+		t.scMu.Lock()
+		sc, onStart := t.sc, t.onStart
+		t.scMu.Unlock()
+		if sc == nil && onStart != nil {
+			t.reply(c.Writer, t.dormantStatus(), nil)
+			return
+		}
 		t.call(c.Writer, c.Request, map[string]any{"t": "status"})
 	})
 	r.POST("/api/team/peers", func(c *gin.Context) {
@@ -424,10 +514,10 @@ func (t *Service) Routes(r gin.IRoutes) {
 			errJSON(c.Writer, 400, fmt.Errorf("body: {\"addr\": <endpoint address>}"))
 			return
 		}
-		t.call(c.Writer, c.Request, map[string]any{"t": "peer.add", "addr": body.Addr})
+		t.callStarting(c.Writer, c.Request, map[string]any{"t": "peer.add", "addr": body.Addr})
 	})
 	r.GET("/api/team/addr", func(c *gin.Context) {
-		t.call(c.Writer, c.Request, map[string]any{"t": "addr"})
+		t.callStarting(c.Writer, c.Request, map[string]any{"t": "addr"})
 	})
 	r.POST("/api/team", func(c *gin.Context) {
 		var body struct {
@@ -437,7 +527,7 @@ func (t *Service) Routes(r gin.IRoutes) {
 			errJSON(c.Writer, 400, err)
 			return
 		}
-		t.call(c.Writer, c.Request, map[string]any{"t": "team.create", "name": body.Name})
+		t.callStarting(c.Writer, c.Request, map[string]any{"t": "team.create", "name": body.Name})
 	})
 	r.POST("/api/team/invites", func(c *gin.Context) {
 		var body struct {
@@ -468,7 +558,7 @@ func (t *Service) Routes(r gin.IRoutes) {
 			errJSON(c.Writer, 400, err)
 			return
 		}
-		t.call(c.Writer, c.Request, map[string]any{"t": "invite.inspect", "link": body.Link})
+		t.callStarting(c.Writer, c.Request, map[string]any{"t": "invite.inspect", "link": body.Link})
 	})
 	r.DELETE("/api/team/members/:key", func(c *gin.Context) {
 		t.call(c.Writer, c.Request, map[string]any{"t": "member.remove", "key": c.Param("key")})
@@ -520,7 +610,7 @@ func (t *Service) Routes(r gin.IRoutes) {
 			errJSON(c.Writer, 400, err)
 			return
 		}
-		t.call(c.Writer, c.Request, map[string]any{"t": "join", "link": body.Link})
+		t.callStarting(c.Writer, c.Request, map[string]any{"t": "join", "link": body.Link})
 	})
 }
 

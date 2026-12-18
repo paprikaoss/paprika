@@ -671,7 +671,16 @@ impl Node {
             .iter()
             .filter_map(|id| st.addrs.get(id).cloned())
             .collect();
-        let have = st.docs.as_ref().map(DocStore::summary).unwrap_or_default();
+        let have = st
+            .docs
+            .as_ref()
+            .map(|d| {
+                d.summary()
+                    .into_iter()
+                    .filter(|(id, _)| !st.roster.is_unshared(id))
+                    .collect()
+            })
+            .unwrap_or_default();
         PeerMsg::Hello {
             name: self.0.cfg.name.clone(),
             addr: self.addr(),
@@ -734,16 +743,24 @@ impl Node {
 
     fn merge_team(&self, from: Option<EndpointId>, other: TeamFile) {
         let me = self.id();
-        let grew = {
+        let (grew, reshared) = {
             let mut st = self.0.state.lock().unwrap();
+            let old_unshared = st.roster.unshared.clone();
             let Some(team) = st.team.as_mut() else { return };
             match team.merge(&other) {
                 Ok(true) => {
                     let _ = team.save(&self.0.cfg.disk());
                     st.refresh_allowed(&me);
-                    true
+                    let reshared: Vec<String> = old_unshared
+                        .into_iter()
+                        .filter(|id| {
+                            !st.roster.is_unshared(id)
+                                && st.docs.as_ref().is_some_and(|d| d.is_shared(id))
+                        })
+                        .collect();
+                    (true, reshared)
                 }
-                _ => false,
+                _ => (false, Vec::new()),
             }
         };
         if grew {
@@ -752,6 +769,11 @@ impl Node {
                 self.broadcast(PeerMsg::Team { team }, from);
             }
             self.0.state.lock().unwrap().drop_strangers();
+            let status = self.status();
+            self.event(json!({"t": "status", "status": status}));
+            for doc in reshared {
+                self.emit_remote(&doc, &[]);
+            }
         }
     }
 
@@ -885,6 +907,8 @@ impl Node {
         tokio::spawn(async move {
             let _ = tokio::time::timeout(Duration::from_secs(10), node.connect(inviter)).await;
         });
+        let status = self.status();
+        self.event(json!({"t": "status", "status": status}));
         Ok(json!({"team": team.id, "name": team.name}))
     }
 
@@ -923,7 +947,14 @@ impl Node {
                 }
                 let mut st = self.0.state.lock().unwrap();
                 st.versions.insert(from, (app.clone(), format.clone()));
-                let missing = st.docs().missing_for(&have);
+                let missing: Vec<Envelope> = {
+                    let roster = st.roster.clone();
+                    st.docs()
+                        .missing_for(&have)
+                        .into_iter()
+                        .filter(|e| !roster.is_unshared(&e.doc))
+                        .collect()
+                };
                 if !missing.is_empty()
                     && let Some(p) = st.peers.get(&from)
                 {
@@ -986,6 +1017,9 @@ impl Node {
             let allowed = st.allowed.clone();
             let roster = st.roster.clone();
             for env in envs {
+                if roster.is_unshared(&env.doc) {
+                    continue;
+                }
                 let ok = |m: &EndpointId, e: &Envelope| {
                     let known = roster.members.contains_key(m) || roster.left.contains_key(m);
                     e.cert.as_ref().is_none_or(|c| c.allows(&e.doc))
@@ -1169,7 +1203,17 @@ impl Node {
         let mut docs: Vec<Value> = st
             .docs
             .as_ref()
-            .map(|d| d.docs.iter().filter(|(id, _)| !crate::team::is_subdoc(id)).map(|(id, doc)| json!({"id": id, "envelopes": doc.envs.len(), "authors": doc.have.len()})).collect())
+            .map(|d| {
+                d.docs
+                    .iter()
+                    .filter(|(id, _)| {
+                        !crate::team::is_subdoc(id) && !st.roster.is_unshared(id)
+                    })
+                    .map(|(id, doc)| {
+                        json!({"id": id, "envelopes": doc.envs.len(), "authors": doc.have.len()})
+                    })
+                    .collect()
+            })
             .unwrap_or_default();
         docs.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
         let team = st.team.as_ref().map(|t| {
@@ -1267,6 +1311,9 @@ impl Node {
                 team.save(&self.0.cfg.disk())?;
                 st.team = Some(team.clone());
                 st.refresh_allowed(&me);
+                drop(st);
+                let status = self.status();
+                self.event(json!({"t": "status", "status": status}));
                 Ok(json!({"team": team.id, "name": team.name}))
             }
             "invite.create" => {
@@ -1469,19 +1516,96 @@ impl Node {
             "join" => self.join(cmd["link"].as_str().context("link")?).await,
             "share" => {
                 let doc = cmd["doc"].as_str().context("doc")?;
+                crate::store::check_doc_id(doc)?;
+                if crate::team::is_subdoc(doc) {
+                    bail!(
+                        "share the workspace {}, not its comments or versions",
+                        crate::store::base_doc(doc)
+                    );
+                }
                 let (key, cert) = self.signer(
                     cmd["author"].as_str().unwrap_or_default(),
                     cmd["scope"].as_str(),
                 );
-                let envs =
-                    self.0
-                        .state
-                        .lock()
-                        .unwrap()
-                        .docs()
-                        .share(doc, &key, cert, &cmd["state"])?;
-                self.broadcast(PeerMsg::Envs { envs }, None);
-                Ok(json!({"doc": doc}))
+                let me = self.id();
+                let (team_to_send, envs, reshared) = {
+                    let mut st = self.0.state.lock().unwrap();
+                    if st.team.is_some() {
+                        if !st.roster.members.contains_key(&me) {
+                            bail!("only a team member can share workspaces");
+                        }
+                        if !st.roster.role(&me).is_some_and(|r| r >= Role::Editor) {
+                            bail!("only an editor or admin can share workspaces");
+                        }
+                    }
+                    let was_unshared = st.roster.is_unshared(doc);
+                    let already_in_store = st.docs().is_shared(doc);
+                    if already_in_store && !was_unshared {
+                        bail!("workspace {doc} is already shared");
+                    }
+                    let team_to_send = if was_unshared {
+                        if let Some(team) = st.team.as_mut() {
+                            if team.set_doc_share(&self.0.key, doc, true)?.is_some() {
+                                team.save(&self.0.cfg.disk())?;
+                                let cloned = team.clone();
+                                st.refresh_allowed(&me);
+                                Some(cloned)
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+                    if already_in_store {
+                        let existing = st.docs().envelopes_for_base(doc);
+                        (team_to_send, existing, true)
+                    } else {
+                        let envs = st.docs().share(doc, &key, cert, &cmd["state"])?;
+                        (team_to_send, envs, false)
+                    }
+                };
+                if let Some(team) = team_to_send {
+                    self.broadcast(PeerMsg::Team { team }, None);
+                }
+                if !envs.is_empty() {
+                    self.broadcast(PeerMsg::Envs { envs }, None);
+                }
+                let status = self.status();
+                self.event(json!({"t": "status", "status": status}));
+                Ok(json!({"doc": doc, "reshared": reshared}))
+            }
+            "unshare" => {
+                let doc = cmd["doc"].as_str().context("doc")?;
+                crate::store::check_doc_id(doc)?;
+                if crate::team::is_subdoc(doc) {
+                    bail!(
+                        "unshare the workspace {}, not its comments or versions",
+                        crate::store::base_doc(doc)
+                    );
+                }
+                let me = self.id();
+                let team = {
+                    let mut st = self.0.state.lock().unwrap();
+                    if st.team.is_none() {
+                        bail!("create or join a team first");
+                    }
+                    if !st.docs().is_shared(doc) || st.roster.is_unshared(doc) {
+                        bail!("workspace {doc} is not shared");
+                    }
+                    let mut team = st.team.clone().unwrap();
+                    team.set_doc_share(&self.0.key, doc, false)?;
+                    team.save(&self.0.cfg.disk())?;
+                    st.team = Some(team.clone());
+                    st.refresh_allowed(&me);
+                    team
+                };
+                self.broadcast(PeerMsg::Team { team }, None);
+                let status = self.status();
+                self.event(json!({"t": "status", "status": status}));
+                Ok(json!({"doc": doc, "shared": false}))
             }
             "local" => {
                 let doc = cmd["doc"].as_str().context("doc")?;
@@ -1493,7 +1617,7 @@ impl Node {
                 );
                 let envs = {
                     let mut st = self.0.state.lock().unwrap();
-                    if !st.docs().is_shared(doc) {
+                    if st.roster.is_unshared(doc) || !st.docs().is_shared(doc) {
                         return Ok(json!({"shared": false}));
                     }
                     st.docs().local(doc, &key, cert, &changes)?
@@ -1507,6 +1631,9 @@ impl Node {
             "state" => {
                 let doc = cmd["doc"].as_str().context("doc")?;
                 let st = self.0.state.lock().unwrap();
+                if st.roster.is_unshared(doc) {
+                    bail!("workspace {doc} is not shared");
+                }
                 st.docs
                     .as_ref()
                     .and_then(|d| d.state(doc))
@@ -1520,7 +1647,9 @@ impl Node {
                     .map(|d| {
                         d.docs
                             .keys()
-                            .filter(|k| !crate::team::is_subdoc(k))
+                            .filter(|k| {
+                                !crate::team::is_subdoc(k) && !st.roster.is_unshared(k)
+                            })
                             .collect()
                     })
                     .unwrap_or_default();

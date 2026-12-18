@@ -32,17 +32,26 @@ func (r *serverRun) stopForEncryption() {
 	}
 }
 
-func (r *serverRun) restartTeam(o serveOptions, store *server.Store) server.TeamRoutes {
-	if !o.Team || r.teamKeys == nil {
+func (r *serverRun) restartTeam(o serveOptions, dbPath string, store *server.Store) server.TeamRoutes {
+	if !r.teamEnabled || r.teamKeys == nil {
 		return nil
 	}
+	dir := teamDirFor(o, dbPath)
+	r.keyMu.Lock()
 	r.teamOpts.Keys = r.teamKeys.source()
-	r.teamSvc = team.NewDeferred(store, r.teamOpts, logf)
-	r.teamHTTP = r.teamSvc
-	if v := r.currentVault(); v != nil {
-		r.teamKeys.begin(r.teamSvc, v)
+	opts := r.teamOpts
+	svc := team.NewDeferred(store, opts, logf)
+	if r.teamLazy {
+		r.wireTeamOnDemand(svc, dir, true)
 	}
-	return r.teamSvc
+	r.teamSvc = svc
+	r.teamHTTP = svc
+	isLazy := r.teamLazy
+	r.keyMu.Unlock()
+	if v := r.currentVault(); v != nil && (!isLazy || teamExists(dir)) {
+		r.teamKeys.begin(svc, v)
+	}
+	return svc
 }
 
 func (r *serverRun) encryptLive(ctx context.Context, o serveOptions, dbPath string, key []byte) (*server.Store, server.TeamRoutes, string, error) {
@@ -53,7 +62,7 @@ func (r *serverRun) encryptLive(ctx context.Context, o serveOptions, dbPath stri
 		if oerr != nil {
 			return nil, nil, "", errors.Join(err, fmt.Errorf("reabrindo o banco em texto claro: %w", oerr))
 		}
-		return store, r.restartTeam(o, store), "", err
+		return store, r.restartTeam(o, dbPath, store), "", err
 	}
 	store, err := r.openStore(key)
 	if err != nil {
@@ -64,8 +73,8 @@ func (r *serverRun) encryptLive(ctx context.Context, o serveOptions, dbPath stri
 		r.teamKeys.encrypt = true
 		r.teamKeys.mu.Unlock()
 	}
-	routes := r.restartTeam(o, store)
-	if o.Team {
+	routes := r.restartTeam(o, dbPath, store)
+	if r.teamEnabled {
 		r.dropPlainTeamKeys(teamDirFor(o, dbPath))
 	}
 	return store, routes, plain, nil

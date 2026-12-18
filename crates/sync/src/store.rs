@@ -591,6 +591,17 @@ impl DocStore {
             .map(|(id, d)| (id.clone(), d.summary()))
             .collect()
     }
+
+    pub fn envelopes_for_base(&self, doc: &str) -> Vec<Envelope> {
+        let base = base_doc(doc);
+        let mut out = Vec::new();
+        for (id, shared) in &self.docs {
+            if base_doc(id) == base {
+                out.extend(shared.envs.iter().cloned());
+            }
+        }
+        out
+    }
 }
 
 #[cfg(test)]

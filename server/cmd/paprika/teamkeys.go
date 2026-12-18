@@ -155,15 +155,20 @@ func (k *teamKeys) source() *team.KeySource {
 	return src
 }
 
-func (k *teamKeys) begin(svc *team.Service, v server.Vault) {
+func (k *teamKeys) beginErr(ctx context.Context, svc *team.Service, v server.Vault) error {
 	if err := k.attach(v); err != nil {
-		k.log("time: não foi possível preparar a chave do membro: " + err.Error())
-		return
+		return fmt.Errorf("preparando a chave do membro: %w", err)
 	}
 	svc.SetAgentScope(v.AgentScope)
-	if err := svc.Begin(context.Background()); err != nil {
-		k.log("time: o sidecar não subiu depois de destravar: " + err.Error())
-		return
+	if err := svc.Begin(ctx); err != nil {
+		return err
 	}
 	k.log(fmt.Sprintf("time: chave %s · dados em %s", svc.Sidecar().ID, k.dir))
+	return nil
+}
+
+func (k *teamKeys) begin(svc *team.Service, v server.Vault) {
+	if err := k.beginErr(context.Background(), svc, v); err != nil {
+		k.log("time: o sidecar não subiu depois de destravar: " + err.Error())
+	}
 }

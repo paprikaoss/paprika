@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 export type SettingsSection = "profile" | "security" | "agents" | "fonts" | "backups" | "team" | "community";
 
 export const settingsSections: readonly SettingsSection[] = ["profile", "security", "agents", "fonts", "backups", "team", "community"];
@@ -192,6 +194,8 @@ export type SettingsProps = {
   mcpUrl: string;
   /** `undefined` while unknown; `null` when the server runs without `--team`; `team: null` when there is no team yet. */
   team?: { team: TeamSummary | null } | null;
+  /** Slot for the full Team frontend rendered by the container (keeps `frontends/settings` decoupled from `frontends/team`). */
+  renderTeam?: () => ReactNode;
   onOpenWorkspaces: () => void;
   /** `undefined` while loading. */
   backup?: BackupStatus;

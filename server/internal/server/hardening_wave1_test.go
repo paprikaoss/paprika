@@ -90,13 +90,11 @@ func TestHardeningWebSocketClosedOnLockLogoutAndRevocation(t *testing.T) {
 
 func TestHardeningProxiedLoopbackCannotAutoClaimOrSetupLink(t *testing.T) {
 	for _, hdr := range []string{"X-Forwarded-For", "Forwarded", "X-Real-IP", "Via", "CF-Connecting-IP"} {
-		g := newAccessGate("s3cret")
 		r := httptest.NewRequest("GET", "/", nil)
 		r.RemoteAddr = "127.0.0.1:5000"
 		r.Header.Set(hdr, "203.0.113.9")
-		w := &headerRecorder{h: http.Header{}}
-		if g.check(w, r) || w.code != http.StatusUnauthorized {
-			t.Fatalf("proxied header %s bypassed accessGate auto-claim: code=%d", hdr, w.code)
+		if loopbackRemote(r) {
+			t.Fatalf("proxied header %s bypassed loopbackRemote", hdr)
 		}
 	}
 

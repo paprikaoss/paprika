@@ -14,7 +14,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright";
 import { launchBrowser } from "../browser.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticatePage, serverAuth, startServer, type ExternalServer } from "../harness.js";
 import { pinLocale } from "../e2e/locale.js";
 import { repoRoot, webDist } from "../e2e/seededCanvas.js";
 
@@ -41,13 +41,14 @@ async function peer(browser: Browser, name: string, bin: string): Promise<Peer> 
   });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await pinLocale(page, "pt-BR");
+  await authenticatePage(page, server.url);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   return { name, server, page, errors };
 }
 
 async function activeId(base: string): Promise<string> {
-  return ((await (await fetch(`${base}/api/workspaces`)).json()) as { active: string }).active;
+  return ((await (await fetch(`${base}/api/workspaces`, { headers: serverAuth(base)?.authHeaders })).json()) as { active: string }).active;
 }
 
 describe.skipIf(!enabled)("E2E: team mode between two browsers", () => {
@@ -106,7 +107,7 @@ describe.skipIf(!enabled)("E2E: team mode between two browsers", () => {
     await expect.poll(() => a.locator("header button", { hasText: /Estúdio Norte · 2 online/ }).count(), { timeout: 30_000 }).toBe(1);
 
     await expect
-      .poll(async () => ((await (await fetch(`${bruno.server.url}/api/workspaces`)).json()) as { workspaces: { id: string }[] }).workspaces.some((w) => w.id === docId), { timeout: 30_000 })
+      .poll(async () => ((await (await bruno.server.fetch("/api/workspaces")).json()) as { workspaces: { id: string }[] }).workspaces.some((w) => w.id === docId), { timeout: 30_000 })
       .toBe(true);
     await b.goto(`${bruno.server.url}/w/${encodeURIComponent(docId)}`);
     await b.waitForSelector('[data-testid="viewport"] [data-paprika-id="login"]', { timeout: 30_000 });

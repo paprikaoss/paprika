@@ -4,9 +4,8 @@ import { join, resolve } from "node:path";
 import type { Browser, Page } from "playwright";
 import { launchBrowser } from "../browser.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { pinLocale } from "./locale.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticatePage, mcpTransport, startServer, type ExternalServer } from "../harness.js";
 
 const root = resolve(import.meta.dirname, "../../../..");
 const webRoot = join(root, "apps/web/dist/client");
@@ -32,7 +31,7 @@ describe.skipIf(!existsSync(webRoot))(
     };
     const active = async () =>
       (
-        (await (await fetch(`${external.url}/api/workspaces`)).json()) as {
+        (await (await external.fetch("/api/workspaces")).json()) as {
           active: string;
         }
       ).active;
@@ -41,6 +40,7 @@ describe.skipIf(!existsSync(webRoot))(
         viewport: { width: 1280, height: 800 },
       });
       await pinLocale(tab, "pt-BR");
+      await authenticatePage(tab, external.url);
       await tab.goto(url);
       await tab
         .locator('[data-testid="viewport"]')
@@ -80,9 +80,7 @@ describe.skipIf(!existsSync(webRoot))(
       external = await startServer({ webRoot });
       browser = await launchBrowser();
       agent = new Client({ name: "link-agent", version: "0" });
-      await agent.connect(
-        new StreamableHTTPClientTransport(new URL(`${external.url}/mcp`)),
-      );
+      await agent.connect(mcpTransport(external.url));
       const made = await agent.callTool({
         name: "create_workspace",
         arguments: { name: "Links" },
@@ -221,7 +219,7 @@ describe.skipIf(!existsSync(webRoot))(
 
     it("um link do mesmo workspace colado num pino vira uma etiqueta que leva ao nó", async () => {
       const link = `${external.url}/w/${ws}?page=pg-dois&node=alvo`;
-      const res = await fetch(`${external.url}/api/pins`, {
+      const res = await external.fetch("/api/pins", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

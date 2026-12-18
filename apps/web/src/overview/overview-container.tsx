@@ -396,7 +396,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
         open={versionDialog === "connectAgent"}
         onOpenChange={onConnectAgentChange}
         mcpUrl={mcpUrl}
-        authRequired={auth.data?.login === true}
+        authRequired
         desktop={versionInfo?.install === "desktop"}
         onOpenAgentTokens={owner ? onOpenAgentTokens : undefined}
       />

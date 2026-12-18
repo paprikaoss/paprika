@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import type { Browser, Page } from "playwright";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { pinLocale } from "./locale.js";
+import { authenticatePage } from "../harness.js";
 import { closeSeededCanvas, connectAgent, openSeededCanvas, webDist, type CanvasSession } from "./seededCanvas.js";
 import { closeToasts } from "./support-e3.js";
 
@@ -337,8 +338,9 @@ describe.skipIf(!existsSync(webDist))("E2E: acessibilidade do editor pelo teclad
 
     it("o botão primário e o de perigo passam de 4,5:1 nos dois temas, no repouso e no hover, e não têm a mesma cor (1.4.3)", async () => {
       const ov = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await authenticatePage(ov, external().url);
       await pinLocale(ov, "pt-BR");
-      const made = await fetch(`${external().url}/api/workspaces`, {
+      const made = await external().fetch("/api/workspaces", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ name: "Perigo" }),
@@ -391,6 +393,7 @@ describe.skipIf(!existsSync(webDist))("E2E: acessibilidade do editor pelo teclad
 
     it("a regra de movimento reduzido vale para o chrome e não entra no documento (ADR 0003)", async () => {
       const rm = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+      await authenticatePage(rm, external().url);
       await pinLocale(rm, "pt-BR");
       // The seeded workspace, not the "active" one: the tests above create others, which may have taken over.
       await rm.goto(page.url());
@@ -422,8 +425,9 @@ describe.skipIf(!existsSync(webDist))("E2E: acessibilidade do editor pelo teclad
 
     beforeAll(async () => {
       ov = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await authenticatePage(ov, external().url);
       await pinLocale(ov, "pt-BR");
-      const made = await fetch(`${external().url}/api/workspaces`, {
+      const made = await external().fetch("/api/workspaces", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ name: "Para confirmar" }),
@@ -438,7 +442,7 @@ describe.skipIf(!existsSync(webDist))("E2E: acessibilidade do editor pelo teclad
     });
 
     const exists = async () => {
-      const list = (await (await fetch(`${external().url}/api/workspaces`)).json()) as { workspaces: { id: string }[] };
+      const list = (await (await external().fetch("/api/workspaces")).json()) as { workspaces: { id: string }[] };
       return list.workspaces.some((w) => w.id === extra);
     };
 

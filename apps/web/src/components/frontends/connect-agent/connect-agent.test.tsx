@@ -16,12 +16,12 @@ describe("buildAgentSnippet", () => {
   });
 
   it("includes bearer token placeholders when auth is required", () => {
-    expect(buildAgentSnippet("claudeCode", url, true)).toContain('--header "Authorization: Bearer <PAPRIKA_TOKEN>"');
-    expect(JSON.parse(buildAgentSnippet("cursor", url, true)).mcpServers.paprika.headers).toEqual({ Authorization: "Bearer <PAPRIKA_TOKEN>" });
-    expect(buildAgentSnippet("codex", url, true)).toContain('bearer_token_env_var = "PAPRIKA_TOKEN"');
-    expect(JSON.parse(buildAgentSnippet("vscode", url, true)).servers.paprika.headers).toEqual({ Authorization: "Bearer <PAPRIKA_TOKEN>" });
-    expect(JSON.parse(buildAgentSnippet("other", url, true, "http")).mcpServers.paprika.headers).toEqual({ Authorization: "Bearer <PAPRIKA_TOKEN>" });
-    expect(JSON.parse(buildAgentSnippet("other", url, true, "stdio")).mcpServers.paprika.env).toEqual({ PAPRIKA_AGENT_TOKEN: "<PAPRIKA_TOKEN>" });
+    expect(buildAgentSnippet("claudeCode", url, true)).toContain('--header "Authorization: Bearer <PAPRIKA_AGENT_TOKEN>"');
+    expect(JSON.parse(buildAgentSnippet("cursor", url, true)).mcpServers.paprika.headers).toEqual({ Authorization: "Bearer <PAPRIKA_AGENT_TOKEN>" });
+    expect(buildAgentSnippet("codex", url, true)).toContain('bearer_token_env_var = "PAPRIKA_AGENT_TOKEN"');
+    expect(JSON.parse(buildAgentSnippet("vscode", url, true)).servers.paprika.headers).toEqual({ Authorization: "Bearer <PAPRIKA_AGENT_TOKEN>" });
+    expect(JSON.parse(buildAgentSnippet("other", url, true, "http")).mcpServers.paprika.headers).toEqual({ Authorization: "Bearer <PAPRIKA_AGENT_TOKEN>" });
+    expect(JSON.parse(buildAgentSnippet("other", url, true, "stdio")).mcpServers.paprika.env).toEqual({ PAPRIKA_AGENT_TOKEN: "<PAPRIKA_AGENT_TOKEN>" });
   });
 
   it("quotes shell arguments when the URL contains special characters", () => {
@@ -39,7 +39,7 @@ describe("ConnectAgentDialog", () => {
     const copy = vi.fn(async () => true);
     const onOpenChange = vi.fn();
 
-    render(<ConnectAgentDialog open onOpenChange={onOpenChange} mcpUrl={url} copy={copy} />);
+    render(<ConnectAgentDialog open onOpenChange={onOpenChange} mcpUrl={url} authRequired={false} copy={copy} />);
 
     expect(screen.getByTestId("connect-agent-url")).toHaveTextContent(url);
     expect(screen.getByTestId("connect-agent-snippet")).toHaveTextContent("claude mcp add --transport http paprika http://127.0.0.1:4777/mcp");
@@ -75,7 +75,7 @@ describe("ConnectAgentDialog", () => {
     render(<ConnectAgentDialog open onOpenChange={onOpenChange} mcpUrl={url} authRequired onOpenAgentTokens={onOpenAgentTokens} />);
 
     expect(screen.getByText("This server requires an agent token")).toBeInTheDocument();
-    expect(screen.getByTestId("connect-agent-snippet")).toHaveTextContent("<PAPRIKA_TOKEN>");
+    expect(screen.getByTestId("connect-agent-snippet")).toHaveTextContent("<PAPRIKA_AGENT_TOKEN>");
 
     await user.click(screen.getByRole("button", { name: "Create token" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);

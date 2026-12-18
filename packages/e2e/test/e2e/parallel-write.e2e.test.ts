@@ -6,9 +6,8 @@ import { join } from "node:path";
 import type { Browser, ConsoleMessage, Page } from "playwright";
 import { launchBrowser } from "../browser.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { pinLocale } from "./locale.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticatePage, mcpTransport, startServer, type ExternalServer } from "../harness.js";
 import { webDist as webRoot } from "./seededCanvas.js";
 const sessions = 6;
 const writesEach = 8;
@@ -31,7 +30,8 @@ describe.skipIf(!existsSync(webRoot))("E2E: muitos agentes escrevendo ao mesmo t
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
     await pinLocale(page, "pt-BR");
-    const { active } = (await (await fetch(`${external.url}/api/workspaces`)).json()) as { active: string };
+    await authenticatePage(page, external.url);
+    const { active } = (await (await external.fetch("/api/workspaces")).json()) as { active: string };
     await page.goto(`${external.url}/w/${encodeURIComponent(active)}`);
     await page.getByRole("toolbar", { name: "Ferramentas" }).waitFor();
   }, 60_000);
@@ -48,7 +48,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: muitos agentes escrevendo ao mesmo t
     try {
       for (let i = 0; i < sessions; i++) {
         const client = new Client({ name: `parallel-${i}`, version: "0" });
-        await client.connect(new StreamableHTTPClientTransport(new URL(`${external!.url}/mcp`)));
+        await client.connect(mcpTransport(external!.url));
         clients.push(client);
       }
       await Promise.all(

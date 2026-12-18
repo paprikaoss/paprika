@@ -10,7 +10,20 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import WebSocket from "ws";
 import { encodeCel, type Document as Doc, type PathNode } from "@paprika/core";
-import { repoRoot, startServer, waitFor, type ExternalServer } from "./harness.js";
+import { createAgentToken, E2E_OWNER_PASSWORD, mcpTransport, repoRoot, serverAuth, startServer, waitFor, type ExternalServer } from "./harness.js";
+
+const rawFetch = globalThis.fetch;
+function fetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
+  const url = String(input);
+  const auth = serverAuth(url);
+  if (!auth) return rawFetch(input, init);
+  const headers = new Headers(init.headers);
+  if (!headers.has("Cookie") && !headers.has("Authorization")) {
+    const pathname = new URL(url).pathname;
+    headers.set(pathname === "/mcp" ? "Authorization" : "Cookie", pathname === "/mcp" ? `Bearer ${auth.agentToken}` : auth.cookie);
+  }
+  return rawFetch(input, { ...init, headers });
+}
 
 type ToolResult = { isError?: boolean; content: { type: string; text?: string; data?: string; mimeType?: string }[] };
 
@@ -20,7 +33,7 @@ let client: Client;
 beforeEach(async () => {
   srv = await startServer();
   client = new Client({ name: "parity", version: "0" });
-  await client.connect(new StreamableHTTPClientTransport(new URL(`${srv.url}/mcp`)));
+  await client.connect(mcpTransport(srv.url));
 });
 
 afterEach(async () => {
@@ -1632,7 +1645,7 @@ describe("API: MCP", () => {
     else process.env.PAPRIKA_CHROMIUM = previousChromium;
     const c = new Client({ name: "parity", version: "0" });
     try {
-      await c.connect(new StreamableHTTPClientTransport(new URL(`${own.url}/mcp`)));
+      await c.connect(mcpTransport(own.url));
       await call(c, "create_nodes", {
         parentId: null,
         nodes: [{ type: "frame", id: "shot", width: 80, height: 40, fill: "#c43d27", children: [] }],
@@ -2069,7 +2082,7 @@ describe("API: MCP", () => {
     else process.env.PAPRIKA_CHROMIUM = previousChromium;
     const c = new Client({ name: "parity", version: "0" });
     try {
-      await c.connect(new StreamableHTTPClientTransport(new URL(`${own.url}/mcp`)));
+      await c.connect(mcpTransport(own.url));
       const presets: { preset: string | { width: number; height: number }; tw: number; th: number }[] = [
         { preset: "qhd", tw: 960, th: 540 },
         { preset: "hd", tw: 1280, th: 720 },
@@ -2461,7 +2474,7 @@ describe("API: MCP", () => {
     else process.env.PAPRIKA_IMPORT_DIRS = previous;
     const c = new Client({ name: "parity", version: "0" });
     try {
-      await c.connect(new StreamableHTTPClientTransport(new URL(`${own.url}/mcp`)));
+      await c.connect(mcpTransport(own.url));
       const expected: Record<string, { format: string; animated: boolean }> = {
         "pixel.png": { format: "png", animated: false },
         "pixel.jpg": { format: "jpeg", animated: false },
@@ -3259,7 +3272,10 @@ describe("API: MCP", () => {
     ] });
     const outlineA = textOf(await call(c, "get_document_outline", {}));
     const out = join(srv.dir, "board.json");
-    const cli = spawnSync(srv.stdioCommand().command, ["export", "--root", "board", "--db", join(srv.dir, "doc.db"), "-o", out], { encoding: "utf8" });
+    const cli = spawnSync(srv.stdioCommand().command, ["export", "--root", "board", "--db", join(srv.dir, "doc.db"), "-o", out], {
+      encoding: "utf8",
+      input: `${E2E_OWNER_PASSWORD}\n`,
+    });
     expect(cli.status, cli.stderr).toBe(0);
     expect(cli.stderr).toContain('conector "k-out"');
     const exported = JSON.parse(readFileSync(out, "utf8")) as { nodes: Record<string, unknown>; tokens: Record<string, unknown> };
@@ -3268,7 +3284,7 @@ describe("API: MCP", () => {
     const srvB = await startServer();
     const b = new Client({ name: "parity-b", version: "0" });
     try {
-      await b.connect(new StreamableHTTPClientTransport(new URL(`${srvB.url}/mcp`)));
+      await b.connect(mcpTransport(srvB.url));
       const before = JSON.parse(textOf(await call(b, "list_workspaces", {})));
       const r = (await call(b, "import_document", { document: exported })) as ToolResult & { structuredContent?: { workspace: { id: string; name: string; active: boolean; nodes: number }; active: string } };
       expect(r.isError, textOf(r)).toBeFalsy();
@@ -3581,7 +3597,7 @@ describe("API: MCP", () => {
       expect(tools.find((t) => t.name === name)?.description).toContain("place");
     }
     const other = new Client({ name: "parity-place", version: "0" });
-    await other.connect(new StreamableHTTPClientTransport(new URL(`${srv.url}/mcp`)));
+    await other.connect(mcpTransport(srv.url));
     try {
       const make = (c: Client, name: string) =>
         call(c, "create_nodes", { nodes: [{ type: "frame", name, width: 200, height: 100 }] });
@@ -3783,7 +3799,10 @@ describe("API: MCP", () => {
     await call(client, "publish_library", { libraryId: lib, notes: "v1" });
     const allowed = mkdtempSync(join(tmpdir(), "paprika-lib-"));
     const pkg = join(allowed, "marca.paprika-lib");
-    const cli = spawnSync(srv.stdioCommand().command, ["lib", "export", lib, "--db", join(srv.dir, "doc.db"), "-o", pkg], { encoding: "utf8" });
+    const cli = spawnSync(srv.stdioCommand().command, ["lib", "export", lib, "--db", join(srv.dir, "doc.db"), "--key", join(srv.dir, "pub.key"), "-o", pkg], {
+      encoding: "utf8",
+      input: `${E2E_OWNER_PASSWORD}\n`,
+    });
     expect(cli.status, cli.stderr).toBe(0);
 
     const previous = process.env.PAPRIKA_IMPORT_DIRS;
@@ -3793,7 +3812,7 @@ describe("API: MCP", () => {
     else process.env.PAPRIKA_IMPORT_DIRS = previous;
     const c = new Client({ name: "outside", version: "0" });
     try {
-      await c.connect(new StreamableHTTPClientTransport(new URL(`${other.url}/mcp`)));
+      await c.connect(mcpTransport(other.url));
       const both = await call(c, "install_library", { exploreId: "a/b", file: "marca.paprika-lib" });
       expect(both.isError).toBe(true);
       const inst = (await call(c, "install_library", { file: "marca.paprika-lib" })) as Out<{ libraryId: string; untrusted: boolean; readOnly: boolean; version: number }>;
@@ -4046,7 +4065,8 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
         expect(typeof ann?.[hint], `${String(t.name)}.annotations.${hint}`).toBe("boolean");
       }
     }
-    const write = await modern("tools/call", { name: "create_nodes", arguments: { nodes: [{ type: "rect", id: "era", width: 8, height: 8 }] } });
+    const modernToken = await createAgentToken(srv.url, "modern-e2e");
+    const write = await modern("tools/call", { name: "create_nodes", arguments: { nodes: [{ type: "rect", id: "era", width: 8, height: 8 }] } }, { Authorization: `Bearer ${modernToken}` });
     expect(write.status).toBe(200);
     expect(write.body.result.resultType).toBe("complete");
     expect(write.body.result.isError).toBeUndefined();
@@ -4122,48 +4142,49 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
     await expect(client.listTools({ cursor: "bogus" })).rejects.toThrow();
   });
 
-  it("PAPRIKA_TOKEN exige a credencial em /mcp (nas duas eras), /api, /ws e no app", async () => {
-    const guarded = await startServer({ env: { PAPRIKA_TOKEN: "e2e-token" } });
+  it("login exige credencial em /mcp (nas duas eras), /api e /ws; instância nova começa em setup (423)", async () => {
+    const fresh = await startServer({ fresh: true });
     try {
-      const open = new Client({ name: "no-token", version: "0" });
-      await expect(open.connect(new StreamableHTTPClientTransport(new URL(`${guarded.url}/mcp`)))).rejects.toThrow();
-      const authed = new Client({ name: "with-token", version: "0" });
-      await authed.connect(
-        new StreamableHTTPClientTransport(new URL(`${guarded.url}/mcp`), { requestInit: { headers: { Authorization: "Bearer e2e-token" } } }),
-      );
-      expect((await authed.listTools()).tools.length).toBeGreaterThan(0);
-      await authed.close();
-      const res = await fetch(`${guarded.url}/mcp`, {
+      expect((await rawFetch(`${fresh.url}/api/document`)).status).toBe(423);
+      const lockedMcp = await rawFetch(`${fresh.url}/mcp`, {
         method: "POST",
-        headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { _meta: meta } }),
+        headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
       });
-      expect(res.status).toBe(401);
-      expect(res.headers.get("www-authenticate")).toMatch(/^Bearer/);
-      const health = await fetch(`${guarded.url}/api/health`);
-      expect(health.status).toBe(200);
-      expect(await health.json()).toEqual({ ok: true });
-      expect((await fetch(`${guarded.url}/api/document`)).status).toBe(401);
-      expect((await fetch(`${guarded.url}/api/team`)).status).toBe(401);
-      expect((await fetch(`${guarded.url}/api/document`, { headers: { Authorization: "Bearer e2e-token" } })).status).toBe(200);
-      const ws = new WebSocket(`${guarded.url.replace("http", "ws")}/ws`);
-      const wsOutcome = await new Promise<string>((resolve) => {
-        ws.addEventListener("open", () => resolve("open"));
-        ws.addEventListener("error", () => resolve("error"));
-      });
-      ws.close();
-      expect(wsOutcome).toBe("error");
-      const link = await fetch(`${guarded.url}/?token=e2e-token`, { redirect: "manual" });
-      expect(link.status).toBe(303);
-      expect(link.headers.get("location")).toBe("/");
-      const cookie = (link.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-      expect(cookie).toMatch(/^paprika_access=/);
-      expect(cookie).not.toContain("e2e-token");
-      expect((await fetch(`${guarded.url}/api/document`, { headers: { Cookie: cookie } })).status).toBe(200);
-      expect((await fetch(`${guarded.url}/`)).status).toBe(401);
+      expect(lockedMcp.status).toBe(423);
+      expect(await (await rawFetch(`${fresh.url}/api/health`)).json()).toEqual({ ok: true });
     } finally {
-      await guarded.stop();
+      await fresh.stop();
     }
+
+    const open = new Client({ name: "no-token", version: "0" });
+    await expect(open.connect(new StreamableHTTPClientTransport(new URL(`${srv.url}/mcp`)))).rejects.toThrow();
+    const authed = new Client({ name: "with-token", version: "0" });
+    await authed.connect(mcpTransport(srv.url));
+    expect((await authed.listTools()).tools.length).toBeGreaterThan(0);
+    await authed.close();
+    const res = await rawFetch(`${srv.url}/mcp`, {
+      method: "POST",
+      headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/list" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { _meta: meta } }),
+    });
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toMatch(/^Bearer/);
+    const health = await rawFetch(`${srv.url}/api/health`);
+    expect(health.status).toBe(200);
+    expect(await health.json()).toEqual({ ok: true });
+    expect((await rawFetch(`${srv.url}/api/document`)).status).toBe(401);
+    expect((await rawFetch(`${srv.url}/api/team`)).status).toBe(401);
+    // Agent bearer tokens work on /mcp only, never on /api/document.
+    expect((await rawFetch(`${srv.url}/api/document`, { headers: srv.mcpHeaders })).status).toBe(401);
+    expect((await rawFetch(`${srv.url}/api/document`, { headers: srv.authHeaders })).status).toBe(200);
+    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`);
+    const wsOutcome = await new Promise<string>((resolve) => {
+      ws.addEventListener("open", () => resolve("open"));
+      ws.addEventListener("error", () => resolve("error"));
+    });
+    ws.close();
+    expect(wsOutcome).toBe("error");
   });
 
   it("2025-11-25: o caminho com initialize continua, sem lote e sem listChanged", async () => {
@@ -4297,7 +4318,7 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
   }, 60_000);
 
   it("token viewer pode chamar render_screenshot, compare_reference e export_sprite sem path/dir e é recusado com path/dir", async () => {
-    const loginSrv = await startServer({ args: ["--login"] });
+    const loginSrv = await startServer({ fresh: true });
     const editor = new Client({ name: "editor-e2e", version: "0" });
     const viewer = new Client({ name: "viewer-e2e", version: "0" });
     try {
@@ -4447,7 +4468,7 @@ describe("API: HTTP + WebSocket", () => {
     expect(await line()).toBe("renderer: none");
 
     const open = async () => {
-      const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url } });
+      const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url, Cookie: srv.cookie } });
       const msgs: { type: string; renderer?: string; reqId?: string; message?: string; kind?: string }[] = [];
       ws.on("message", (m) => msgs.push(JSON.parse(String(m))));
       await new Promise((ok) => ws.once("open", ok));
@@ -4482,7 +4503,7 @@ describe("API: HTTP + WebSocket", () => {
   });
 
   it("agente via MCP HTTP e canvas via WS veem as mesmas mudanças", async () => {
-    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url } });
+    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url, Cookie: srv.cookie } });
     const messages: {
       type: string;
       doc?: { nodes: Record<string, unknown> };
@@ -4529,7 +4550,7 @@ describe("API: HTTP + WebSocket", () => {
   it("WebSocket: um delta traz so o que mudou e reaplicado sobre o snapshot reproduz o documento do servidor", async () => {
     type Patch = { set?: Record<string, unknown>; del?: string[] };
     type Msg = { type: string; doc?: Doc; version: number; base?: number; name?: string; rootIds?: string[]; nodes?: Patch & { patch?: Record<string, Patch> }; tokens?: Patch };
-    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url } });
+    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url, Cookie: srv.cookie } });
     const msgs: Msg[] = [];
     let model: Doc | undefined;
     let version = 0;
@@ -4623,7 +4644,7 @@ describe("API: HTTP + WebSocket", () => {
   it("WebSocket: abrir com view recebe um único snapshot; sem view, o snapshot inicial continua chegando", async () => {
     const other = (await (await fetch(`${srv.url}/api/workspaces`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Outro" }) })).json()) as { workspace: { id: string } };
     const open = async (view?: string) => {
-      const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url } });
+      const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url, Cookie: srv.cookie } });
       const msgs: { type: string; doc?: { id: string }; reqId?: string }[] = [];
       ws.on("message", (m) => msgs.push(JSON.parse(String(m))));
       await new Promise((ok) => ws.once("open", ok));
@@ -4648,7 +4669,7 @@ describe("API: HTTP + WebSocket", () => {
     const post = (ops: unknown[]) =>
       fetch(`${srv.url}/api/ops`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ops, actor: "script" }) });
     expect((await post(nodes.map((node) => ({ op: "create", node })))).status).toBe(200);
-    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url }, perMessageDeflate: false });
+    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url, Cookie: srv.cookie }, perMessageDeflate: false });
     let lastVersion = 0;
     let frames = 0;
     ws.on("message", (m) => {
@@ -4674,7 +4695,7 @@ describe("API: HTTP + WebSocket", () => {
   it("presença do agente: cada chamada MCP vira cursor no canvas, com replay para quem conecta depois", async () => {
     type Msg = { type: string; agent?: string; actor?: string; tool?: string; nodes?: string[]; idle?: number };
     const open = async () => {
-      const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url } });
+      const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url, Cookie: srv.cookie } });
       const msgs: Msg[] = [];
       ws.on("message", (m) => msgs.push(JSON.parse(String(m))));
       await new Promise((ok) => ws.once("open", ok));
@@ -4682,7 +4703,7 @@ describe("API: HTTP + WebSocket", () => {
     };
     const live = await open();
     const other = new Client({ name: "parity", version: "0" });
-    await other.connect(new StreamableHTTPClientTransport(new URL(`${srv.url}/mcp`)));
+    await other.connect(mcpTransport(srv.url));
     try {
       await call(client, "create_nodes", { nodes: [{ type: "rect", id: "p1" }, { type: "rect", id: "p2" }] });
       await call(other, "get_nodes", { ids: ["p2", "zz"] });
@@ -4731,7 +4752,7 @@ describe("API: HTTP + WebSocket", () => {
   });
 
   it("workspaces: criar e abrir por MCP e HTTP; canvas e ferramentas seguem o ativo", async () => {
-    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url } });
+    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url, Cookie: srv.cookie } });
     const messages: { type: string; kind?: string; doc?: { id: string; name: string } }[] = [];
     ws.on("message", (m) => messages.push(JSON.parse(String(m))));
     await new Promise((ok) => ws.once("open", ok));
@@ -5003,7 +5024,7 @@ describe("API: HTTP + WebSocket", () => {
   });
 
   it("workspaceId desenha em outro workspace sem mover o canvas, e o undo de lá não toca o ativo", async () => {
-    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url } });
+    const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url, Cookie: srv.cookie } });
     const docs: { id?: string; kind?: string }[] = [];
     ws.on("message", (m) => {
       const msg = JSON.parse(String(m)) as { type: string; kind?: string; doc?: { id: string } };

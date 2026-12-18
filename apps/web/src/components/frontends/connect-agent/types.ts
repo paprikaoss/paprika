@@ -8,7 +8,7 @@ export type ConnectAgentDialogProps = {
   onOpenChange: (open: boolean) => void;
   /** Full Streamable HTTP endpoint URL for this Paprika server, e.g. `http://127.0.0.1:4777/mcp`. */
   mcpUrl: string;
-  /** Whether this server requires a bearer token (`login` or `PAPRIKA_TOKEN` active). */
+  /** Whether this server requires a bearer agent token (default true in v2.0). */
   authRequired?: boolean;
   /** True when running inside the Tauri desktop app (surfaces alternate-port notice when port != 4777). */
   desktop?: boolean;

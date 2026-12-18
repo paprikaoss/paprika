@@ -3,19 +3,18 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Browser } from "playwright";
 import { launchBrowser } from "../browser.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { E2E_OWNER_PASSWORD, startServer, type ExternalServer } from "../harness.js";
+import { pinLocale } from "./locale.js";
 
 const root = resolve(import.meta.dirname, "../../../..");
 const webRoot = join(root, "apps/web/dist/client");
-const TOKEN = "e2e-access-token";
 
-describe.skipIf(!existsSync(webRoot))("E2E: credencial de acesso no app (PAP-A-178)", { timeout: 60_000 }, () => {
+describe.skipIf(!existsSync(webRoot))("E2E: login e sessão do dono no app (v2.0)", { timeout: 60_000 }, () => {
   let external: ExternalServer;
   let browser: Browser;
-  const bearer = { Authorization: `Bearer ${TOKEN}`, "content-type": "application/json" };
 
   beforeAll(async () => {
-    external = await startServer({ webRoot, env: { PAPRIKA_TOKEN: TOKEN } });
+    external = await startServer({ webRoot });
     browser = await launchBrowser();
   });
 
@@ -24,20 +23,27 @@ describe.skipIf(!existsSync(webRoot))("E2E: credencial de acesso no app (PAP-A-1
     await external?.stop();
   });
 
-  it("o link com ?token= abre o canvas, o WebSocket segue com o cookie e o token sai da URL", async () => {
-    const { active } = (await (await fetch(`${external.url}/api/workspaces`, { headers: bearer })).json()) as { active: string };
+  it("navegador sem sessão vê a tela de entrada e destrava com a senha do dono", async () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
-    await page.goto(`${external.url}/w/${active}?token=${TOKEN}`);
-    await page.locator('[data-testid="viewport"]').waitFor({ state: "visible" });
-    expect(page.url()).not.toContain(TOKEN);
+    await pinLocale(page, "pt-BR");
+    await page.goto(`${external.url}/`);
+    const passwordInput = page.getByLabel("Senha", { exact: true });
+    await passwordInput.waitFor({ state: "visible" });
+    expect(await page.locator('[data-testid="viewport"]').count()).toBe(0);
+    await passwordInput.fill(E2E_OWNER_PASSWORD);
+    await page.getByRole("button", { name: /^(Entrar|Destravar)$/ }).click();
+    await page.getByRole("button", { name: /Novo workspace/ }).waitFor({ state: "visible", timeout: 15_000 });
     const cookies = await context.cookies();
-    const access = cookies.find((c) => c.name === "paprika_access");
-    expect(access?.httpOnly).toBe(true);
-    expect(access?.value).not.toContain(TOKEN);
-    const res = await fetch(`${external.url}/api/ops`, {
+    const session = cookies.find((c) => c.name === "paprika_session");
+    expect(session?.httpOnly).toBe(true);
+    expect(session?.value).not.toContain(E2E_OWNER_PASSWORD);
+    const { active } = (await (await external.fetch("/api/workspaces")).json()) as { active: string };
+    await page.goto(`${external.url}/w/${active}`);
+    await page.locator('[data-testid="viewport"]').waitFor({ state: "visible" });
+    const res = await external.fetch("/api/ops", {
       method: "POST",
-      headers: bearer,
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({ ops: [{ op: "create", node: { type: "rect", id: "acesso", name: "Acesso", x: 40, y: 40, width: 80, height: 60, fill: "#e4572e" } }], label: "e2e" }),
     });
     expect(res.status).toBe(200);
@@ -45,12 +51,8 @@ describe.skipIf(!existsSync(webRoot))("E2E: credencial de acesso no app (PAP-A-1
     await context.close();
   });
 
-  it("outro navegador sem o cookie recebe 401 e não vê o app", async () => {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    const response = await page.goto(`${external.url}/`);
-    expect(response?.status()).toBe(401);
-    expect(await page.locator("body").innerText()).toContain("?token=");
-    await context.close();
+  it("outro navegador sem sessão não acessa a API e recebe 401", async () => {
+    expect((await fetch(`${external.url}/api/document`)).status).toBe(401);
+    expect((await fetch(`${external.url}/api/workspaces`)).status).toBe(401);
   });
 });

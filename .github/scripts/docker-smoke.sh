@@ -51,18 +51,32 @@ start() {
 json() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);const v=('"$1"');process.stdout.write(typeof v==="string"?v:JSON.stringify(v))})'; }
 
 session=""
+agent_token=""
+owner_cookie=""
+owner_pass="docker-smoke-owner-password-2026"
 mcp() {
   local headers
   headers=$(mktemp)
   local body
   body=$(curl -fsS -D "$headers" "$base/mcp" \
     -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+    ${agent_token:+-H "Authorization: Bearer $agent_token"} \
     ${session:+-H "Mcp-Session-Id: $session"} -d "$1") || fail "POST /mcp: $1"
   local sid
   sid=$(tr -d '\r' <"$headers" | awk -F': ' 'tolower($1)=="mcp-session-id"{print $2}')
   rm -f "$headers"
   [[ -n "$sid" ]] && session="$sid"
   printf '%s' "$body"
+}
+
+unlock_owner() {
+  local hdr
+  hdr=$(mktemp)
+  curl -fsS -D "$hdr" -o /dev/null "$base/api/auth/unlock" \
+    -H 'Content-Type: application/json' -d "{\"password\":\"$owner_pass\"}" || fail "POST /api/auth/unlock"
+  owner_cookie=$(tr -d '\r' <"$hdr" | awk -F'[=;]' 'tolower($1)=="set-cookie: paprika_session"{print $2}')
+  rm -f "$hdr"
+  [[ -n "$owner_cookie" ]] || fail "unlock did not set paprika_session"
 }
 
 tool() { mcp "{\"jsonrpc\":\"2.0\",\"id\":$1,\"method\":\"tools/call\",\"params\":{\"name\":\"$2\",\"arguments\":$3}}"; }
@@ -144,6 +158,28 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example:4777' "$bas
 [[ "$code" = "403" ]] || fail "foreign Host answered $code, expected 403"
 echo "ok   foreign Host -> 403"
 
+code=$(curl -s -o /dev/null -w '%{http_code}' "$base/api/document")
+[[ "$code" = "423" ]] || fail "fresh container before setup: /api/document answered $code, expected 423"
+setup_url=$(docker exec "$name" /app/paprika setup-link | grep -o 'http://[^ ]*' | head -1)
+[[ -n "$setup_url" ]] || fail "paprika setup-link did not print a setup URL"
+setup_query="${setup_url#*\?}"
+setup_cookie=$(curl -s -o /dev/null -D - "$base/?$setup_query" | tr -d '\r' | awk -F'[=;]' 'tolower($1)=="set-cookie: paprika_setup"{print $2}')
+[[ -n "$setup_cookie" ]] || fail "setup link did not set paprika_setup cookie"
+setup_resp=$(curl -fsS "$base/api/auth/setup" -H 'Content-Type: application/json' -H "Cookie: paprika_setup=$setup_cookie" \
+  -d "{\"name\":\"Docker Owner\",\"password\":\"$owner_pass\"}") || fail "POST /api/auth/setup"
+recovery_code=$(json 'r.codes[0]' <<<"$setup_resp")
+confirm_hdr=$(mktemp)
+curl -fsS -D "$confirm_hdr" -o /dev/null "$base/api/auth/setup/confirm" -H 'Content-Type: application/json' \
+  -H "Cookie: paprika_setup=$setup_cookie" -d "{\"code\":\"$recovery_code\"}" || fail "POST /api/auth/setup/confirm"
+owner_cookie=$(tr -d '\r' <"$confirm_hdr" | awk -F'[=;]' 'tolower($1)=="set-cookie: paprika_session"{print $2}')
+rm -f "$confirm_hdr"
+[[ -n "$owner_cookie" ]] || fail "setup confirm did not set paprika_session"
+agent_resp=$(curl -fsS "$base/api/auth/agents" -H 'Content-Type: application/json' -H "Cookie: paprika_session=$owner_cookie" \
+  -d '{"name":"docker-smoke","scope":"editor"}') || fail "POST /api/auth/agents"
+agent_token=$(json 'r.token' <<<"$agent_resp")
+[[ -n "$agent_token" ]] || fail "POST /api/auth/agents did not return token"
+echo "ok   first setup via setup-link + encrypted SQLite + per-agent token"
+
 init
 tools=$(mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | json 'r.result.tools.length')
 [[ "$tools" -ge 17 ]] || fail "tools/list returned $tools tools"
@@ -171,52 +207,51 @@ if [[ "$screenshot" != "0" ]]; then
 fi
 
 start
+code=$(curl -s -o /dev/null -w '%{http_code}' "$base/api/document")
+[[ "$code" = "423" ]] || fail "restarted container before unlock: /api/document answered $code, expected 423"
+unlock_owner
 init
 outline=$(tool 5 get_document_outline '{}')
 grep -q 'Docker smoke' <<<"$outline" || fail "node lost after restart: $(head -c 400 <<<"$outline")"
-echo "ok   SQLite on the volume survives a restart"
+echo "ok   encrypted SQLite on the volume survives a restart and unlocks cleanly"
 
 backup_err=$(mktemp)
-archive=$(docker exec "$name" /app/paprika backup --to /data/backups 2>"$backup_err") || fail "paprika backup: $(cat "$backup_err")"
+archive=$(printf '%s\n' "$owner_pass" | docker exec -i "$name" /app/paprika backup --to /data/backups 2>"$backup_err") || fail "paprika backup: $(cat "$backup_err")"
 rm -f "$backup_err"
 [[ "$archive" == /data/backups/paprika-*.paprika-backup ]] || fail "paprika backup printed '$archive'"
-docker exec "$name" /app/paprika restore "$archive" --db /data/restored/paprika.db --key /data/paprika.db.backup-key >/dev/null 2>&1 || fail "paprika restore of $archive"
-docker exec "$name" /app/paprika export --db /data/restored/paprika.db 2>/dev/null | grep -q 'Docker smoke' || fail "the restored database lost the node"
+printf '%s\n' "$owner_pass" | docker exec -i "$name" /app/paprika restore "$archive" --db /data/restored/paprika.db >/dev/null 2>&1 || fail "paprika restore of $archive"
+printf '%s\n' "$owner_pass" | docker exec -i "$name" /app/paprika export --db /data/restored/paprika.db 2>/dev/null | grep -q 'Docker smoke' || fail "the restored database lost the node"
 echo "ok   paprika backup + restore inside the running container ($(basename "$archive"))"
 
-smoke_token=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')
-extra_env=(-e "PAPRIKA_TOKEN=$smoke_token")
-start
 code=$(curl -s -o /dev/null -w '%{http_code}' "$base/api/document")
-[[ "$code" = "401" ]] || fail "PAPRIKA_TOKEN set: /api/document without credential answered $code, expected 401"
-code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $smoke_token" "$base/api/document")
-[[ "$code" = "200" ]] || fail "PAPRIKA_TOKEN set: /api/document with the token answered $code"
+[[ "$code" = "401" ]] || fail "unlocked container: /api/document without session answered $code, expected 401"
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $agent_token" "$base/api/document")
+[[ "$code" = "401" ]] || fail "unlocked container: /api/document with agent token answered $code, expected 401"
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: paprika_session=$owner_cookie" "$base/api/document")
+[[ "$code" = "200" ]] || fail "unlocked container: /api/document with owner session answered $code"
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' "$base/mcp" -d '{}')
-[[ "$code" = "401" ]] || fail "PAPRIKA_TOKEN set: /mcp without credential answered $code, expected 401"
-cookie=$(curl -s -o /dev/null -D - "$base/?token=$smoke_token" | tr -d '\r' | awk -F'[=;]' 'tolower($1)=="set-cookie: paprika_access"{print $2}')
-[[ -n "$cookie" ]] || fail "PAPRIKA_TOKEN set: the access link did not set the browser cookie"
-code=$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: paprika_access=$cookie" "$base/")
-[[ "$code" = "200" ]] || fail "PAPRIKA_TOKEN set: the app with the access cookie answered $code"
-echo "ok   PAPRIKA_TOKEN guards /api and /mcp; the access link sets the browser cookie"
-extra_env=()
+[[ "$code" = "401" ]] || fail "unlocked container: /mcp without agent token answered $code, expected 401"
+echo "ok   owner session guards /api and per-agent token guards /mcp"
 
 if [[ "$team" = "1" ]]; then
   team_args=(serve --host 0.0.0.0 --port 4777 --team --team-name smoke --team-no-relay --team-bind 0.0.0.0:4778)
   team_id() {
     for _ in $(seq 1 $((50 * slow))); do
       local body
-      body=$(curl -fsS "$base/api/team" 2>/dev/null) && grep -q '"fingerprint"' <<<"$body" && { json 'r.id' <<<"$body"; return 0; }
+      body=$(curl -fsS -H "Cookie: paprika_session=$owner_cookie" "$base/api/team" 2>/dev/null) && grep -q '"fingerprint"' <<<"$body" && { json 'r.id' <<<"$body"; return 0; }
       sleep 0.2
     done
     fail "GET /api/team did not answer with the team status"
   }
   start "${team_args[@]}"
+  unlock_owner
   key1=$(team_id)
   [[ -n "$key1" ]] || fail "team status without a key id"
   start "${team_args[@]}"
+  unlock_owner
   key2=$(team_id)
   [[ "$key1" = "$key2" ]] || fail "team key changed after a restart ($key1 -> $key2)"
-  echo "ok   team mode: paprika-sync up, key kept on the volume ($key1)"
+  echo "ok   team mode: paprika-sync up, key kept in keystore ($key1)"
 fi
 
 # SIGTERM must stop the server on its own (PID 1 forwards it), well before Docker's 10 s kill.

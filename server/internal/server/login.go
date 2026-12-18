@@ -142,7 +142,6 @@ type login struct {
 	logf            func(string)
 	onUnlock        func(Vault)
 	onProfileChange func(string)
-	access          *accessGate
 
 	ks         *keystore.Keystore
 	encrypted  bool
@@ -179,7 +178,7 @@ func (l *login) closeOtherWS(keep [32]byte, hasKeep bool) {
 	}
 }
 
-func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(string)) *login {
+func newLogin(store *Store, opts LoginOptions, logf func(string)) *login {
 	now := opts.Now
 	if now == nil {
 		now = time.Now
@@ -197,7 +196,6 @@ func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(str
 		logf:            logf,
 		onUnlock:        opts.OnUnlock,
 		onProfileChange: opts.OnProfileChange,
-		access:          access,
 		sessions:        map[[32]byte]*session{},
 		tries:           map[string]*attempts{},
 		argon2:          make(chan struct{}, concurrentArgon2),
@@ -273,13 +271,6 @@ func (l *login) State() string {
 	return l.state()
 }
 
-func (l *login) bearerOK(r *http.Request) bool {
-	if !l.access.enabled() || !l.access.bearerOK(r) {
-		return false
-	}
-	return !l.agentKnown(l.access.token)
-}
-
 func (l *login) sessionKey(r *http.Request) ([32]byte, bool) {
 	c, err := r.Cookie(SessionCookie)
 	if err != nil || c.Value == "" {
@@ -308,10 +299,7 @@ func (l *login) sessionOKLocked(r *http.Request) bool {
 }
 
 func (l *login) authorizedLocked(r *http.Request) bool {
-	if l.ks == nil {
-		return false
-	}
-	return l.bearerOK(r) || l.sessionOKLocked(r)
+	return l.ks != nil && l.sessionOKLocked(r)
 }
 
 func (l *login) authorized(r *http.Request) bool {
@@ -354,6 +342,11 @@ func (l *login) check(w http.ResponseWriter, r *http.Request) bool {
 	if !ok && st == StateUnlocked && p == "/mcp" {
 		_, ok = l.agentFor(r)
 	}
+	if !ok && st == StateUnlocked && p == "/api/verify/report" && r.Method == http.MethodPost {
+		if a, found := l.agentFor(r); found && a.Scope == ScopeEditor {
+			ok = true
+		}
+	}
 	if ok {
 		return true
 	}
@@ -375,7 +368,7 @@ func (l *login) check(w http.ResponseWriter, r *http.Request) bool {
 	switch {
 	case p == "/mcp":
 		w.Header().Set("WWW-Authenticate", `Bearer realm="paprika"`)
-		jsonRPCHTTPError(w, http.StatusUnauthorized, -32001, "Unauthorized: sign in to this Paprika in the browser, or send Authorization: Bearer <PAPRIKA_TOKEN>", nil)
+		jsonRPCHTTPError(w, http.StatusUnauthorized, -32001, "Unauthorized: sign in to this Paprika in the browser, or send Authorization: Bearer <PAPRIKA_AGENT_TOKEN>", nil)
 	case p == "/ws":
 		w.WriteHeader(http.StatusUnauthorized)
 	default:
@@ -418,9 +411,6 @@ func clearCookie(w http.ResponseWriter, r *http.Request, name string) {
 func (l *login) setupOwner(r *http.Request) ([32]byte, bool) {
 	if c, err := r.Cookie(SetupCookie); err == nil && c.Value != "" {
 		return hashOf(c.Value), true
-	}
-	if l.bearerOK(r) {
-		return hashOf("bearer:" + l.access.token), true
 	}
 	return [32]byte{}, false
 }

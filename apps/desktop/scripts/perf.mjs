@@ -315,7 +315,6 @@ async function waitForHttpOk(url, timeoutMs = 10_000) {
 async function runSidecarIteration(serverBin, webDir, { inFlight = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "paprika-desktop-perf-run-"));
   const db = join(dir, "paprika.db");
-  const token = randomBytes(32).toString("hex");
   const windowSecret = randomBytes(16).toString("hex");
   const ext = process.platform === "win32" ? ".exe" : "";
   const renderBin = join(repoRoot, `server/bin/paprika-render${ext}`);
@@ -327,8 +326,6 @@ async function runSidecarIteration(serverBin, webDir, { inFlight = false } = {})
   const args = [
     "serve",
     "--exit-on-stdin-close",
-    "--token-stdin",
-    "--login",
     "--desktop-stdin",
     "--db",
     db,
@@ -345,7 +342,7 @@ async function runSidecarIteration(serverBin, webDir, { inFlight = false } = {})
   let readyMs = 0;
 
   try {
-    proc.stdin.write(`${token}\n${JSON.stringify({ window: windowSecret, keychain: "none", key: "" })}\n`);
+    proc.stdin.write(`${JSON.stringify({ window: windowSecret, keychain: "none", key: "" })}\n`);
     const url = await new Promise((resolveUrl, rejectUrl) => {
       let resolved = false;
       const timer = setTimeout(() => rejectUrl(new Error(`sidecar did not report canvas URL:\n${stderr}`)), 15_000);

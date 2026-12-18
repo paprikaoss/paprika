@@ -1,15 +1,9 @@
-MCP via stdio (para agentes que só falam stdio). Sobe o canvas na porta, se livre.
+Repassa o MCP via stdio para o servidor HTTP em execução usando $PAPRIKA_AGENT_TOKEN.
 
 Uso:
   paprika mcp [flags]
 
 Opções:
-      --db string          Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
-      --doc string         Id do documento; sem ele, o atualizado mais recentemente (um vazio é criado se o banco estiver vazio). Os documentos do banco são os workspaces da página inicial (/)
-  -h, --help               Mostra a ajuda
-      --host string        Interface de bind. Fora do loopback exige $PAPRIKA_TOKEN (ou --insecure-no-auth) (default "127.0.0.1")
-      --insecure-no-auth   Aceita --host fora do loopback sem credencial de acesso (qualquer um na rede abre e altera os dados)
-      --no-ui              Não sobe o canvas HTTP
-  -p, --port int           Porta HTTP (0 = aleatória) (default 4777)
-      --url string         Repassa o MCP ao servidor que já está rodando neste endereço (ex.: http://127.0.0.1:4777/mcp), com $PAPRIKA_AGENT_TOKEN; é o padrão quando o banco tem login (<db>.keys)
-      --web string         Pasta do app web (entrada _shell.html ou index.html); sem ele, $PAPRIKA_WEB_ROOT ou detectado (apps/web/dist/client)
+  -h, --help         Mostra a ajuda
+  -p, --port int     Porta HTTP do servidor Paprika local (usada quando --url não é passado) (default 4777)
+      --url string   Endereço MCP do servidor em execução (padrão: http://127.0.0.1:<port>/mcp), autenticado com $PAPRIKA_AGENT_TOKEN

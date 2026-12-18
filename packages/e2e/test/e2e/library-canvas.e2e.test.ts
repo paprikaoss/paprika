@@ -4,9 +4,8 @@ import { join, resolve } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright";
 import { launchBrowser } from "../browser.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { pinLocale } from "./locale.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticateContext, mcpTransport, startServer, type ExternalServer } from "../harness.js";
 
 const root = resolve(import.meta.dirname, "../../../..");
 const webRoot = join(root, "apps/web/dist/client");
@@ -44,8 +43,9 @@ describe.skipIf(!existsSync(webRoot))("E2E: biblioteca aberta no canvas (ADR 000
     external = await startServer({ webRoot });
     browser = await launchBrowser();
     context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await authenticateContext(context, external.url);
     agent = new Client({ name: "library-agent", version: "0" });
-    await agent.connect(new StreamableHTTPClientTransport(new URL(`${external.url}/mcp`)));
+    await agent.connect(mcpTransport(external.url));
     const created = structured(await agent.callTool({ name: "create_library", arguments: { name: "Marca Paprika" } }));
     lib = created.library.id;
     libPage = created.pageId;

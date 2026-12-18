@@ -3,11 +3,10 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Browser, type Page } from "playwright";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { connectorMidpoint, copyId, type Document, type FrameNode } from "@paprika/core";
 import { closeSeededCanvas, connectAgent, openSeededCanvas, revealLayer, type CanvasSession } from "./seededCanvas.js";
 import { pinLocale } from "./locale.js";
-import { type ExternalServer } from "../harness.js";
+import { authenticatePage, type ExternalServer } from "../harness.js";
 
 const shots = process.env.PAPRIKA_E2E_SHOTS;
 
@@ -171,8 +170,7 @@ describe("E2E: canvas + agente via MCP", () => {
     const tip = async (i: number) => (await cursor.nth(i).locator('svg[viewBox="0 0 18 22"]').boundingBox())!;
     await expect.poll(async () => inside(await tip(0), plano)).toBe(true);
 
-    const other = new Client({ name: "e2e-leitor", version: "0" });
-    await other.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)));
+    const other = await connectAgent(url, "e2e-leitor", []);
     try {
       await other.callTool({ name: "get_nodes", arguments: { ids: ["login"] } });
       await expect.poll(() => cursor.count()).toBe(2);
@@ -196,10 +194,8 @@ describe("E2E: canvas + agente via MCP", () => {
   });
 
   it("presença: o cursor tem a cor do nome do agente, então dois agentes com o mesmo nome dividem a cor e nomes diferentes têm cores diferentes", async () => {
-    const twin = new Client({ name: "e2e-agent", version: "0" });
-    const stranger = new Client({ name: "e2e-leitor", version: "0" });
-    await twin.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)));
-    await stranger.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)));
+    const twin = await connectAgent(url, "e2e-agent", []);
+    const stranger = await connectAgent(url, "e2e-leitor", []);
     try {
       await agent.callTool({ name: "get_nodes", arguments: { ids: ["login"] } });
       await twin.callTool({ name: "get_nodes", arguments: { ids: ["plano"] } });
@@ -1146,8 +1142,8 @@ describe("E2E: canvas + agente via MCP", () => {
   it("overview: card sem salto no hover, um clique abre, menu/F2 renomeia (Enter/Esc) e excluir pede confirmação", async () => {
     const POLL = { timeout: 10_000 };
     const { id: demo, name: demoName } = await doc();
-    const api = async () => (await (await fetch(`${url}/api/workspaces`)).json()) as { active: string; workspaces: { id: string; name: string }[] };
-    const created = await fetch(`${url}/api/workspaces`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Para apagar" }) });
+    const api = async () => (await (await external!.fetch("/api/workspaces")).json()) as { active: string; workspaces: { id: string; name: string }[] };
+    const created = await external!.fetch("/api/workspaces", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Para apagar" }) });
     const extra = ((await created.json()) as { workspace: { id: string } }).workspace.id;
     await page.goto(url);
     const card = page.locator(`[data-workspace-id="${extra}"]`);
@@ -1216,7 +1212,7 @@ describe("E2E: canvas + agente via MCP", () => {
     await expect.poll(() => page.locator("[data-workspace-id] [data-active]").count(), POLL).toBe(1);
 
     const next = (await api()).active;
-    const made = await fetch(`${url}/api/workspaces`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Destino do clique" }) });
+    const made = await external!.fetch("/api/workspaces", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Destino do clique" }) });
     const otherId = ((await made.json()) as { workspace: { id: string } }).workspace.id;
     await page.reload();
     await page.locator(`[data-workspace-id="${otherId}"]`).click();
@@ -1228,7 +1224,7 @@ describe("E2E: canvas + agente via MCP", () => {
     await page.keyboard.press("Enter");
     await expect.poll(() => new URL(page.url()).pathname, POLL).toBe(`/w/${next}`);
     await expect.poll(async () => (await api()).active, POLL).toBe(next);
-    await fetch(`${url}/api/workspaces/${otherId}`, { method: "DELETE" });
+    await external!.fetch(`/api/workspaces/${otherId}`, { method: "DELETE" });
 
     await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: demo } });
     await agent.callTool({ name: "manage_workspace", arguments: { action: "rename", id: demo, name: demoName } });
@@ -1238,7 +1234,7 @@ describe("E2E: canvas + agente via MCP", () => {
   it("overview: arquivar esconde o card e Arquivados restaura sem apagar", async () => {
     const POLL = { timeout: 10_000 };
     const { id: demo } = await doc();
-    const created = await fetch(`${url}/api/workspaces`, {
+    const created = await external!.fetch("/api/workspaces", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: "Para arquivar" }),
@@ -1253,9 +1249,9 @@ describe("E2E: canvas + agente via MCP", () => {
     };
     await cardMenu("Arquivar");
     await expect.poll(() => card.count(), POLL).toBe(0);
-    const listed = (await (await fetch(`${url}/api/workspaces`)).json()) as { workspaces: { id: string }[] };
+    const listed = (await (await external!.fetch("/api/workspaces")).json()) as { workspaces: { id: string }[] };
     expect(listed.workspaces.some((w) => w.id === extra)).toBe(false);
-    const kept = (await (await fetch(`${url}/api/workspaces?archived=1`)).json()) as { workspaces: { id: string; name: string }[] };
+    const kept = (await (await external!.fetch("/api/workspaces?archived=1")).json()) as { workspaces: { id: string; name: string }[] };
     expect(kept.workspaces.find((w) => w.id === extra)?.name).toBe("Para arquivar");
 
     const sidebar = page.getByRole("complementary", { name: "Menu de workspaces" });
@@ -1272,24 +1268,24 @@ describe("E2E: canvas + agente via MCP", () => {
     await card.click();
     await expect.poll(() => new URL(page.url()).pathname, POLL).toBe(`/w/${extra}`);
     await expect.poll(async () => {
-      const after = (await (await fetch(`${url}/api/workspaces`)).json()) as { active: string; workspaces: { id: string }[] };
+      const after = (await (await external!.fetch("/api/workspaces")).json()) as { active: string; workspaces: { id: string }[] };
       return after.active === extra && after.workspaces.some((w) => w.id === extra);
     }, POLL).toBe(true);
 
     await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: demo } });
-    await fetch(`${url}/api/workspaces/${extra}`, { method: "DELETE" });
+    await external!.fetch(`/api/workspaces/${extra}`, { method: "DELETE" });
   });
 
   it("overview: favoritos, recentes (lastOpenedAt) e filtro segmentado funcionam na grade e em projetos (PAP-A-077..080)", async () => {
     const POLL = { timeout: 10_000 };
     const { id: demo } = await doc();
     const mkWs = async (name: string) =>
-      ((await (await fetch(`${url}/api/workspaces`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) })).json()) as { workspace: { id: string } }).workspace.id;
+      ((await (await external!.fetch("/api/workspaces", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) })).json()) as { workspace: { id: string } }).workspace.id;
     const wsFav = await mkWs("Painel Favorito");
     const wsOther = await mkWs("Outro do Projeto");
-    const folder = ((await (await fetch(`${url}/api/folders`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Projeto Estrela" }) })).json()) as { folder: { id: string } }).folder.id;
-    await fetch(`${url}/api/workspaces/${wsFav}/folder`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ folderId: folder }) });
-    await fetch(`${url}/api/workspaces/${wsOther}/folder`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ folderId: folder }) });
+    const folder = ((await (await external!.fetch("/api/folders", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Projeto Estrela" }) })).json()) as { folder: { id: string } }).folder.id;
+    await external!.fetch(`/api/workspaces/${wsFav}/folder`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ folderId: folder }) });
+    await external!.fetch(`/api/workspaces/${wsOther}/folder`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ folderId: folder }) });
 
     try {
       await page.goto(url);
@@ -1337,8 +1333,8 @@ describe("E2E: canvas + agente via MCP", () => {
       await expect.poll(() => favCard.count(), POLL).toBe(0);
     } finally {
       await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: demo } });
-      await fetch(`${url}/api/workspaces/${wsFav}`, { method: "DELETE" });
-      await fetch(`${url}/api/workspaces/${wsOther}`, { method: "DELETE" });
+      await external!.fetch(`/api/workspaces/${wsFav}`, { method: "DELETE" });
+      await external!.fetch(`/api/workspaces/${wsOther}`, { method: "DELETE" });
     }
   });
 
@@ -1367,9 +1363,9 @@ describe("E2E: canvas + agente via MCP", () => {
       await expect.poll(async () => (await doc()).name, POLL).toBe("cartao-importado");
       await expect.poll(() => page.locator("[data-paprika-id]").count(), POLL).toBeGreaterThan(0);
     } finally {
-      await fetch(`${url}/api/workspaces/${demo}/open`, { method: "POST" });
+      await external!.fetch(`/api/workspaces/${demo}/open`, { method: "POST" });
       if (importedId && importedId !== demo) {
-        await fetch(`${url}/api/workspaces/${importedId}`, { method: "DELETE" });
+        await external!.fetch(`/api/workspaces/${importedId}`, { method: "DELETE" });
       }
     }
   });
@@ -1377,7 +1373,7 @@ describe("E2E: canvas + agente via MCP", () => {
   it("páginas: a Nova página leva o conteúdo solto para a Página 1, o duplo clique renomeia e desfazer volta num passo", async () => {
     const POLL = { timeout: 10_000 };
     const demo = (await doc()).id;
-    const created = await fetch(`${url}/api/workspaces`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Só uma página" }) });
+    const created = await external!.fetch("/api/workspaces", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Só uma página" }) });
     const solo = ((await created.json()) as { workspace: { id: string } }).workspace.id;
     await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: solo } });
     await agent.callTool({ name: "create_nodes", arguments: { nodes: [{ type: "frame", id: "capa", name: "Capa", width: 200, height: 120, fill: "#ffffff" }] } });
@@ -1413,19 +1409,19 @@ describe("E2E: canvas + agente via MCP", () => {
     expect((await doc()).rootIds).toEqual(["capa"]);
 
     await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: demo } });
-    await fetch(`${url}/api/workspaces/${solo}`, { method: "DELETE" });
+    await external!.fetch(`/api/workspaces/${solo}`, { method: "DELETE" });
   });
 
   it("overview: capa por arquivo (trocar e remover) e por screenshot do agente; sem capa fica a miniatura", async () => {
     const POLL = { timeout: 10_000 };
     const { id: demo, name: demoName } = await doc();
-    const list = async () => (await (await fetch(`${url}/api/workspaces`)).json()) as { workspaces: { id: string; name: string; cover: string | null }[] };
+    const list = async () => (await (await external!.fetch("/api/workspaces")).json()) as { workspaces: { id: string; name: string; cover: string | null }[] };
     await page.goto(url);
     const demoCard = page.locator(`[data-workspace-id="${demo}"]`);
     await expect.poll(() => demoCard.textContent(), POLL).toContain(demoName);
     expect(await demoCard.locator("img").count()).toBe(0);
 
-    const png = Buffer.from(await (await fetch(`${url}/api/screenshot?root=login`)).arrayBuffer());
+    const png = Buffer.from(await (await external!.fetch("/api/screenshot?root=login")).arrayBuffer());
     await demoCard.getByRole("button", { name: "Mais ações" }).click();
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("menuitem", { name: "Adicionar capa" }).click();
@@ -1473,7 +1469,7 @@ describe("E2E: canvas + agente via MCP", () => {
     await page.getByRole("menuitem", { name: "Mover para projeto" }).click();
     await page.getByRole("menuitemradio", { name: "Marca" }).click();
     await expect
-      .poll(async () => ((await (await fetch(`${url}/api/workspaces`)).json()) as { workspaces: { id: string; folderId?: string }[] }).workspaces.find((w) => w.id === demo)?.folderId || "", POLL)
+      .poll(async () => ((await (await external!.fetch("/api/workspaces")).json()) as { workspaces: { id: string; folderId?: string }[] }).workspaces.find((w) => w.id === demo)?.folderId || "", POLL)
       .not.toBe("");
     await expect.poll(() => page.getByRole("status").filter({ hasText: "Marca" }).count(), POLL).toBe(1);
     await project.click();
@@ -1485,10 +1481,10 @@ describe("E2E: canvas + agente via MCP", () => {
     const POLL = { timeout: 10_000 };
     const { id: demo } = await doc();
     const mkWs = async (name: string) =>
-      ((await (await fetch(`${url}/api/workspaces`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) })).json()) as { workspace: { id: string } }).workspace.id;
+      ((await (await external!.fetch("/api/workspaces", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) })).json()) as { workspace: { id: string } }).workspace.id;
     const ws1 = await mkWs("Lote Um");
     const ws2 = await mkWs("Lote Dois");
-    const folder = ((await (await fetch(`${url}/api/folders`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Estúdio" }) })).json()) as { folder: { id: string } }).folder.id;
+    const folder = ((await (await external!.fetch("/api/folders", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Estúdio" }) })).json()) as { folder: { id: string } }).folder.id;
     let createdInProject: string | null = null;
 
     try {
@@ -1507,7 +1503,7 @@ describe("E2E: canvas + agente via MCP", () => {
       await page.getByRole("menuitem", { name: "Estúdio" }).click();
 
       const folderOf = async (id: string) =>
-        ((await (await fetch(`${url}/api/workspaces`)).json()) as { workspaces: { id: string; folderId?: string }[] }).workspaces.find((w) => w.id === id)?.folderId ?? "";
+        ((await (await external!.fetch("/api/workspaces")).json()) as { workspaces: { id: string; folderId?: string }[] }).workspaces.find((w) => w.id === id)?.folderId ?? "";
       await expect.poll(() => folderOf(ws1), POLL).toBe(folder);
       await expect.poll(() => folderOf(ws2), POLL).toBe(folder);
 
@@ -1538,10 +1534,10 @@ describe("E2E: canvas + agente via MCP", () => {
       createdInProject = new URL(page.url()).pathname.slice(3);
       await expect.poll(() => folderOf(createdInProject!), POLL).toBe(folder);
     } finally {
-      await fetch(`${url}/api/workspaces/${demo}/open`, { method: "POST" });
-      await fetch(`${url}/api/workspaces/${ws1}`, { method: "DELETE" });
-      await fetch(`${url}/api/workspaces/${ws2}`, { method: "DELETE" });
-      if (createdInProject) await fetch(`${url}/api/workspaces/${createdInProject}`, { method: "DELETE" });
+      await external!.fetch(`/api/workspaces/${demo}/open`, { method: "POST" });
+      await external!.fetch(`/api/workspaces/${ws1}`, { method: "DELETE" });
+      await external!.fetch(`/api/workspaces/${ws2}`, { method: "DELETE" });
+      if (createdInProject) await external!.fetch(`/api/workspaces/${createdInProject}`, { method: "DELETE" });
     }
   });
 
@@ -1597,7 +1593,7 @@ describe("E2E: canvas + agente via MCP", () => {
     const POLL = { timeout: 10_000 };
     const { id: demo } = await doc();
     const nodesOf = async () =>
-      ((await (await fetch(`${url}/api/workspaces`)).json()) as { workspaces: { id: string; nodes: number }[] }).workspaces.find((w) => w.id === demo)!.nodes;
+      ((await (await external!.fetch("/api/workspaces")).json()) as { workspaces: { id: string; nodes: number }[] }).workspaces.find((w) => w.id === demo)!.nodes;
     await page.goto(url);
     const card = page.locator(`[data-workspace-id="${demo}"]`);
     await expect.poll(() => card.textContent(), POLL).toContain("ativo");
@@ -1620,6 +1616,7 @@ describe("E2E: canvas + agente via MCP", () => {
 
   it("painéis laterais redimensionam por arraste e teclado, entre min e max, e o duplo clique recolhe e restaura", async () => {
     const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await authenticatePage(p, url);
     p.setDefaultTimeout(8_000);
     await pinLocale(p, "pt-BR");
     try {
@@ -1671,6 +1668,7 @@ describe("E2E: canvas + agente via MCP", () => {
 
   it("painéis laterais: a largura persiste ao recarregar", async () => {
     const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await authenticatePage(p, url);
     p.setDefaultTimeout(8_000);
     await pinLocale(p, "pt-BR");
     try {

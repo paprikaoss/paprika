@@ -15,6 +15,6 @@ Opções:
       --publish string           Publica a sessão e os PNGs de diff no servidor Paprika indicado para exibir no canvas
       --seed string              Arquivo .paprika.json para semear o servidor efêmero durante a captura
       --session string           Sessão JSON anterior para continuar na próxima rodada (até 3)
-      --token string             Token bearer opcional para --publish (padrão: PAPRIKA_TOKEN)
+      --token string             Token bearer opcional para --publish (padrão: PAPRIKA_AGENT_TOKEN)
       --url string               URL de um servidor Paprika já em execução para as capturas Playwright
       --workspace string         Id do workspace a abrir nas capturas e ao publicar

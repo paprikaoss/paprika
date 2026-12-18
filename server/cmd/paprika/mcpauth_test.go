@@ -5,20 +5,11 @@ import (
 	"testing"
 )
 
-func TestAccessLine(t *testing.T) {
-	cases := []struct {
-		token, host string
-		team        bool
-		want        string
-	}{
-		{"x", "0.0.0.0", true, "credencial exigida"},
-		{"", "127.0.0.1", false, "sem credencial (só localhost)"},
-		{"", "0.0.0.0", false, "AVISO:"},
-		{"", "127.0.0.1", true, "AVISO:"},
+func TestLoginLineFormatting(t *testing.T) {
+	if got := loginLine("/tmp/missing.keys", false); strings.Contains(got, "experimental") || !strings.Contains(got, "primeira configuração") {
+		t.Errorf("setup line: %q", got)
 	}
-	for _, c := range cases {
-		if got := accessLine(c.token, c.host, c.team); !strings.Contains(got, c.want) {
-			t.Errorf("%+v: %q", c, got)
-		}
+	if got := loginLine("/tmp/any.keys", true); strings.Contains(got, "experimental") || !strings.Contains(got, "arquivo de chave") {
+		t.Errorf("key-file line: %q", got)
 	}
 }

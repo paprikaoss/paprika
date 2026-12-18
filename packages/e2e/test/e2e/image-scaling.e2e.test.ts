@@ -64,7 +64,7 @@ describe.skipIf(!existsSync(webDist))(
 
     it("Pixelado grava rendering e o canvas amplia sem suavizar; desfazer volta ao suave", async () => {
       const { active } = (await (
-        await fetch(`${session.url}/api/workspaces`)
+        await session.external.fetch("/api/workspaces")
       ).json()) as { active: string };
       await page.goto(
         `${session.url}/w/${encodeURIComponent(active)}?renderer=dom`,

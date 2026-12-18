@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Browser } from "playwright";
 import { launchBrowser } from "../browser.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticateContext, serverAuth, startServer, type ExternalServer } from "../harness.js";
 import {
   effectiveScale,
   expectedPixelSize,
@@ -56,7 +56,7 @@ export interface CaptureOptions {
 }
 
 async function fetchActiveWorkspaceId(baseUrl: string): Promise<string> {
-  const res = await fetch(`${baseUrl}/api/document`);
+  const res = await fetch(`${baseUrl}/api/document`, { headers: serverAuth(baseUrl)?.authHeaders });
   if (!res.ok) {
     throw new Error(`verify: GET ${baseUrl}/api/document returned ${res.status}`);
   }
@@ -112,6 +112,7 @@ export async function captureScreens(opts: CaptureOptions): Promise<CaptureSumma
         colorScheme: m.mode,
         reducedMotion: "reduce",
       });
+      await authenticateContext(context, resolvedBaseUrl);
       try {
         await context.addInitScript(
           ({ theme, lang }) => {

@@ -6,43 +6,39 @@ English: [../mcp.md](../en-US/mcp.md).
 
 ## Conectar um agente
 
-Você pode copiar uma configuração pronta direto pelo app web: clique em **Conectar agente** na barra lateral da visão geral, no cabeçalho do editor (quando nenhum agente está ativo) ou no rodapé do popover de agentes ativos. O painel preenche o endereço `/mcp` real e gera trechos prontos para Claude Code, Cursor, Codex, VS Code e clientes HTTP/stdio genéricos (incluindo o placeholder do token e atalho para Configurações › Agentes quando o login está ligado).
+Você pode copiar uma configuração pronta direto pelo app web: clique em **Conectar agente** na barra lateral da visão geral, no cabeçalho do editor (quando nenhum agente está ativo) ou no rodapé do popover de agentes ativos. O painel preenche o endereço `/mcp` real e gera trechos prontos para Claude Code, Cursor, Codex, VS Code e clientes HTTP/stdio genéricos (incluindo o placeholder `<PAPRIKA_AGENT_TOKEN>` e atalho para **Configurações › Agentes**).
 
 ### HTTP (recomendado)
 
-Suba o Paprika (`docker compose up -d --build`, ou `paprika serve` a partir do código) com o canvas aberto e aponte o agente para `http://127.0.0.1:4777/mcp`. Com Docker, stdio também funciona; veja [docker.md](docker.md).
+Suba o Paprika (`docker compose up -d --build`, ou `paprika serve` a partir do código), destrave no navegador, crie um token por agente (`ppk_…`) em **Configurações › Agentes** e aponte o agente para `http://127.0.0.1:4777/mcp`.
 
 Claude Code:
 
 ```bash
-claude mcp add --transport http paprika http://127.0.0.1:4777/mcp
+claude mcp add --transport http paprika http://127.0.0.1:4777/mcp --header "Authorization: Bearer <PAPRIKA_AGENT_TOKEN>"
 ```
 
-### Token de acesso
+### Tokens por agente
 
-Por padrão, o servidor responde a qualquer cliente que alcance a porta 4777, o que basta em loopback (`127.0.0.1`). Defina `PAPRIKA_TOKEN` antes de rodar `paprika serve` ou `docker compose up -d` para exigir autenticação em todas as superfícies: `/mcp` (nas duas eras do protocolo), `/api/*` (rotas do time incluídas), `/ws` e o app web.
+A partir da v2.0, toda instância do Paprika roda com login do dono e criptografia em repouso ativos.
 
-- Agentes enviam `Authorization: Bearer <token>`. Sem o cabeçalho, `/mcp` responde `401` com `WWW-Authenticate: Bearer`.
-- Navegadores abrem `http://127.0.0.1:4777/?token=<token>` uma vez. O servidor grava um cookie `HttpOnly` derivado do token (nunca o token puro), com `Secure` em todo acesso remoto, atrás de proxy ou por TLS (omitido apenas em loopback HTTP direto para que WebKitGTK e WKWebView aceitem o cookie), e remove `token` da URL. Como acessos remotos sempre recebem `Secure`, abrir o app a partir de outra máquina continua exigindo TLS na frente. O primeiro navegador que abrir o app pelo loopback depois da subida recebe o mesmo cookie automaticamente, sem precisar do link com parâmetro.
+- Agentes autenticam com `Authorization: Bearer ppk_…` criado em **Configurações › Agentes**, com escopo `viewer`, `commenter`, `editor` ou `admin`. Sem um token válido, `/mcp` responde `401` com `WWW-Authenticate: Bearer`; enquanto a instância estiver travada, responde `423`.
+- Navegadores destravam com a senha do dono e recebem um cookie `paprika_session` `HttpOnly` e `SameSite=Strict` (com `Secure` em todo acesso remoto, atrás de proxy ou por TLS).
 - `GET /api/health` continua aberto sem autenticação e devolve apenas `{"ok": true}`.
-- `paprika serve` recusa `--host` fora do loopback sem token definido (para forçar, passe `--insecure-no-auth`).
-- O log de subida informa qual modo de autenticação está ativo e nunca imprime o token.
-
-```bash
-export PAPRIKA_TOKEN="$(openssl rand -hex 32)"
-claude mcp add --transport http paprika http://127.0.0.1:4777/mcp --header "Authorization: Bearer $PAPRIKA_TOKEN"
-```
 
 ### stdio
 
-Para agentes que falam apenas stdio, execute `paprika mcp`. O processo também sobe o canvas na porta 4777 se ela estiver livre:
+Para agentes que falam apenas stdio, o `paprika mcp` faz a ponte entre stdio e um servidor Paprika já rodando e destravado, usando `PAPRIKA_AGENT_TOKEN`:
 
 ```json
 {
   "mcpServers": {
     "paprika": {
       "command": "<CAMINHO>/paprika/server/bin/paprika",
-      "args": ["mcp", "--db", "<CAMINHO>/design.db"]
+      "args": ["mcp"],
+      "env": {
+        "PAPRIKA_AGENT_TOKEN": "<PAPRIKA_AGENT_TOKEN>"
+      }
     }
   }
 }

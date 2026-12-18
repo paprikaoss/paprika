@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/paprikaoss/paprika/server/internal/backup"
+	"github.com/paprikaoss/paprika/server/internal/server"
 )
 
 func setUpEncrypted(t *testing.T) (string, []any) {
@@ -78,42 +79,39 @@ func TestKeyFileRules(t *testing.T) {
 	if err := runKeyFile(keyFileOptions{DB: db, Out: keyPath}, strings.NewReader(ownerPassword+"\n"), io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := serveVaultKey(serveOptions{KeyFile: keyPath}, db); err == nil || !strings.Contains(err.Error(), "--login") {
-		t.Fatalf("without --login: %v", err)
-	}
-	if key, err := serveVaultKey(serveOptions{KeyFile: keyPath, Login: true}, db); err != nil || len(key) != 32 {
+	if key, err := serveVaultKey(serveOptions{KeyFile: keyPath}, db); err != nil || len(key) != 32 {
 		t.Fatalf("set-up instance: %v", err)
 	}
-	if key, err := serveVaultKey(serveOptions{Login: true}, db); err != nil || key != nil {
+	if key, err := serveVaultKey(serveOptions{}, db); err != nil || key != nil {
 		t.Fatalf("no key file: %v %v", key, err)
 	}
 	fresh := filepath.Join(t.TempDir(), "new.db")
-	if _, err := serveVaultKey(serveOptions{KeyFile: keyPath, Login: true}, fresh); err == nil || !strings.Contains(err.Error(), "já configurada") {
+	if _, err := serveVaultKey(serveOptions{KeyFile: keyPath}, fresh); err == nil || !strings.Contains(err.Error(), "já configurada") {
 		t.Fatalf("new instance: %v", err)
 	}
 	if err := os.WriteFile(fresh+".keys", []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := serveVaultKey(serveOptions{KeyFile: keyPath, Login: true}, fresh); err == nil || !strings.Contains(err.Error(), "não existe") {
+	if _, err := serveVaultKey(serveOptions{KeyFile: keyPath}, fresh); err == nil || !strings.Contains(err.Error(), "não existe") {
 		t.Fatalf("keystore without a database: %v", err)
 	}
 	plain := filepath.Join(t.TempDir(), "plain.db")
-	r, _, err := openRun(plain, "", "127.0.0.1", "", 0)
+	st, err := server.OpenStore(plain, server.OpenOptions{Poll: -1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.shutdown()
+	st.Close()
 	if err := os.WriteFile(plain+".keys", []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := serveVaultKey(serveOptions{KeyFile: keyPath, Login: true}, plain); err == nil || !strings.Contains(err.Error(), "não é cifrado") {
+	if _, err := serveVaultKey(serveOptions{KeyFile: keyPath}, plain); err == nil || !strings.Contains(err.Error(), "não é cifrado") {
 		t.Fatalf("plain database: %v", err)
 	}
 	if runtime.GOOS != "windows" {
 		if err := os.Chmod(keyPath, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := serveVaultKey(serveOptions{KeyFile: keyPath, Login: true}, db); err == nil || !strings.Contains(err.Error(), "chmod 600") {
+		if _, err := serveVaultKey(serveOptions{KeyFile: keyPath}, db); err == nil || !strings.Contains(err.Error(), "chmod 600") {
 			t.Fatalf("loose mode: %v", err)
 		}
 	}

@@ -5,7 +5,6 @@ import type { Browser, Page } from "playwright";
 import { launchBrowser } from "../browser.js";
 import { compile } from "tailwindcss";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
   angularPreviewHTML,
   applyOps,
@@ -21,7 +20,7 @@ import {
   type Document,
   type Op,
 } from "@paprika/core";
-import { startServer } from "../harness.js";
+import { mcpTransport, startServer } from "../harness.js";
 
 const root = resolve(import.meta.dirname, "../../../..");
 const tailwindDir = resolve(import.meta.dirname, "../../node_modules/tailwindcss");
@@ -208,7 +207,7 @@ describe("E2E: the server's Tailwind page with the Tailwind browser script", () 
       const server = await startServer({ seed: join(root, file) });
       const agent = new Client({ name: "e2e-tailwind-cdn", version: "0" });
       try {
-        await agent.connect(new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`)));
+        await agent.connect(mcpTransport(server.url));
         const doc = board(file);
         const roots = pageRoots(doc).filter((id) => doc.nodes[id]?.type === "frame");
         expect(roots.length).toBeGreaterThan(0);

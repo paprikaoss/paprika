@@ -668,3 +668,76 @@ async fn a_data_key_seals_a_plain_team_folder_on_start() {
     assert_eq!(text(&a), "texto antigo");
     a.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn member_rename_syncs_and_startup_name_updates_roster() {
+    let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (a, _ea) = start(da.path(), "Ana").await;
+    let (b, mut eb) = start(db.path(), "Bruno").await;
+    a.command(&json!({"t": "team.create", "name": "Estúdio"}))
+        .await
+        .unwrap();
+    invite(&a, &b).await;
+    wait_for(&mut eb, |v| v["t"] == "peer" && v["state"] == "connected").await;
+
+    a.command(&json!({"t": "member.rename", "name": "Ana Paula"}))
+        .await
+        .unwrap();
+    assert_eq!(a.status()["name"], "Ana Paula");
+    assert_eq!(members(&a), vec!["Ana Paula", "Bruno"]);
+    until("B sees Ana Paula in team members and peer list", || {
+        members(&b) == vec!["Ana Paula", "Bruno"]
+            && b.status()["peers"]
+                .as_array()
+                .is_some_and(|ps| ps.iter().any(|p| p["name"] == "Ana Paula"))
+    })
+    .await;
+
+    // Restarting B with a newly configured startup name signs a rename and updates the roster.
+    b.shutdown().await;
+    drop(b);
+    let (b, _eb) = start(db.path(), "Bruno Costa").await;
+    assert_eq!(b.status()["name"], "Bruno Costa");
+    assert_eq!(members(&b), vec!["Ana Paula", "Bruno Costa"]);
+    b.command(&json!({"t": "peer.add", "addr": a.addr()}))
+        .await
+        .unwrap();
+    until("A receives Bruno Costa after reconnect", || {
+        members(&a) == vec!["Ana Paula", "Bruno Costa"]
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cursor_presence_travels_without_clobbering_agent_presence() {
+    let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (a, _ea) = start(da.path(), "Ana").await;
+    let (b, mut eb) = start(db.path(), "Bruno").await;
+    a.command(&json!({"t": "team.create", "name": "Estúdio"}))
+        .await
+        .unwrap();
+    invite(&a, &b).await;
+    wait_for(&mut eb, |v| v["t"] == "peer" && v["state"] == "connected").await;
+
+    a.command(&json!({"t": "presence", "data": {"agent": "s:1", "actor": "agent:claude", "tool": "update_nodes", "nodes": ["n1"], "doc": "w1"}}))
+        .await
+        .unwrap();
+    wait_for(&mut eb, |v| {
+        v["t"] == "presence" && v["data"]["agent"] == "s:1"
+    })
+    .await;
+
+    a.command(&json!({"t": "presence", "data": {"kind": "cursor", "doc": "w1", "page": "p1", "x": 120.5, "y": 240.0}}))
+        .await
+        .unwrap();
+    let cur = wait_for(&mut eb, |v| {
+        v["t"] == "presence" && v["data"]["kind"] == "cursor"
+    })
+    .await;
+    assert_eq!(cur["name"], "Ana");
+    assert_eq!(cur["data"]["x"], 120.5);
+    assert_eq!(cur["data"]["y"], 240.0);
+
+    // Agent presence stored on B's peer status was not overwritten by cursor updates.
+    assert_eq!(b.status()["peers"][0]["presence"]["agent"], "s:1");
+}

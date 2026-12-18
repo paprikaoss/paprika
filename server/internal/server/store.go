@@ -1378,6 +1378,14 @@ func (s *Store) Key() []byte {
 
 func (s *Store) DB() *sql.DB { return s.db }
 
+func (s *Store) ProfileName() string {
+	var name string
+	if err := s.db.QueryRow(`SELECT name FROM profile WHERE id = 1`).Scan(&name); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(name)
+}
+
 func (s *Store) DocID() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

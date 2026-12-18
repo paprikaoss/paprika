@@ -408,10 +408,22 @@ func teamDirFor(o serveOptions, dbPath string) string {
 	return strings.TrimSuffix(dbPath, filepath.Ext(dbPath)) + ".team"
 }
 
+func resolveTeamName(store *server.Store, cliName string, loginMode bool) string {
+	if store != nil {
+		if prof := store.ProfileName(); prof != "" {
+			if loginMode || cliName == "" || cliName == os.Getenv("USER") {
+				return prof
+			}
+		}
+	}
+	return cliName
+}
+
 func (r *serverRun) setupTeam(o serveOptions, dbPath string, encrypted bool) error {
 	dir := teamDirFor(o, dbPath)
 	topts := team.Options{DataDir: dir, Name: o.TeamName, NoRelay: o.TeamNoRelay, Bind: o.TeamBind, Stderr: os.Stderr}
 	if r.login == nil {
+		topts.Name = resolveTeamName(r.store, o.TeamName, false)
 		svc, err := team.New(context.Background(), r.store, topts, logf)
 		if err != nil {
 			r.store.Close()
@@ -431,8 +443,33 @@ func (r *serverRun) setupTeam(o serveOptions, dbPath string, encrypted bool) err
 	}
 	r.login.OnUnlock = func(v server.Vault) {
 		r.unlocked(v, dbPath)
-		if r.teamSvc != nil {
-			keys.begin(r.teamSvc, v)
+		r.keyMu.Lock()
+		svc := r.teamSvc
+		store := r.store
+		fallback := r.teamOpts.Name
+		r.keyMu.Unlock()
+		if svc != nil {
+			if name := resolveTeamName(store, fallback, true); name != "" {
+				r.keyMu.Lock()
+				r.teamOpts.Name = name
+				r.keyMu.Unlock()
+				svc.SetOptionName(name)
+			}
+			keys.begin(svc, v)
+		}
+	}
+	r.login.OnProfileChange = func(name string) {
+		r.keyMu.Lock()
+		r.teamOpts.Name = name
+		svc := r.teamSvc
+		r.keyMu.Unlock()
+		if svc == nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := svc.SetName(ctx, name); err != nil {
+			logf("time: não foi possível atualizar o nome no time: " + err.Error())
 		}
 	}
 	logf("time: sobe quando o dono destravar (a chave do membro fica no chaveiro)")
@@ -447,9 +484,14 @@ func (r *serverRun) openEncrypted(o serveOptions, dbPath string, key []byte) (*s
 	if !o.Team {
 		return store, nil, nil
 	}
-	r.teamSvc = team.NewDeferred(store, r.teamOpts, logf)
+	r.keyMu.Lock()
+	r.teamOpts.Name = resolveTeamName(store, r.teamOpts.Name, true)
+	opts := r.teamOpts
+	r.teamSvc = team.NewDeferred(store, opts, logf)
 	r.teamHTTP = r.teamSvc
-	return store, r.teamSvc, nil
+	svc := r.teamSvc
+	r.keyMu.Unlock()
+	return store, svc, nil
 }
 
 func (r *serverRun) unlocked(v server.Vault, dbPath string) {

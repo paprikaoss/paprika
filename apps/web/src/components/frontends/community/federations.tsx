@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
+import { EmptyIllustration } from "@/components/ui/empty-illustration";
+import { EmptyState } from "@/components/ui/empty-state";
 import { InlineNotice } from "@/components/ui/inline-notice";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
@@ -46,15 +48,6 @@ function IconBadge({ tone = "neutral", children }: { tone?: "green" | "select" |
   );
 }
 
-function EmptyCard({ icon, text }: { icon: ReactNode; text: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-panel/40 px-4 py-6 text-center">
-      <IconBadge tone="neutral">{icon}</IconBadge>
-      <p className="text-sm text-muted">{text}</p>
-    </div>
-  );
-}
-
 /**
  * The Federations (F2P) page of the overview (PAP-A-173, redesigned in board "Comunidade · Federações (F2P)"):
  * the listener's state, follow by handle, the libraries followed, the ones published outside and the blocks.
@@ -72,7 +65,7 @@ export function FederationsPage(props: FederationsPageProps) {
   const published = info.published.filter((entry) => !entry.withdrawnAt);
 
   return (
-    <section aria-labelledby={headingId} className="flex max-w-3xl flex-col gap-5">
+    <section aria-labelledby={headingId} className="flex w-full flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <IconBadge tone={info.on ? "green" : "neutral"}>
@@ -209,7 +202,7 @@ function FollowingTab({ info, onFollow, onUnfollow, onPoll, date }: FederationsP
       {row.error ? <InlineNotice tone="error">{t("frontends.community.failed", { error: row.error })}</InlineNotice> : null}
 
       {following.length === 0 ? (
-        <EmptyCard icon={<Library />} text={t("frontends.community.federation.noFollowing")} />
+        <EmptyState illustration={<EmptyIllustration kind="empty" />} title={t("frontends.community.federation.noFollowing")} />
       ) : (
         <ul aria-label={t("frontends.community.federation.followingList")} className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel">
           {following.map((entry) => (
@@ -272,7 +265,7 @@ function PublishedTab({ info, libraries, onPublish, onWithdraw }: FederationsPag
     <div className="flex flex-col gap-4">
       {row.error ? <InlineNotice tone="error">{t("frontends.community.failed", { error: row.error })}</InlineNotice> : null}
       {libraries.length === 0 ? (
-        <EmptyCard icon={<Library />} text={t("frontends.community.federation.noLibraries")} />
+        <EmptyState illustration={<EmptyIllustration kind="first-use" />} title={t("frontends.community.federation.noLibraries")} />
       ) : (
         <ul aria-label={t("frontends.community.federation.publishedList")} className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel">
           {libraries.map((library) => {
@@ -432,7 +425,7 @@ function BlocksTab({ info, onBlock, onUnblock, date }: FederationsPageProps & { 
       </div>
 
       {info.blocks.length === 0 ? (
-        <EmptyCard icon={<Shield />} text={t("frontends.community.federation.noBlocks")} />
+        <EmptyState illustration={<EmptyIllustration kind="empty" />} title={t("frontends.community.federation.noBlocks")} />
       ) : (
         <ul aria-label={t("frontends.community.federation.blockList")} className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel">
           {info.blocks.map((block) => (

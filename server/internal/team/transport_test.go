@@ -1,9 +1,12 @@
 package team
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func peerAddBoth(t *testing.T, a, b *instance) {
@@ -109,4 +112,104 @@ func TestDifferentAppVersionSyncsWithWarning(t *testing.T) {
 		t.Fatalf("peer versions in status: %+v", peer0)
 	}
 	assertPeerPresence(t, a, b, "agent:claude-code @ ana", "")
+}
+
+func TestCursorPresenceAndMemberRenameRelayBetweenPeers(t *testing.T) {
+	a, b := newInstance(t, "Ana"), newInstance(t, "Bruno")
+	call(t, a, map[string]any{"t": "team.create", "name": "Estúdio"})
+	var inv struct {
+		Link string `json:"link"`
+	}
+	_ = json.Unmarshal(call(t, a, map[string]any{"t": "invite.create", "ttlSecs": 600}), &inv)
+	call(t, b, map[string]any{"t": "join", "link": inv.Link})
+	eventually(t, "team peers connected", func() bool {
+		s, _ := peerState(t, a)
+		return s == "direct"
+	})
+	if err := a.team.Share("shared"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "status reflects shared workspace", func() bool {
+		return a.team.canSendCursor("shared")
+	})
+
+	var mu sync.Mutex
+	var cursors []map[string]any
+	stop := b.team.OnMessage(func(msg string) {
+		var m map[string]any
+		if json.Unmarshal([]byte(msg), &m) == nil && m["type"] == "cursor" {
+			mu.Lock()
+			cursors = append(cursors, m)
+			mu.Unlock()
+		}
+	})
+	defer stop()
+
+	// Unshared private workspace must not leak cursor updates.
+	a.team.SendCursor("private-doc", "p1", 10, 20, false)
+	// Shared workspace cursor arrives on B without entering agent PresenceHub.
+	a.team.SendCursor("shared", "p1", 120.5, 340.2, false)
+	eventually(t, "remote cursor received with member name", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range cursors {
+			if c["workspaceId"] == "shared" && c["pageId"] == "p1" && c["name"] == "Ana" && c["x"] == 120.5 && c["y"] == 340.2 {
+				return true
+			}
+		}
+		return false
+	})
+	if got := b.store.Presence.Recent(); len(got) != 0 {
+		t.Fatalf("cursor leaked into agent presence hub: %+v", got)
+	}
+	mu.Lock()
+	for _, c := range cursors {
+		if c["workspaceId"] == "private-doc" {
+			mu.Unlock()
+			t.Fatalf("cursor leaked for unshared workspace: %+v", c)
+		}
+	}
+	mu.Unlock()
+
+	// Renaming Ana propagates to B's status and future cursor events.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := a.team.SetName(ctx, "Ana Paula"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "B sees Ana Paula in team members", func() bool {
+		st := teamStatus(t, b)
+		teamObj, _ := st["team"].(map[string]any)
+		members, _ := teamObj["members"].([]any)
+		for _, m := range members {
+			if mm, ok := m.(map[string]any); ok && mm["name"] == "Ana Paula" {
+				return true
+			}
+		}
+		return false
+	})
+
+	a.team.SendCursor("shared", "p1", 42, 84, false)
+	eventually(t, "remote cursor carries renamed member name", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range cursors {
+			if c["name"] == "Ana Paula" && c["x"] == 42.0 && c["y"] == 84.0 {
+				return true
+			}
+		}
+		return false
+	})
+
+	a.team.SendCursor("shared", "", 0, 0, true)
+	eventually(t, "remote cursor left received", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range cursors {
+			if c["workspaceId"] == "shared" && c["left"] == true {
+				return true
+			}
+		}
+		return false
+	})
 }

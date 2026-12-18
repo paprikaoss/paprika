@@ -21,9 +21,15 @@ afterEach(() => {
 
 const frames = (n = 1) => act(() => void vi.advanceTimersByTime(17 * n));
 
-function mount(extra: Partial<Parameters<typeof createCanvasFeed>[0]> = {}, props: Partial<Parameters<typeof Canvas>[0]> = {}, doc: Document = everyKindDocument()) {
+function mount(
+  extra: Partial<Parameters<typeof createCanvasFeed>[0]> = {},
+  props: Partial<Parameters<typeof Canvas>[0]> = {},
+  doc: Document = everyKindDocument(),
+  initialCollab?: Parameters<ReturnType<typeof createCollabStore>["set"]>[0],
+) {
   const feed = createCanvasFeed({ doc, pageId: "page", ...extra });
   const collab = createCollabStore();
+  if (initialCollab) collab.set(initialCollab);
   const onSelect = vi.fn((ids: readonly string[]) => feed.update({ selection: ids }));
   const handlers = { onPinPoint: vi.fn(), onPinSelect: vi.fn(), onSample: vi.fn(), onPick: vi.fn(), onInput: vi.fn() };
   const view = render(<Canvas feed={feed} collab={collab} defaults={testDefaults} onSelect={onSelect} {...handlers} {...props} />);
@@ -137,6 +143,107 @@ describe("the pins on the canvas", () => {
     const draft = overlays.querySelector("[data-testid='pin-draft']") as HTMLElement;
     expect(draft).toHaveTextContent("4");
     expect((draft.firstElementChild as HTMLElement).style).toMatchObject({ left: "5px", width: "calc(70px * var(--view-zoom, 1))" });
+  });
+
+  it("clips pin outlines, badges, drafts, and pin-tool placement to clipping ancestor frames", () => {
+    const base = everyKindDocument();
+    const doc = applyOps(base, [
+      { op: "create", parentId: "page", node: { type: "frame", id: "hero", name: "Hero", x: 0, y: 74, width: 1440, height: 534, clip: true } },
+      { op: "create", parentId: "hero", node: { type: "ellipse", id: "glow", name: "Glow", x: -80, y: -120, width: 520, height: 420, fill: "#982bd4" } },
+      { op: "create", parentId: "hero", node: { type: "rect", id: "offscreen", name: "Offscreen", x: -300, y: 0, width: 100, height: 100, fill: "#ff0000" } },
+    ] as Op[]).doc;
+    const { world, collab, overlays, onPinPoint } = mount({ tool: "pin" }, {}, doc);
+
+    // Pin tool click records the visible clipped box rather than overflowing outside the frame.
+    under = [node(world, "glow")];
+    fireEvent.pointerDown(node(world, "glow"), { button: 0, pointerId: 1, clientX: 50, clientY: 100 });
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 50, clientY: 100 });
+    expect(onPinPoint).toHaveBeenCalledWith({ nodeId: "glow", region: { x: 0, y: 74, width: 440, height: 300 } });
+
+    // Rendered pin mark and draft stay within the clipping frame; a node entirely outside falls back to its own box.
+    act(() =>
+      collab.set({
+        pins: [
+          pin({ id: "p-glow", number: 1, nodeId: "glow", region: { x: -80, y: -46, width: 520, height: 420 } }),
+          pin({ id: "p-off", number: 2, nodeId: "offscreen", region: { x: 0, y: 0, width: 10, height: 10 } }),
+        ],
+        pinDraft: { nodeId: "glow", region: { x: -80, y: -46, width: 520, height: 420 }, number: 3 },
+      }),
+    );
+    const glowOutline = overlays.querySelector<HTMLElement>("[data-pin='1'] > div:first-child")!;
+    const glowBadge = overlays.querySelector<HTMLElement>("[data-pin='1'] > div:nth-child(2)")!;
+    const calcPx = (v: string) => Number.parseFloat(/calc\(([-\d.e]+)px/.exec(v)?.[1] ?? "NaN");
+    expect(Number.parseFloat(glowOutline.style.left)).toBeCloseTo(0, 3);
+    expect(Number.parseFloat(glowOutline.style.top)).toBeCloseTo(74, 3);
+    expect(calcPx(glowOutline.style.width)).toBeCloseTo(440, 3);
+    expect(calcPx(glowOutline.style.height)).toBeCloseTo(300, 3);
+    expect(Number.parseFloat(glowBadge.style.left)).toBeCloseTo(440, 3);
+    expect(Number.parseFloat(glowBadge.style.top)).toBeCloseTo(74, 3);
+
+    const draftOutline = overlays.querySelector<HTMLElement>("[data-testid='pin-draft'] > div:first-child")!;
+    expect(Number.parseFloat(draftOutline.style.left)).toBeCloseTo(0, 3);
+    expect(Number.parseFloat(draftOutline.style.top)).toBeCloseTo(74, 3);
+    expect(calcPx(draftOutline.style.width)).toBeCloseTo(440, 3);
+    expect(calcPx(draftOutline.style.height)).toBeCloseTo(300, 3);
+
+    const offOutline = overlays.querySelector<HTMLElement>("[data-pin='2'] > div:first-child")!;
+    expect(Number.parseFloat(offOutline.style.left)).toBeCloseTo(-300, 3);
+    expect(Number.parseFloat(offOutline.style.top)).toBeCloseTo(74, 3);
+    expect(calcPx(offOutline.style.width)).toBeCloseTo(100, 3);
+    expect(calcPx(offOutline.style.height)).toBeCloseTo(100, 3);
+  });
+
+  it("measures pins that already exist at initial mount, follows live preview, and falls back for hidden nodes", () => {
+    const { overlays, feed } = mount({}, {}, everyKindDocument(), {
+      pins: [
+        pin({ id: "p1", number: 1, nodeId: "box", region: { x: 0, y: 0, width: 5, height: 5 } }),
+        pin({ id: "p-hidden", number: 2, nodeId: "ghost", region: { x: 42, y: 24, width: 20, height: 20 } }),
+      ],
+    });
+    const outline = overlays.querySelector<HTMLElement>("[data-pin='1'] > div:first-child")!;
+    expect(outline.style).toMatchObject({ left: "600px", top: "80px", display: "block" });
+    // Hidden node (`display: none`) must not be measured at screen origin (0,0); falls back to saved region.
+    const hiddenOutline = overlays.querySelector<HTMLElement>("[data-pin='2'] > div:first-child")!;
+    expect(hiddenOutline.style).toMatchObject({ left: "42px", top: "24px", display: "block" });
+
+    // Live preview moves the pin without a document mutation.
+    act(() => feed.update({ animationPreview: { box: { x: 750, y: 120 } } }));
+    expect(outline.style).toMatchObject({ left: "750px", top: "120px" });
+  });
+
+  it("re-measures pins and agent selections when web fonts finish loading", () => {
+    const listeners = new Set<() => void>();
+    const prevFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: {
+        addEventListener: (type: string, fn: () => void) => {
+          if (type === "loadingdone") listeners.add(fn);
+        },
+        removeEventListener: (type: string, fn: () => void) => {
+          if (type === "loadingdone") listeners.delete(fn);
+        },
+      },
+    });
+    try {
+      const { world, collab, overlays } = mount();
+      act(() => collab.set({ pins: [pin({ id: "p1", number: 1, nodeId: "box" })], agents: [agent({ nodes: ["box"] })] }));
+      const pinOutline = overlays.querySelector<HTMLElement>("[data-pin='1'] > div:first-child")!;
+      const agentBox = overlays.querySelector<HTMLElement>("[data-agent-box='box']")!;
+      expect(pinOutline.style.left).toBe("600px");
+      expect(agentBox.style.left).toBe("600px");
+
+      // Simulate browser layout reflow after a web font finishes loading (no doc mutation).
+      node(world, "box").style.left = "635px";
+      act(() => {
+        for (const fn of listeners) fn();
+      });
+      expect(pinOutline.style.left).toBe("635px");
+      expect(agentBox.style.left).toBe("635px");
+    } finally {
+      if (prevFonts) Object.defineProperty(document, "fonts", prevFonts);
+      else delete (document as unknown as Record<string, unknown>).fonts;
+    }
   });
 });
 
@@ -345,6 +452,41 @@ describe("agents on the canvas", () => {
     act(() => collab.set({ agents: [agent({ nodes: ["box"] })] }));
     act(() => feed.update({ doc: moved }));
     expect((overlays.querySelector("[data-agent-box='box']") as HTMLElement).style.left).toBe("650px");
+  });
+
+  it("clips agent selection boxes and build replay outlines to clipping ancestor frames", () => {
+    const base = everyKindDocument();
+    const doc = applyOps(base, [
+      { op: "create", parentId: "page", node: { type: "frame", id: "hero", name: "Hero", x: 0, y: 74, width: 1440, height: 534, clip: true } },
+      { op: "create", parentId: "hero", node: { type: "ellipse", id: "glow", name: "Glow", x: -80, y: -120, width: 520, height: 420, fill: "#982bd4" } },
+    ] as Op[]).doc;
+    const { collab, overlays } = mount({}, {}, doc);
+    act(() => collab.set({ agents: [agent({ activity: "reading", tool: "get_nodes", nodes: ["glow"] })], build: [{ id: "glow", tone: "agent-1" }] }));
+    const agentBox = overlays.querySelector<HTMLElement>("[data-agent-box='glow']")!;
+    expect(agentBox.style.display).toBe("block");
+    expect(Number.parseFloat(agentBox.style.left)).toBeCloseTo(0, 3);
+    expect(Number.parseFloat(agentBox.style.top)).toBeCloseTo(74, 3);
+    expect(Number.parseFloat(agentBox.style.width)).toBeCloseTo(440, 3);
+    expect(Number.parseFloat(agentBox.style.height)).toBeCloseTo(300, 3);
+    const buildOutline = overlays.querySelector<HTMLElement>("[data-build-outline='glow']")!;
+    expect(buildOutline.style.display).toBe("block");
+    expect(Number.parseFloat(buildOutline.style.left)).toBeCloseTo(0, 3);
+    expect(Number.parseFloat(buildOutline.style.top)).toBeCloseTo(74, 3);
+    expect(Number.parseFloat(buildOutline.style.width)).toBeCloseTo(440, 3);
+    expect(Number.parseFloat(buildOutline.style.height)).toBeCloseTo(300, 3);
+  });
+
+  it("measures pre-existing agents at initial mount, follows live preview, and hides boxes for hidden nodes", () => {
+    const { overlays, feed } = mount({}, {}, everyKindDocument(), {
+      agents: [agent({ nodes: ["box", "ghost"] })],
+    });
+    const boxOutline = overlays.querySelector<HTMLElement>("[data-agent-box='box']")!;
+    const ghostOutline = overlays.querySelector<HTMLElement>("[data-agent-box='ghost']")!;
+    expect(boxOutline.style).toMatchObject({ left: "600px", top: "80px", display: "block" });
+    expect(ghostOutline.style.display).toBe("none");
+
+    act(() => feed.update({ animationPreview: { box: { x: 720, y: 110 } } }));
+    expect(boxOutline.style).toMatchObject({ left: "720px", top: "110px" });
   });
 });
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"sync"
@@ -36,6 +37,20 @@ type Service struct {
 	sync      *syncer
 	access    access
 	scopeOf   func(actor string) string
+
+	cursorMu     sync.Mutex
+	cursorNext   *cursorUpdate
+	cursorWake   chan struct{}
+	cursorCancel context.CancelFunc
+	cursorDone   chan struct{}
+}
+
+type cursorUpdate struct {
+	docID  string
+	pageID string
+	x      float64
+	y      float64
+	left   bool
 }
 
 func (t *Service) SetAgentScope(fn func(actor string) string) {
@@ -85,6 +100,100 @@ func (t *Service) start(ctx context.Context) (*Sidecar, error) {
 	return sc, nil
 }
 
+func (t *Service) SetOptionName(name string) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return
+	}
+	t.scMu.Lock()
+	t.opts.Name = name
+	t.scMu.Unlock()
+}
+
+func (t *Service) SetName(ctx context.Context, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil
+	}
+	t.scMu.Lock()
+	t.opts.Name = name
+	sc := t.sc
+	t.scMu.Unlock()
+	if sc == nil {
+		return nil
+	}
+	_, err := sc.Call(ctx, map[string]any{"t": "member.rename", "name": name})
+	return err
+}
+
+func (t *Service) canSendCursor(docID string) bool {
+	t.mu.Lock()
+	a := t.access
+	t.mu.Unlock()
+	if !a.inTeam {
+		return true
+	}
+	return a.member && a.shared[docID]
+}
+
+func (t *Service) SendCursor(docID, pageID string, x, y float64, left bool) {
+	if docID == "" || !t.canSendCursor(docID) {
+		return
+	}
+	if !left && (math.IsNaN(x) || math.IsInf(x, 0) || math.IsNaN(y) || math.IsInf(y, 0)) {
+		return
+	}
+	t.cursorMu.Lock()
+	wake := t.cursorWake
+	if wake == nil {
+		t.cursorMu.Unlock()
+		return
+	}
+	t.cursorNext = &cursorUpdate{docID: docID, pageID: pageID, x: x, y: y, left: left}
+	t.cursorMu.Unlock()
+	select {
+	case wake <- struct{}{}:
+	default:
+	}
+}
+
+func (t *Service) runCursorLoop(ctx context.Context, wake, done chan struct{}) {
+	defer close(done)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-wake:
+			for {
+				t.cursorMu.Lock()
+				u := t.cursorNext
+				t.cursorNext = nil
+				t.cursorMu.Unlock()
+				if u == nil {
+					break
+				}
+				sc := t.side()
+				if sc == nil {
+					break
+				}
+				data := map[string]any{"kind": "cursor", "doc": u.docID}
+				if u.left {
+					data["left"] = true
+				} else {
+					if u.pageID != "" {
+						data["page"] = u.pageID
+					}
+					data["x"] = u.x
+					data["y"] = u.y
+				}
+				c, cancel := context.WithTimeout(ctx, 2*time.Second)
+				_, _ = sc.Call(c, map[string]any{"t": "presence", "data": data})
+				cancel()
+			}
+		}
+	}
+}
+
 func (t *Service) Begin(ctx context.Context) error {
 	t.scMu.Lock()
 	if t.sc != nil {
@@ -98,6 +207,15 @@ func (t *Service) Begin(ctx context.Context) error {
 	}
 	t.sc = sc
 	t.scMu.Unlock()
+	t.cursorMu.Lock()
+	if t.cursorWake == nil {
+		loopCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		t.cursorWake = make(chan struct{}, 1)
+		t.cursorCancel = cancel
+		t.cursorDone = make(chan struct{})
+		go t.runCursorLoop(loopCtx, t.cursorWake, t.cursorDone)
+	}
+	t.cursorMu.Unlock()
 	store := t.store
 	store.SetWriteGuard(t.guard)
 	t.sync.enqueue(t.sync.start)
@@ -210,6 +328,14 @@ func (t *Service) Close() {
 		stopChat()
 	}
 	t.store.SetWriteGuard(nil)
+	t.cursorMu.Lock()
+	cancelCursor, doneCursor := t.cursorCancel, t.cursorDone
+	t.cursorWake, t.cursorCancel, t.cursorDone, t.cursorNext = nil, nil, nil, nil
+	t.cursorMu.Unlock()
+	if cancelCursor != nil {
+		cancelCursor()
+		<-doneCursor
+	}
 	t.sync.flush()
 	t.sync.close()
 	t.side().Close()
@@ -231,10 +357,44 @@ func (t *Service) onEvent(ev Event) {
 		if data == nil || len(peer) < 8 {
 			return
 		}
+		if kind, _ := data["kind"].(string); kind == "cursor" {
+			doc, _ := data["doc"].(string)
+			left, _ := data["left"].(bool)
+			msg := map[string]any{"type": "cursor", "peer": peer}
+			if doc != "" {
+				msg["workspaceId"] = doc
+			}
+			if left {
+				msg["left"] = true
+			} else {
+				x, okX := data["x"].(float64)
+				y, okY := data["y"].(float64)
+				if !okX || !okY || math.IsNaN(x) || math.IsInf(x, 0) || math.IsNaN(y) || math.IsInf(y, 0) {
+					return
+				}
+				name, _ := ev["name"].(string)
+				if name == "" {
+					name = t.peerName(peer)
+				}
+				msg["name"] = name
+				if page, _ := data["page"].(string); page != "" {
+					msg["pageId"] = page
+				}
+				msg["x"] = x
+				msg["y"] = y
+			}
+			if b, err := json.Marshal(msg); err == nil {
+				t.broadcast(string(b))
+			}
+			return
+		}
 		if doc, _ := data["doc"].(string); doc != "" && doc != t.store.DocID() {
 			return
 		}
 		agent, _ := data["agent"].(string)
+		if agent == "" {
+			return
+		}
 		actor, _ := data["actor"].(string)
 		tool, _ := data["tool"].(string)
 		if released, _ := data["released"].(bool); released {
@@ -254,6 +414,14 @@ func (t *Service) onEvent(ev Event) {
 			name = t.peerName(peer)
 		}
 		t.store.Presence.Report("peer:"+peer[:8]+":"+agent, actor+" @ "+name, tool, nodes)
+	case "peer":
+		if state, _ := ev["state"].(string); state == "disconnected" {
+			if peer, _ := ev["peer"].(string); peer != "" {
+				if b, err := json.Marshal(map[string]any{"type": "cursor", "peer": peer, "left": true}); err == nil {
+					t.broadcast(string(b))
+				}
+			}
+		}
 	case "remote":
 		doc, _ := ev["doc"].(string)
 		state, _ := json.Marshal(ev["state"])
@@ -534,6 +702,8 @@ func (t *Service) LocalRole() string {
 var roleRank = map[string]int{"viewer": 1, "commenter": 2, "editor": 3, "admin": 4}
 
 type access struct {
+	inTeam   bool
+	member   bool
 	role     string
 	agentCap string
 	shared   map[string]bool
@@ -550,14 +720,17 @@ func accessOf(raw json.RawMessage) access {
 			ID string `json:"id"`
 		} `json:"docs"`
 	}
-	if json.Unmarshal(raw, &st) != nil || st.Team == nil || !st.Team.Member {
+	if json.Unmarshal(raw, &st) != nil || st.Team == nil {
 		return access{}
+	}
+	if !st.Team.Member {
+		return access{inTeam: true}
 	}
 	shared := make(map[string]bool, len(st.Docs))
 	for _, d := range st.Docs {
 		shared[d.ID] = true
 	}
-	return access{role: st.Team.Role, agentCap: st.Team.AgentCap, shared: shared}
+	return access{inTeam: true, member: true, role: st.Team.Role, agentCap: st.Team.AgentCap, shared: shared}
 }
 
 func (t *Service) guard(docID, actor string, comment bool) error {

@@ -339,8 +339,9 @@ type HandleSlotProps = {
 function HandleSlot({ side, rtl, labels, collapsed, controls, icon, buttonRef, onToggle }: HandleSlotProps) {
   const label = collapsed ? labels.show : labels.hide;
   const start = side === "left";
+  // `z-25` keeps the side panel handles above full-stage overlays such as the Design system view (`z-20`) and below floating drawers (`z-30`) and popups (`z-50`).
   return (
-    <div className="relative z-10 w-0 shrink-0 self-stretch">
+    <div className="relative z-25 w-0 shrink-0 self-stretch">
       <div className={cn("absolute top-1/2 -translate-y-1/2", start ? "start-0" : "end-0")}>
         <Tooltip content={label} side={start !== rtl ? "right" : "left"} arrow>
           <PanelHandle

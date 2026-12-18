@@ -186,4 +186,15 @@ describe("DesignSystemPage", () => {
     expect(smFrame.style.height).toBe("24px");
     expect(smFrame.style.transform).toBe("scale(1)");
   });
+
+  it("renders the full EmptyState with illustration when the design system has no tokens, components, rules or fonts", () => {
+    setup({
+      sections: [{ key: "local", tokenGroups: [], componentGroups: [], rules: [], fonts: [] }],
+      counts: { tokens: 0, components: 0, rules: 0, localRules: 0, fonts: 0 },
+    });
+    const empty = screen.getByRole("status");
+    expect(empty).toHaveAttribute("data-empty-state", "");
+    expect(empty.className).toContain("w-full");
+    expect(empty.querySelector("svg[data-kind=first-use]")).toBeTruthy();
+  });
 });

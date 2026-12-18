@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-export type EmptyIllustrationKind = "first-use" | "all-done" | "no-results" | "offline";
+export type EmptyIllustrationKind = "first-use" | "all-done" | "no-results" | "offline" | "favorites" | "recent" | "archived" | "empty";
 
 export type EmptyIllustrationProps = Omit<ComponentProps<"svg">, "children"> & {
   kind: EmptyIllustrationKind;
@@ -67,6 +67,58 @@ function Scene({ kind }: { kind: EmptyIllustrationKind }) {
         <Px x={79} y={43} s={10} className="fill-field" />
         <Px x={20} y={92} s={10} rotate={16} className="fill-red" />
         <Px x={132} y={22} s={8} className={neutral} />
+      </>
+    );
+  }
+  if (kind === "favorites") {
+    return (
+      <>
+        <rect x={32} y={20} width={96} height={72} rx={8} className="fill-surface stroke-field [stroke-dasharray:6_4] [stroke-width:1.5]" />
+        <path
+          d="M80 35.5l4.9 9.9 10.9 1.6-7.9 7.7 1.9 10.8L80 60.4l-9.8 5.1 1.9-10.8-7.9-7.7 10.9-1.6Z"
+          className="fill-yellow"
+        />
+        <Px x={136} y={10} s={10} className="fill-red" />
+        <Px x={146} y={28} s={8} className="fill-green" />
+        <Px x={16} y={96} s={8} className="fill-select-brand" />
+      </>
+    );
+  }
+  if (kind === "recent") {
+    return (
+      <>
+        <rect x={32} y={20} width={96} height={72} rx={8} className="fill-surface stroke-field [stroke-dasharray:6_4] [stroke-width:1.5]" />
+        <circle cx={80} cy={56} r={18} className="fill-select-soft stroke-select-brand [stroke-width:2.5]" />
+        <path d="M80 46v10l6.5 4" fill="none" strokeLinecap="round" strokeLinejoin="round" className="stroke-select-brand [stroke-width:2.5]" />
+        <Px x={136} y={10} s={10} className="fill-yellow" />
+        <Px x={146} y={28} s={8} className="fill-green" />
+        <Px x={16} y={96} s={8} className="fill-red" />
+      </>
+    );
+  }
+  if (kind === "archived") {
+    return (
+      <>
+        <rect x={32} y={20} width={96} height={72} rx={8} className="fill-surface stroke-field [stroke-dasharray:6_4] [stroke-width:1.5]" />
+        <rect x={56} y={37} width={48} height={10} rx={3} className="fill-field" />
+        <rect x={60} y={51} width={40} height={24} rx={4} className="fill-panel stroke-field [stroke-width:1.5]" />
+        <rect x={73} y={59} width={14} height={4} rx={2} className="fill-field" />
+        <Px x={136} y={10} s={10} className="fill-yellow" />
+        <Px x={146} y={28} s={8} className="fill-select-brand" />
+        <Px x={16} y={96} s={8} className="fill-red" />
+      </>
+    );
+  }
+  if (kind === "empty") {
+    return (
+      <>
+        <rect x={32} y={20} width={96} height={72} rx={8} className="fill-surface stroke-field [stroke-dasharray:6_4] [stroke-width:1.5]" />
+        <rect x={52} y={40} width={56} height={7} rx={3} className="fill-field" />
+        <rect x={52} y={52.5} width={42} height={7} rx={3} className="fill-field" />
+        <rect x={52} y={65} width={28} height={7} rx={3} className="fill-field" />
+        <Px x={136} y={10} s={10} className="fill-yellow" />
+        <Px x={146} y={28} s={8} className="fill-green" />
+        <Px x={16} y={96} s={8} className="fill-select-brand" />
       </>
     );
   }

@@ -147,7 +147,7 @@ export function createLiveRig(options: LiveClientOptions = {}): LiveRig {
     push: (...messages) => {
       act(() => {
         for (const message of messages) sockets.last.receive(message);
-        if (messages.some((message) => typeof message !== "string" && message.type === "presence")) scheduler.flush();
+        if (messages.some((message) => typeof message !== "string" && (message.type === "presence" || message.type === "cursor"))) scheduler.flush();
       });
     },
     deliver: (...messages) => {

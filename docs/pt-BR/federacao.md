@@ -43,7 +43,7 @@ Os pacotes são assinados com a sua chave de publicador. Com login ativado, ela 
 1. Aceite os riscos.
    - No app: clique em **Federações (F2P)** na barra lateral do overview (ou abra **Configurações > Comunidade**, com login), leia o aviso de riscos, marque **Entendo os riscos** e ligue.
    - Pela linha de comando: rode `paprika federation consent`, leia o texto e digite `entendo os riscos`.
-   - Só uma pessoa pode ligar a federação. Pedidos com cabeçalho `Authorization` (um agente ou um script com o token de acesso) são recusados. Com login ativado, só vale uma sessão autenticada no navegador, e no modo time só um admin pode ligar.
+   - Só uma pessoa autenticada no navegador pode ligar a federação. Pedidos com cabeçalho `Authorization` (um agente ou um script com token de agente) são recusados, e no modo time só um admin pode ligar.
    - O banco registra quem aceitou, quando e qual versão do texto foi aceita. Se uma versão futura do Paprika expuser algo novo, essa versão sobe e o listener fica desligado até você aceitar de novo.
 
 2. Publique uma biblioteca fora:

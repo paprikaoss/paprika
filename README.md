@@ -58,11 +58,12 @@ docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.i
 
 Also published on Docker Hub (`paprikaoss/paprika:latest`, `linux/amd64` and `linux/arm64`). When it starts:
 
-1. Open **http://localhost:4777** in your browser (or launch the desktop app). Double-click a workspace to open its canvas.
-2. Click **Connect agent** in the app to copy a ready-made config for Claude Code, Cursor, Codex, VS Code, or any MCP client — or run:
+1. In Docker, run `docker exec paprika /app/paprika setup-link` and open the printed link in your browser to create your owner password (in the desktop app, just launch the app). Double-click a workspace to open its canvas.
+2. Click **Connect agent** in the app (or **Settings › Agents**) to create a scoped per-agent token (`ppk_…`) and copy a ready-made config for Claude Code, Cursor, Codex, VS Code, or any MCP client — or run:
 
    ```bash
-   claude mcp add --transport http paprika http://localhost:4777/mcp
+   claude mcp add --transport http paprika http://localhost:4777/mcp \
+     --header "Authorization: Bearer $PAPRIKA_AGENT_TOKEN"
    ```
 
 3. Ask your agent for something, like *"Use Paprika to design a sign-up screen for a coffee shop app."*
@@ -84,11 +85,13 @@ Please set up Paprika for me, a local design tool for AI agents
    the desktop app); don't install anything without asking me first.
 2. Start Paprika using the published image:
    docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data ghcr.io/paprikaoss/paprika:latest
-3. Wait until http://localhost:4777/api/health answers, then tell me to open
-   http://localhost:4777 in my browser.
+3. Wait until http://localhost:4777/api/health answers, then run
+   `docker exec paprika /app/paprika setup-link` and show me the printed link
+   so I can create my owner password in the browser and generate a per-agent
+   token in Settings › Agents (exporting it as PAPRIKA_AGENT_TOKEN).
 4. Add Paprika to yourself as an MCP server over HTTP at
-   http://localhost:4777/mcp. In Claude Code:
-   claude mcp add --transport http paprika http://localhost:4777/mcp
+   http://localhost:4777/mcp with the bearer token. In Claude Code:
+   claude mcp add --transport http paprika http://localhost:4777/mcp --header "Authorization: Bearer $PAPRIKA_AGENT_TOKEN"
    If you need a restart or a new session to see the new tools, tell me.
 5. Once the tools show up, call `get_design_guide`, then draw a small welcome
    frame on the canvas so I can see it working.
@@ -108,8 +111,8 @@ If something fails, show me the error and what you'd suggest. Keep host port
 - Share components through versioned **libraries**, give a workspace a **design system** checked by `lint_design` (25 checks), and optionally share or discover libraries via **Explore** and **Federation**.
 - Draw and animate **pixel art**: sprites with layers, frames, palettes, rigging, deterministic animation audit, and Aseprite import.
 - Collaborate with **every connected agent** via live cursors, **canvas chat** (`Shift+C`), comments with image/link references (`I`), and **visual verification** (`paprika verify`).
-- Work as a **team without a server**: `paprika serve --team` connects each person's Paprika and agents peer to peer (Iroh + Loro CRDT) with roles, synced chat, and invites by link or QR ([Team sync](docs/en-US/team-sync.md)).
-- Keep data private with optional **owner login, encryption at rest, 2FA, scoped agent tokens, and encrypted backups** (on by default in the desktop app).
+- Work as a **team without a server**: manage teams in **Settings › Team** (`Ctrl+,`) or with `paprika serve --team` to connect each person's Paprika and agents peer to peer (Iroh + Loro CRDT) with roles, per-workspace sharing, synced chat, live member cursors, and invites by link or QR ([Team sync](docs/en-US/team-sync.md)).
+- Keep data private by default with **owner login, Adiantum SQLite encryption at rest, optional 2FA, scoped per-agent tokens (`ppk_…`), and `age`-encrypted backups**.
 
 The full list of tools and shortcuts is in [Using the canvas](docs/en-US/canvas.md).
 

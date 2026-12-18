@@ -25,7 +25,7 @@ Paprika is an **original** project. Do not submit code, assets, icons, fonts, sh
 
 ```bash
 pnpm install
-pnpm --filter @paprika/e2e exec playwright install chromium   # for screenshots and E2E
+pnpm --filter @paprika/e2e exec playwright install chromium   # for E2E suites
 pnpm check        # build + typecheck + fixtures + unit and Go tests + API and E2E suites
 ```
 

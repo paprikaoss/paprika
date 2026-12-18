@@ -546,7 +546,7 @@ Rigging FK em cutout ([ADR 0022](adr/0022-rigging-de-sprites.md), [ADR 0024](adr
 - O guia, as descrições das ferramentas, erros, avisos e mensagens do lint são escritos em inglês (o guia de design também existe em `pt-BR`).
 - Ferramentas que respondem JSON declaram `outputSchema` e devolvem `structuredContent` junto de um bloco de texto equivalente (`get_nodes` responde `{nodes, missing?}`, `get_history` `{entries, redo, steps, canUndo, canRedo}` e `list_workspace_ops` `{entries}`, também no texto; `analyze_image`, `compare_reference` e `fit_to_reference` trazem um resumo compacto no texto). `create_nodes`, `duplicate_nodes` e as ferramentas de importação acrescentam ainda uma linha legível por raiz.
 - Toda ferramenta de escrita aceita `historyLabel` (o rótulo no histórico de desfazer e no painel Histórico) e `batch` (escritas seguidas com a mesma chave viram um passo de undo). No `draw_diagram`, `label` dentro de uma ligação é o texto da seta.
-- Nomes legados de ação única absorvidos por `reveal_nodes`, `arrange_nodes`, `group_nodes`, `step_history`, `manage_folder`, `manage_workspace`, `act_on_pin`, `detach`, `import_image` (`asReference`), `export_sprite` (`audit`) e `list_libraries` (`includeUpdates`) saíram de `tools/list`, mas `tools/call` continua aceitando-os como aliases ocultos deprecados até a 2.0 (veja [Estabilidade do contrato (1.x)](#estabilidade-do-contrato-1x)).
+- Nomes legados de ação única absorvidos por `reveal_nodes`, `arrange_nodes`, `group_nodes`, `step_history`, `manage_folder`, `manage_workspace`, `act_on_pin`, `detach`, `import_image` (`asReference`), `export_sprite` (`audit`) e `list_libraries` (`includeUpdates`) saíram de `tools/list`, mas `tools/call` continua aceitando-os como aliases ocultos deprecados até a próxima versão maior (veja [Estabilidade do contrato (2.x)](#estabilidade-do-contrato-2x)).
 
 ### Workspaces, tokens de mudança e links
 
@@ -561,17 +561,17 @@ Rigging FK em cutout ([ADR 0022](adr/0022-rigging-de-sprites.md), [ADR 0024](adr
   - `2026-07-28` (sem estado): sem `initialize` e sem sessão. Todo request traz `_meta` com `io.modelcontextprotocol/protocolVersion`, `io.modelcontextprotocol/clientCapabilities` e `clientInfo` (cujo `name` identifica o agente no histórico). Em HTTP também exige `MCP-Protocol-Version`, `Mcp-Method` e, em `tools/call`, `Mcp-Name` (puro ou `=?base64?…?=`); cabeçalho ausente ou divergente do corpo retorna `-32020` (HTTP `400`). Métodos suportados: `server/discover`, `tools/list` e `tools/call`. Todo resultado traz `resultType: "complete"` e `serverInfo` em `_meta`, e `server/discover` e `tools/list` acrescentam `ttlMs` (uma hora) e `cacheScope: "public"`. `ping` não faz parte dessa era (`-32601`, HTTP `404`).
   - `2025-11-25` até `2024-11-05` (com `initialize`): fluxo com handshake de sessão. Lotes JSON-RPC são recusados quando o request envia o cabeçalho `MCP-Protocol-Version` (lotes saíram da spec na `2025-06-18`; clientes `2025-03-26` não enviam esse cabeçalho e ainda podem mandar lote).
   - Versão não suportada (em `_meta` ou cabeçalho) retorna `-32022` (HTTP `400`) com `data.supported` e `data.requested`. Ferramenta inexistente retorna erro de protocolo `-32602` (`Unknown tool: <nome>`) nas duas eras. O servidor anuncia `capabilities.tools` sem `listChanged` porque a lista de ferramentas não muda em execução.
-- Abas abertas do canvas informam o renderizador via WebSocket (`{type:"hello", renderer:"wasm"|"dom"}`), repetindo a mensagem sempre que o humano alternar o renderizador. O servidor responde com o mesmo hello e `get_document_outline` lista um valor por aba conectada (ou `none`). Os screenshots continuam no caminho HTML.
+- Abas abertas do canvas informam o renderizador via WebSocket (`{type:"hello", renderer:"wasm"|"dom"}`), repetindo a mensagem sempre que o humano alternar o renderizador. O servidor responde com o mesmo hello e `get_document_outline` lista um valor por aba conectada (ou `none`). Os screenshots são desenhados pelo sidecar `paprika-render`.
 
-## Estabilidade do contrato (1.x)
+## Estabilidade do contrato (2.x)
 
-A partir da 1.0, o contrato do MCP (`server/contract/mcp.json`: nomes de ferramentas, argumentos, formato dos resultados, códigos de erro e o guia) segue o [Versionamento Semântico](https://semver.org/lang/pt-BR/) junto com o app:
+O contrato do MCP (`server/contract/mcp.json`: nomes de ferramentas, argumentos, formato dos resultados, códigos de erro e o guia) segue o [Versionamento Semântico](https://semver.org/lang/pt-BR/) junto com o app:
 
-- Mudanças dentro da 1.x são aditivas. Uma versão menor pode adicionar uma ferramenta, um argumento opcional, um campo no resultado, um valor de enum ou um aviso. Ela não remove nem renomeia itens existentes, não torna obrigatório um argumento opcional, não muda o significado de um campo e não troca o formato de um resultado. Escreva clientes que ignorem campos e avisos desconhecidos.
+- Mudanças dentro da 2.x são aditivas. Uma versão menor pode adicionar uma ferramenta, um argumento opcional, um campo no resultado, um valor de enum ou um aviso. Ela não remove nem renomeia itens existentes, não torna obrigatório um argumento opcional, não muda o significado de um campo e não troca o formato de um resultado. Escreva clientes que ignorem campos e avisos desconhecidos.
 - Renomeações mantêm o nome antigo como alias deprecado. Ele sai de `tools/list`, segue funcionando em `tools/call` e aparece no CHANGELOG com o substituto. Deprecados hoje: os nomes de ação única absorvidos pelas ferramentas consolidadas (listados em [Argumentos, respostas e lotes de desfazer](#argumentos-respostas-e-lotes-de-desfazer)).
-- Remoções ficam para a 2.0. Nomes e argumentos deprecados só saem em uma versão maior, cujo CHANGELOG lista cada item removido.
+- Remoções ficam para a próxima versão maior (3.0). Nomes e argumentos deprecados só saem em uma versão maior, cujo CHANGELOG lista cada item removido.
 - Fora do contrato: a redação exata de resultados em texto, erros, avisos e mensagens de lint (compare por códigos, campos e nomes de regra), a ordem das chaves JSON, o layout em texto do outline, tempos de execução e qualquer item marcado como experimental na descrição.
-- Todas as eras de protocolo listadas acima continuam atendidas por toda a linha 1.x; suporte a novas versões do protocolo MCP é aditivo.
+- Todas as eras de protocolo listadas acima continuam atendidas por toda a linha 2.x; suporte a novas versões do protocolo MCP é aditivo.
 
 ## Formato do documento
 

@@ -546,7 +546,7 @@ Cutout FK rigging ([ADR 0022](adr/0022-sprite-rigging.md), [ADR 0024](adr/0024-p
 - The guide, tool descriptions, errors, warnings, and lint messages are written in English (the design guide is also available in `pt-BR`).
 - Tools returning JSON declare an `outputSchema` and return `structuredContent` alongside a matching text block (`get_nodes` returns `{nodes, missing?}`, `get_history` `{entries, redo, steps, canUndo, canRedo}`, and `list_workspace_ops` `{entries}` in text as well; `analyze_image`, `compare_reference`, and `fit_to_reference` return a compact text summary). `create_nodes`, `duplicate_nodes`, and the import tools append one readable line per root.
 - Every write tool accepts `historyLabel` (shown in undo history and the History panel) and `batch` (consecutive writes sharing the same key collapse into one undo step). Inside `draw_diagram`, `label` on an edge is the arrow text.
-- Legacy single-action tool names folded into `reveal_nodes`, `arrange_nodes`, `group_nodes`, `step_history`, `manage_folder`, `manage_workspace`, `act_on_pin`, `detach`, `import_image` (`asReference`), `export_sprite` (`audit`), and `list_libraries` (`includeUpdates`) are omitted from `tools/list`, while `tools/call` still accepts them as deprecated hidden aliases until 2.0 (see [Contract stability (1.x)](#contract-stability-1x)).
+- Legacy single-action tool names folded into `reveal_nodes`, `arrange_nodes`, `group_nodes`, `step_history`, `manage_folder`, `manage_workspace`, `act_on_pin`, `detach`, `import_image` (`asReference`), `export_sprite` (`audit`), and `list_libraries` (`includeUpdates`) are omitted from `tools/list`, while `tools/call` still accepts them as deprecated hidden aliases until the next major release (see [Contract stability (2.x)](#contract-stability-2x)).
 
 ### Workspaces, change tokens, and links
 
@@ -561,17 +561,17 @@ Cutout FK rigging ([ADR 0022](adr/0022-sprite-rigging.md), [ADR 0024](adr/0024-p
   - `2026-07-28` (stateless): no `initialize` and no session. Each request includes `_meta` with `io.modelcontextprotocol/protocolVersion`, `io.modelcontextprotocol/clientCapabilities`, and `clientInfo` (whose `name` labels the agent in history). Over HTTP it also requires `MCP-Protocol-Version`, `Mcp-Method`, and on `tools/call`, `Mcp-Name` (plain or `=?base64?…?=`); missing or mismatched headers return `-32020` (HTTP `400`). Supported methods are `server/discover`, `tools/list`, and `tools/call`. Every result includes `resultType: "complete"` and `serverInfo` in `_meta`, and `server/discover` and `tools/list` add `ttlMs` (one hour) and `cacheScope: "public"`. `ping` is not part of this era (`-32601`, HTTP `404`).
   - `2025-11-25` down to `2024-11-05` (with `initialize`): standard session handshake. JSON-RPC batches are refused when the request sends an `MCP-Protocol-Version` header (batches left the spec in `2025-06-18`; `2025-03-26` clients send no such header and may still batch).
   - Unsupported protocol versions (in `_meta` or headers) return `-32022` (HTTP `400`) with `data.supported` and `data.requested`. Unknown tools return protocol error `-32602` (`Unknown tool: <name>`) in both eras. The server advertises `capabilities.tools` without `listChanged` because the tool list is static at runtime.
-- Open canvas tabs report their renderer over WebSocket (`{type:"hello", renderer:"wasm"|"dom"}`), repeating the message whenever the user toggles renderers. The server replies with the same hello, and `get_document_outline` reports one value per connected tab (or `none`). Screenshots continue to use the HTML path.
+- Open canvas tabs report their renderer over WebSocket (`{type:"hello", renderer:"wasm"|"dom"}`), repeating the message whenever the user toggles renderers. The server replies with the same hello, and `get_document_outline` reports one value per connected tab (or `none`). Screenshots are drawn by the `paprika-render` sidecar.
 
-## Contract stability (1.x)
+## Contract stability (2.x)
 
-From 1.0 onward, the MCP contract (`server/contract/mcp.json`: tool names, arguments, result shapes, error codes, and the guide) follows [Semantic Versioning](https://semver.org) together with the app:
+The MCP contract (`server/contract/mcp.json`: tool names, arguments, result shapes, error codes, and the guide) follows [Semantic Versioning](https://semver.org) together with the app:
 
-- Changes within 1.x are additive. A minor release may add a tool, an optional argument, a result field, an enum value, or a warning. It will not remove or rename existing items, make an optional argument required, change the meaning of a field, or alter a result's shape. Build clients to ignore unrecognized fields and warnings.
+- Changes within 2.x are additive. A minor release may add a tool, an optional argument, a result field, an enum value, or a warning. It will not remove or rename existing items, make an optional argument required, change the meaning of a field, or alter a result's shape. Build clients to ignore unrecognized fields and warnings.
 - Renaming keeps the old name as a deprecated alias. It leaves `tools/list`, keeps working in `tools/call`, and is noted in the CHANGELOG alongside its replacement. Currently deprecated: the single-action tool names folded into consolidated tools (listed under [Arguments, responses, and undo batches](#arguments-responses-and-undo-batches)).
-- Removals wait for 2.0. Deprecated names and arguments are dropped only in a major release, and that release's CHANGELOG lists every removal.
+- Removals wait for the next major release (3.0). Deprecated names and arguments are dropped only in a major release, and that release's CHANGELOG lists every removal.
 - Excluded from the contract: the exact wording of text results, errors, warnings, and lint messages (match on codes, fields, and rule names instead), JSON key order, outline text formatting, timings, and anything marked experimental in its description.
-- All protocol eras listed above remain supported throughout 1.x; support for newer MCP protocol versions is additive.
+- All protocol eras listed above remain supported throughout 2.x; support for newer MCP protocol versions is additive.
 
 ## Document format
 

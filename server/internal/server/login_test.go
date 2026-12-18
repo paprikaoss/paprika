@@ -38,16 +38,17 @@ func (c *clock) add(d time.Duration) {
 }
 
 type loginEnv struct {
-	srv     *RunningServer
-	store   *Store
-	open    func(key []byte) (*Store, TeamRoutes, error)
-	keys    string
-	vault   []byte
-	crypt   func(ctx context.Context, key []byte) (*Store, TeamRoutes, string, error)
-	clock   *clock
-	desktop *DesktopOptions
-	logs    []string
-	mu      sync.Mutex
+	srv             *RunningServer
+	store           *Store
+	open            func(key []byte) (*Store, TeamRoutes, error)
+	keys            string
+	vault           []byte
+	crypt           func(ctx context.Context, key []byte) (*Store, TeamRoutes, string, error)
+	clock           *clock
+	desktop         *DesktopOptions
+	onProfileChange func(string)
+	logs            []string
+	mu              sync.Mutex
 }
 
 func startLogin(t *testing.T, token string) *loginEnv {
@@ -60,7 +61,7 @@ func startLogin(t *testing.T, token string) *loginEnv {
 func (e *loginEnv) start(t *testing.T, token string) *loginEnv {
 	t.Helper()
 	srv, err := StartHTTP(e.store, HTTPOptions{Host: "127.0.0.1", Port: 0, AccessToken: token,
-		Login: &LoginOptions{KeysPath: e.keys, KDF: testKDF, Now: e.clock.now, Open: e.open, VaultKey: e.vault, Encrypt: e.crypt, Desktop: e.desktop},
+		Login: &LoginOptions{KeysPath: e.keys, KDF: testKDF, Now: e.clock.now, OnProfileChange: e.onProfileChange, Open: e.open, VaultKey: e.vault, Encrypt: e.crypt, Desktop: e.desktop},
 		Log: func(s string) {
 			e.mu.Lock()
 			e.logs = append(e.logs, s)

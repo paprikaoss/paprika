@@ -145,6 +145,8 @@ export type CanvasProps = {
   /** Selection chosen by a gesture. The owner stores it; the canvas sees it back through the feed. */
   onSelect: (ids: readonly string[]) => void;
   onHover?: (id: string | null) => void;
+  /** Throttled pointer position in world coordinates while moving over the canvas (`null` when the pointer leaves). */
+  onCursorMove?: (point: Pt | null) => void;
   /** The zoom at rest (140 ms after the last camera change). */
   onZoomChange?: (zoom: number) => void;
   /** The person moved the camera: the wheel (pan or zoom) or a drag with Space or the middle button. Once per event or drag. */

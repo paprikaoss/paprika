@@ -2,7 +2,8 @@ import type { Store } from "@tanstack/react-store";
 import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { createCollabStore, type CanvasCollabFeed } from "@/components/frontends/canvas";
-import { appendBuild, buildSteps, BUILD_TICK_MS, createdInOrder, nextPinNumber, stepBuild, toCanvasAgents, toCanvasPins, type BuildWalk } from "@/adapters/canvas-collab";
+import { appendBuild, buildSteps, BUILD_TICK_MS, createdInOrder, nextPinNumber, stepBuild, teamMemberNames, toCanvasAgents, toCanvasCursors, toCanvasPins, type BuildWalk } from "@/adapters/canvas-collab";
+import { resolvePageId } from "@/adapters/pages";
 import { useLive, useLiveClient, type LiveState } from "@/data/live";
 import { usePins, type ServerPin } from "@/data/queries/pins";
 import type { AppT } from "@/i18n/resources";
@@ -31,6 +32,11 @@ export function startCollab(collab: CollabStore, live: Store<LiveState>, editor:
   let doc = live.state.doc;
   let seen = live.state.version;
   let agentsSeen: LiveState["agents"] | null = null;
+  let cursorsSeen: LiveState["cursors"] | null = null;
+  let teamSeen: LiveState["team"] = undefined;
+  let teamNames: ReadonlyMap<string, string> = new Map();
+  let cursorDocSeen = "";
+  let cursorPageSeen: string | null = null;
   let tonesSeen: EditorState["agentTones"] | null = null;
   let buildTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -54,6 +60,23 @@ export function startCollab(collab: CollabStore, live: Store<LiveState>, editor:
     agentsSeen = agents;
     tonesSeen = tones;
     collab.set({ agents: toCanvasAgents(agents, tones, now(), verb, collab.get().agents) });
+  };
+
+  const refreshCursors = (force: boolean) => {
+    const { cursors, team, doc: currentDoc } = live.state;
+    const tones = editor.state.agentTones;
+    const docId = currentDoc?.id ?? "";
+    const pageId = resolvePageId(currentDoc, editor.state.pageId);
+    const teamChanged = team !== teamSeen;
+    if (teamChanged) {
+      teamSeen = team;
+      teamNames = teamMemberNames(team);
+    }
+    if (!force && !teamChanged && cursors === cursorsSeen && docId === cursorDocSeen && pageId === cursorPageSeen && tones === tonesSeen) return;
+    cursorsSeen = cursors;
+    cursorDocSeen = docId;
+    cursorPageSeen = pageId;
+    collab.set({ cursors: toCanvasCursors(cursors, docId, pageId, teamNames, tones, now(), collab.get().cursors) });
   };
 
   const onLive = () => {
@@ -88,9 +111,12 @@ export function startCollab(collab: CollabStore, live: Store<LiveState>, editor:
       }
     }
     refreshAgents(false);
+    refreshCursors(false);
   };
   const onEditor = () => {
+    const tonesChanged = editor.state.agentTones !== tonesSeen;
     refreshAgents(false);
+    refreshCursors(tonesChanged);
     collab.set({ pinId: editor.state.pinId });
   };
 
@@ -99,8 +125,8 @@ export function startCollab(collab: CollabStore, live: Store<LiveState>, editor:
   const a = live.subscribe(onLive);
   const b = editor.subscribe(onEditor);
   const tick = setInterval(() => {
-    if (live.state.agents.length === 0 && collab.get().agents.length === 0) return;
-    refreshAgents(true);
+    if (live.state.agents.length > 0 || collab.get().agents.length > 0) refreshAgents(true);
+    if (live.state.cursors.length > 0 || collab.get().cursors.length > 0) refreshCursors(true);
   }, COLLAB_TICK_MS);
   return () => {
     a.unsubscribe();

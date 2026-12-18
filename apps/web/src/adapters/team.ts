@@ -47,9 +47,13 @@ function agentsOf(member: Rec, you: boolean, name: string, presence: readonly Ag
     }
     out.push({ id: `${text(member.key)}/${agentName}`, name: agentName, ...(tool ? { tool } : {}) });
   };
+  const key = text(member.key);
+  const peerPrefix = key.length >= 8 ? `peer:${key.slice(0, 8)}:` : "";
   for (const agent of presence) {
     const remote = agent.agent.startsWith("peer:");
-    if (you ? !remote : remote && agent.actor.endsWith(` @ ${name}`)) add(agentLabel(agent.actor).replace(/ @ .*$/, ""), agent.tool);
+    if (you ? !remote : remote && ((peerPrefix && agent.agent.startsWith(peerPrefix)) || agent.actor.endsWith(` @ ${name}`))) {
+      add(agentLabel(agent.actor).replace(/ @ .*$/, ""), agent.tool);
+    }
   }
   for (const agentName of Array.isArray(member.agents) ? member.agents : []) if (typeof agentName === "string") add(agentName);
   return out;

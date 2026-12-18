@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"net"
 	"net/http"
@@ -52,6 +53,10 @@ type TeamRoutes interface {
 	Routes(r gin.IRoutes)
 	Recent() []string
 	OnMessage(fn func(string)) func()
+}
+
+type TeamCursor interface {
+	SendCursor(docID, pageID string, x, y float64, left bool)
 }
 
 var mimeTypes = map[string]string{
@@ -240,6 +245,14 @@ var clientMessage = z.DiscriminatedUnion("type",
 		z.Field{Name: "type", Schema: z.Literal("chat_typing")},
 		z.Field{Name: "typing", Schema: z.Bool()},
 		z.Field{Name: "workspaceId", Schema: z.Optional(z.String().Max(64))},
+	)),
+	z.Option("cursor", z.Object(
+		z.Field{Name: "type", Schema: z.Literal("cursor")},
+		z.Field{Name: "workspaceId", Schema: z.Optional(z.String().Max(64))},
+		z.Field{Name: "pageId", Schema: z.Optional(z.String().Max(64))},
+		z.Field{Name: "x", Schema: z.Optional(z.Number())},
+		z.Field{Name: "y", Schema: z.Optional(z.Number())},
+		z.Field{Name: "left", Schema: z.Optional(z.Bool())},
 	)),
 )
 
@@ -1742,7 +1755,13 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 	}
 	hub.order = append(hub.order, conn)
 	hub.mu.Unlock()
+	var lastCursorDoc string
 	defer func() {
+		if lastCursorDoc != "" {
+			if tc, ok := team.(TeamCursor); ok {
+				tc.SendCursor(lastCursorDoc, "", 0, 0, true)
+			}
+		}
 		hub.mu.Lock()
 		delete(hub.conns, conn)
 		delete(hub.renderer, conn)
@@ -1935,6 +1954,12 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 			if !resumed && !(firstView && out.hasDoc(d.Str("id"), head.Version) && covers(d.Str("id"), pageID)) {
 				pushSnapshot(d, head.Version, cu, cr, pageID)
 			}
+			if lastCursorDoc != "" && lastCursorDoc != d.Str("id") {
+				if tc, ok := team.(TeamCursor); ok {
+					tc.SendCursor(lastCursorDoc, "", 0, 0, true)
+				}
+				lastCursorDoc = ""
+			}
 			firstView = false
 			out.release()
 			if hasReq {
@@ -1987,6 +2012,32 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 			for _, ob := range others {
 				ob.push(frame)
 			}
+			continue
+		case "cursor":
+			tc, ok := team.(TeamCursor)
+			if !ok {
+				continue
+			}
+			hub.mu.Lock()
+			wsID := msg.Str("workspaceId")
+			if wsID == "" {
+				wsID = hub.view[conn]
+			}
+			hub.mu.Unlock()
+			if wsID == "" {
+				wsID = store.DocID()
+			}
+			left := msg.Bool("left")
+			x, y := msg.Num("x"), msg.Num("y")
+			if !left && (math.IsNaN(x) || math.IsInf(x, 0) || math.IsNaN(y) || math.IsInf(y, 0)) {
+				continue
+			}
+			if left {
+				lastCursorDoc = ""
+			} else {
+				lastCursorDoc = wsID
+			}
+			tc.SendCursor(wsID, msg.Str("pageId"), x, y, left)
 			continue
 		case "ops", "undo", "redo":
 			hub.mu.Lock()

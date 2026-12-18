@@ -295,6 +295,14 @@ describe("Settings", () => {
     expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveAccessibleDescription(/already in use/);
   });
 
+  it("renders the consistent EmptyState when there are no agent tokens", () => {
+    setup({ section: "agents", agents: [] });
+    const empty = document.querySelector<HTMLElement>("[data-empty-state]")!;
+    expect(empty).toHaveAttribute("role", "status");
+    expect(empty.className).toContain("w-full");
+    expect(empty.querySelector("svg[data-kind=first-use]")).toBeInTheDocument();
+  });
+
   it("revokes after confirming", async () => {
     const user = userEvent.setup();
     const props = setup({ section: "agents" });
@@ -619,6 +627,10 @@ describe("Settings", () => {
         onDeleteFont,
       });
       expect(screen.getByText("No fonts imported yet")).toBeInTheDocument();
+      const fontEmpty = document.querySelector<HTMLElement>("[data-empty-state]")!;
+      expect(fontEmpty).toHaveAttribute("role", "status");
+      expect(fontEmpty.className).toContain("w-full");
+      expect(fontEmpty.querySelector("svg[data-kind=first-use]")).toBeInTheDocument();
       const input = screen.getByLabelText("Choose font files to import");
       await user.upload(input, new File(["ttf"], "Test.ttf", { type: "font/ttf" }));
       expect(onImportFont).toHaveBeenCalledTimes(1);

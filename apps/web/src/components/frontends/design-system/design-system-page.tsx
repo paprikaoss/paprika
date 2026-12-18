@@ -3,6 +3,7 @@ import { ChevronDown, ExternalLink, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { EmptyIllustration } from "@/components/ui/empty-illustration";
 import { EmptyState } from "@/components/ui/empty-state";
 import { InlineNotice } from "@/components/ui/inline-notice";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -409,7 +410,13 @@ export function DesignSystemPage(props: DesignSystemPageProps) {
           <span className="flex-1 text-end text-xs text-muted">{summaryText}</span>
           <p className="w-full text-sm text-muted">{t("frontends.designSystem.description")}</p>
         </header>
-        {empty && !local?.rules.length && !(local?.fonts?.length) ? <EmptyState title={t("frontends.designSystem.emptyTitle")} description={t("frontends.designSystem.emptyDescription")} /> : null}
+        {empty && !local?.rules.length && !(local?.fonts?.length) ? (
+          <EmptyState
+            illustration={<EmptyIllustration kind="first-use" />}
+            title={t("frontends.designSystem.emptyTitle")}
+            description={t("frontends.designSystem.emptyDescription")}
+          />
+        ) : null}
         {inherited.map((section) => (
           <Part
             key={section.key}

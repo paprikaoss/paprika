@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { EmptyIllustration } from "@/components/ui/empty-illustration";
+import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { ImportDropzone } from "@/components/ui/import-dropzone";
 import { NoticeCard } from "@/components/ui/notice-card";
@@ -411,10 +413,12 @@ export function FontImportDialog({
             ) : null}
           </>
         ) : fonts.length === 0 ? (
-          <div className="flex flex-col gap-1 rounded-lg border border-line bg-surface p-4">
-            <p className="text-sm font-semibold text-fg">{t("frontends.fontImport.empty.title")}</p>
-            <p className="text-xs leading-relaxed text-muted">{t("frontends.fontImport.empty.body")}</p>
-          </div>
+          <EmptyState
+            size="sm"
+            illustration={<EmptyIllustration kind="first-use" scale={0.6} />}
+            title={t("frontends.fontImport.empty.title")}
+            description={t("frontends.fontImport.empty.body")}
+          />
         ) : (
           <div className="flex flex-col gap-2">
             <h3 className="text-xs font-bold tracking-[0.8px] text-muted uppercase">

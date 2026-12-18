@@ -4,7 +4,10 @@ import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type Dra
 import { useTranslation } from "react-i18next";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { EmptyIllustration } from "@/components/ui/empty-illustration";
+import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
+import { InlineNotice } from "@/components/ui/inline-notice";
 import { SearchField } from "@/components/ui/search-field";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn, focusRing } from "@/lib/utils";
@@ -292,16 +295,8 @@ export function FontsSection({ fonts, fontsError, onImportFont, onDeleteFont, ge
             ) : null
           }
         >
-          {fontsError ? (
-            <p role="alert" className="rounded-lg border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
-              {fontsError}
-            </p>
-          ) : null}
-          {importError ? (
-            <p role="alert" className="rounded-lg border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
-              {importError}
-            </p>
-          ) : null}
+          {fontsError ? <InlineNotice tone="error">{fontsError}</InlineNotice> : null}
+          {importError ? <InlineNotice tone="error">{importError}</InlineNotice> : null}
 
           {list.length >= 2 ? (
             <SearchField
@@ -316,21 +311,25 @@ export function FontsSection({ fonts, fontsError, onImportFont, onDeleteFont, ge
           {fonts === undefined ? (
             <p className="text-sm text-muted">{t("frontends.settings.fonts.loading")}</p>
           ) : list.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-line bg-bg px-6 py-8 text-center">
-              <Type aria-hidden="true" className="size-7 text-muted" />
-              <div className="flex flex-col gap-1">
-                <p className="text-sm font-semibold text-fg">{t("frontends.settings.fonts.emptyTitle")}</p>
-                <p className="max-w-md text-xs text-muted">{t("frontends.settings.fonts.emptyBody")}</p>
-              </div>
-              {onImportFont ? (
-                <Button variant="secondary" size="sm" disabled={importing} onClick={() => fileInputRef.current?.click()}>
-                  <Upload aria-hidden="true" className="size-3.5" />
-                  {t("frontends.settings.fonts.import")}
-                </Button>
-              ) : null}
-            </div>
+            <EmptyState
+              illustration={<EmptyIllustration kind="first-use" />}
+              title={t("frontends.settings.fonts.emptyTitle")}
+              description={t("frontends.settings.fonts.emptyBody")}
+              action={
+                onImportFont ? (
+                  <Button variant="secondary" size="sm" disabled={importing} onClick={() => fileInputRef.current?.click()}>
+                    <Upload aria-hidden="true" className="size-3.5" />
+                    {t("frontends.settings.fonts.import")}
+                  </Button>
+                ) : undefined
+              }
+            />
           ) : filteredFonts.length === 0 ? (
-            <p className="py-4 text-center text-sm text-muted">{t("frontends.settings.fonts.noMatch")}</p>
+            <EmptyState
+              size="sm"
+              illustration={<EmptyIllustration kind="no-results" scale={0.65} />}
+              title={t("frontends.settings.fonts.noMatch")}
+            />
           ) : (
             <ul role="list" aria-label={t("frontends.settings.fonts.listLabel")} className="flex flex-col gap-2">
               {filteredFonts.map((font) => {
@@ -358,7 +357,7 @@ export function FontsSection({ fonts, fontsError, onImportFont, onDeleteFont, ge
                         <span className="truncate text-sm font-bold text-fg">{font.family}</span>
                         <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-semibold uppercase text-muted">{font.format}</span>
                         {licenseWarn ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-warn-soft px-2 py-0.5 text-[11px] font-semibold text-warn-ink">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-yellow-soft px-2 py-0.5 text-[11px] font-semibold text-yellow-soft-ink">
                             <AlertTriangle aria-hidden="true" className="size-3" />
                             {font.embedding === "restricted"
                               ? t("frontends.settings.fonts.restricted")
@@ -412,7 +411,7 @@ export function FontsSection({ fonts, fontsError, onImportFont, onDeleteFont, ge
                               setDeleteError(null);
                               setDeleting(font);
                             }}
-                            className="text-danger hover:bg-danger-soft"
+                            className="text-red-ink hover:bg-red-soft"
                           >
                             <Trash2 aria-hidden="true" className="size-3.5" />
                           </IconButton>
@@ -450,9 +449,11 @@ export function FontsSection({ fonts, fontsError, onImportFont, onDeleteFont, ge
           }
         >
           {activeFont.warnings.length > 0 ? (
-            <div className="flex flex-col gap-1 rounded-lg border border-warn/40 bg-warn-soft px-3 py-2 text-xs text-warn-ink">
+            <div className="flex flex-col gap-1">
               {activeFont.warnings.map((w, idx) => (
-                <p key={idx}>{w}</p>
+                <InlineNotice key={idx} tone="warning">
+                  {w}
+                </InlineNotice>
               ))}
             </div>
           ) : null}
@@ -460,13 +461,13 @@ export function FontsSection({ fonts, fontsError, onImportFont, onDeleteFont, ge
           {glyphsState.loading ? (
             <p className="text-sm text-muted">{t("frontends.settings.fonts.loadingGlyphs")}</p>
           ) : glyphsState.error ? (
-            <p role="alert" className="rounded-lg border border-danger/40 bg-danger-soft px-3 py-2 text-xs text-danger">
-              {glyphsState.error}
-            </p>
+            <InlineNotice tone="error">{glyphsState.error}</InlineNotice>
           ) : glyphsState.data && !glyphsState.data.glyphInspectionSupported ? (
-            <p className="rounded-lg border border-line bg-bg px-3 py-3 text-sm text-muted">
-              {t("frontends.settings.fonts.unsupportedGlyphs")}
-            </p>
+            <EmptyState
+              size="sm"
+              illustration={<EmptyIllustration kind="empty" scale={0.6} />}
+              title={t("frontends.settings.fonts.unsupportedGlyphs")}
+            />
           ) : glyphsState.data ? (
             <>
               <FontMetricsStrip metrics={glyphsState.data.metrics} axes={glyphsState.data.axes} />
@@ -507,9 +508,11 @@ export function FontsSection({ fonts, fontsError, onImportFont, onDeleteFont, ge
                   </p>
 
                   {filteredGlyphs.length === 0 ? (
-                    <p className="rounded-lg border border-line bg-bg py-8 text-center text-sm text-muted">
-                      {t("frontends.settings.fonts.noGlyphMatch")}
-                    </p>
+                    <EmptyState
+                      size="sm"
+                      illustration={<EmptyIllustration kind="no-results" scale={0.65} />}
+                      title={t("frontends.settings.fonts.noGlyphMatch")}
+                    />
                   ) : (
                     <div
                       ref={setGridViewport}
@@ -682,7 +685,7 @@ function GlyphStage({
         </Tooltip>
       </div>
       {error ? (
-        <p role="alert" className="px-4 text-center text-xs text-danger">
+        <p role="alert" className="px-4 text-center text-xs text-red-ink">
           {error}
         </p>
       ) : loading && !glyph ? (

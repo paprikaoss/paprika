@@ -375,18 +375,38 @@ describe("Overview", () => {
       expect(screen.getByRole("textbox", { name: "Workspace name" })).toHaveFocus();
     });
 
-    it("shows the archived empty state", async () => {
+    it("shows consistent full-width empty states for archived, favorites and recent without misplaced CTAs", async () => {
       const user = userEvent.setup();
       setup({ workspaces: workspaces.slice(0, 2) });
       await user.click(screen.getByRole("button", { name: /^Archived/ }));
       expect(screen.getByRole("heading", { level: 1, name: "Archived" })).toBeInTheDocument();
-      // Dashed empty card with hint, no misplaced "New workspace" button and no first-use illustration.
-      expect(screen.getByRole("status")).toHaveTextContent("No archived workspaces.");
-      expect(screen.getByRole("status")).toHaveTextContent("Workspaces and libraries you archive appear here");
+      const archivedEmpty = screen.getByRole("status");
+      expect(archivedEmpty).toHaveAttribute("data-empty-state", "");
+      expect(archivedEmpty.className).toContain("w-full");
+      expect(archivedEmpty.className).not.toContain("max-w-3xl");
+      expect(archivedEmpty).toHaveTextContent("No archived workspaces.");
+      expect(archivedEmpty).toHaveTextContent("Workspaces and libraries you archive appear here");
       expect(screen.queryByRole("button", { name: "New workspace" })).not.toBeInTheDocument();
+      expect(document.querySelector("svg[data-kind=archived]")).toBeInTheDocument();
       expect(document.querySelector("svg[data-kind=first-use]")).not.toBeInTheDocument();
       expect(screen.queryByText(/F2 renames/)).not.toBeInTheDocument();
       expect(screen.queryByText(/^0 /)).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: /^Favorites/ }));
+      const favoritesEmpty = screen.getByRole("status");
+      expect(favoritesEmpty).toHaveAttribute("data-empty-state", "");
+      expect(favoritesEmpty.className).toContain("w-full");
+      expect(favoritesEmpty).toHaveTextContent("No favorite workspaces yet.");
+      expect(document.querySelector("svg[data-kind=favorites]")).toBeInTheDocument();
+      expect(within(favoritesEmpty).queryByRole("button")).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: /^Recent/ }));
+      const recentEmpty = screen.getByRole("status");
+      expect(recentEmpty).toHaveAttribute("data-empty-state", "");
+      expect(recentEmpty.className).toContain("w-full");
+      expect(recentEmpty).toHaveTextContent("No recently opened workspaces yet.");
+      expect(document.querySelector("svg[data-kind=recent]")).toBeInTheDocument();
+      expect(within(recentEmpty).queryByRole("button")).not.toBeInTheDocument();
     });
 
     it("separates archived workspaces and archived libraries with section headings", () => {

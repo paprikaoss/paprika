@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
+import { EmptyIllustration } from "@/components/ui/empty-illustration";
+import { EmptyState } from "@/components/ui/empty-state";
 import { InlineNotice } from "@/components/ui/inline-notice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusLine } from "@/components/ui/status-line";
@@ -203,7 +205,7 @@ function ExploreModeration({
           ) : null}
         </div>
         {lists.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-line bg-bg px-3.5 py-2.5 text-sm text-muted">{t(`${k}.noBlocklists`)}</p>
+          <EmptyState size="sm" illustration={<EmptyIllustration kind="empty" scale={0.6} />} title={t(`${k}.noBlocklists`)} />
         ) : (
           <ul aria-label={t(`${k}.blocklists`)} className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-bg">
             {lists.map((list) => (
@@ -240,7 +242,7 @@ function ExploreModeration({
           {blocks.length > 0 ? <Tag>{blocks.length}</Tag> : null}
         </div>
         {blocks.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-line bg-bg px-3.5 py-2.5 text-sm text-muted">{t(`${k}.noBlocks`)}</p>
+          <EmptyState size="sm" illustration={<EmptyIllustration kind="empty" scale={0.6} />} title={t(`${k}.noBlocks`)} />
         ) : (
           <ul aria-label={t(`${k}.blocks`)} className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-bg">
             {blocks.map((block) => (

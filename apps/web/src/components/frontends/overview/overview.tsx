@@ -1,10 +1,10 @@
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { Archive, Check, ChevronDown, Clock, FolderInput, Star } from "lucide-react";
+import { Archive, Check, ChevronDown, FolderInput } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
-import { EmptyIllustration } from "@/components/ui/empty-illustration";
+import { EmptyIllustration, type EmptyIllustrationKind } from "@/components/ui/empty-illustration";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { errorMessageOr } from "@/lib/use-async-action";
@@ -412,16 +412,28 @@ function OverviewView({
               ? t("frontends.overview.states.emptyProject")
               : t("frontends.overview.states.empty");
 
-  const emptyCardHint =
+  const emptyIllustration: EmptyIllustrationKind = searching
+    ? "no-results"
+    : !libraryView && recentView
+      ? "recent"
+      : !libraryView && effectiveFavorites
+        ? "favorites"
+        : !libraryView && effectiveArchived
+          ? "archived"
+          : "first-use";
+
+  const emptyDescription =
     !searching && !libraryView
       ? recentView
-        ? { icon: <Clock className="size-4" />, hint: t("frontends.overview.states.emptyRecentHint") }
+        ? t("frontends.overview.states.emptyRecentHint")
         : effectiveFavorites
-          ? { icon: <Star className="size-4" />, hint: t("frontends.overview.states.emptyFavoritesHint") }
+          ? t("frontends.overview.states.emptyFavoritesHint")
           : effectiveArchived
-            ? { icon: <Archive className="size-4" />, hint: t("frontends.overview.states.emptyArchivedHint") }
-            : null
-      : null;
+            ? t("frontends.overview.states.emptyArchivedHint")
+            : undefined
+      : undefined;
+
+  const showEmptyAction = !searching && !recentView && !effectiveFavorites && !effectiveArchived && !creating;
 
   const canCreate = !effectiveArchived && (!libraryView || onCreateLibrary !== undefined);
   const newLabel = libraryView ? t("frontends.overview.libraries.new") : t("frontends.overview.newWorkspace");
@@ -675,23 +687,12 @@ function OverviewView({
             </ul>
           </div>
         ) : null}
-        {!loading && count === 0 && error === null && emptyCardHint ? (
-          <div
-            role="status"
-            className="flex max-w-3xl flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-panel/40 px-6 py-10 text-center"
-          >
-            <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-lg border border-line bg-surface text-muted">
-              {emptyCardHint.icon}
-            </span>
-            <p className="text-sm font-semibold text-fg">{emptyTitle}</p>
-            <p className="max-w-md text-xs leading-[1.45] text-muted">{emptyCardHint.hint}</p>
-          </div>
-        ) : null}
-        {!loading && count === 0 && error === null && !emptyCardHint ? (
+        {!loading && count === 0 && error === null ? (
           <EmptyState
-            illustration={<EmptyIllustration kind={searching ? "no-results" : "first-use"} />}
+            illustration={<EmptyIllustration kind={emptyIllustration} />}
             title={emptyTitle}
-            action={!searching && !effectiveArchived && !creating && canCreate ? <Button onClick={actions.openCreate}>{newLabel}</Button> : undefined}
+            description={emptyDescription}
+            action={showEmptyAction && canCreate ? <Button onClick={actions.openCreate}>{newLabel}</Button> : undefined}
           />
         ) : null}
         <input

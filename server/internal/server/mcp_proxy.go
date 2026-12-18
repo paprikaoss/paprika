@@ -4,12 +4,14 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
@@ -218,4 +220,36 @@ func withID(body []byte, id any) []byte {
 	}
 	o.Set("id", id)
 	return []byte(jsonv.Stringify(o, ""))
+}
+
+func encodeHeaderValue(v string) string {
+	needsEncode := (strings.HasPrefix(v, "=?base64?") && strings.HasSuffix(v, "?=")) || strings.TrimSpace(v) != v
+	if !needsEncode {
+		for _, c := range []byte(v) {
+			if c < 0x20 || c > 0x7e {
+				needsEncode = true
+				break
+			}
+		}
+	}
+	if needsEncode {
+		return "=?base64?" + base64.StdEncoding.EncodeToString([]byte(v)) + "?="
+	}
+	return v
+}
+
+func decodeHeaderValue(v string) (string, bool) {
+	if strings.HasPrefix(v, "=?base64?") && strings.HasSuffix(v, "?=") && len(v) >= len("=?base64??=") {
+		b, err := base64.StdEncoding.DecodeString(v[len("=?base64?") : len(v)-len("?=")])
+		if err != nil || !utf8.Valid(b) {
+			return "", false
+		}
+		return string(b), true
+	}
+	for _, c := range []byte(v) {
+		if (c < 0x20 || c > 0x7e) && c != '\t' {
+			return "", false
+		}
+	}
+	return v, true
 }

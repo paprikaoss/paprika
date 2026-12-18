@@ -627,7 +627,7 @@ func TestStdio(t *testing.T) {
 	in := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_tokens","arguments":{"tokens":{"a":"#fff"}}}}
-{"jsonrpc":"2.0","id":3,"method":"resources/list"}
+{"jsonrpc":"2.0","id":3,"method":"no/such"}
 `)
 	var out bytes.Buffer
 	if err := ServeStdio(context.Background(), NewMCP(s, "agent:stdio", nil), in, &out); err != nil {
@@ -672,7 +672,7 @@ func TestHTTPTransportRules(t *testing.T) {
 		return res.StatusCode, string(b)
 	}
 	both := map[string]string{"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
-	if code, _ := do("POST", "/mcp", map[string]string{"Content-Type": "application/json"}, `{}`); code != 406 {
+	if code, _ := do("POST", "/mcp", map[string]string{"Content-Type": "application/json"}, `{}`); code != 400 {
 		t.Fatalf("missing Accept: %d", code)
 	}
 	if code, _ := do("POST", "/mcp", map[string]string{"Accept": both["Accept"], "Content-Type": "text/plain"}, `{}`); code != 415 {
@@ -685,7 +685,7 @@ func TestHTTPTransportRules(t *testing.T) {
 		t.Fatalf("notification: %d", code)
 	}
 	code, body := do("POST", "/mcp", both, `[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":2,"method":"tools/list"}]`)
-	if code != 200 || !strings.HasPrefix(body, `[{"result":{}`) {
+	if code != 200 || !strings.HasPrefix(body, `[{"jsonrpc":"2.0","id":1,"result":{}},`) {
 		t.Fatalf("batch: %d %s", code, body)
 	}
 	if code, _ := do("GET", "/api/health", map[string]string{"Host": "evil.example:1"}, ""); code != 403 {

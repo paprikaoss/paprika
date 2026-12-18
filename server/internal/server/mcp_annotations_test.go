@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -110,11 +109,12 @@ func TestAnnotationsOfKnownTools(t *testing.T) {
 }
 
 func TestToolsListWirePreservesExplicitFalseHints(t *testing.T) {
-	s, _ := openTemp(t)
-	m := NewMCP(s, "agent:test", nil)
-	ctx := context.Background()
+	c, _ := startMCPHTTP(t)
 
-	legacy := m.Handle(ctx, jsonv.NewObject("jsonrpc", "2.0", "id", 1.0, "method", "tools/list"))
+	code, _, legacy := c.post(nil, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	if code != 200 {
+		t.Fatalf("legacy tools/list status = %d", code)
+	}
 	legacyWire := jsonv.Stringify(legacy, "")
 	for _, want := range []string{`"readOnlyHint":false`, `"destructiveHint":false`, `"idempotentHint":false`, `"openWorldHint":false`} {
 		if !strings.Contains(legacyWire, want) {
@@ -125,16 +125,9 @@ func TestToolsListWirePreservesExplicitFalseHints(t *testing.T) {
 		t.Fatalf("legacy tools/list wire JSON must not contain execution")
 	}
 
-	modernReq := jsonv.NewObject(
-		"jsonrpc", "2.0", "id", 2.0, "method", "tools/list",
-		"params", jsonv.NewObject("_meta", jsonv.NewObject(
-			metaProtocolVersion, "2026-07-28",
-			metaClientCapabilities, jsonv.NewObject(),
-		)),
-	)
-	modern, status := m.HandleModern(ctx, modernReq)
-	if status != 200 {
-		t.Fatalf("modern tools/list status = %d", status)
+	code, _, modern := c.post(modernHeaders("tools/list", ""), `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{`+modernMeta+`}}`)
+	if code != 200 {
+		t.Fatalf("modern tools/list status = %d", code)
 	}
 	modernWire := jsonv.Stringify(modern, "")
 	for _, want := range []string{`"readOnlyHint":false`, `"destructiveHint":false`, `"idempotentHint":false`, `"openWorldHint":false`} {

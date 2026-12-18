@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bufio"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -574,20 +573,9 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		engine.GET("/api/team", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	}
 
-	clients := newClientNames(1024)
+	mcpHandler := newSDKHTTPHandler(store, opts.Shot, lg)
 	engine.Any("/mcp", func(c *gin.Context) {
-		ua := c.Request.Header.Get("User-Agent")
-		if ua == "" {
-			ua = "http"
-		}
-		actor := "agent:" + strings.SplitN(ua, "/", 2)[0]
-		m := NewMCP(store, actor, opts.Shot)
-		if lg != nil {
-			if a, ok := lg.agentFor(c.Request); ok {
-				m.SetAgentToken(a.Actor(), a.Scope)
-			}
-		}
-		serveMCPHTTP(c.Writer, c.Request, m, clients)
+		mcpHandler.ServeHTTP(c.Writer, c.Request)
 	})
 	engine.Any("/api/health", func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet {
@@ -2124,138 +2112,8 @@ func newSessionID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
-func batchHasModern(batch []any) bool {
-	for _, msg := range batch {
-		if o, ok := msg.(*jsonv.Object); ok && o.Obj("params").Obj("_meta").Has(metaProtocolVersion) {
-			return true
-		}
-	}
-	return false
-}
-
-func serveMCPHTTP(w http.ResponseWriter, r *http.Request, m *MCP, clients *clientNames) {
-	switch r.Method {
-	case http.MethodPost:
-	default:
-		jsonRPCHTTPError(w, 405, -32000, "Method not allowed.", map[string]string{"Allow": "POST"})
-		return
-	}
-	accept := r.Header.Get("Accept")
-	if !strings.Contains(accept, "application/json") || !strings.Contains(accept, "text/event-stream") {
-		jsonRPCHTTPError(w, 406, -32000, "Not Acceptable: Client must accept both application/json and text/event-stream", nil)
-		return
-	}
-	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
-		jsonRPCHTTPError(w, 415, -32000, "Unsupported Media Type: Content-Type must be application/json", nil)
-		return
-	}
-	data, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
-	if err != nil || len(data) > maxBody {
-		jsonRPCHTTPError(w, 413, -32000, "Payload Too Large", nil)
-		return
-	}
-	raw, err := jsonv.Parse(data)
-	if err != nil {
-		jsonRPCHTTPError(w, 400, codeParseError, "Parse error: Invalid JSON", nil)
-		return
-	}
-	header := r.Header.Get("Mcp-Protocol-Version")
-	batch, isBatch := raw.([]any)
-	if isBatch && (header != "" || batchHasModern(batch)) {
-		jsonRPCHTTPError(w, 400, codeInvalidRequest, "Invalid Request: JSON-RPC batches are not supported since protocol version 2025-06-18", nil)
-		return
-	}
-	if !isBatch {
-		if o, ok := raw.(*jsonv.Object); ok && o.Str("jsonrpc") == "2.0" && isModernRequest(header, o) {
-			serveModernHTTP(w, r, m, o)
-			return
-		}
-		batch = []any{raw}
-	}
-	hasInit := false
-	for _, msg := range batch {
-		o, ok := msg.(*jsonv.Object)
-		if !ok || o.Str("jsonrpc") != "2.0" {
-			jsonRPCHTTPError(w, 400, codeInvalidRequest, "Invalid Request: Invalid JSON-RPC message", nil)
-			return
-		}
-		if o.Str("method") == "initialize" {
-			hasInit = true
-		}
-	}
-	if hasInit && len(batch) > 1 {
-		jsonRPCHTTPError(w, 400, codeInvalidRequest, "Invalid Request: Only one initialization request is allowed", nil)
-		return
-	}
-	if header != "" && !hasInit && !slices.Contains(supportedProtocolVersions, header) {
-		id, _ := batch[0].(*jsonv.Object).Get("id")
-		writeRPC(w, http.StatusBadRequest, unsupportedVersion(id, header))
-		return
-	}
-	initName, hasInitName := "", false
-	for _, msg := range batch {
-		if o := msg.(*jsonv.Object); o.Str("method") == "initialize" {
-			if v, ok := o.Obj("params").Obj("clientInfo").Get("name"); ok {
-				initName, hasInitName = v.(string)
-			}
-			break
-		}
-	}
-	if hasInitName {
-		w.Header().Set("Mcp-Session-Id", clients.remember(initName))
-	} else if sid := r.Header.Get("Mcp-Session-Id"); sid != "" {
-		name, ok := clients.get(sid)
-		if !ok {
-			id, _ := batch[0].(*jsonv.Object).Get("id")
-			writeRPC(w, http.StatusNotFound, rpcError(id, codeSessionNotFound, "Session not found: send initialize again to start a new session"))
-			return
-		}
-		m.SetSession(sid)
-		m.SetClient(name)
-	}
-	var responses []any
-	for _, msg := range batch {
-		if res := m.Handle(r.Context(), msg); res != nil {
-			responses = append(responses, res)
-		}
-	}
-	if len(responses) == 0 {
-		w.WriteHeader(http.StatusAccepted)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	if isBatch {
-		io.WriteString(w, jsonv.Stringify(responses, ""))
-		return
-	}
-	io.WriteString(w, jsonv.Stringify(responses[0], ""))
-}
-
 func ServeStdio(ctx context.Context, m *MCP, in io.Reader, out io.Writer) error {
-	sc := bufio.NewScanner(in)
-	sc.Buffer(make([]byte, 64*1024), maxBody+1024)
-	var wmu sync.Mutex
-	write := func(o *jsonv.Object) {
-		wmu.Lock()
-		defer wmu.Unlock()
-		io.WriteString(out, jsonv.Stringify(o, "")+"\n")
-	}
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
-			continue
-		}
-		raw, err := jsonv.Parse([]byte(line))
-		if err != nil {
-			write(rpcError(nil, codeParseError, "Parse error"))
-			continue
-		}
-		if res := m.Handle(ctx, raw); res != nil {
-			write(res)
-		}
-	}
-	return sc.Err()
+	return serveStdioSDK(ctx, m, in, out)
 }
 
 func spriteExportQuery(c *gin.Context) (export.SpriteOptions, string, error) {

@@ -104,7 +104,7 @@ func TestFitToReferenceRectConvergesAsOneUndoStep(t *testing.T) {
 	ref := fitScene(t, 300, 200, func(x, y float64) bool { return x >= 100 && x < 220 && y >= 60 && y < 140 })
 	before, _ := s.ReadWorkspace("")
 
-	sc, text := fitCall(t, m, obj("rootId", "f", "ids", []any{"r"}, "reference", ref, "label", "fit rect"))
+	sc, text := fitCall(t, m, obj("rootId", "f", "ids", []any{"r"}, "reference", ref, "historyLabel", "fit rect"))
 	if !sc.Bool("applied") || sc.Bool("dryRun") || sc.Num("version") != float64(before.Version+1) {
 		t.Fatalf("not applied as one write: %s", jsonv.Stringify(sc, ""))
 	}

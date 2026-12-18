@@ -215,10 +215,17 @@ pub fn effective_pubkey(config_pubkey: &str) -> String {
 }
 
 pub fn endpoint_override() -> Option<String> {
-    std::env::var("PAPRIKA_UPDATER_ENDPOINT")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+    #[cfg(debug_assertions)]
+    {
+        std::env::var("PAPRIKA_UPDATER_ENDPOINT")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        None
+    }
 }
 
 pub fn capabilities_for(

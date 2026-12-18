@@ -9,7 +9,6 @@ import { createLiveRig, type LiveRig } from "@/test/live-harness";
 import { createQueryClient } from "@/data/query-client";
 import { dismissToasts } from "@/lib/notify";
 import i18n from "@/i18n";
-import { writePersisted } from "@/lib/persist";
 import { themeStorageKey } from "@/lib/theme";
 import { OverviewContainer } from "./overview-container";
 
@@ -78,7 +77,7 @@ describe("/ (overview)", () => {
   });
 
   it("opens another card after the person came back while the canvas was still loading", async () => {
-    writePersisted("open-transition", "view");
+    Object.defineProperty(navigator, "gpu", { value: {}, configurable: true });
     let finish = () => {};
     const finished = new Promise<void>((resolve) => (finish = resolve));
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
@@ -115,7 +114,7 @@ describe("/ (overview)", () => {
       vi.useRealTimers();
       finish();
       Reflect.deleteProperty(document, "startViewTransition");
-      writePersisted("open-transition", null);
+      Reflect.deleteProperty(navigator, "gpu");
     }
   });
 

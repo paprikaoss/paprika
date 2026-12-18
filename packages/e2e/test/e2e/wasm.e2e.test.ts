@@ -502,12 +502,10 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
     expect(await rendererMenu(page).getAttribute("aria-label")).toBe("Renderizador: DOM");
   });
 
-  it("o endereço antigo ?renderer=wasm vira CPU (ou GPU onde há WebGPU)", async () => {
+  it("o endereço removido ?renderer=wasm é ignorado e mantém o renderizador padrão (DOM)", async () => {
     await page.goto(`${await canvasUrl()}?renderer=wasm`);
     await page.waitForSelector('[data-paprika-id="board"]');
-    // With WebGPU in the browser the old value asks for the GPU; one that cannot start (no adapter here) falls back to the CPU on its own.
-    await expect.poll(() => layerAttr(page, "data-backend")).toMatch(/^(cpu|webgpu)$/);
-    expect(await layerAttr(page, "data-requested")).toBe((await layerAttr(page, "data-backend")) === "webgpu" ? "gpu" : "cpu");
+    expect(await rendererMenu(page).getAttribute("aria-label")).toBe("Renderizador: DOM");
   });
 
   it("trocar DOM e WASM não deixa quadro com a pintura desligada e o canvas vazio", async () => {

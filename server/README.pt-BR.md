@@ -133,7 +133,7 @@ Depois de mudar `packages/core`: `pnpm build && pnpm go:golden`, e faça o `pnpm
 
 ## Backups
 
-`paprika backup --to <pasta|s3://bucket/prefixo>` (ou `$PAPRIKA_BACKUP_TO`; `$PAPRIKA_BACKUP_DIR` continua valendo) grava um arquivo criptografado, `paprika-<hora UTC>.paprika-backup`, com o servidor ligado ([ADR 0015](../docs/pt-BR/adr/0015-acesso-criptografia-backups.md), [ADR 0021](../docs/pt-BR/adr/0021-conta-chaves-backups.md), PAP-A-179):
+`paprika backup --to <pasta|s3://bucket/prefixo>` (ou `$PAPRIKA_BACKUP_TO`) grava um arquivo criptografado, `paprika-<hora UTC>.paprika-backup`, com o servidor ligado ([ADR 0015](../docs/pt-BR/adr/0015-acesso-criptografia-backups.md), [ADR 0021](../docs/pt-BR/adr/0021-conta-chaves-backups.md), PAP-A-179):
 
 - **O que entra:** uma cópia consistente do banco (`VACUUM INTO`, com o WAL), o chaveiro do login `<db>.keys` quando existe e a pasta do time (`<db>.team/` ou `--team-dir`). Um `manifest.json` lá dentro lista cada arquivo com tamanho e SHA-256.
 - **Formato `paprika-backup/1`:** uma linha de texto com o formato, uma linha JSON com o cabeçalho público (formato, hora, destinatário) e um tar.gz cifrado com [age](https://age-encryption.org) para uma chave pública híbrida pós-quântica (ML-KEM-768 + X25519, os destinatários `age1pq1…` do age; X25519 puro está obsoleto no age 1.4). Sem a chave privada nada ali pode ser lido. O arquivo é gravado como `.partial` e renomeado quando termina, com modo 0600.

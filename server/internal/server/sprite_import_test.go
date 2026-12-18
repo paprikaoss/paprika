@@ -268,7 +268,7 @@ func TestImportSpriteBatchGrid(t *testing.T) {
 			obj("src", tall),
 			obj("src", ase, "name", "Knight"),
 		},
-		"grid", obj("columns", 2.0, "gap", 10.0), "pixelScale", 4.0, "x", 100.0, "y", 50.0, "label", "import cast"))
+		"grid", obj("columns", 2.0, "gap", 10.0), "pixelScale", 4.0, "x", 100.0, "y", 50.0, "historyLabel", "import cast"))
 	if r == nil {
 		t.Fatal(text)
 	}

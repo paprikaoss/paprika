@@ -322,9 +322,9 @@ async function undo(browser) {
   const bars = (await call("find_nodes", { name: "Bar", within: root, type: "rect" })).nodes.filter((n) => n.height > 10);
   const shots = await film([{ page, clip }], async () => {
     await sleep(700);
-    await call("update_nodes", { label: "Rename the dashboard", updates: [{ id: title.id, props: { text: m.undoDemo.title } }] });
+    await call("update_nodes", { historyLabel: "Rename the dashboard", updates: [{ id: title.id, props: { text: m.undoDemo.title } }] });
     await sleep(900);
-    await call("update_nodes", { label: "Paint every bar red", updates: bars.map((b) => ({ id: b.id, props: { fill: "$red" } })) });
+    await call("update_nodes", { historyLabel: "Paint every bar red", updates: bars.map((b) => ({ id: b.id, props: { fill: "$red" } })) });
     await sleep(1400);
     await page.getByRole("button", { name: /Actions for step Paint every bar red/ }).first().click();
     await sleep(700);

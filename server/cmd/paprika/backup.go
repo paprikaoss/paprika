@@ -45,10 +45,7 @@ type exportKeyOptions struct {
 }
 
 func defaultBackupDir() string {
-	if v := strings.TrimSpace(os.Getenv("PAPRIKA_BACKUP_TO")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(os.Getenv("PAPRIKA_BACKUP_DIR"))
+	return strings.TrimSpace(os.Getenv("PAPRIKA_BACKUP_TO"))
 }
 
 func addKeyFlag(cmd *cobra.Command, key *string) {
@@ -80,7 +77,7 @@ func newBackupCmd(h handlers) *cobra.Command {
 		},
 	}
 	addDBFlag(cmd, &o.DB)
-	cmd.Flags().StringVar(&o.To, "to", defaultBackupDir(), "Destino: uma pasta ou s3://bucket/pasta (S3 compatível); o padrão vem de $PAPRIKA_BACKUP_TO ($PAPRIKA_BACKUP_DIR)")
+	cmd.Flags().StringVar(&o.To, "to", defaultBackupDir(), "Destino: uma pasta ou s3://bucket/pasta (S3 compatível); o padrão vem de $PAPRIKA_BACKUP_TO")
 	addTeamDirFlag(cmd, &o.TeamDir)
 	addKeyFlag(cmd, &o.Key)
 	cmd.Flags().IntVar(&o.KeepDaily, "keep-daily", backup.DefaultRetention.Daily, "Quantos dias guardar (o backup mais recente de cada dia)")

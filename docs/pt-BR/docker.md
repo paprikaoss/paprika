@@ -97,7 +97,7 @@ Dentro do container, o servidor escuta em `0.0.0.0` para que o encaminhamento de
 | `PAPRIKA_WEB_ROOT` | `/app/web` | Pasta que serve o app web. |
 | `PAPRIKA_SYNC` | `/app/paprika-sync` | Caminho do sidecar de time (encontrado ao lado do binário). |
 | `PAPRIKA_RENDER` | `/app/paprika-render` | Caminho do sidecar de renderização (encontrado ao lado do binário). |
-| `PAPRIKA_TOKEN` | vazio | Exige credencial em `/api`, `/ws`, `/mcp` e no app web. Agentes enviam `Authorization: Bearer <token>`; navegadores abrem `http://localhost:4777/?token=<token>` uma vez ([mcp](mcp.md#conectar-um-agente)). O `compose.yaml` repassa essa variável junto com a antiga `PAPRIKA_MCP_TOKEN`. |
+| `PAPRIKA_TOKEN` | vazio | Exige credencial em `/api`, `/ws`, `/mcp` e no app web. Agentes enviam `Authorization: Bearer <token>`; navegadores abrem `http://localhost:4777/?token=<token>` uma vez ([mcp](mcp.md#conectar-um-agente)). O `compose.yaml` repassa essa variável. |
 | `PAPRIKA_IMPORT_DIRS` | `/import` | Diretórios de onde ferramentas MCP podem ler arquivos locais (padrão `/import` somente leitura, nunca `/data`). |
 | `PAPRIKA_UPDATE_CHECK` | sem valor | Defina `on` ou `off` para ligar ou desligar o aviso de versão nova em todos os navegadores e travar a escolha no app ([atualizar](instalar.md#atualizar)). |
 | `PAPRIKA_INSTALL` | `docker` | Definida pela imagem para o aviso mostrar os passos de atualização no Docker. |

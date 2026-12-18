@@ -6,7 +6,7 @@ Uso:
 
 Opções:
       --backup-every duration      Intervalo do backup automático (0 desliga) (default 24h0m0s)
-      --backup-to string           Backup automático para uma pasta ou s3://bucket/pasta; o padrão vem de $PAPRIKA_BACKUP_TO ($PAPRIKA_BACKUP_DIR)
+      --backup-to string           Backup automático para uma pasta ou s3://bucket/pasta; o padrão vem de $PAPRIKA_BACKUP_TO
       --db string                  Banco SQLite (criado se não existir); o padrão vem de $PAPRIKA_DB (default "paprika.db")
       --doc string                 Id do documento; sem ele, o atualizado mais recentemente (um vazio é criado se o banco estiver vazio). Os documentos do banco são os workspaces da página inicial (/)
       --exit-on-stdin-close        Encerra (com saída limpa) quando o stdin fecha: para quem sobe o servidor como processo filho (app desktop)

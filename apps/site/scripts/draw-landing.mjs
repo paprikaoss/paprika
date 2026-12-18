@@ -402,9 +402,9 @@ function shareImage(c) {
   };
 }
 
-if (!PAGE) await call("apply_ops", { ops: [{ op: "rename_document", name: "Paprika landing page" }], label: "Nome do documento" }).catch(() => {});
+if (!PAGE) await call("apply_ops", { ops: [{ op: "rename_document", name: "Paprika landing page" }], historyLabel: "Nome do documento" }).catch(() => {});
 await call("set_tokens", { tokens: TOKENS });
-await call("set_assets", { assets: { lockup: ASSETS.lockup, "lockup-og": ASSETS.lockupOg, symbol: ASSETS.symbol, "symbol-mono": ASSETS.symbolMono }, label: "Marca" });
+await call("set_assets", { assets: { lockup: ASSETS.lockup, "lockup-og": ASSETS.lockupOg, symbol: ASSETS.symbol, "symbol-mono": ASSETS.symbolMono }, historyLabel: "Marca" });
 if (MEDIA) {
   const assets = {};
   for (const name of MEDIA_ASSETS) {
@@ -412,7 +412,7 @@ if (MEDIA) {
     if (!existsSync(file)) throw new Error(`${file} is missing: run record-landing-media.mjs`);
     assets[name] = `data:image/webp;base64,${readFileSync(file).toString("base64")}`;
   }
-  await call("set_assets", { assets, label: "Mídia da landing" });
+  await call("set_assets", { assets, historyLabel: "Mídia da landing" });
 }
 
 const roots = [
@@ -425,7 +425,7 @@ for (const [c, mobile, x, y] of roots) {
   const node = { ...page(c, mobile), x, y };
   if (ONLY && !ONLY.includes(node.id)) continue;
   await call("delete_nodes", { ids: [node.id] }).catch(() => {});
-  await call("create_nodes", { nodes: [node], parentId: PAGE, label: `Landing ${c.lang} ${mobile ? "mobile" : "desktop"}` });
+  await call("create_nodes", { nodes: [node], parentId: PAGE, historyLabel: `Landing ${c.lang} ${mobile ? "mobile" : "desktop"}` });
 }
 
 mkdirSync(OG_DIR, { recursive: true });
@@ -433,7 +433,7 @@ for (const [c, y] of [[copy.en, 0], [copy.pt, 760]]) {
   const node = { ...shareImage(c), x: 2000, y };
   if (ONLY && !ONLY.includes(node.id)) continue;
   await call("delete_nodes", { ids: [node.id] }).catch(() => {});
-  await call("create_nodes", { nodes: [node], parentId: PAGE, label: `Imagem de compartilhamento ${c.lang}` });
+  await call("create_nodes", { nodes: [node], parentId: PAGE, historyLabel: `Imagem de compartilhamento ${c.lang}` });
   const shot = await call("render_screenshot", { rootId: node.id, scale: 1 });
   const img = shot.content.find((p) => p.type === "image");
   writeFileSync(join(OG_DIR, `${c.lang}.png`), Buffer.from(img.data, "base64"));

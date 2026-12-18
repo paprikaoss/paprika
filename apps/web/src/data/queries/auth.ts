@@ -231,7 +231,7 @@ export function useSettingsActions() {
     return {
       renameProfile: async (name: string) => {
         await api("/api/auth/profile", jsonRequest("POST", { name }));
-        await refresh(authKey);
+        await Promise.all([refresh(authKey), refresh(teamStatusKey)]);
       },
       changePassword: async (current: string, next: string) => {
         await api("/api/auth/password", jsonRequest("POST", { current, new: next }));

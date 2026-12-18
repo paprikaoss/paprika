@@ -20,6 +20,7 @@ import { createWasmLayer, WasmCanvas } from "./wasm";
 import { cn } from "@/lib/utils";
 
 const keyOf = (input: CanvasInput) => `${input.doc?.id ?? ""}/${input.pageId ?? ""}`;
+const CURSOR_EMIT_MS = 50;
 
 /**
  * The canvas: the page in view drawn by the DOM, a camera, the gestures and the overlays. It takes its input from a feed it
@@ -339,6 +340,46 @@ function CanvasBody(props: CanvasProps) {
   useCanvasInput(rt, viewportRef, onInput);
 
   const hovered = useRef<string | null>(null);
+  const cursorSentAt = useRef(0);
+  const cursorTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cursorPending = useRef<{ clientX: number; clientY: number } | null>(null);
+  const cursorLast = useRef<{ x: number; y: number } | null>(null);
+  const cursorActive = useRef(false);
+
+  const flushCursor = useCallback(() => {
+    if (cursorTimer.current !== undefined) {
+      clearTimeout(cursorTimer.current);
+      cursorTimer.current = undefined;
+    }
+    const pending = cursorPending.current;
+    cursorPending.current = null;
+    const cb = latest.current.onCursorMove;
+    if (!pending || !cb) return;
+    const world = rt.toWorld(pending.clientX, pending.clientY);
+    const x = Math.round(world.x * 10) / 10;
+    const y = Math.round(world.y * 10) / 10;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    cursorSentAt.current = performance.now();
+    if (cursorActive.current && cursorLast.current && cursorLast.current.x === x && cursorLast.current.y === y) return;
+    cursorLast.current = { x, y };
+    cursorActive.current = true;
+    cb({ x, y });
+  }, [rt]);
+
+  const clearCursor = useCallback(() => {
+    if (cursorTimer.current !== undefined) {
+      clearTimeout(cursorTimer.current);
+      cursorTimer.current = undefined;
+    }
+    cursorPending.current = null;
+    cursorLast.current = null;
+    if (!cursorActive.current) return;
+    cursorActive.current = false;
+    latest.current.onCursorMove?.(null);
+  }, []);
+
+  useEffect(() => () => clearCursor(), [clearCursor]);
+
   const grid = gridStyle(rt.view.get());
 
   return (
@@ -383,6 +424,12 @@ function CanvasBody(props: CanvasProps) {
             stopGesture.current = startGesture(rt, gestures as readonly Gesture[], event.nativeEvent);
           }}
           onPointerMove={(event) => {
+            if (latest.current.onCursorMove) {
+              cursorPending.current = { clientX: event.clientX, clientY: event.clientY };
+              const wait = CURSOR_EMIT_MS - (performance.now() - cursorSentAt.current);
+              if (wait <= 0) flushCursor();
+              else if (cursorTimer.current === undefined) cursorTimer.current = setTimeout(flushCursor, wait);
+            }
             // A button down means a gesture is running (or the press went to something else): hover waits for the release.
             if (event.buttons !== 0) return;
             const id = rt.nodeAt(event.target);
@@ -393,6 +440,7 @@ function CanvasBody(props: CanvasProps) {
           onDoubleClick={(event) => void runDoubleClick(rt, event.nativeEvent)}
           onContextMenu={layerMenu.onContextMenu}
           onPointerLeave={() => {
+            clearCursor();
             if (hovered.current === null) return;
             hovered.current = null;
             rt.hover(null);

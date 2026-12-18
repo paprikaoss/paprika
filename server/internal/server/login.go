@@ -53,14 +53,15 @@ const setupMessage = "This Paprika has no owner profile yet: finish the first se
 const DBKey = "db"
 
 type LoginOptions struct {
-	KeysPath string
-	KDF      keystore.KDF
-	Now      func() time.Time
-	OnUnlock func(Vault)
-	Open     func(key []byte) (*Store, TeamRoutes, error)
-	Encrypt  func(ctx context.Context, key []byte) (*Store, TeamRoutes, string, error)
-	VaultKey []byte
-	Desktop  *DesktopOptions
+	KeysPath        string
+	KDF             keystore.KDF
+	Now             func() time.Time
+	OnUnlock        func(Vault)
+	OnProfileChange func(name string)
+	Open            func(key []byte) (*Store, TeamRoutes, error)
+	Encrypt         func(ctx context.Context, key []byte) (*Store, TeamRoutes, string, error)
+	VaultKey        []byte
+	Desktop         *DesktopOptions
 }
 
 type Vault interface {
@@ -127,20 +128,21 @@ type attempts struct {
 }
 
 type login struct {
-	mu          sync.Mutex
-	codeMu      sync.Mutex
-	publisherMu sync.Mutex
-	store       atomic.Pointer[Store]
-	open        func(key []byte) (*Store, TeamRoutes, error)
-	attach      func(*Store, TeamRoutes)
-	detach      func()
-	encrypt     func(ctx context.Context, key []byte) (*Store, TeamRoutes, string, error)
-	path        string
-	kdf         keystore.KDF
-	now         func() time.Time
-	logf        func(string)
-	onUnlock    func(Vault)
-	access      *accessGate
+	mu              sync.Mutex
+	codeMu          sync.Mutex
+	publisherMu     sync.Mutex
+	store           atomic.Pointer[Store]
+	open            func(key []byte) (*Store, TeamRoutes, error)
+	attach          func(*Store, TeamRoutes)
+	detach          func()
+	encrypt         func(ctx context.Context, key []byte) (*Store, TeamRoutes, string, error)
+	path            string
+	kdf             keystore.KDF
+	now             func() time.Time
+	logf            func(string)
+	onUnlock        func(Vault)
+	onProfileChange func(string)
+	access          *accessGate
 
 	ks         *keystore.Keystore
 	encrypted  bool
@@ -187,19 +189,20 @@ func newLogin(store *Store, access *accessGate, opts LoginOptions, logf func(str
 		kdf = keystore.DefaultKDF
 	}
 	l := &login{
-		open:     opts.Open,
-		encrypt:  opts.Encrypt,
-		path:     opts.KeysPath,
-		kdf:      kdf,
-		now:      now,
-		logf:     logf,
-		onUnlock: opts.OnUnlock,
-		access:   access,
-		sessions: map[[32]byte]*session{},
-		tries:    map[string]*attempts{},
-		argon2:   make(chan struct{}, concurrentArgon2),
-		desktop:  newDesktop(opts.Desktop),
-		docker:   os.Getenv("PAPRIKA_INSTALL") == "docker",
+		open:            opts.Open,
+		encrypt:         opts.Encrypt,
+		path:            opts.KeysPath,
+		kdf:             kdf,
+		now:             now,
+		logf:            logf,
+		onUnlock:        opts.OnUnlock,
+		onProfileChange: opts.OnProfileChange,
+		access:          access,
+		sessions:        map[[32]byte]*session{},
+		tries:           map[string]*attempts{},
+		argon2:          make(chan struct{}, concurrentArgon2),
+		desktop:         newDesktop(opts.Desktop),
+		docker:          os.Getenv("PAPRIKA_INSTALL") == "docker",
 	}
 	if store != nil {
 		l.store.Store(store)

@@ -128,10 +128,50 @@ describe.skipIf(!existsSync(webDist))("E2E: design system component previews", (
       expect(box, `visual bounding box for ${id}`).not.toBeNull();
       expect(box!.width, `width for ${id}`).toBeGreaterThanOrEqual(minVisualW);
       expect(box!.height, `height for ${id}`).toBeGreaterThanOrEqual(minVisualH);
+      const rendered = page.frameLocator(`[data-component="${id}"] iframe`).locator(`[data-paprika-id="${id}"]`);
+      await expect.poll(() => rendered.isVisible()).toBe(true);
     }
 
     if (process.env.PAPRIKA_DS_PREVIEW_SHOT) {
-      await page.locator('[data-testid="design-system-page"]').screenshot({ path: process.env.PAPRIKA_DS_PREVIEW_SHOT });
+      await page.screenshot({ path: process.env.PAPRIKA_DS_PREVIEW_SHOT });
+    }
+  });
+
+  it("keeps both side panel handles visible and interactive above the Design system view", async () => {
+    await page.waitForSelector('[data-testid="design-system-view"]');
+
+    for (const side of ["start", "end"] as const) {
+      const handle = page.locator(`button[data-side="${side}"]`);
+      await expect.poll(() => handle.isVisible()).toBe(true);
+      const box = await handle.boundingBox();
+      expect(box, `bounding box for ${side} panel handle`).not.toBeNull();
+
+      const hit = await page.evaluate(
+        ({ x, y, s }) => {
+          const el = document.elementFromPoint(x, y);
+          return Boolean(el?.closest(`button[data-side="${s}"]`));
+        },
+        { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2, s: side },
+      );
+      expect(hit, `${side} panel handle must not be occluded by Design system view`).toBe(true);
+
+      const before = await handle.getAttribute("aria-expanded");
+      await handle.click();
+      await expect.poll(() => handle.getAttribute("aria-expanded")).not.toBe(before);
+
+      const collapsedBox = await handle.boundingBox();
+      expect(collapsedBox, `collapsed bounding box for ${side} panel handle`).not.toBeNull();
+      const hitCollapsed = await page.evaluate(
+        ({ x, y, s }) => {
+          const el = document.elementFromPoint(x, y);
+          return Boolean(el?.closest(`button[data-side="${s}"]`));
+        },
+        { x: collapsedBox!.x + collapsedBox!.width / 2, y: collapsedBox!.y + collapsedBox!.height / 2, s: side },
+      );
+      expect(hitCollapsed, `${side} collapsed panel handle must remain clickable above Design system view`).toBe(true);
+
+      await handle.click();
+      await expect.poll(() => handle.getAttribute("aria-expanded")).toBe(before);
     }
   });
 });

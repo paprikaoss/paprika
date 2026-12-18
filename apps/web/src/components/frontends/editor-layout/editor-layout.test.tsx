@@ -296,7 +296,7 @@ describe("EditorLayout", () => {
     expect(panel("right")).not.toHaveAttribute("inert");
   });
 
-  it("stacks the side panels above the canvas stage and below the resize handles", async () => {
+  it("stacks the side panels above the canvas stage, below the resize handles, and keeps toggle handles above full-stage overlays", async () => {
     await setup();
     const leftAside = screen.getByRole("complementary", { name: "Layers panel" });
     const rightAside = screen.getByRole("complementary", { name: "Properties panel" });
@@ -304,5 +304,7 @@ describe("EditorLayout", () => {
     expect(rightAside).toHaveClass("relative", "z-2");
     expect(sep(0)).toHaveClass("z-5");
     expect(sep(1)).toHaveClass("z-5");
+    expect(leftHandle().closest(".z-25")).not.toBeNull();
+    expect(rightHandle().closest(".z-25")).not.toBeNull();
   });
 });

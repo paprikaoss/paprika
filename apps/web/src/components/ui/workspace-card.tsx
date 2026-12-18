@@ -24,6 +24,8 @@ export type WorkspaceCardProps = Omit<ComponentProps<"div">, "children" | "title
   renaming?: boolean;
   renameLabel: string;
   openRef?: Ref<HTMLButtonElement>;
+  favorite?: ReactNode;
+  favoriteVisible?: boolean;
   menu?: ReactNode;
   onOpen?: () => void;
   onRename?: (name: string) => void;
@@ -49,6 +51,8 @@ export function WorkspaceCard({
   renaming = false,
   renameLabel,
   openRef,
+  favorite,
+  favoriteVisible = false,
   menu,
   onOpen,
   onRename,
@@ -92,6 +96,16 @@ export function WorkspaceCard({
       <div className="relative h-42 shrink-0 overflow-hidden bg-canvas">
         {preview}
         {active && activeLabel ? <Tag tone="green" className="absolute start-2.5 top-2.5">{activeLabel}</Tag> : null}
+        {favorite ? (
+          <span
+            className={cn(
+              "absolute end-2.5 top-2.5 z-10 flex transition-opacity motion-reduce:transition-none",
+              favoriteVisible ? "opacity-100" : "opacity-0 group-focus-within/card:opacity-100 group-hover/card:opacity-100 pointer-coarse:opacity-100",
+            )}
+          >
+            {favorite}
+          </span>
+        ) : null}
         {menu ? (
           <span className="absolute end-3 bottom-3 z-10 flex opacity-0 transition-opacity group-focus-within/card:opacity-100 group-hover/card:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none">
             {menu}

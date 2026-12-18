@@ -48,6 +48,14 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(17, &goose.GoFunc{RunTx: verifyReportsTables}, nil),
 	goose.NewGoMigration(18, &goose.GoFunc{RunTx: spriteCelsTable}, nil),
 	goose.NewGoMigration(19, &goose.GoFunc{RunTx: userFontsTable}, nil),
+	goose.NewGoMigration(20, &goose.GoFunc{RunTx: workspaceFavoritesAndOpened}, nil),
+}
+
+func workspaceFavoritesAndOpened(ctx context.Context, tx *sql.Tx) error {
+	return addColumns(ctx, tx, []columnAdd{
+		{"documents", "favorited", `ALTER TABLE documents ADD COLUMN favorited INTEGER NOT NULL DEFAULT 0`},
+		{"documents", "last_opened_at", `ALTER TABLE documents ADD COLUMN last_opened_at INTEGER NOT NULL DEFAULT 0`},
+	})
 }
 
 type columnAdd struct{ table, column, alter string }

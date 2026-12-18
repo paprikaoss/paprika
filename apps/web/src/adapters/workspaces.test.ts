@@ -17,20 +17,22 @@ const ws = (id: string, extra: Partial<ServerWorkspace> = {}): ServerWorkspace =
 
 describe("workspaces adapter", () => {
   it("maps the server row to the overview entry (folder id becomes projectId, empty means none)", () => {
-    const entry = toWorkspaceEntry(ws("a", { active: true, folderId: "f1", cover: "/api/workspaces/a/cover?v=1" }), true);
+    const entry = toWorkspaceEntry(ws("a", { active: true, favorited: true, lastOpenedAt: 250, folderId: "f1", cover: "/api/workspaces/a/cover?v=1" }), true);
     expect(entry).toEqual({
       id: "a",
       name: "Name a",
       nodes: 5,
       updatedAt: 100,
+      lastOpenedAt: 250,
       active: true,
       archived: false,
+      favorited: true,
       projectId: "f1",
       cover: "/api/workspaces/a/cover?v=1",
       canArchive: true,
       canDelete: true,
     });
-    expect(toWorkspaceEntry(ws("b"), true).projectId).toBeNull();
+    expect(toWorkspaceEntry(ws("b"), true)).toMatchObject({ projectId: null, favorited: false, lastOpenedAt: 0 });
   });
 
   it("returns the same entry for the same server object, so an unchanged row does not render again", () => {

@@ -1861,7 +1861,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		return jsonResult(jsonv.NewObject("active", store.DocID(), "workspaces", jsonv.FromGo(ws), "folders", jsonv.FromGo(folders))), nil
 	})
 	add("manage_workspace", z.Object(
-		z.Field{Name: "action", Schema: z.Enum("open", "rename", "move", "archive", "unarchive")},
+		z.Field{Name: "action", Schema: z.Enum("open", "rename", "move", "archive", "unarchive", "favorite", "unfavorite")},
 		z.Field{Name: "id", Schema: z.String().Min(1)},
 		z.Field{Name: "name", Schema: z.Optional(z.String().Min(1).Max(120))},
 		z.Field{Name: "folderId", Schema: z.Optional(z.Nullable(z.String().Max(64)))},
@@ -1923,6 +1923,18 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			return jsonResult(jsonv.NewObject("workspace", jsonv.FromGo(info), "active", store.DocID())), nil
 		case "unarchive":
 			info, err := store.UnarchiveWorkspace(id, m.actorName())
+			if err != nil {
+				return nil, workspaceActionError(id, err)
+			}
+			return jsonResult(jsonv.NewObject("workspace", jsonv.FromGo(info), "active", store.DocID())), nil
+		case "favorite":
+			info, err := store.FavoriteWorkspace(id, m.actorName())
+			if err != nil {
+				return nil, workspaceActionError(id, err)
+			}
+			return jsonResult(jsonv.NewObject("workspace", jsonv.FromGo(info), "active", store.DocID())), nil
+		case "unfavorite":
+			info, err := store.UnfavoriteWorkspace(id, m.actorName())
 			if err != nil {
 				return nil, workspaceActionError(id, err)
 			}

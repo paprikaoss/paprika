@@ -1,5 +1,5 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
-import { Archive, Briefcase, Download, Globe, Languages, Layers, Library, Lightbulb, Network, Plug, Plus, Settings, Upload } from "lucide-react";
+import { Archive, Briefcase, Clock, Download, Globe, Languages, Layers, Library, Lightbulb, Network, Plug, Plus, Settings, Star, Upload } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar } from "@/components/ui/avatar";
@@ -14,7 +14,7 @@ import { ThemeSwitch } from "@/components/ui/theme-switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { TextField } from "@/components/ui/text-field";
 import { cn, focusRing } from "@/lib/utils";
-import { sameView } from "./model";
+import { favoriteWorkspacesCount, recentWorkspacesCount, sameView } from "./model";
 import type { CommunityStatus, OverviewLanguage, OverviewProfile, OverviewTheme, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
 
 export type SidebarProps = {
@@ -123,6 +123,8 @@ export function Sidebar({
     </Tooltip>
   ) : null;
   const live = workspaces.filter((workspace) => workspace.archived !== true);
+  const recentCount = recentWorkspacesCount(workspaces);
+  const favoritesCount = favoriteWorkspacesCount(workspaces);
   const archivedCount = workspaces.length - live.length + archivedLibraryCount;
   const toggle = (id: string) =>
     setOpen((current) => {
@@ -151,6 +153,20 @@ export function Sidebar({
           trailing={live.length}
           active={view.kind === "workspaces"}
           onClick={() => onViewChange({ kind: "workspaces" })}
+        />
+        <NavItem
+          icon={<Clock />}
+          label={t("frontends.overview.sidebar.recent")}
+          trailing={recentCount}
+          active={view.kind === "recent"}
+          onClick={() => onViewChange({ kind: "recent" })}
+        />
+        <NavItem
+          icon={<Star />}
+          label={t("frontends.overview.sidebar.favorites")}
+          trailing={favoritesCount}
+          active={view.kind === "favorites"}
+          onClick={() => onViewChange({ kind: "favorites" })}
         />
         {libraryCount !== undefined ? (
           <NavItem

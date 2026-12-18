@@ -4735,7 +4735,7 @@ describe("API: HTTP + WebSocket", () => {
     type Info = { id: string; name: string; nodes: number; updatedAt: number; active: boolean };
     const created = (await call(client, "create_workspace", { name: "  Landing  " })) as ToolResult & { structuredContent: { workspace: Info } };
     const landing = created.structuredContent.workspace;
-    expect(Object.keys(landing)).toEqual(["id", "name", "nodes", "updatedAt", "active", "cover", "archived", "folderId", "preview"]);
+    expect(Object.keys(landing)).toEqual(["id", "name", "nodes", "updatedAt", "lastOpenedAt", "active", "cover", "archived", "favorited", "folderId", "preview"]);
     expect(landing).toMatchObject({ archived: false });
     expect(landing).toMatchObject({ name: "Landing", nodes: 0, active: false });
 
@@ -4833,7 +4833,7 @@ describe("API: HTTP + WebSocket", () => {
     const renamed = await req("PATCH", `/api/workspaces/${a.id}`, { name: "  A2  " });
     expect(renamed.status).toBe(200);
     const info = ((await renamed.json()) as { workspace: Info }).workspace;
-    expect(Object.keys(info)).toEqual(["id", "name", "nodes", "updatedAt", "active", "cover", "archived", "folderId", "preview"]);
+    expect(Object.keys(info)).toEqual(["id", "name", "nodes", "updatedAt", "lastOpenedAt", "active", "cover", "archived", "favorited", "folderId", "preview"]);
     expect(info).toMatchObject({ id: a.id, name: "A2", active: false });
     expect((await list()).workspaces.find((w) => w.id === a.id)?.name).toBe("A2");
     expect((await req("PATCH", `/api/workspaces/${a.id}`, { name: "  " })).status).toBe(400);
@@ -4933,6 +4933,31 @@ describe("API: HTTP + WebSocket", () => {
     assertOutput("list_workspace_ops", ops.structuredContent);
     expect(ops.structuredContent.entries.map((e) => e.op)).toContain("archive");
     expect(ops.structuredContent.entries.map((e) => e.op)).toContain("unarchive");
+
+    // Favorites & lastOpenedAt (PAP-A-077, PAP-A-079)
+    const favHttp = await fetch(`${srv.url}/api/workspaces/${spare.id}/favorite`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ favorited: true }),
+    });
+    expect(favHttp.status).toBe(200);
+    expect(((await favHttp.json()) as { workspace: Info & { favorited: boolean; lastOpenedAt: number } }).workspace.favorited).toBe(true);
+    const listedFav = (await call(client, "list_workspaces")) as WithStruct;
+    assertOutput("list_workspaces", listedFav.structuredContent);
+    const spareRow = listedFav.structuredContent.workspaces.find((w) => w.id === spare.id) as (Info & { favorited: boolean; lastOpenedAt: number }) | undefined;
+    expect(spareRow?.favorited).toBe(true);
+
+    const unfavMcp = (await call(client, "manage_workspace", { action: "unfavorite", id: spare.id })) as WithStruct;
+    expect(unfavMcp.isError, textOf(unfavMcp)).toBeFalsy();
+    assertOutput("manage_workspace", unfavMcp.structuredContent);
+    expect((unfavMcp.structuredContent.workspace as Info & { favorited: boolean }).favorited).toBe(false);
+
+    const favMcp = (await call(client, "manage_workspace", { action: "favorite", id: spare.id })) as WithStruct;
+    expect(favMcp.isError, textOf(favMcp)).toBeFalsy();
+    assertOutput("manage_workspace", favMcp.structuredContent);
+    expect((favMcp.structuredContent.workspace as Info & { favorited: boolean }).favorited).toBe(true);
+    expect((await fetch(`${srv.url}/api/workspaces/${spare.id}/favorite`, { method: "DELETE" })).status).toBe(200);
+    expect((await fetch(`${srv.url}/api/workspaces/nope/favorite`, { method: "POST" })).status).toBe(404);
   });
 
   it("bloqueia Host/Origin externos (DNS rebinding / CSRF)", async () => {

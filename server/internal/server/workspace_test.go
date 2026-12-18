@@ -3,9 +3,11 @@ package server
 import (
 	"database/sql"
 	"errors"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/paprikaoss/paprika/server/internal/core"
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
@@ -683,5 +685,155 @@ func TestCreateWorkspaceMakesAFirstPage(t *testing.T) {
 		if imp == nil {
 			t.Fatal(text)
 		}
+	}
+}
+
+func TestFavoriteWorkspaceAndLastOpenedAt(t *testing.T) {
+	s, dbPath := openTemp(t)
+	created, err := s.CreateWorkspace("Boards", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Favorited || created.LastOpenedAt != 0 {
+		t.Fatalf("new workspace should not be favorited or opened yet: %+v", created)
+	}
+
+	// Background edit updates UpdatedAt but must NOT touch LastOpenedAt (PAP-A-077).
+	if _, _, err := s.ApplyIn(created.ID, parseOps(t, `[{"op":"create","node":{"type":"rect","id":"r1","width":40,"height":40}}]`), "agent:x", "edit", ""); err != nil {
+		t.Fatal(err)
+	}
+	afterEdit, err := s.workspaceInfo(created.ID)
+	if err != nil || afterEdit.LastOpenedAt != 0 {
+		t.Fatalf("background edit must not set lastOpenedAt: %+v, %v", afterEdit, err)
+	}
+
+	// Opening sets LastOpenedAt (and opening an already-active workspace still updates LastOpenedAt).
+	opened, err := s.OpenWorkspace(created.ID, "user")
+	if err != nil || opened.LastOpenedAt == 0 {
+		t.Fatalf("open should set lastOpenedAt: %+v, %v", opened, err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	reopened, err := s.OpenWorkspace(created.ID, "user")
+	if err != nil || reopened.LastOpenedAt < opened.LastOpenedAt {
+		t.Fatalf("reopening active workspace should keep/advance lastOpenedAt: %+v vs %+v, %v", reopened, opened, err)
+	}
+
+	// Favorite & unfavorite persist across reopen and log workspace ops.
+	fav, err := s.FavoriteWorkspace(created.ID, "user")
+	if err != nil || !fav.Favorited {
+		t.Fatalf("favorite failed: %+v, %v", fav, err)
+	}
+	if _, err := s.FavoriteWorkspace("nope", "user"); !errors.Is(err, ErrNoWorkspace) {
+		t.Fatalf("expected ErrNoWorkspace, got %v", err)
+	}
+
+	s.Close()
+	s2, err := OpenStore(dbPath, OpenOptions{Poll: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s2.Close() })
+	ws, err := s2.ListWorkspaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var persisted *WorkspaceInfo
+	for i := range ws {
+		if ws[i].ID == created.ID {
+			persisted = &ws[i]
+			break
+		}
+	}
+	if persisted == nil || !persisted.Favorited || persisted.LastOpenedAt != reopened.LastOpenedAt {
+		t.Fatalf("favorite/lastOpenedAt not persisted across reopen: %+v", persisted)
+	}
+
+	unfav, err := s2.UnfavoriteWorkspace(created.ID, "user")
+	if err != nil || unfav.Favorited {
+		t.Fatalf("unfavorite failed: %+v, %v", unfav, err)
+	}
+	ops, err := s2.ListWorkspaceOps(20, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sawFav, sawUnfav bool
+	for _, op := range ops {
+		if op.Op == "favorite" {
+			sawFav = true
+		}
+		if op.Op == "unfavorite" {
+			sawUnfav = true
+		}
+	}
+	if !sawFav || !sawUnfav {
+		t.Fatalf("expected favorite and unfavorite ops, got %+v", ops)
+	}
+}
+
+func TestHTTPAndMCPWorkspaceFavorite(t *testing.T) {
+	s, _ := openTemp(t)
+	created, err := s.CreateWorkspace("Starred", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	// POST with explicit boolean
+	resp, err := http.Post(srv.URL+"/api/workspaces/"+created.ID+"/favorite", "application/json", strings.NewReader(`{"favorited":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("POST favorite status = %d", resp.StatusCode)
+	}
+	if info, _ := s.workspaceInfo(created.ID); !info.Favorited {
+		t.Fatalf("expected favorited=true: %+v", info)
+	}
+
+	// DELETE unfavorites
+	req, _ := http.NewRequest(http.MethodDelete, srv.URL+"/api/workspaces/"+created.ID+"/favorite", nil)
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("DELETE favorite status = %d", resp.StatusCode)
+	}
+	if info, _ := s.workspaceInfo(created.ID); info.Favorited {
+		t.Fatalf("expected favorited=false: %+v", info)
+	}
+
+	// Error cases
+	resp, _ = http.Get(srv.URL + "/api/workspaces/" + created.ID + "/favorite")
+	resp.Body.Close()
+	if resp.StatusCode != 405 {
+		t.Fatalf("GET favorite status = %d", resp.StatusCode)
+	}
+	resp, _ = http.Post(srv.URL+"/api/workspaces/"+created.ID+"/favorite", "application/json", strings.NewReader(`{"favorited":"yes"}`))
+	resp.Body.Close()
+	if resp.StatusCode != 400 {
+		t.Fatalf("bad body status = %d", resp.StatusCode)
+	}
+	resp, _ = http.Post(srv.URL+"/api/workspaces/nope/favorite", "application/json", strings.NewReader(`{"favorited":true}`))
+	resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Fatalf("unknown id status = %d", resp.StatusCode)
+	}
+
+	// MCP manage_workspace favorite / unfavorite
+	m := NewMCP(s, "agent:test", nil)
+	r, text := callTool(t, m, "manage_workspace", obj("action", "favorite", "id", created.ID))
+	if r == nil || !r.Obj("structuredContent").Obj("workspace").Bool("favorited") {
+		t.Fatalf("MCP favorite failed: %v %s", r, text)
+	}
+	r, text = callTool(t, m, "manage_workspace", obj("action", "unfavorite", "id", created.ID))
+	if r == nil || r.Obj("structuredContent").Obj("workspace").Bool("favorited") {
+		t.Fatalf("MCP unfavorite failed: %v %s", r, text)
 	}
 }

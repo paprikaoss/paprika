@@ -64,20 +64,22 @@ type HistoryView struct {
 const maxHistorySteps = 500
 
 type DocInfo struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Nodes     int    `json:"nodes"`
-	Version   int64  `json:"version"`
-	UpdatedAt int64  `json:"updatedAt"`
-	CoverAt   int64  `json:"-"`
-	Archived  bool   `json:"archived"`
-	FolderID  string `json:"-"`
-	Kind      string `json:"kind"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Nodes        int    `json:"nodes"`
+	Version      int64  `json:"version"`
+	UpdatedAt    int64  `json:"updatedAt"`
+	CoverAt      int64  `json:"-"`
+	Archived     bool   `json:"archived"`
+	Favorited    bool   `json:"favorited"`
+	LastOpenedAt int64  `json:"lastOpenedAt"`
+	FolderID     string `json:"-"`
+	Kind         string `json:"kind"`
 }
 
 func ListDocuments(db *sql.DB) ([]DocInfo, error) {
 	rows, err := db.Query(`SELECT d.id, d.name, d.version, d.updated_at, (SELECT COUNT(*) FROM nodes n WHERE n.doc_id = d.id),
-		COALESCE((SELECT c.updated_at FROM covers c WHERE c.doc_id = d.id), 0), d.archived, d.folder_id, d.kind
+		COALESCE((SELECT c.updated_at FROM covers c WHERE c.doc_id = d.id), 0), d.archived, d.favorited, d.last_opened_at, d.folder_id, d.kind
 		FROM documents d ORDER BY d.updated_at DESC, d.id`)
 	if err != nil {
 		return nil, err
@@ -86,11 +88,12 @@ func ListDocuments(db *sql.DB) ([]DocInfo, error) {
 	var out []DocInfo
 	for rows.Next() {
 		var d DocInfo
-		var archived int
-		if err := rows.Scan(&d.ID, &d.Name, &d.Version, &d.UpdatedAt, &d.Nodes, &d.CoverAt, &archived, &d.FolderID, &d.Kind); err != nil {
+		var archived, favorited int
+		if err := rows.Scan(&d.ID, &d.Name, &d.Version, &d.UpdatedAt, &d.Nodes, &d.CoverAt, &archived, &favorited, &d.LastOpenedAt, &d.FolderID, &d.Kind); err != nil {
 			return nil, err
 		}
 		d.Archived = archived != 0
+		d.Favorited = favorited != 0
 		out = append(out, d)
 	}
 	return out, rows.Err()
@@ -2350,17 +2353,19 @@ func (s *Store) Close() error {
 }
 
 type WorkspaceInfo struct {
-	ID        string         `json:"id"`
-	Name      string         `json:"name"`
-	Nodes     int            `json:"nodes"`
-	UpdatedAt int64          `json:"updatedAt"`
-	Active    bool           `json:"active"`
-	Cover     any            `json:"cover"`
-	Archived  bool           `json:"archived"`
-	FolderID  string         `json:"folderId"`
-	Preview   []PreviewShape `json:"preview"`
-	Error     string         `json:"error,omitempty"`
-	Kind      string         `json:"kind,omitempty"`
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	Nodes        int            `json:"nodes"`
+	UpdatedAt    int64          `json:"updatedAt"`
+	LastOpenedAt int64          `json:"lastOpenedAt"`
+	Active       bool           `json:"active"`
+	Cover        any            `json:"cover"`
+	Archived     bool           `json:"archived"`
+	Favorited    bool           `json:"favorited"`
+	FolderID     string         `json:"folderId"`
+	Preview      []PreviewShape `json:"preview"`
+	Error        string         `json:"error,omitempty"`
+	Kind         string         `json:"kind,omitempty"`
 }
 
 func coverURL(id string, at int64) any {
@@ -2406,8 +2411,8 @@ func (s *Store) listDocs(includeArchived, archivedOnly bool, kind string) ([]Wor
 			return nil, err
 		}
 		out = append(out, WorkspaceInfo{
-			ID: d.ID, Name: d.Name, Nodes: d.Nodes, UpdatedAt: d.UpdatedAt,
-			Active: d.ID == active, Cover: coverURL(d.ID, d.CoverAt), Archived: d.Archived,
+			ID: d.ID, Name: d.Name, Nodes: d.Nodes, UpdatedAt: d.UpdatedAt, LastOpenedAt: d.LastOpenedAt,
+			Active: d.ID == active, Cover: coverURL(d.ID, d.CoverAt), Archived: d.Archived, Favorited: d.Favorited,
 			FolderID: d.FolderID, Preview: preview, Error: s.invalidReason(d.ID),
 			Kind: kindLabel(d.Kind),
 		})
@@ -2485,6 +2490,12 @@ func (s *Store) ListWorkspaceOps(limit int, workspaceID string) ([]WorkspaceOp, 
 	return out, rows.Err()
 }
 
+func (s *Store) TouchWorkspaceOpened(id string) int64 {
+	now := time.Now().UnixMilli()
+	_, _ = s.db.Exec(`UPDATE documents SET last_opened_at = ? WHERE id = ?`, now, id)
+	return now
+}
+
 func (s *Store) OpenWorkspace(id, actor string) (WorkspaceInfo, error) {
 	info, err := s.workspaceInfo(id)
 	if err != nil {
@@ -2498,6 +2509,7 @@ func (s *Store) OpenWorkspace(id, actor string) (WorkspaceInfo, error) {
 		info.Archived = false
 	}
 	if info.Active {
+		info.LastOpenedAt = s.TouchWorkspaceOpened(id)
 		return info, nil
 	}
 	s.mu.Lock()
@@ -2543,6 +2555,7 @@ func (s *Store) OpenWorkspace(id, actor string) (WorkspaceInfo, error) {
 	doc := s.history.Doc()
 	ev := ChangeEvent{doc, s.version, actor, "abrir workspace: " + doc.Str("name"), "open", s.docID, 0, nil}
 	s.mu.Unlock()
+	info.LastOpenedAt = s.TouchWorkspaceOpened(id)
 	emit(ls, ev)
 	s.logWorkspaceOp(actor, "open", id, info.Name, nil)
 	info.Active = true
@@ -2919,6 +2932,53 @@ func (s *Store) UnarchiveWorkspace(id, actor string) (WorkspaceInfo, error) {
 	}
 	s.logWorkspaceOp(actor, "unarchive", id, info.Name, nil)
 	return s.workspaceInfo(id)
+}
+
+func (s *Store) writeFavorited(id string, favorited bool) error {
+	flag := 0
+	if favorited {
+		flag = 1
+	}
+	res, err := s.db.Exec(`UPDATE documents SET favorited = ? WHERE id = ?`, flag, id)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNoWorkspace
+	}
+	return nil
+}
+
+// SetWorkspaceFavorited toggles the local per-user favorite flag on a workspace or library.
+func (s *Store) SetWorkspaceFavorited(id string, favorited bool, actor string) (WorkspaceInfo, error) {
+	info, err := s.workspaceInfo(id)
+	if err != nil {
+		return info, err
+	}
+	if info.Favorited == favorited {
+		return info, nil
+	}
+	if err := s.writeFavorited(id, favorited); err != nil {
+		return WorkspaceInfo{}, err
+	}
+	op := "favorite"
+	if !favorited {
+		op = "unfavorite"
+	}
+	s.logWorkspaceOp(actor, op, id, info.Name, nil)
+	return s.workspaceInfo(id)
+}
+
+func (s *Store) FavoriteWorkspace(id, actor string) (WorkspaceInfo, error) {
+	return s.SetWorkspaceFavorited(id, true, actor)
+}
+
+func (s *Store) UnfavoriteWorkspace(id, actor string) (WorkspaceInfo, error) {
+	return s.SetWorkspaceFavorited(id, false, actor)
 }
 
 const MaxCoverBytes = 2 * 1024 * 1024

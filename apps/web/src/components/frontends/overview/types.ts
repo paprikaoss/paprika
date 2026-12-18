@@ -5,8 +5,11 @@ export type WorkspaceEntry = {
   name: string;
   nodes: number;
   updatedAt: number;
+  /** Epoch ms when the workspace was last opened, 0 or omitted when never opened. */
+  lastOpenedAt?: number;
   active?: boolean;
   archived?: boolean;
+  favorited?: boolean;
   projectId?: string | null;
   cover?: string | null;
   canArchive?: boolean;
@@ -50,7 +53,17 @@ export type OverviewLanguage = {
   short?: string;
 };
 
-export type OverviewView = { kind: "workspaces" } | { kind: "archived" } | { kind: "libraries" } | { kind: "federations" } | { kind: "explore" } | { kind: "project"; id: string };
+export type OverviewFilter = "all" | "favorites" | "archived";
+
+export type OverviewView =
+  | { kind: "workspaces" }
+  | { kind: "recent" }
+  | { kind: "favorites" }
+  | { kind: "archived" }
+  | { kind: "libraries" }
+  | { kind: "federations" }
+  | { kind: "explore" }
+  | { kind: "project"; id: string };
 
 /** The state of an opt-in community feature in the sidebar (ADR 0020 section 7): `soon` while the app has no screen for it. */
 export type CommunityStatus = "soon" | "off" | "on" | "locked";
@@ -83,6 +96,7 @@ export type OverviewProps = {
   onDelete: (id: string) => ActionResult;
   onArchive: (id: string) => ActionResult;
   onRestore: (id: string) => ActionResult;
+  onToggleFavorite?: (id: string, favorited: boolean) => ActionResult;
   onChangeCover: (id: string, file: File | null) => ActionResult;
   onMoveToProject: (id: string, projectId: string | null) => ActionResult;
   onCreateProject?: () => void;

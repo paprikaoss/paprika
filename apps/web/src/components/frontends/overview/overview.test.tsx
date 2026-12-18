@@ -671,6 +671,97 @@ describe("Overview", () => {
   it("renders on the server", () => {
     expect(renderToString(<Overview workspaces={workspaces} now={NOW} {...handlers()} />)).toContain("Workspaces");
   });
+
+  describe("favorites, recent, segmented filter and card menu order (PAP-A-077..080)", () => {
+    const rich: WorkspaceEntry[] = [
+      { id: "w1", name: "App redesign", nodes: 1204, updatedAt: NOW - 10_000, lastOpenedAt: NOW - 5 * 60_000, active: true, favorited: true, projectId: "p1", cover: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" },
+      { id: "w2", name: "Site and docs", nodes: 1, updatedAt: NOW - 48 * 60_000, lastOpenedAt: NOW - 2 * 60_000, favorited: false, projectId: "p1" },
+      { id: "w3", name: "Flow drafts", nodes: 86, updatedAt: NOW - 86_400_000, lastOpenedAt: 0, favorited: true },
+      { id: "w4", name: "Old brand", nodes: 412, updatedAt: NOW - 40 * 86_400_000, lastOpenedAt: NOW - 60_000, archived: true, favorited: true, projectId: "p1" },
+    ];
+
+    it("lists Recent ordered by lastOpenedAt desc with opened meta, excluding never-opened and archived", async () => {
+      const user = userEvent.setup();
+      setup({ workspaces: rich });
+      const recentBtn = screen.getByRole("button", { name: /^Recent/ });
+      expect(recentBtn).toHaveTextContent("2");
+      await user.click(recentBtn);
+      expect(screen.getByRole("heading", { level: 1, name: "Recent" })).toBeInTheDocument();
+      const items = screen.getAllByRole("listitem").filter((el) => el.hasAttribute("data-workspace-id"));
+      expect(items.map((el) => el.getAttribute("data-workspace-id"))).toEqual(["w2", "w1"]);
+      expect(within(card("w2")).getByText(/opened 2 minutes ago/)).toBeInTheDocument();
+    });
+
+    it("shows Favorites count and switches between All, Favorites and Archived via the segmented control", async () => {
+      const user = userEvent.setup();
+      setup({ workspaces: rich });
+      expect(screen.getByRole("button", { name: /^Favorites/ })).toHaveTextContent("2");
+      const filter = screen.getByRole("radiogroup", { name: "Filter workspaces" });
+      await user.click(within(filter).getByRole("radio", { name: "Favorites" }));
+      expect(screen.getByRole("heading", { level: 1, name: "Favorites" })).toBeInTheDocument();
+      expect(
+        screen
+          .getAllByRole("listitem")
+          .filter((el) => el.hasAttribute("data-workspace-id"))
+          .map((el) => el.getAttribute("data-workspace-id")),
+      ).toEqual(["w1", "w3"]);
+      await user.click(within(filter).getByRole("radio", { name: "Archived" }));
+      expect(screen.getByRole("heading", { level: 1, name: "Archived" })).toBeInTheDocument();
+      await user.click(within(filter).getByRole("radio", { name: "All" }));
+      expect(screen.getByRole("heading", { level: 1, name: "Workspaces" })).toBeInTheDocument();
+    });
+
+    it("filters All / Favorites / Archived inside a Project view and resets when switching projects", async () => {
+      const user = userEvent.setup();
+      setup({ workspaces: rich });
+      await user.click(screen.getByRole("button", { name: /^North studio/ }));
+      expect(screen.getByRole("heading", { level: 1, name: "North studio" })).toBeInTheDocument();
+      const ids = () =>
+        screen
+          .getAllByRole("listitem")
+          .filter((el) => el.hasAttribute("data-workspace-id"))
+          .map((el) => el.getAttribute("data-workspace-id"));
+      expect(ids()).toEqual(["w1", "w2"]);
+
+      const filter = screen.getByRole("radiogroup", { name: "Filter workspaces" });
+      await user.click(within(filter).getByRole("radio", { name: "Favorites" }));
+      expect(ids()).toEqual(["w1"]);
+      await user.click(within(filter).getByRole("radio", { name: "Archived" }));
+      expect(ids()).toEqual(["w4"]);
+
+      await user.click(screen.getByRole("button", { name: /^Personal/ }));
+      expect(within(filter).getByRole("radio", { name: "All" })).toHaveAttribute("aria-checked", "true");
+    });
+
+    it("toggles favorite from the card star without opening and places Favorite above Change cover in the card menu (PAP-A-080)", async () => {
+      const user = userEvent.setup();
+      const onToggleFavorite = vi.fn();
+      const { onOpen } = setup({ workspaces: rich, onToggleFavorite });
+
+      const star = within(card("w1")).getByRole("button", { name: "Remove favorite" });
+      expect(star).toHaveAttribute("aria-pressed", "true");
+      await user.click(star);
+      expect(onToggleFavorite).toHaveBeenCalledWith("w1", false);
+      expect(onOpen).not.toHaveBeenCalled();
+
+      await openMenu(user, "w1");
+      const items = screen.getAllByRole("menuitem").map((el) => el.textContent?.trim() ?? "");
+      const favIdx = items.findIndex((text) => text.startsWith("Remove favorite"));
+      const coverIdx = items.findIndex((text) => text.startsWith("Change cover"));
+      const renameIdx = items.findIndex((text) => text.startsWith("Rename"));
+      expect(renameIdx).toBeGreaterThan(-1);
+      expect(favIdx).toBe(renameIdx + 1);
+      expect(coverIdx).toBe(favIdx + 1);
+    });
+
+    it("shows a failure notice when toggling favorite rejects", async () => {
+      const user = userEvent.setup();
+      const onToggleFavorite = vi.fn().mockRejectedValue(new Error("offline"));
+      setup({ workspaces: rich, onToggleFavorite });
+      await user.click(within(card("w2")).getByRole("button", { name: "Favorite" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Could not update favorite: offline");
+    });
+  });
 });
 
 function cleanupAll() {
@@ -683,6 +774,15 @@ describe("model", () => {
     expect(filterWorkspaces(workspaces, { kind: "archived" }, "").map((w) => w.id)).toEqual(["w4"]);
     expect(filterWorkspaces(workspaces, { kind: "project", id: "p1" }, "").map((w) => w.id)).toEqual(["w1", "w2"]);
     expect(filterWorkspaces(workspaces, { kind: "workspaces" }, "  APP ").map((w) => w.id)).toEqual(["w1"]);
+    const withMeta: WorkspaceEntry[] = [
+      { ...workspaces[0]!, favorited: true, lastOpenedAt: NOW - 60_000 },
+      { ...workspaces[1]!, favorited: false, lastOpenedAt: NOW - 10_000 },
+      { ...workspaces[2]!, favorited: true, lastOpenedAt: 0 },
+      { ...workspaces[3]!, favorited: true, lastOpenedAt: NOW },
+    ];
+    expect(filterWorkspaces(withMeta, { kind: "favorites" }, "").map((w) => w.id)).toEqual(["w1", "w3"]);
+    expect(filterWorkspaces(withMeta, { kind: "recent" }, "").map((w) => w.id)).toEqual(["w2", "w1"]);
+    expect(filterWorkspaces(withMeta, { kind: "project", id: "p1" }, "", "favorites").map((w) => w.id)).toEqual(["w1"]);
   });
 
   it("formats relative times", () => {

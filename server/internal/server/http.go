@@ -985,6 +985,45 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 	})
 	engine.Any("/api/workspaces/:id/archive", func(c *gin.Context) { postWorkspace(c, store, store.ArchiveWorkspace) })
 	engine.Any("/api/workspaces/:id/unarchive", func(c *gin.Context) { postWorkspace(c, store, store.UnarchiveWorkspace) })
+	engine.Any("/api/workspaces/:id/favorite", func(c *gin.Context) {
+		if c.Request.Method != http.MethodPost && c.Request.Method != http.MethodDelete {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		favorited := c.Request.Method != http.MethodDelete
+		if c.Request.Method == http.MethodPost {
+			parsed, present, ok := readJSON(c)
+			if !ok {
+				return
+			}
+			if present {
+				obj, ok := parsed.(*jsonv.Object)
+				if !ok {
+					send(c.Writer, 400, errBody("body must be a JSON object"), "")
+					return
+				}
+				if v, has := obj.Get("favorited"); has {
+					b, ok := v.(bool)
+					if !ok {
+						send(c.Writer, 400, errBody("favorited must be a boolean"), "")
+						return
+					}
+					favorited = b
+				}
+			}
+		}
+		id := c.Param("id")
+		info, err := store.SetWorkspaceFavorited(id, favorited, "user")
+		if errors.Is(err, ErrNoWorkspace) {
+			send(c.Writer, 404, errBody(`workspace "`+id+`" does not exist`), "")
+			return
+		}
+		if err != nil {
+			send(c.Writer, 500, errBody(err.Error()), "")
+			return
+		}
+		send(c.Writer, 200, jsonv.NewObject("workspace", jsonv.FromGo(info), "active", store.DocID()), "")
+	})
 	engine.Any("/api/workspaces/:id/open", func(c *gin.Context) {
 		if c.Request.Method != http.MethodPost {
 			send(c.Writer, 405, errBody("method not allowed"), "")
@@ -1763,6 +1802,9 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 				continue
 			} else {
 				d, cu, cr = head.Doc, head.CanUndo, head.CanRedo
+				if !msg.Has("since") {
+					store.TouchWorkspaceOpened(id)
+				}
 			}
 			pageID := msg.Str("pageId")
 			resumed := msg.Has("since") && pushResume(d, head.Version, cu, cr, int64(msg.Num("since")), int64(msg.Num("epoch")), msg.Strings("cachedPages"), msg.Has("cachedPages"))

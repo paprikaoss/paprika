@@ -1280,6 +1280,68 @@ describe("E2E: canvas + agente via MCP", () => {
     await fetch(`${url}/api/workspaces/${extra}`, { method: "DELETE" });
   });
 
+  it("overview: favoritos, recentes (lastOpenedAt) e filtro segmentado funcionam na grade e em projetos (PAP-A-077..080)", async () => {
+    const POLL = { timeout: 10_000 };
+    const { id: demo } = await doc();
+    const mkWs = async (name: string) =>
+      ((await (await fetch(`${url}/api/workspaces`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) })).json()) as { workspace: { id: string } }).workspace.id;
+    const wsFav = await mkWs("Painel Favorito");
+    const wsOther = await mkWs("Outro do Projeto");
+    const folder = ((await (await fetch(`${url}/api/folders`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Projeto Estrela" }) })).json()) as { folder: { id: string } }).folder.id;
+    await fetch(`${url}/api/workspaces/${wsFav}/folder`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ folderId: folder }) });
+    await fetch(`${url}/api/workspaces/${wsOther}/folder`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ folderId: folder }) });
+
+    try {
+      await page.goto(url);
+      const favCard = page.locator(`[data-workspace-id="${wsFav}"]`);
+      const otherCard = page.locator(`[data-workspace-id="${wsOther}"]`);
+      await expect.poll(() => favCard.count(), POLL).toBe(1);
+
+      // Favoritar pelo botão estrela do card (sem abrir o workspace)
+      await favCard.hover();
+      await favCard.getByRole("button", { name: "Favoritar" }).click();
+      await expect.poll(() => favCard.getByRole("button", { name: "Remover favorito" }).getAttribute("aria-pressed"), POLL).toBe("true");
+      expect(new URL(page.url()).pathname).toBe("/");
+
+      // Filtro segmentado Favoritos mostra apenas o favoritado
+      const filter = page.getByRole("radiogroup", { name: "Filtrar workspaces" });
+      await filter.getByRole("radio", { name: "Favoritos" }).click();
+      await expect.poll(() => page.getByRole("heading", { level: 1 }).textContent(), POLL).toBe("Favoritos");
+      await expect.poll(() => favCard.count(), POLL).toBe(1);
+      await expect.poll(() => otherCard.count(), POLL).toBe(0);
+
+      // Dentro de um Projeto, o filtro segmentado alterna entre Todos e Favoritos
+      const sidebar = page.getByRole("complementary", { name: "Menu de workspaces" });
+      await sidebar.getByRole("button", { name: /^Projeto Estrela/ }).click();
+      await expect.poll(() => favCard.count(), POLL).toBe(1);
+      await expect.poll(() => otherCard.count(), POLL).toBe(1);
+      await filter.getByRole("radio", { name: "Favoritos" }).click();
+      await expect.poll(() => otherCard.count(), POLL).toBe(0);
+      await expect.poll(() => favCard.count(), POLL).toBe(1);
+
+      // Abrir o workspace atualiza lastOpenedAt e faz aparecer em Recentes
+      await favCard.click();
+      await expect.poll(() => new URL(page.url()).pathname, POLL).toBe(`/w/${wsFav}`);
+      await page.goto(url);
+      await sidebar.getByRole("button", { name: /^Recentes/ }).click();
+      await expect.poll(() => page.getByRole("heading", { level: 1 }).textContent(), POLL).toBe("Recentes");
+      await expect.poll(() => favCard.count(), POLL).toBe(1);
+      await expect.poll(() => favCard.textContent(), POLL).toContain("aberto");
+
+      // Desfavoritar pelo menu do card (acima de Trocar/Adicionar capa) persiste após recarregar
+      await favCard.hover();
+      await favCard.getByRole("button", { name: "Mais ações" }).click();
+      await page.getByRole("menuitem", { name: "Remover favorito" }).click();
+      await page.reload();
+      await sidebar.getByRole("button", { name: /^Favoritos/ }).click();
+      await expect.poll(() => favCard.count(), POLL).toBe(0);
+    } finally {
+      await agent.callTool({ name: "manage_workspace", arguments: { action: "open", id: demo } });
+      await fetch(`${url}/api/workspaces/${wsFav}`, { method: "DELETE" });
+      await fetch(`${url}/api/workspaces/${wsOther}`, { method: "DELETE" });
+    }
+  });
+
   it("páginas: a Nova página leva o conteúdo solto para a Página 1, o duplo clique renomeia e desfazer volta num passo", async () => {
     const POLL = { timeout: 10_000 };
     const demo = (await doc()).id;

@@ -321,7 +321,7 @@ Todas as respostas dessas ferramentas trazem `untrusted: true`, e `list_librarie
 |---|---|
 | `list_workspaces` | Lista workspaces e pastas no servidor, incluindo formas para miniatura ao vivo. |
 | `create_workspace` | Cria um workspace vazio, opcionalmente já com a primeira página. |
-| `manage_workspace` | Abre, renomeia, move, arquiva ou desarquiva um workspace. |
+| `manage_workspace` | Abre, renomeia, move, arquiva, desarquiva, favorita ou desfavorita um workspace. |
 | `delete_workspace` | Exclui permanentemente um workspace em fluxo de duas etapas com `confirmToken`. |
 | `manage_folder` | Cria ou renomeia uma pasta na visão geral sem trocar o canvas ativo. |
 | `list_workspace_ops` | Lê o registro persistente de operações de ciclo de vida dos workspaces. |
@@ -339,7 +339,7 @@ Todas as respostas dessas ferramentas trazem `untrusted: true`, e `list_librarie
 
 #### Gestão de workspaces
 
-- `list_workspaces` omite workspaces arquivados salvo com `includeArchived: true`. Cada entrada traz `archived`, `folderId` (vazio na raiz) e `preview` (formas da miniatura ao vivo), junto com a lista `folders`.
+- `list_workspaces` omite workspaces arquivados salvo com `includeArchived: true`. Cada entrada traz `archived`, `favorited` (favorito local por pessoa), `lastOpenedAt` (epoch ms da última abertura, `0` se nunca aberto), `folderId` (vazio na raiz) e `preview` (formas da miniatura ao vivo), junto com a lista `folders`.
 - `create_workspace` cria um workspace vazio sem páginas (PAP-A-129, PAP-A-132). Passe `page` (um nome ou `true` para `"Page 1"`) para criar a primeira página na mesma chamada e receber seu `pageId`.
 - `import_document` salva um `.paprika.json` (como o gerado por `paprika export --root ID`) como novo workspace sem trocar o ativo, mantendo as coordenadas originais (`place: "none"`). Para colocar arte na página atual, use `import_svg`, `import_html` ou `import_image`.
 - `manage_workspace` aceita `action`:
@@ -348,9 +348,10 @@ Todas as respostas dessas ferramentas trazem `untrusted: true`, e `list_librarie
   - `"move"`: move para uma pasta da visão geral, ou de volta à raiz quando `folderId` é nulo ou vazio.
   - `"archive"`: oculta sem apagar e passa o posto ativo para o outro workspace não arquivado atualizado mais recentemente.
   - `"unarchive"`: devolve à lista sem torná-lo ativo.
+  - `"favorite"` / `"unfavorite"`: alterna o favorito local por pessoa (salvo no SQLite, sem sincronizar com pares do time).
 - `delete_workspace` exige duas chamadas. Sem `confirmToken`, nada é apagado e o retorno traz um resumo do que seria perdido (contagens, última edição, capa e qual workspace assume) mais um token de uso único válido por cerca de dois minutos para aquele workspace. A segunda chamada com `confirmToken` exclui de vez (se era o ativo, o outro atualizado mais recentemente assume; o último workspace restante não pode ser excluído).
 - `manage_folder` cria (`action: "create"`, `name`) ou renomeia (`action: "rename"`, `id`, `name`) uma pasta na visão geral sem trocar o canvas nem mover workspaces.
-- `list_workspace_ops` devolve o log de operações de workspace (criar, renomear, abrir, arquivar, desarquivar, excluir e mover), registrando quem agiu (`user` ou nome do agente), quando e em qual workspace. Entradas de exclusão guardam o resumo e sobrevivem ao workspace removido.
+- `list_workspace_ops` devolve o log de operações de workspace (criar, renomear, abrir, arquivar, desarquivar, favoritar, desfavoritar, excluir e mover), registrando quem agiu (`user` ou nome do agente), quando e em qual workspace. Entradas de exclusão guardam o resumo e sobrevivem ao workspace removido.
 - `set_workspace_cover` define a capa do card na página inicial (`id` ou alias `workspaceId`) a partir do screenshot de um frame (`rootId`), de uma imagem (`image`, base64 ou data URL) ou limpa a capa (`clear`). Passe no máximo um entre `rootId`, `image` e `clear`. Sem capa, o card exibe a miniatura ao vivo da página, ou a primeira letra quando não há formas.
 
 #### Histórico e presença

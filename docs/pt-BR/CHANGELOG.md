@@ -4,6 +4,10 @@
 
 Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um lançamento transforma essa seção em `## <versão> - <data>` ([lançamentos](lancamento.md)). As versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## Unreleased
+
+- **Favoritos, Recentes (`lastOpenedAt`), filtro segmentado e ordem do menu no Overview** (PAP-A-077, PAP-A-078, PAP-A-079, PAP-A-080): adicionada a migração SQLite 20 (`documents.favorited` e `documents.last_opened_at`, mantidos localmente por pessoa sem sincronizar no CRDT de time), `POST`/`DELETE /api/workspaces/:id/favorite`, `favorited` e `lastOpenedAt` em `/api/workspaces` e `list_workspaces` (MCP) e ações `"favorite"` / `"unfavorite"` em `manage_workspace` com broadcast `workspaceOp`. A barra lateral do Overview agora inclui **Recentes** (ordenados por `lastOpenedAt` desc sem alterar em edições de agentes em segundo plano) e **Favoritos** com contagens ao vivo, filtro segmentado **Todos / Favoritos / Arquivados** ao lado de **Novo workspace** (filtrando também dentro de qualquer Projeto), botão de estrela direto no card e **Favoritar / Remover favorito** logo acima de **Trocar capa** no menu do card.
+
 ## 1.7.0 - 2026-12-17
 
 - **Correção de delta em modo de páginas parciais para páginas e nós recém-criados** (PAP-A-210, #655): quando um cliente WebSocket com carregamento parcial (`pages: true`) envia `add_page` ou `create` mirando uma página ainda ausente do `pageView.loaded` no servidor (antes do pedido assíncrono `{ type: "page" }`), o servidor agora inclui essa página e os novos nós imediatamente no delta síncrono do autor (`loaded` + `nodes.set`) sem carregar a página antecipadamente em outras abas, eliminando a corrida em que formas recém-desenhadas em uma página nova falhavam ao montar o editor de texto inline.

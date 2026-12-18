@@ -4,6 +4,10 @@
 
 Every user-visible change goes into **Unreleased**. A release turns that section into `## <version> - <date>` ([releases](docs/en-US/release.md)). Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- **Overview Favorites, Recent (`lastOpenedAt`), segmented filter, and card menu order** (PAP-A-077, PAP-A-078, PAP-A-079, PAP-A-080): added SQLite migration 20 (`documents.favorited` and `documents.last_opened_at`, kept local per user rather than team-synced), `POST`/`DELETE /api/workspaces/:id/favorite`, `favorited` and `lastOpenedAt` on `/api/workspaces` and MCP `list_workspaces`, and `"favorite"` / `"unfavorite"` actions on `manage_workspace` with `workspaceOp` broadcasts. The Overview sidebar now includes **Recent** (sorted by `lastOpenedAt` desc without shifting on background agent edits) and **Favorites** with live counts, a synchronized **All / Favorites / Archived** segmented filter next to **New workspace** (also filtering within any selected Project), a quick-toggle star button on every workspace card, and **Favorite / Remove favorite** ordered directly above **Change cover** in the card menu.
+
 ## 1.7.0 - 2026-12-17
 
 - **Partial-page WebSocket delta fix for newly created pages and nodes** (PAP-A-210, #655): when a partial-page WebSocket client (`pages: true`) sends `add_page` or `create` targeting a page not yet in its server-side `pageView.loaded` (ahead of its async `{ type: "page" }` load request), the server now includes that page and its new nodes immediately in the creator's synchronous delta (`loaded` + `nodes.set`) without eagerly loading the page for other tabs, eliminating the race where newly drawn shapes on a fresh page failed to mount their inline text editor.

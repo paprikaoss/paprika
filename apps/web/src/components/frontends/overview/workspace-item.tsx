@@ -1,7 +1,10 @@
+import { Star } from "lucide-react";
 import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
+import { IconButton } from "@/components/ui/icon-button";
 import { MenuGroup, MenuGroupLabel, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator } from "@/components/ui/menu";
 import { WorkspaceCard } from "@/components/ui/workspace-card";
+import { cn } from "@/lib/utils";
 import { relativeTime } from "./model";
 import { CoverPreview } from "./preview";
 import { CardMenu } from "./card-menu";
@@ -18,12 +21,13 @@ const metaClockMs = 30_000;
  * would change, so a grid left open for hours re-renders no card until a label really turns over (the clock used to live in
  * `Overview` and rebuilt every card every 30 s). `now` fixes the clock (tests, previews).
  */
-function CardMeta({ count, at, now }: { count: number; at: number; now?: number }) {
+function CardMeta({ count, at, opened = false, now }: { count: number; at: number; opened?: boolean; now?: number }) {
   const { t, i18n } = useTranslation();
   // The reading belongs to the `at` it was taken for: a card whose workspace was just edited reads the clock again.
   const [stamp, setStamp] = useState(() => ({ at, clock: now ?? Date.now() }));
   const shown = now ?? (stamp.at === at ? stamp.clock : Date.now());
-  const label = (time: number) => t("frontends.overview.card.meta", { count, when: relativeTime(at, i18n.language, t("frontends.overview.card.now"), time) });
+  const key = opened ? "frontends.overview.card.metaOpened" : "frontends.overview.card.meta";
+  const label = (time: number) => t(key, { count, when: relativeTime(at, i18n.language, t("frontends.overview.card.now"), time) });
   const latest = useRef({ label, shown, at });
   latest.current = { label, shown, at };
   useEffect(() => {
@@ -42,6 +46,7 @@ export type WorkspaceItemProps = {
   workspace: WorkspaceEntry;
   projects: readonly ProjectEntry[];
   preview?: ReactNode;
+  showOpenedAt?: boolean;
   now?: number;
   buttons: RefObject<Map<string, HTMLButtonElement>>;
   onOpen: (id: string) => void;
@@ -49,6 +54,7 @@ export type WorkspaceItemProps = {
   onRequestDelete: (id: string) => void;
   onArchive: (id: string) => void;
   onRestore: (id: string) => void;
+  onToggleFavorite?: (id: string, favorited: boolean) => void;
   onPickCover: (id: string) => void;
   onDropCover: (id: string, file: File) => void;
   onRemoveCover: (id: string) => void;
@@ -59,6 +65,7 @@ export const WorkspaceItem = memo(function WorkspaceItem({
   workspace,
   projects,
   preview,
+  showOpenedAt = false,
   now,
   buttons,
   onOpen,
@@ -66,6 +73,7 @@ export const WorkspaceItem = memo(function WorkspaceItem({
   onRequestDelete,
   onArchive,
   onRestore,
+  onToggleFavorite,
   onPickCover,
   onDropCover,
   onRemoveCover,
@@ -75,8 +83,11 @@ export const WorkspaceItem = memo(function WorkspaceItem({
   const [dropping, setDropping] = useState(false);
   const { id, name } = workspace;
   const archived = workspace.archived === true;
+  const favorited = workspace.favorited === true;
   const canDelete = workspace.canDelete !== false;
   const canArchive = workspace.canArchive !== false;
+  const metaOpened = showOpenedAt && (workspace.lastOpenedAt ?? 0) > 0;
+  const metaAt = metaOpened ? (workspace.lastOpenedAt ?? workspace.updatedAt) : workspace.updatedAt;
   const { item, openRef, renaming, startRename, finishRename } = useCardRename(id, name, buttons, onRename, canDelete ? onRequestDelete : null);
 
   const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
@@ -104,7 +115,7 @@ export const WorkspaceItem = memo(function WorkspaceItem({
     >
       <WorkspaceCard
         name={name}
-        meta={<CardMeta count={workspace.nodes} at={workspace.updatedAt} now={now} />}
+        meta={<CardMeta count={workspace.nodes} at={metaAt} opened={metaOpened} now={now} />}
         preview={<CoverPreview cover={workspace.cover} name={name} custom={preview} />}
         active={workspace.active === true}
         activeLabel={t("frontends.overview.card.active")}
@@ -117,12 +128,32 @@ export const WorkspaceItem = memo(function WorkspaceItem({
         onOpen={() => onOpen(id)}
         onRename={finishRename}
         onRenameCancel={() => finishRename(null)}
+        favoriteVisible={favorited}
+        favorite={
+          renaming || !onToggleFavorite ? null : (
+            <IconButton
+              size="sm"
+              bordered
+              aria-pressed={favorited}
+              aria-label={favorited ? t("frontends.overview.card.unfavorite") : t("frontends.overview.card.favorite")}
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleFavorite(id, !favorited);
+              }}
+              className={cn(favorited ? "border-yellow bg-yellow-soft text-yellow-ink hover:bg-yellow-soft" : "bg-popover")}
+            >
+              <Star aria-hidden="true" className={cn(favorited && "fill-current")} />
+            </IconButton>
+          )
+        }
         menu={
           renaming ? null : (
             <CardMenu
               cover={!!workspace.cover}
+              favorited={favorited}
               onOpen={() => onOpen(id)}
               onRename={startRename}
+              onToggleFavorite={onToggleFavorite ? () => onToggleFavorite(id, !favorited) : undefined}
               onPickCover={() => onPickCover(id)}
               onRemoveCover={() => onRemoveCover(id)}
             >

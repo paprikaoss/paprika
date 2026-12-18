@@ -11,9 +11,11 @@ export type ServerWorkspace = {
   name: string;
   nodes: number;
   updatedAt: number;
+  lastOpenedAt?: number;
   active: boolean;
   cover: string | null;
   archived: boolean;
+  favorited?: boolean;
   folderId: string;
   preview: PreviewShape[];
   error?: string;
@@ -85,6 +87,24 @@ export function createWorkspaceActions(client: QueryClient) {
     remove: (id: string) => run(() => api<{ deleted: string; active: string }>(one(id), jsonRequest("DELETE"))),
     archive: (id: string) => run(() => api<{ workspace: ServerWorkspace }>(`${one(id)}/archive`, jsonRequest("POST"))),
     unarchive: (id: string) => run(() => api<{ workspace: ServerWorkspace }>(`${one(id)}/unarchive`, jsonRequest("POST"))),
+    favorite: async (id: string, favorited: boolean) => {
+      await client.cancelQueries({ queryKey: workspacesKey });
+      const before = client.getQueriesData<WorkspaceList>({ queryKey: workspacesKey });
+      const previous = before.map(([, data]) => data?.workspaces.find((w) => w.id === id)?.favorited).find((value) => value !== undefined);
+      client.setQueriesData<WorkspaceList>({ queryKey: workspacesKey }, (data) =>
+        data ? { ...data, workspaces: data.workspaces.map((w) => (w.id === id ? { ...w, favorited } : w)) } : data,
+      );
+      try {
+        return await run(async () => (await api<{ workspace: ServerWorkspace }>(`${one(id)}/favorite`, jsonRequest("POST", { favorited }))).workspace);
+      } catch (error) {
+        if (previous !== undefined) {
+          client.setQueriesData<WorkspaceList>({ queryKey: workspacesKey }, (data) =>
+            data ? { ...data, workspaces: data.workspaces.map((w) => (w.id === id && w.favorited === favorited ? { ...w, favorited: previous } : w)) } : data,
+          );
+        }
+        throw error;
+      }
+    },
     setCover: (id: string, body: Blob) => run(() => api<{ workspace: ServerWorkspace }>(`${one(id)}/cover`, { method: "PUT", body })),
     clearCover: (id: string) => run(() => api<{ workspace: ServerWorkspace }>(`${one(id)}/cover`, jsonRequest("DELETE"))),
     move: (id: string, folderId: string | null) => run(() => api<{ workspace: ServerWorkspace }>(`${one(id)}/folder`, jsonRequest("POST", { folderId }))),

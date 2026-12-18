@@ -161,6 +161,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
   const onDelete = useCallback((id: string) => actions.remove(id), [actions]);
   const onArchive = useCallback((id: string) => actions.archive(id), [actions]);
   const onRestore = useCallback((id: string) => actions.unarchive(id), [actions]);
+  const onToggleFavorite = useCallback((id: string, favorited: boolean) => actions.favorite(id, favorited), [actions]);
   const onChangeCover = useCallback(
     async (id: string, file: File | null) => {
       if (!file) return actions.clearCover(id);
@@ -312,6 +313,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
           onDelete={onDelete}
           onArchive={onArchive}
           onRestore={onRestore}
+          onToggleFavorite={onToggleFavorite}
           onChangeCover={onChangeCover}
           onMoveToProject={onMoveToProject}
           onSubmitProject={onSubmitProject}

@@ -1,5 +1,5 @@
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { Archive } from "lucide-react";
+import { Archive, Clock, Star } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
@@ -8,6 +8,7 @@ import { EmptyIllustration } from "@/components/ui/empty-illustration";
 import { EmptyState } from "@/components/ui/empty-state";
 import { errorMessageOr } from "@/lib/use-async-action";
 import { NoticeCard } from "@/components/ui/notice-card";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,7 @@ import { filterLibraries, filterWorkspaces, matchesLibrary, sameView, workspaces
 import { LibraryItem } from "./library-item";
 import { Sidebar } from "./sidebar";
 import { initialOverviewState, OverviewRegion } from "./store";
-import type { ActionResult, LibraryEntry, OverviewProps, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
+import type { ActionResult, LibraryEntry, OverviewFilter, OverviewProps, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
 import { WorkspaceItem } from "./workspace-item";
 
 export function Overview(props: OverviewProps) {
@@ -28,7 +29,7 @@ export function Overview(props: OverviewProps) {
   );
 }
 
-type FailureKind = "create" | "createLibrary" | "rename" | "delete" | "archive" | "restore" | "cover" | "move" | "project";
+type FailureKind = "create" | "createLibrary" | "rename" | "delete" | "archive" | "restore" | "favorite" | "cover" | "move" | "project";
 type PendingFocus = { removedId: string; targetId: string | null };
 type DeletingEntry = DeleteDialogProps["workspace"];
 
@@ -61,6 +62,7 @@ function OverviewView({
   onDelete,
   onArchive,
   onRestore,
+  onToggleFavorite,
   onChangeCover,
   onMoveToProject,
   onCreateProject,
@@ -89,6 +91,7 @@ function OverviewView({
   const creating = OverviewRegion.useRegion((s) => s.creating);
   const deletingId = OverviewRegion.useRegion((s) => s.deletingId);
   const [innerView, setInnerView] = useState<OverviewView>(defaultView);
+  const [projectFilter, setProjectFilter] = useState<OverviewFilter>("all");
   const [query, setQuery] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const requestedView = controlledView ?? innerView;
@@ -96,6 +99,13 @@ function OverviewView({
   const libraryView = view.kind === "libraries";
   const communityView = view.kind === "federations" || view.kind === "explore";
   const archivedView = view.kind === "archived";
+  const recentView = view.kind === "recent";
+  const favoritesView = view.kind === "favorites";
+  const projectView = view.kind === "project";
+  const showFilter = view.kind === "workspaces" || favoritesView || archivedView || projectView;
+  const activeFilter: OverviewFilter = projectView ? projectFilter : favoritesView ? "favorites" : archivedView ? "archived" : "all";
+  const effectiveArchived = archivedView || (projectView && projectFilter === "archived");
+  const effectiveFavorites = favoritesView || (projectView && projectFilter === "favorites");
   const loading = libraryView ? librariesLoading : workspacesLoading;
   const listError = libraryView ? librariesError : workspacesError;
   const error = listError === null ? null : listError.trim() || t("frontends.overview.unknownError");
@@ -114,8 +124,19 @@ function OverviewView({
   const headingId = useId();
 
   const changeView = (next: OverviewView) => {
+    if (!sameView(view, next)) setProjectFilter("all");
     if (controlledView === undefined) setInnerView(next);
     if (!sameView(view, next)) onViewChange?.(next);
+  };
+
+  const changeFilter = (next: OverviewFilter) => {
+    if (projectView) {
+      setProjectFilter(next);
+      return;
+    }
+    if (next === "all") changeView({ kind: "workspaces" });
+    else if (next === "favorites") changeView({ kind: "favorites" });
+    else changeView({ kind: "archived" });
   };
 
   const run = useCallback(
@@ -132,17 +153,27 @@ function OverviewView({
     [t],
   );
 
-  const visible = useMemo(() => (libraryView ? [] : filterWorkspaces(workspaces, view, query)), [workspaces, view, query, libraryView]);
+  const visible = useMemo(
+    () => (libraryView ? [] : filterWorkspaces(workspaces, view, query, projectView ? projectFilter : "all")),
+    [workspaces, view, query, libraryView, projectView, projectFilter],
+  );
   const visibleLibraries = useMemo(() => (libraryView ? filterLibraries(libraries ?? noLibraries, query) : noLibraries), [libraries, query, libraryView]);
   const libraryCount = useMemo(() => (libraries === undefined ? undefined : libraries.filter((library) => library.archived !== true).length), [libraries]);
   // The cards are memoized: what they receive must keep its identity while their own data does not change, so the owner's
   // callbacks are read through a ref and the handlers below depend only on `run`.
-  const owner = useRef({ onRename, onArchive, onRestore, onChangeCover, onMoveToProject });
-  owner.current = { onRename, onArchive, onRestore, onChangeCover, onMoveToProject };
+  const owner = useRef({ onRename, onArchive, onRestore, onToggleFavorite, onChangeCover, onMoveToProject });
+  owner.current = { onRename, onArchive, onRestore, onToggleFavorite, onChangeCover, onMoveToProject };
   const visibleRef = useRef<readonly { id: string }[]>(visible);
   const renameCard = useCallback((id: string, name: string) => void run("rename", () => owner.current.onRename(id, name)), [run]);
   const archiveCard = useCallback((id: string) => void run("archive", () => owner.current.onArchive(id)), [run]);
   const restoreCard = useCallback((id: string) => void run("restore", () => owner.current.onRestore(id)), [run]);
+  const toggleFavoriteCard = useCallback(
+    (id: string, favorited: boolean) => {
+      if (owner.current.onToggleFavorite) void run("favorite", () => owner.current.onToggleFavorite?.(id, favorited));
+    },
+    [run],
+  );
+  const favoriteHandler = onToggleFavorite ? toggleFavoriteCard : undefined;
   const dropCover = useCallback((id: string, file: File) => void run("cover", () => owner.current.onChangeCover(id, file)), [run]);
   const removeCover = useCallback((id: string) => void run("cover", () => owner.current.onChangeCover(id, null)), [run]);
   const moveCard = useCallback((id: string, projectId: string | null) => void run("move", () => owner.current.onMoveToProject(id, projectId)), [run]);
@@ -232,19 +263,27 @@ function OverviewView({
   const project = view.kind === "project" ? projects.find((entry) => entry.id === view.id) : undefined;
   const heading = libraryView
     ? t("frontends.overview.libraries.title")
-    : archivedView
-      ? t("frontends.overview.archivedTitle")
-      : (project?.name ?? t("frontends.overview.title"));
+    : recentView
+      ? t("frontends.overview.recentTitle")
+      : favoritesView
+        ? t("frontends.overview.favoritesTitle")
+        : archivedView
+          ? t("frontends.overview.archivedTitle")
+          : (project?.name ?? t("frontends.overview.title"));
   const lead = libraryView
     ? t("frontends.overview.libraries.lead")
-    : archivedView
-      ? [
-          visible.length > 0 || archivedLibraries.length === 0 ? t("frontends.overview.leadArchived", { count: visible.length }) : "",
-          archivedLibraries.length > 0 ? t("frontends.overview.libraries.leadArchived", { count: archivedLibraries.length }) : "",
-        ]
-          .filter(Boolean)
-          .join(" ")
-      : t("frontends.overview.leadWorkspaces", { count });
+    : recentView
+      ? t("frontends.overview.leadRecent", { count: visible.length })
+      : effectiveFavorites
+        ? t("frontends.overview.leadFavorites", { count: visible.length })
+        : effectiveArchived
+          ? [
+              visible.length > 0 || archivedLibraries.length === 0 ? t("frontends.overview.leadArchived", { count: visible.length }) : "",
+              archivedLibraries.length > 0 ? t("frontends.overview.libraries.leadArchived", { count: archivedLibraries.length }) : "",
+            ]
+              .filter(Boolean)
+              .join(" ")
+          : t("frontends.overview.leadWorkspaces", { count });
   const searching = query.trim() !== "";
   const showList = !loading && count > 0;
   // With nothing to list the line is only noise ("0 workspaces. Click to open; F2 renames."): the empty state says it.
@@ -255,14 +294,29 @@ function OverviewView({
       ? t("frontends.overview.libraries.noResults")
       : t("frontends.overview.libraries.empty")
     : searching
-    ? t("frontends.overview.states.noResults")
-    : archivedView
-      ? t("frontends.overview.states.emptyArchived")
-      : project
-        ? t("frontends.overview.states.emptyProject")
-        : t("frontends.overview.states.empty");
+      ? t("frontends.overview.states.noResults")
+      : recentView
+        ? t("frontends.overview.states.emptyRecent")
+        : effectiveFavorites
+          ? t("frontends.overview.states.emptyFavorites")
+          : effectiveArchived
+            ? t("frontends.overview.states.emptyArchived")
+            : project
+              ? t("frontends.overview.states.emptyProject")
+              : t("frontends.overview.states.empty");
 
-  const canCreate = !archivedView && (!libraryView || onCreateLibrary !== undefined);
+  const emptyCardHint =
+    !searching && !libraryView
+      ? recentView
+        ? { icon: <Clock className="size-4" />, hint: t("frontends.overview.states.emptyRecentHint") }
+        : effectiveFavorites
+          ? { icon: <Star className="size-4" />, hint: t("frontends.overview.states.emptyFavoritesHint") }
+          : effectiveArchived
+            ? { icon: <Archive className="size-4" />, hint: t("frontends.overview.states.emptyArchivedHint") }
+            : null
+      : null;
+
+  const canCreate = !effectiveArchived && (!libraryView || onCreateLibrary !== undefined);
   const newLabel = libraryView ? t("frontends.overview.libraries.new") : t("frontends.overview.newWorkspace");
   const newButton = canCreate ? (
     <Button ref={createButton} onClick={actions.openCreate} className="h-9">
@@ -329,19 +383,35 @@ function OverviewView({
                 {supportText ? <p className="max-w-xl text-base leading-[1.5] text-muted">{supportText}</p> : null}
               </div>
             </div>
-            {creating ? (
-              <CreateForm
-                kind={libraryView ? "library" : "workspace"}
-                onSubmit={async (name) => {
-                  const ok = await submitCreate(name);
-                  if (ok) closeCreate();
-                  return ok;
-                }}
-                onCancel={closeCreate}
-              />
-            ) : (
-              newButton
-            )}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {showFilter && !creating ? (
+                <SegmentedControl
+                  size="md"
+                  aria-label={t("frontends.overview.filter.label")}
+                  value={activeFilter}
+                  onValueChange={(value) => {
+                    if (value === "all" || value === "favorites" || value === "archived") changeFilter(value);
+                  }}
+                >
+                  <SegmentedControlItem value="all">{t("frontends.overview.filter.all")}</SegmentedControlItem>
+                  <SegmentedControlItem value="favorites">{t("frontends.overview.filter.favorites")}</SegmentedControlItem>
+                  <SegmentedControlItem value="archived">{t("frontends.overview.filter.archived")}</SegmentedControlItem>
+                </SegmentedControl>
+              ) : null}
+              {creating ? (
+                <CreateForm
+                  kind={libraryView ? "library" : "workspace"}
+                  onSubmit={async (name) => {
+                    const ok = await submitCreate(name);
+                    if (ok) closeCreate();
+                    return ok;
+                  }}
+                  onCancel={closeCreate}
+                />
+              ) : (
+                newButton
+              )}
+            </div>
           </div>
         </div>
         {error !== null ? (
@@ -391,6 +461,7 @@ function OverviewView({
                   workspace={workspace}
                   projects={projects}
                   preview={renderPreview?.(workspace)}
+                  showOpenedAt={recentView}
                   now={nowProp}
                   buttons={buttons}
                   onOpen={onOpen}
@@ -398,6 +469,7 @@ function OverviewView({
                   onRequestDelete={requestDelete}
                   onArchive={archiveCard}
                   onRestore={restoreCard}
+                  onToggleFavorite={favoriteHandler}
                   onPickCover={pickCover}
                   onDropCover={dropCover}
                   onRemoveCover={removeCover}
@@ -417,23 +489,23 @@ function OverviewView({
             </ul>
           </div>
         ) : null}
-        {!loading && count === 0 && error === null && archivedView && !searching ? (
+        {!loading && count === 0 && error === null && emptyCardHint ? (
           <div
             role="status"
             className="flex max-w-3xl flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line bg-panel/40 px-6 py-10 text-center"
           >
             <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-lg border border-line bg-surface text-muted">
-              <Archive className="size-4" />
+              {emptyCardHint.icon}
             </span>
             <p className="text-sm font-semibold text-fg">{emptyTitle}</p>
-            <p className="max-w-md text-xs leading-[1.45] text-muted">{t("frontends.overview.states.emptyArchivedHint")}</p>
+            <p className="max-w-md text-xs leading-[1.45] text-muted">{emptyCardHint.hint}</p>
           </div>
         ) : null}
-        {!loading && count === 0 && error === null && !(archivedView && !searching) ? (
+        {!loading && count === 0 && error === null && !emptyCardHint ? (
           <EmptyState
             illustration={<EmptyIllustration kind={searching ? "no-results" : "first-use"} />}
             title={emptyTitle}
-            action={!searching && !archivedView && !creating && canCreate ? <Button onClick={actions.openCreate}>{newLabel}</Button> : undefined}
+            action={!searching && !effectiveArchived && !creating && canCreate ? <Button onClick={actions.openCreate}>{newLabel}</Button> : undefined}
           />
         ) : null}
         <input

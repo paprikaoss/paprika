@@ -1,5 +1,5 @@
 import { relativeParts } from "@/lib/relative-time";
-import type { LibraryEntry, OverviewView, WorkspaceEntry } from "./types";
+import type { LibraryEntry, OverviewFilter, OverviewView, WorkspaceEntry } from "./types";
 
 export const workspacesView: OverviewView = { kind: "workspaces" };
 
@@ -8,14 +8,42 @@ export function sameView(a: OverviewView, b: OverviewView): boolean {
   return a.kind === "project" && b.kind === "project" ? a.id === b.id : true;
 }
 
-export function filterWorkspaces(workspaces: readonly WorkspaceEntry[], view: OverviewView, query: string): WorkspaceEntry[] {
+export function recentWorkspacesCount(workspaces: readonly WorkspaceEntry[]): number {
+  return workspaces.filter((workspace) => workspace.archived !== true && (workspace.lastOpenedAt ?? 0) > 0).length;
+}
+
+export function favoriteWorkspacesCount(workspaces: readonly WorkspaceEntry[]): number {
+  return workspaces.filter((workspace) => workspace.archived !== true && workspace.favorited === true).length;
+}
+
+export function filterWorkspaces(
+  workspaces: readonly WorkspaceEntry[],
+  view: OverviewView,
+  query: string,
+  projectFilter: OverviewFilter = "all",
+): WorkspaceEntry[] {
   const needle = query.trim().toLocaleLowerCase();
-  return workspaces.filter((workspace) => {
+  const matches = workspaces.filter((workspace) => {
     const archived = workspace.archived === true;
-    if (view.kind === "archived" ? !archived : archived) return false;
-    if (view.kind === "project" && workspace.projectId !== view.id) return false;
+    if (view.kind === "project") {
+      if (workspace.projectId !== view.id) return false;
+      if (projectFilter === "archived" ? !archived : archived) return false;
+      if (projectFilter === "favorites" && workspace.favorited !== true) return false;
+    } else if (view.kind === "archived") {
+      if (!archived) return false;
+    } else if (view.kind === "favorites") {
+      if (archived || workspace.favorited !== true) return false;
+    } else if (view.kind === "recent") {
+      if (archived || (workspace.lastOpenedAt ?? 0) <= 0) return false;
+    } else {
+      if (archived) return false;
+    }
     return needle === "" || workspace.name.toLocaleLowerCase().includes(needle);
   });
+  if (view.kind === "recent") {
+    return [...matches].sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0) || b.updatedAt - a.updatedAt);
+  }
+  return matches;
 }
 
 /** Whether `library` matches the search `query` (name or description, ignoring case). */

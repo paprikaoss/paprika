@@ -23,6 +23,7 @@ import {
   type SmartAnimatePair,
 } from "@paprika/core";
 import { ArrowLeft, ChevronLeft, ChevronRight, RotateCcw, Sparkles, X } from "lucide-react";
+import { prefersReducedMotion } from "@/lib/reduced-motion";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -165,11 +166,6 @@ type ActiveTransition = {
   readonly phase: "start" | "run";
   readonly smartMap: ReadonlyMap<string, SmartAnimatePair>;
 };
-
-function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
 
 type RenderNodeProps = {
   doc: Document;

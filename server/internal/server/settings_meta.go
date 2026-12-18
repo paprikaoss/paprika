@@ -37,27 +37,6 @@ func DefaultFederationListen() string {
 	return DefaultFederationListenAddr
 }
 
-func readMetaValue(db *sql.DB, key string) (string, error) {
-	if db == nil {
-		return "", nil
-	}
-	var v string
-	err := db.QueryRow(`SELECT value FROM meta WHERE key = ?`, key).Scan(&v)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	return v, err
-}
-
-func writeMetaValue(db *sql.DB, key, value string) error {
-	if value == "" {
-		_, err := db.Exec(`DELETE FROM meta WHERE key = ?`, key)
-		return err
-	}
-	_, err := db.Exec(`INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
-	return err
-}
-
 func WebFontsEnabled(db *sql.DB) bool {
 	v, err := readMetaValue(db, webFontsKey)
 	if err != nil {

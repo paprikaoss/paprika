@@ -8,23 +8,31 @@ function storage(): Storage | null {
   }
 }
 
-export function readPersisted(key: string): string | null {
+export function readRawPersisted(key: string): string | null {
   try {
-    return storage()?.getItem(PREFIX + key) ?? null;
+    return storage()?.getItem(key) ?? null;
   } catch {
     return null;
   }
 }
 
-export function writePersisted(key: string, value: string | null) {
+export function writeRawPersisted(key: string, value: string | null) {
   try {
     const store = storage();
     if (!store) return;
-    if (value === null) store.removeItem(PREFIX + key);
-    else store.setItem(PREFIX + key, value);
+    if (value === null) store.removeItem(key);
+    else store.setItem(key, value);
   } catch {
     return;
   }
+}
+
+export function readPersisted(key: string): string | null {
+  return readRawPersisted(PREFIX + key);
+}
+
+export function writePersisted(key: string, value: string | null) {
+  writeRawPersisted(PREFIX + key, value);
 }
 
 export function readPersistedNumber(key: string): number | null {

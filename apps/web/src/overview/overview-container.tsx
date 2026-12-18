@@ -19,6 +19,7 @@ import { useVersion, useVersionActions } from "@/data/queries/version";
 import { useDesktopUpdater } from "@/data/desktop-updater";
 import { mcpEndpoint, useAuthState, useBackupActions } from "@/data/queries/auth";
 import { paprikaRepository } from "@/lib/issue-url";
+import { prefersReducedMotion } from "@/lib/reduced-motion";
 import { usePersistedState } from "@/lib/use-persisted-state";
 import { agentParts } from "@/lib/user-agent";
 import { useThemePreference } from "@/lib/use-theme-preference";
@@ -137,7 +138,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
       void openWithTransition({
         startViewTransition: start,
         mode: (transitionMode.current ??= openTransitionMode()),
-        reducedMotion: typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        reducedMotion: prefersReducedMotion(),
         root,
         card: document.querySelector<HTMLElement>(`[data-workspace-id="${CSS.escape(id)}"]`),
         ready: (ms) => documentShown(live, id, view, ms),

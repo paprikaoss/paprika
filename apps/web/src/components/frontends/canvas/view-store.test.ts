@@ -95,4 +95,56 @@ describe("the view store", () => {
     store.set({ x: 9, y: 9, zoom: 1 }, true);
     expect(t.world.style.transform).toBe("translate(3px, 4px) scale(2)");
   });
+
+  it("defers CSS zoom to settled zoom > 1 when rasterZoom is enabled, keeping active pan/zoom frames on transform only", () => {
+    const store = createViewStore();
+    const t = targets();
+    store.attach(t);
+    store.setRasterZoom(true);
+
+    // Active zoom frame keeps CSS zoom off and scales via transform only.
+    store.set({ x: 40, y: 20, zoom: 4 });
+    vi.advanceTimersByTime(17);
+    expect(t.world.style.zoom).toBe("");
+    expect(t.world.style.transform).toBe("translate(40px, 20px) scale(4)");
+
+    // Once settled above 1x, CSS zoom adopts the settled zoom and transform translates in zoomed world px.
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(t.world.style.zoom).toBe("4");
+    expect(t.world.style.transform).toBe("translate(10px, 5px) scale(1)");
+
+    // Panning after settling only updates transform (no CSS zoom change).
+    store.set({ x: 80, y: 40, zoom: 4 });
+    vi.advanceTimersByTime(17);
+    expect(t.world.style.zoom).toBe("4");
+    expect(t.world.style.transform).toBe("translate(20px, 10px) scale(1)");
+
+    // Zooming again uses relative transform scale until settled.
+    store.set({ x: 80, y: 40, zoom: 8 });
+    vi.advanceTimersByTime(17);
+    expect(t.world.style.zoom).toBe("4");
+    expect(t.world.style.transform).toBe("translate(20px, 10px) scale(2)");
+
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(t.world.style.zoom).toBe("8");
+    expect(t.world.style.transform).toBe("translate(10px, 5px) scale(1)");
+
+    // Disabling rasterZoom or zooming back to <= 1 restores plain transform immediately.
+    store.set({ x: 10, y: 20, zoom: 1 }, true);
+    expect(t.world.style.zoom).toBe("");
+    expect(t.world.style.transform).toBe("translate(10px, 20px) scale(1)");
+  });
+
+  it("toggling rasterZoom off at settled zoom > 1 clears CSS zoom and restores plain transform", () => {
+    const store = createViewStore({ x: 40, y: 20, zoom: 4 });
+    const t = targets();
+    store.attach(t);
+    store.setRasterZoom(true);
+    expect(t.world.style.zoom).toBe("4");
+    expect(t.world.style.transform).toBe("translate(10px, 5px) scale(1)");
+
+    store.setRasterZoom(false);
+    expect(t.world.style.zoom).toBe("");
+    expect(t.world.style.transform).toBe("translate(40px, 20px) scale(4)");
+  });
 });

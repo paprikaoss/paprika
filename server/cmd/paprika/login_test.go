@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/paprikaoss/paprika/server/internal/server"
 )
 
 func TestLoginLine(t *testing.T) {
@@ -101,5 +103,36 @@ func TestMCPGoesThroughTheServerWhenTheDatabaseHasLogin(t *testing.T) {
 	t.Setenv("PAPRIKA_MCP_TOKEN", "")
 	if err := runMCPProxy("http://127.0.0.1:4800/mcp", strings.NewReader(""), io.Discard); err == nil || !strings.Contains(err.Error(), "PAPRIKA_AGENT_TOKEN") {
 		t.Fatalf("no token: %v", err)
+	}
+}
+
+func TestResolveTeamNamePrefersConfiguredProfile(t *testing.T) {
+	t.Setenv("USER", "sysuser")
+	dbPath := filepath.Join(t.TempDir(), "p.db")
+	store, err := server.OpenStore(dbPath, server.OpenOptions{Poll: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	// Without a profile row, CLI / $USER fallback applies.
+	if got := resolveTeamName(store, "sysuser", true); got != "sysuser" {
+		t.Fatalf("no profile: got %q, want sysuser", got)
+	}
+
+	if _, err := store.DB().Exec(`INSERT INTO profile (id, name, created_at) VALUES (1, 'Leonardo Moraes', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	// With --login, configured profile wins even over Docker's default --team-name paprika.
+	if got := resolveTeamName(store, "paprika", true); got != "Leonardo Moraes" {
+		t.Fatalf("login mode with cli flag: got %q, want Leonardo Moraes", got)
+	}
+	// Without --login, configured profile wins when --team-name stayed at $USER.
+	if got := resolveTeamName(store, "sysuser", false); got != "Leonardo Moraes" {
+		t.Fatalf("non-login default flag: got %q, want Leonardo Moraes", got)
+	}
+	// Without --login, an explicit --team-name still overrides.
+	if got := resolveTeamName(store, "Ana", false); got != "Ana" {
+		t.Fatalf("non-login explicit flag: got %q, want Ana", got)
 	}
 }

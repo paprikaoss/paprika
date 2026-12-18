@@ -1,5 +1,5 @@
 import { Check, Copy, Download, KeyRound, Laptop, Monitor, ShieldCheck, Smartphone, Ticket, User } from "lucide-react";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Avatar } from "@/components/ui/avatar";
@@ -43,6 +43,12 @@ export function ProfileSection({ profileName, onRenameProfile, deviceFingerprint
   const id = useId();
   const failureText = useFailureText();
   const [name, setName] = useState(profileName);
+  const lastProfileName = useRef(profileName);
+  useEffect(() => {
+    if (profileName === lastProfileName.current) return;
+    setName((current) => (current.trim() === lastProfileName.current ? profileName : current));
+    lastProfileName.current = profileName;
+  }, [profileName]);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<SettingsFailure>();
   const [saved, setSaved] = useState(false);

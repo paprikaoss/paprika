@@ -2,6 +2,7 @@ import { applyOps, canvasBounds, createDocument, type Document, type Op } from "
 import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { everyKindDocument, stubLayout, testDefaults } from "@/test/canvas-fixtures";
+import { hasDomRasterEffect, isWebKitEngine } from "./canvas";
 import { Canvas, createCanvasFeed } from "./index";
 import type { CanvasFeed } from "./types";
 
@@ -465,5 +466,33 @@ describe("a document change renders only the nodes that changed", () => {
     expect(nodeRenders(world) - before).toBe(1);
     act(() => feed.update({ selection: ["plain"] }));
     expect(nodeRenders(world) - before).toBe(3);
+  });
+});
+
+describe("WebKit DOM raster-zoom helpers", () => {
+  it("recognizes WebKitGTK and Safari user agents while excluding Chromium, Firefox and jsdom", () => {
+    expect(isWebKitEngine("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko)")).toBe(true);
+    expect(isWebKitEngine("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15")).toBe(true);
+    expect(isWebKitEngine("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36")).toBe(false);
+    expect(isWebKitEngine("Mozilla/5.0 (X11; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0")).toBe(false);
+    expect(isWebKitEngine("Mozilla/5.0 (linux) AppleWebKit/537.36 (KHTML, like Gecko) jsdom/26.0.0")).toBe(false);
+  });
+
+  it("detects DOM-painted filter and backdropFilter nodes and ignores WASM-painted, hidden or missing pages", () => {
+    const base = applyOps(createDocument("t", "d"), [
+      { op: "create", node: { id: "page", type: "page", name: "Page", children: [] } },
+      { op: "create", parentId: "page", node: { id: "img", type: "image", width: 36, height: 36, src: "data:image/png;base64,aaaa", filter: { brightness: 1.1 } } },
+      { op: "create", parentId: "page", node: { id: "glass", type: "frame", width: 100, height: 60, backdropFilter: { blur: 8 }, children: [] } },
+    ]).doc;
+    expect(hasDomRasterEffect(base, "page", new Set())).toBe(true);
+    expect(hasDomRasterEffect(base, "page", new Set(["img"]))).toBe(true);
+    expect(hasDomRasterEffect(base, "page", new Set(["img", "glass"]))).toBe(false);
+    expect(hasDomRasterEffect(base, "missing-page", new Set())).toBe(false);
+
+    const hidden = applyOps(base, [
+      { op: "update", id: "img", props: { visible: false } },
+      { op: "update", id: "glass", props: { visible: false } },
+    ]).doc;
+    expect(hasDomRasterEffect(hidden, "page", new Set())).toBe(false);
   });
 });

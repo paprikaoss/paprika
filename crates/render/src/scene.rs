@@ -173,6 +173,16 @@ pub struct Scene {
     pub fonts: Vec<vello::peniko::FontData>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ColorFilter {
+    pub saturate: f32,
+    pub grayscale: f32,
+    pub brightness: f32,
+    pub sepia: f32,
+    pub invert: f32,
+    pub hue_rotate: f32,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Item {
     pub path_index: usize,
@@ -196,6 +206,7 @@ pub struct Item {
     pub fit: u8,
     pub pixelated: bool,
     pub blur: f64,
+    pub color_filter: Option<ColorFilter>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -712,8 +723,16 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
                 } else {
                     [c[8], c[9], c[10], c[11] * c[7]]
                 },
-                stroke_width: c[12] as f64,
-                stroke: [c[13], c[14], c[15], c[16] * c[7]],
+                stroke_width: if matches!(c[0] as u32, 9 | 10) {
+                    0.0
+                } else {
+                    c[12] as f64
+                },
+                stroke: if matches!(c[0] as u32, 9 | 10) {
+                    [0.0; 4]
+                } else {
+                    [c[13], c[14], c[15], c[16] * c[7]]
+                },
                 shadow: (c[24] > 0.0 && !matches!(c[0] as u32, 9 | 10)).then(|| Shadow {
                     dx: c[17] as f64,
                     dy: c[18] as f64,
@@ -741,6 +760,16 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
                 } else {
                     0.0
                 },
+                color_filter: (matches!(c[0] as u32, 9 | 10) && c[12] > 0.0).then_some(
+                    ColorFilter {
+                        saturate: c[13].max(0.0),
+                        grayscale: c[14].clamp(0.0, 1.0),
+                        brightness: c[15].max(0.0),
+                        sepia: c[16].clamp(0.0, 1.0),
+                        invert: c[17].clamp(0.0, 1.0),
+                        hue_rotate: c[18],
+                    },
+                ),
             }
         })
         .collect()

@@ -1,6 +1,23 @@
 import { describe, expect, it } from "vitest";
 import type { ServerPin } from "@/data/queries/pins";
-import { appendBuild, buildPace, buildSteps, createdInOrder, nextPinNumber, stepBuild, toCanvasAgents, toCanvasPins, AGENT_SHOW_MS, BUILD_STEP_MS, BUILD_WALK_CAP_MS } from "./canvas-collab";
+import {
+  appendBuild,
+  buildPace,
+  buildSteps,
+  createdInOrder,
+  isTeamWorkspaceShared,
+  nextPinNumber,
+  stepBuild,
+  teamMemberNames,
+  toCanvasAgents,
+  toCanvasCursors,
+  toCanvasPins,
+  AGENT_SHOW_MS,
+  BUILD_STEP_MS,
+  BUILD_WALK_CAP_MS,
+  CURSOR_IDLE_MS,
+  CURSOR_SHOW_MS,
+} from "./canvas-collab";
 
 const verb = (tool: string) => `v:${tool}`;
 const presence = (over: Partial<Parameters<typeof toCanvasAgents>[0][number]> = {}) => ({ agent: "a1", actor: "agent:claude", tool: "update_nodes", nodes: ["n1"], at: 1000, ...over });
@@ -102,5 +119,47 @@ describe("the build replay", () => {
     const first = buildSteps(walks, { "agent:claude": "agent-4" });
     expect(first).toEqual([{ id: "a", tone: "agent-4" }]);
     expect(buildSteps(walks, { "agent:claude": "agent-4" }, first)).toBe(first);
+  });
+});
+
+describe("toCanvasCursors", () => {
+  const peerCursor = (over: Partial<Parameters<typeof toCanvasCursors>[0][number]> = {}) => ({
+    peer: "peer-ana-1234",
+    name: "Ana",
+    workspaceId: "w1",
+    pageId: "pg1",
+    x: 120,
+    y: 240,
+    at: 1000,
+    ...over,
+  });
+
+  it("filters by workspace and page, resolves live member names, and preserves identity", () => {
+    const names = teamMemberNames({ team: { members: [{ key: "peer-ana-1234", name: "Ana Paula" }] } });
+    const first = toCanvasCursors(
+      [peerCursor(), peerCursor({ peer: "other-ws", workspaceId: "w2" }), peerCursor({ peer: "other-page", pageId: "pg2" })],
+      "w1",
+      "pg1",
+      names,
+      {},
+      2000,
+    );
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatchObject({ id: "peer-ana-1234", name: "Ana Paula", pageId: "pg1", x: 120, y: 240, idle: false });
+    expect(toCanvasCursors([peerCursor()], "w1", "pg1", names, {}, 2500, first)).toBe(first);
+  });
+
+  it("fades cursors after idle and drops them past the show window", () => {
+    const names = new Map<string, string>();
+    expect(toCanvasCursors([peerCursor({ at: 0 })], "w1", "pg1", names, {}, CURSOR_IDLE_MS)[0]?.idle).toBe(false);
+    expect(toCanvasCursors([peerCursor({ at: 0 })], "w1", "pg1", names, {}, CURSOR_IDLE_MS + 1)[0]?.idle).toBe(true);
+    expect(toCanvasCursors([peerCursor({ at: 0 })], "w1", "pg1", names, {}, CURSOR_SHOW_MS)).toEqual([]);
+  });
+
+  it("checks whether a workspace is shared before sending cursor coordinates", () => {
+    expect(isTeamWorkspaceShared(null, "w1")).toBe(false);
+    expect(isTeamWorkspaceShared({ team: { id: "t1", member: true }, docs: [{ id: "w1" }] }, "w1")).toBe(true);
+    expect(isTeamWorkspaceShared({ team: { id: "t1", member: true }, docs: [{ id: "w1" }] }, "w2")).toBe(false);
+    expect(isTeamWorkspaceShared({ team: { id: "t1", member: false }, docs: [{ id: "w1" }] }, "w1")).toBe(false);
   });
 });

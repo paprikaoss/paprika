@@ -70,7 +70,7 @@ pub enum JoinMsg {
         team_format: String,
     },
     Ok {
-        team: TeamFile,
+        team: Box<TeamFile>,
         peers: Vec<EndpointAddr>,
         #[serde(default)]
         app: String,
@@ -214,6 +214,7 @@ impl Peer {
 
 #[derive(Default)]
 struct State {
+    my_name: String,
     peers: HashMap<EndpointId, Peer>,
     allowed: HashSet<EndpointId>,
     static_allowed: HashSet<EndpointId>,
@@ -267,14 +268,24 @@ impl State {
         let mut allowed = self.static_allowed.clone();
         self.roster = self.team.as_ref().map(TeamFile::roster).unwrap_or_default();
         for (k, (e, _)) in &self.roster.left {
-            self.names.entry(*k).or_insert(e.name.clone());
+            let name = self.roster.name(k).unwrap_or(&e.name).to_string();
+            self.names.insert(*k, name);
         }
         let inside = self.team.is_none() || self.roster.members.contains_key(me);
         for (k, e) in &self.roster.members {
-            self.names.entry(*k).or_insert(e.name.clone());
+            let name = self.roster.name(k).unwrap_or(&e.name).to_string();
+            self.names.insert(*k, name.clone());
+            if let Some(p) = self.peers.get_mut(k) {
+                p.name = name;
+            }
             if inside {
                 allowed.insert(*k);
             }
+        }
+        if !self.my_name.is_empty() {
+            self.names
+                .entry(*me)
+                .or_insert_with(|| self.my_name.clone());
         }
         allowed.remove(me);
         self.allowed = allowed;
@@ -420,6 +431,8 @@ impl Node {
         let data = cfg.data.clone();
         let keys = cfg.keys.clone();
         let disk = cfg.disk();
+        let startup_name: String = cfg.name.trim().chars().take(80).collect();
+        let startup_name_bg = startup_name.clone();
         type Loaded = (
             (SecretKey, Option<bool>),
             DocStore,
@@ -443,10 +456,17 @@ impl Node {
                     Some(input) => choose_key(input, is_member),
                     None => (crate::keys::load_or_create(&data)?, None),
                 };
-                if let Some(t) = team.as_mut()
-                    && t.ensure_roles(&key)
-                {
-                    t.save(&disk)?;
+                if let Some(t) = team.as_mut() {
+                    let mut dirty = t.ensure_roles(&key);
+                    if !startup_name_bg.is_empty()
+                        && t.is_member(&key.public())
+                        && matches!(t.rename(&key, &startup_name_bg), Ok(Some(_)))
+                    {
+                        dirty = true;
+                    }
+                    if dirty {
+                        t.save(&disk)?;
+                    }
                 }
                 let hint_path = data.join("addrs.json");
                 let hint: Vec<EndpointAddr> = std::fs::read(&hint_path)
@@ -485,6 +505,13 @@ impl Node {
             .bind()
             .await
             .map_err(|e| anyhow!("binding the Iroh endpoint: {e}"))?;
+        let my_name = if !startup_name.is_empty() {
+            startup_name
+        } else {
+            team.as_ref()
+                .and_then(|t| t.roster().name(&key.public()).map(str::to_string))
+                .unwrap_or_default()
+        };
         let inner = Arc::new_cyclic(|weak: &std::sync::Weak<Inner>| {
             let router = Router::builder(endpoint)
                 .accept(ALPN_SYNC, SyncHandler(weak.clone()))
@@ -496,6 +523,7 @@ impl Node {
                 adopted,
                 router,
                 state: Mutex::new(State {
+                    my_name,
                     docs: Some(docs),
                     team,
                     invites: Some(invites),
@@ -682,7 +710,7 @@ impl Node {
             })
             .unwrap_or_default();
         PeerMsg::Hello {
-            name: self.0.cfg.name.clone(),
+            name: st.my_name.clone(),
             addr: self.addr(),
             peers,
             have,
@@ -823,7 +851,7 @@ impl Node {
         self.broadcast(PeerMsg::Team { team: team.clone() }, None);
         self.event(json!({"t": "joined", "peer": joiner.to_string(), "name": name}));
         Ok(JoinMsg::Ok {
-            team,
+            team: Box::new(team),
             peers,
             app: self.0.cfg.app.clone(),
             format: self.0.cfg.format.clone(),
@@ -852,12 +880,13 @@ impl Node {
         .map_err(|e| anyhow!("connecting to the inviter: {e}"))?;
         let (mut send, mut recv) = conn.open_bi().await?;
         let secret = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&l.secret);
+        let my_name = self.0.state.lock().unwrap().my_name.clone();
         proto::write_frame(
             &mut send,
             &JoinMsg::Request {
                 team: l.team.clone(),
                 secret,
-                name: self.0.cfg.name.clone(),
+                name: my_name,
                 app: self.0.cfg.app.clone(),
                 format: self.0.cfg.format.clone(),
                 team_format: self.0.cfg.team_format.clone(),
@@ -878,7 +907,7 @@ impl Node {
                 if let Err(reason) = self.gate_versions(&inviter, "", &app, &format, &team_format) {
                     bail!("{reason}");
                 }
-                (team, peers)
+                (*team, peers)
             }
             Some(JoinMsg::Error { reason }) => bail!("{reason}"),
             _ => bail!("the inviter did not answer"),
@@ -960,9 +989,17 @@ impl Node {
                 {
                     p.try_send(PeerMsg::Envs { envs: missing });
                 }
-                st.names.insert(from, name.clone());
+                let effective = st
+                    .roster
+                    .name(&from)
+                    .map(str::to_string)
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or(name);
+                if !effective.is_empty() {
+                    st.names.insert(from, effective.clone());
+                }
                 if let Some(p) = st.peers.get_mut(&from) {
-                    p.name = name;
+                    p.name = effective;
                     p.app = app;
                     p.format = format;
                 }
@@ -994,9 +1031,12 @@ impl Node {
             PeerMsg::Envs { envs } => self.on_envs(from, envs),
             PeerMsg::Team { team } => self.merge_team(Some(from), team),
             PeerMsg::Presence { data } => {
+                let is_cursor = data.get("kind").and_then(Value::as_str) == Some("cursor");
                 let name = {
                     let mut st = self.0.state.lock().unwrap();
-                    st.presence.insert(from, data.clone());
+                    if !is_cursor {
+                        st.presence.insert(from, data.clone());
+                    }
                     st.names.get(&from).cloned().unwrap_or_default()
                 };
                 self.event(
@@ -1237,7 +1277,8 @@ impl Node {
                 .map(|(k, e)| {
                     let mut a = agents.get(&e.key).cloned().unwrap_or_default();
                     a.sort();
-                    json!({"key": e.key, "name": e.name, "fingerprint": keys::fingerprint(k), "addedBy": e.added_by,
+                    let name = st.roster.name(k).unwrap_or(&e.name);
+                    json!({"key": e.key, "name": name, "fingerprint": keys::fingerprint(k), "addedBy": e.added_by,
                            "addedByName": keys::parse_public(&e.added_by).ok().and_then(|b| st.names.get(&b).cloned()),
                            "at": e.at, "founder": Some(*k) == founder, "role": st.roster.role(k), "you": *k == self.id(), "agents": a,
                            "rotated": st.roster.left.values().any(|(_, l)| matches!(l, Left::Rotated(r) if r.new == e.key))})
@@ -1249,8 +1290,11 @@ impl Node {
                 .left
                 .iter()
                 .filter_map(|(k, (e, l))| match l {
-                    Left::Removed(r) => Some(json!({"key": e.key, "name": e.name, "fingerprint": keys::fingerprint(k), "at": r.at,
-                        "by": r.by, "byName": keys::parse_public(&r.by).ok().and_then(|b| st.names.get(&b).cloned()), "you": *k == self.id()})),
+                    Left::Removed(r) => {
+                        let name = st.roster.name(k).unwrap_or(&e.name);
+                        Some(json!({"key": e.key, "name": name, "fingerprint": keys::fingerprint(k), "at": r.at,
+                            "by": r.by, "byName": keys::parse_public(&r.by).ok().and_then(|b| st.names.get(&b).cloned()), "you": *k == self.id()}))
+                    }
                     Left::Rotated(_) => None,
                 })
                 .collect();
@@ -1262,7 +1306,7 @@ impl Node {
                    "canRemove": st.roster.is_admin(&me), "canInvite": st.roster.is_admin(&me), "canChangeRoles": st.roster.is_admin(&me),
                    "agentCap": st.agent_cap})
         });
-        json!({"id": self.id().to_string(), "name": self.0.cfg.name, "fingerprint": crate::keys::fingerprint(&self.id()),
+        json!({"id": self.id().to_string(), "name": st.my_name, "fingerprint": crate::keys::fingerprint(&self.id()),
                "app": self.0.cfg.app, "format": self.0.cfg.format, "teamFormat": self.0.cfg.team_format,
                "team": team, "peers": peers, "docs": docs, "rejected": st.rejected.len(), "lastRejected": st.rejected.last()})
     }
@@ -1282,14 +1326,48 @@ impl Node {
             }
             "presence" => {
                 let data = cmd["data"].clone();
-                self.0
-                    .state
-                    .lock()
-                    .unwrap()
-                    .presence
-                    .insert(self.id(), data.clone());
+                let is_cursor = data.get("kind").and_then(Value::as_str) == Some("cursor");
+                if !is_cursor {
+                    self.0
+                        .state
+                        .lock()
+                        .unwrap()
+                        .presence
+                        .insert(self.id(), data.clone());
+                }
                 self.broadcast(PeerMsg::Presence { data }, None);
                 Ok(Value::Null)
+            }
+            "member.rename" => {
+                let raw = cmd["name"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    .context("name")?;
+                let name: String = raw.chars().take(80).collect();
+                let me = self.id();
+                let team_to_send = {
+                    let mut st = self.0.state.lock().unwrap();
+                    st.my_name = name.clone();
+                    st.names.insert(me, name.clone());
+                    if let Some(team) = st.team.as_mut()
+                        && team.is_member(&me)
+                        && team.rename(&self.0.key, &name)?.is_some()
+                    {
+                        team.save(&self.0.cfg.disk())?;
+                        let cloned = team.clone();
+                        st.refresh_allowed(&me);
+                        Some(cloned)
+                    } else {
+                        None
+                    }
+                };
+                if let Some(team) = team_to_send {
+                    self.broadcast(PeerMsg::Team { team }, None);
+                }
+                let status = self.status();
+                self.event(json!({"t": "status", "status": status}));
+                Ok(json!({"name": name}))
             }
             "team.create" => {
                 let name = cmd["name"]
@@ -1302,10 +1380,10 @@ impl Node {
                 if let Some(t) = &st.team {
                     bail!("this instance is already in the team {}", t.name);
                 }
-                let member = if self.0.cfg.name.is_empty() {
+                let member = if st.my_name.is_empty() {
                     "eu".to_string()
                 } else {
-                    self.0.cfg.name.clone()
+                    st.my_name.clone()
                 };
                 let team = TeamFile::create(&self.0.key, name, &member);
                 team.save(&self.0.cfg.disk())?;

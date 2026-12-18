@@ -1,4 +1,4 @@
-import { canvasBounds } from "@paprika/core";
+import { canvasBounds, nodeShadows, pageRoots, type Document, type Node } from "@paprika/core";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCamera } from "./camera";
@@ -20,6 +20,49 @@ import { createWasmLayer, WasmCanvas } from "./wasm";
 import { cn } from "@/lib/utils";
 
 const keyOf = (input: CanvasInput) => `${input.doc?.id ?? ""}/${input.pageId ?? ""}`;
+const CURSOR_EMIT_MS = 50;
+
+/** True on WebKit engines (WebKitGTK desktop app, Safari, WKWebView), false on Blink/Gecko/jsdom. */
+export function isWebKitEngine(ua: string = typeof navigator !== "undefined" ? navigator.userAgent : ""): boolean {
+  return /AppleWebKit/i.test(ua) && !/Chrome|Chromium|Edg|OPR|CriOS|FxiOS|Android|jsdom/i.test(ua);
+}
+
+function hasFilterKeys(fx: object | undefined): boolean {
+  if (!fx) return false;
+  for (const key in fx) {
+    if ((fx as Record<string, unknown>)[key] !== undefined) return true;
+  }
+  return false;
+}
+
+/** Whether the visible page holds at least one DOM-painted node with a CSS `filter` or `backdrop-filter`. */
+export function hasDomRasterEffect(doc: Document | null, pageId: string | null, painted: ReadonlySet<string>): boolean {
+  if (!doc) return false;
+  let roots: readonly string[];
+  try {
+    roots = pageRoots(doc, pageId ?? undefined);
+  } catch {
+    return false;
+  }
+  const seen = new Set<string>();
+  const stack = [...roots];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const n: Node | undefined = doc.nodes[id];
+    if (!n || n.type === "page" || !n.visible) continue;
+    if (!painted.has(id)) {
+      if ("backdropFilter" in n && hasFilterKeys(n.backdropFilter)) return true;
+      if ("filter" in n && hasFilterKeys(n.filter)) return true;
+      if ((n.type === "path" || n.type === "shape") && nodeShadows(doc, n).some((s) => !s.inner)) return true;
+    }
+    if ("children" in n) {
+      for (const child of n.children) stack.push(child);
+    }
+  }
+  return false;
+}
 
 /**
  * The canvas: the page in view drawn by the DOM, a camera, the gestures and the overlays. It takes its input from a feed it
@@ -300,6 +343,30 @@ function CanvasBody(props: CanvasProps) {
     };
   }, [rt, wasm]);
 
+  // On WebKit (WebKitGTK desktop app / Safari), any DOM-painted `filter` or `backdrop-filter` inside `[data-canvas-world]`
+  // rasterizes at 1x under `transform: scale(zoom)`. Enable settled CSS `zoom` only when such an effect is actually DOM-painted.
+  useEffect(() => {
+    if (capturing || !isWebKitEngine()) {
+      rt.view.setRasterZoom(false);
+      return;
+    }
+    const sync = () => rt.view.setRasterZoom(hasDomRasterEffect(rt.index.doc(), rt.pageId(), rt.store.state.painted));
+    sync();
+    const offDoc = rt.index.subscribeDoc(sync);
+    let lastPainted = rt.store.state.painted;
+    const sub = rt.store.subscribe(() => {
+      const next = rt.store.state.painted;
+      if (next === lastPainted) return;
+      lastPainted = next;
+      sync();
+    });
+    return () => {
+      offDoc();
+      sub.unsubscribe();
+      rt.view.setRasterZoom(false);
+    };
+  }, [rt, capturing]);
+
   const layerMenu = useLayerMenu(rt, latest);
 
   // `?capture=<id>`: what the server's screenshot reads. Zoom 1 with the node's corner at the origin of the screen, and its box on the viewport.
@@ -339,6 +406,46 @@ function CanvasBody(props: CanvasProps) {
   useCanvasInput(rt, viewportRef, onInput);
 
   const hovered = useRef<string | null>(null);
+  const cursorSentAt = useRef(0);
+  const cursorTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cursorPending = useRef<{ clientX: number; clientY: number } | null>(null);
+  const cursorLast = useRef<{ x: number; y: number } | null>(null);
+  const cursorActive = useRef(false);
+
+  const flushCursor = useCallback(() => {
+    if (cursorTimer.current !== undefined) {
+      clearTimeout(cursorTimer.current);
+      cursorTimer.current = undefined;
+    }
+    const pending = cursorPending.current;
+    cursorPending.current = null;
+    const cb = latest.current.onCursorMove;
+    if (!pending || !cb) return;
+    const world = rt.toWorld(pending.clientX, pending.clientY);
+    const x = Math.round(world.x * 10) / 10;
+    const y = Math.round(world.y * 10) / 10;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    cursorSentAt.current = performance.now();
+    if (cursorActive.current && cursorLast.current && cursorLast.current.x === x && cursorLast.current.y === y) return;
+    cursorLast.current = { x, y };
+    cursorActive.current = true;
+    cb({ x, y });
+  }, [rt]);
+
+  const clearCursor = useCallback(() => {
+    if (cursorTimer.current !== undefined) {
+      clearTimeout(cursorTimer.current);
+      cursorTimer.current = undefined;
+    }
+    cursorPending.current = null;
+    cursorLast.current = null;
+    if (!cursorActive.current) return;
+    cursorActive.current = false;
+    latest.current.onCursorMove?.(null);
+  }, []);
+
+  useEffect(() => () => clearCursor(), [clearCursor]);
+
   const grid = gridStyle(rt.view.get());
 
   return (
@@ -383,6 +490,12 @@ function CanvasBody(props: CanvasProps) {
             stopGesture.current = startGesture(rt, gestures as readonly Gesture[], event.nativeEvent);
           }}
           onPointerMove={(event) => {
+            if (latest.current.onCursorMove) {
+              cursorPending.current = { clientX: event.clientX, clientY: event.clientY };
+              const wait = CURSOR_EMIT_MS - (performance.now() - cursorSentAt.current);
+              if (wait <= 0) flushCursor();
+              else if (cursorTimer.current === undefined) cursorTimer.current = setTimeout(flushCursor, wait);
+            }
             // A button down means a gesture is running (or the press went to something else): hover waits for the release.
             if (event.buttons !== 0) return;
             const id = rt.nodeAt(event.target);
@@ -393,6 +506,7 @@ function CanvasBody(props: CanvasProps) {
           onDoubleClick={(event) => void runDoubleClick(rt, event.nativeEvent)}
           onContextMenu={layerMenu.onContextMenu}
           onPointerLeave={() => {
+            clearCursor();
             if (hovered.current === null) return;
             hovered.current = null;
             rt.hover(null);

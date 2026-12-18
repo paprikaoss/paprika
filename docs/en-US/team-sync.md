@@ -30,7 +30,7 @@ server/bin/paprika serve --team --team-name Ana
 | --- | --- | --- |
 | `--team` | off | Starts the sidecar immediately at boot. When omitted, if `paprika-sync` is found beside `paprika` (or via `PAPRIKA_SYNC`), team mode activates on demand the first time you create or join a team in **Settings › Team** (and reconnects automatically on future boots once `team.json` exists). Without the binary, the server runs locally only. |
 | `--team-dir` | `<db>.team/` | Directory for the member key (`key`, mode `0600`; stored in the keystore when running `serve --login`), team file, invites, and operation logs. |
-| `--team-name` | `$USER` | Display name shown to other members. |
+| `--team-name` | `$USER` (or owner profile name) | Display name shown to other members. When an owner profile name is configured (with `--login` or saved in Settings › Profile), it takes precedence and syncs to the team on change. |
 | `--team-no-relay` | off | Disables public relays and DNS address lookup; restricts connections to loopback and LAN (used in tests). |
 | `--team-bind` | any | UDP address for the Iroh endpoint, for example `127.0.0.1:0`. |
 
@@ -45,7 +45,7 @@ Team management lives in **Settings › Team** (`apps/web/src/settings/settings-
 - Before joining a team, **Settings › Team** lets you create a new team or paste an invite link (`paprika://join/…`) directly on the page to inspect a preview (team name, voice fingerprint, expiry, and your local key) and join. Expired or already-used links display explicit errors.
 - Once in a team, **Settings › Team** shows the overall connection and sync status, a **Shared with the team** card listing your workspaces and libraries with individual toggles to share or unshare each one, and each member's network path (direct with RTT, via relay, or offline).
 - Toggling a workspace or library off signs a `paprika-doc-share/1` entry in the team file and stops syncing new changes across the team while keeping an independent local copy on each device; toggling it back on resumes syncing cleanly. Only editors and admins can change what is shared; external read-only libraries cannot be shared.
-- Agents running on each member's instance appear under that member's row, and remote agents render live cursors on the canvas labeled `name @ person`.
+- Agents running on each member's instance appear under that member's row, remote agents render live cursors on the canvas labeled `name @ person`, and remote team members viewing the same shared workspace and page render their live pointer cursor labeled with their display name.
 
 ### Invites, roles, and keys
 
@@ -196,7 +196,7 @@ The sidecar seals every line of `docs/*.log`, `team.json`, and `invites.json` us
 | `POST /api/team/leave` | Leaves the team. The founder must hand over first. |
 | `POST /api/team/rotate` | Rotates this instance's key and restarts the sidecar. |
 
-Whenever team status changes, `/ws` pushes `{type: "team", status}`. Remote agents arrive as standard `{type: "presence"}` messages whose `agent` starts with `peer:` and whose `actor` ends with ` @ <person>`, so the canvas renders their cursors the same way as local agents.
+Whenever team status changes, `/ws` pushes `{type: "team", status}`. Remote agents arrive as standard `{type: "presence"}` messages whose `agent` starts with `peer:` and whose `actor` ends with ` @ <person>`, so the canvas renders their cursors the same way as local agents. Live pointer positions of remote team members viewing a shared workspace travel over the same presence channel (`kind: "cursor"`) and arrive on `/ws` as `{type: "cursor", peer, name, workspaceId, pageId, x, y}` (or `{type: "cursor", peer, workspaceId, left: true}` when the pointer leaves or the peer disconnects).
 
 ## Sidecar protocol (stdio)
 
@@ -209,7 +209,8 @@ The Go server writes one JSON object per line to the sidecar's stdin and reads o
 | `status` | | `{id, name, fingerprint, app, format, team, peers: [{id, name, state: direct\|relay\|connecting\|offline, rttMs, app, format, presence}], docs, rejected}` |
 | `addr` | | This endpoint's address (id, direct addresses, and relay URL). |
 | `peer.add` | `addr` | Allows and dials a peer by address (predates teams; retained for tests and LAN setups). |
-| `presence` | `data` | Sends a local agent's presence to all connected peers. |
+| `presence` | `data` | Sends a local agent's presence or a local member's cursor (`kind: "cursor"`) to all connected peers. |
+| `member.rename` | `name` | Updates this member's display name, signs a `paprika-rename/1` entry in the team file, and broadcasts it to peers. Returns `{name}`. |
 | `team.create` | `name` | Creates a team with this instance as founder. |
 | `invite.create` | `ttlSecs` | `{link, expiresAt}` for a single-use invite. |
 | `invite.revoke` | | Revokes all active invites. |

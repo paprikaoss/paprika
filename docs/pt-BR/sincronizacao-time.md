@@ -30,7 +30,7 @@ server/bin/paprika serve --team --team-name Ana
 | --- | --- | --- |
 | `--team` | desligado | Sobe o sidecar logo na inicialização. Sem essa flag, se o binário `paprika-sync` existir ao lado do `paprika` (ou via `PAPRIKA_SYNC`), o modo time é ativado sob demanda na primeira vez em que você cria ou entra em um time em **Configurações › Time** (e reconecta automaticamente nas próximas inicializações quando `team.json` existir). Sem o binário, o servidor roda só localmente. |
 | `--team-dir` | `<db>.team/` | Pasta da chave de membro (`key`, modo `0600`; com `serve --login`, a chave fica no keystore), arquivo de time, convites e logs de operações. |
-| `--team-name` | `$USER` | Nome exibido para os outros membros. |
+| `--team-name` | `$USER` (ou nome do perfil do dono) | Nome exibido para os outros membros. Quando há nome configurado no perfil do dono (com `--login` ou salvo em Configurações › Perfil), ele tem prioridade e sincroniza com o time ao ser alterado. |
 | `--team-no-relay` | desligado | Desativa relays públicos e busca de endereço por DNS; restringe as conexões a loopback e rede local (usado em testes). |
 | `--team-bind` | qualquer | Endereço UDP do endpoint Iroh, por exemplo `127.0.0.1:0`. |
 
@@ -45,7 +45,7 @@ O gerenciamento do time fica em **Configurações › Time** (`apps/web/src/sett
 - Antes de entrar em um time, **Configurações › Time** permite criar um time novo ou colar um link de convite (`paprika://join/…`) diretamente na tela para conferir a prévia (nome do time, impressão digital, validade e sua chave local) e entrar. Links vencidos ou já usados mostram erros diretos.
 - Dentro de um time, **Configurações › Time** mostra o estado geral de conexão e sincronização, o cartão **Compartilhado com o time** listando seus workspaces e bibliotecas com chaves individuais para ligar ou desligar o compartilhamento, e a rota de cada pessoa (direta com RTT, via relay ou offline).
 - Desligar o compartilhamento de um workspace ou biblioteca assina uma entrada `paprika-doc-share/1` no arquivo de time e interrompe a sincronização de novas alterações no time, mantendo uma cópia local independente em cada dispositivo; ligar novamente retoma a sincronização. Apenas editores e administradores podem alterar o que é compartilhado; bibliotecas externas somente leitura não podem ser compartilhadas.
-- Os agentes que rodam na instância de cada pessoa aparecem sob a linha dela, e agentes remotos exibem cursores ao vivo no canvas com o rótulo `nome @ pessoa`.
+- Os agentes que rodam na instância de cada pessoa aparecem sob a linha dela, agentes remotos exibem cursores ao vivo no canvas com o rótulo `nome @ pessoa`, e membros remotos que estão no mesmo workspace compartilhado e página exibem o cursor do mouse ao vivo com o nome configurado.
 
 ### Convites, papéis e chaves
 
@@ -196,7 +196,7 @@ O sidecar sela cada linha de `docs/*.log`, `team.json` e `invites.json` com XCha
 | `POST /api/team/leave` | Sai do time. Quem fundou precisa passar a fundação antes. |
 | `POST /api/team/rotate` | Troca a chave desta instância e reinicia o sidecar. |
 
-Sempre que o status do time muda, `/ws` envia `{type: "team", status}`. Agentes remotos chegam como mensagens `{type: "presence"}` comuns cujo `agent` começa com `peer:` e cujo `actor` termina com ` @ <pessoa>`, para que o canvas desenhe os cursores deles da mesma forma que os locais.
+Sempre que o status do time muda, `/ws` envia `{type: "team", status}`. Agentes remotos chegam como mensagens `{type: "presence"}` comuns cujo `agent` começa com `peer:` e cujo `actor` termina com ` @ <pessoa>`, para que o canvas desenhe os cursores deles da mesma forma que os locais. A posição ao vivo do mouse de membros remotos em um workspace compartilhado viaja pelo mesmo canal de presença (`kind: "cursor"`) e chega em `/ws` como `{type: "cursor", peer, name, workspaceId, pageId, x, y}` (ou `{type: "cursor", peer, workspaceId, left: true}` quando o ponteiro sai ou o peer desconecta).
 
 ## Protocolo do sidecar (stdio)
 
@@ -209,7 +209,8 @@ O servidor Go escreve um objeto JSON por linha no stdin do sidecar e lê um obje
 | `status` | | `{id, name, fingerprint, app, format, team, peers: [{id, name, state: direct\|relay\|connecting\|offline, rttMs, app, format, presence}], docs, rejected}` |
 | `addr` | | Endereço deste endpoint (id, endereços diretos e URL do relay). |
 | `peer.add` | `addr` | Permite e disca um peer pelo endereço (anterior aos times; mantido para testes e redes locais). |
-| `presence` | `data` | Envia a presença de um agente local para todos os peers conectados. |
+| `presence` | `data` | Envia a presença de um agente local ou o cursor de um membro (`kind: "cursor"`) para todos os peers conectados. |
+| `member.rename` | `name` | Atualiza o nome de exibição deste membro, assina uma entrada `paprika-rename/1` no arquivo de time e espalha pela rede. Retorna `{name}`. |
 | `team.create` | `name` | Cria um time com esta instância como fundadora. |
 | `invite.create` | `ttlSecs` | `{link, expiresAt}` de um convite de uso único. |
 | `invite.revoke` | | Revoga todos os convites ativos. |

@@ -9,6 +9,7 @@ import { UI_PATH_EDIT, type PathEditUi } from "../vector/ui";
 import { placeScreenBox } from "./place";
 import { useDocVersion } from "./use-doc-version";
 import { screenDashedRing, screenRing } from "./stroke";
+import { useFontsLoaded } from "./visible-box";
 
 const SOLID = screenRing(1.5, "var(--color-select-brand)");
 const DASHED = screenDashedRing(1.5, "var(--color-select-brand)");
@@ -49,6 +50,7 @@ export function SelectionOutline() {
   useLayoutEffect(place, [place, preview, docVersion]);
   // The viewport is attached after its children's first layout pass: a selection that is there from the start is measured once more.
   useEffect(place, [place]);
+  useFontsLoaded(place, selection.length > 0);
 
   if (selection.length === 0) return null;
   return (

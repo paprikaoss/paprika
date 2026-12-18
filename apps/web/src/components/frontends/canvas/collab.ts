@@ -17,6 +17,18 @@ export type CanvasAgent = {
   idle: boolean;
 };
 
+/** One team member's live pointer on the canvas, in world coordinates. */
+export type CanvasPeerCursor = {
+  id: string;
+  name: string;
+  tone: AgentColor;
+  pageId: string | null;
+  x: number;
+  y: number;
+  /** No movement for a few seconds: drawn faded. */
+  idle: boolean;
+};
+
 /** A pin that is not resolved. Its box follows the node while the node is on the page; `region` is where it was made. */
 export type CanvasPin = {
   id: string;
@@ -49,13 +61,16 @@ export type CanvasVerifyOverlay = {
   toggleLabel: string;
 };
 
+export type CanvasPinDraft = { nodeId: string | null; region: Box; number: number };
+
 export type CanvasCollab = {
   agents: readonly CanvasAgent[];
+  cursors: readonly CanvasPeerCursor[];
   pins: readonly CanvasPin[];
   /** The pin selected in the list. */
   pinId: string | null;
   /** What the person pointed at and is writing a pin for (the node, or an area), with the number the pin will have. */
-  pinDraft: { nodeId: string | null; region: Box; number: number } | null;
+  pinDraft: CanvasPinDraft | null;
   build: readonly CanvasBuildStep[];
   /** The tag of a frame an agent is writing in ("working"). */
   working: string;
@@ -70,7 +85,7 @@ export type CanvasCollabFeed = {
   subscribe: (listener: () => void) => () => void;
 };
 
-export const emptyCollab = (): CanvasCollab => ({ agents: [], pins: [], pinId: null, pinDraft: null, build: [], working: "", verify: [] });
+export const emptyCollab = (): CanvasCollab => ({ agents: [], cursors: [], pins: [], pinId: null, pinDraft: null, build: [], working: "", verify: [] });
 
 /** A collab feed that holds its own state: `set` merges a patch and tells the canvas (keep the identity of a part that did not change). */
 export function createCollabStore(initial: Partial<CanvasCollab> = {}): CanvasCollabFeed & { set: (patch: Partial<CanvasCollab>) => void } {

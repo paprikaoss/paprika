@@ -38,6 +38,7 @@ func (r *serverRun) restartTeam(o serveOptions, dbPath string, store *server.Sto
 	}
 	dir := teamDirFor(o, dbPath)
 	r.keyMu.Lock()
+	r.teamOpts.Name = resolveTeamName(store, r.teamOpts.Name, true)
 	r.teamOpts.Keys = r.teamKeys.source()
 	opts := r.teamOpts
 	svc := team.NewDeferred(store, opts, logf)

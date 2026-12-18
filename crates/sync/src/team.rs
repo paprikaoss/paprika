@@ -142,6 +142,15 @@ pub struct DocShare {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NameChange {
+    pub key: String,
+    pub name: String,
+    pub at: u64,
+    pub sig: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TeamFile {
     pub id: String,
     pub name: String,
@@ -158,6 +167,8 @@ pub struct TeamFile {
     pub handovers: Vec<Handover>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shares: Vec<DocShare>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub renames: Vec<NameChange>,
     #[serde(
         default,
         rename = "rolesSince",
@@ -194,6 +205,7 @@ pub struct Roster {
     pub founders: Vec<PublicKey>,
     pub roles: HashMap<PublicKey, Role>,
     pub unshared: HashSet<String>,
+    pub names: HashMap<PublicKey, String>,
     history: HashMap<PublicKey, Vec<(Role, Upto)>>,
 }
 
@@ -204,6 +216,10 @@ impl Roster {
 
     pub fn founder(&self) -> Option<&PublicKey> {
         self.founders.last()
+    }
+
+    pub fn name(&self, key: &PublicKey) -> Option<&str> {
+        self.names.get(key).map(String::as_str)
     }
 
     pub fn role(&self, key: &PublicKey) -> Option<Role> {
@@ -348,6 +364,17 @@ fn doc_share_bytes(team: &str, doc: &str, shared: bool, by: &str, at: u64) -> Ve
     .join(&b'\n')
 }
 
+fn rename_bytes(team: &str, key: &str, name: &str, at: u64) -> Vec<u8> {
+    [
+        b"paprika-rename/1".as_slice(),
+        team.as_bytes(),
+        key.as_bytes(),
+        name.as_bytes(),
+        at.to_string().as_bytes(),
+    ]
+    .join(&b'\n')
+}
+
 fn signed_by(by: &str, bytes: &[u8], sig: &str) -> bool {
     keys::parse_public(by).is_ok_and(|k| keys::verify(&k, bytes, sig).is_ok())
 }
@@ -401,6 +428,20 @@ impl DocShare {
             && signed_by(
                 &self.by,
                 &doc_share_bytes(team, &self.doc, self.shared, &self.by, self.at),
+                &self.sig,
+            )
+    }
+}
+
+impl NameChange {
+    fn verifies(&self, team: &str) -> bool {
+        let trimmed = self.name.trim();
+        !trimmed.is_empty()
+            && trimmed == self.name
+            && self.name.chars().count() <= 80
+            && signed_by(
+                &self.key,
+                &rename_bytes(team, &self.key, &self.name, self.at),
                 &self.sig,
             )
     }
@@ -574,6 +615,7 @@ impl TeamFile {
             roles: vec![],
             handovers: vec![],
             shares: vec![],
+            renames: vec![],
             roles_since: None,
         };
         let entry = t.sign_entry(founder, &founder.public(), member_name, None);
@@ -592,6 +634,7 @@ impl TeamFile {
             .chain(self.roles.iter().map(|x| x.at))
             .chain(self.handovers.iter().map(|x| x.at))
             .chain(self.shares.iter().map(|x| x.at))
+            .chain(self.renames.iter().map(|x| x.at))
             .chain(self.roles_since.iter().map(|x| x.at))
             .max()
             .map_or(0, |m| m + 1);
@@ -708,6 +751,12 @@ impl TeamFile {
                 break;
             }
         }
+        let mut renames_by: HashMap<&str, Vec<&NameChange>> = HashMap::new();
+        for x in &self.renames {
+            if x.verifies(&self.id) && auth.ended.get(&x.key).is_none_or(|end| x.at <= *end) {
+                renames_by.entry(x.key.as_str()).or_default().push(x);
+            }
+        }
         let chain: HashSet<&str> = auth.chain.iter().map(|(k, _)| k.as_str()).collect();
         let mut role_timeline: HashMap<PublicKey, (Role, Vec<(u64, Role)>)> = HashMap::new();
         for (k, e) in valid {
@@ -734,6 +783,13 @@ impl TeamFile {
                 lineage.push(prev.clone());
                 cur = prev.as_str();
             }
+            let effective_name = lineage
+                .iter()
+                .flat_map(|l| renames_by.get(l.as_str()).into_iter().flatten().copied())
+                .max_by(|a, b| (a.at, &a.sig).cmp(&(b.at, &b.sig)))
+                .map(|x| x.name.clone())
+                .unwrap_or_else(|| e.name.clone());
+            r.names.insert(k, effective_name);
             let mut base = e.role.unwrap_or(Role::Editor);
             if let Some(origin) = lineage.last()
                 && let Some(first) = self.members.iter().find(|m| m.key == *origin)
@@ -963,6 +1019,15 @@ impl TeamFile {
                 changed = true;
             }
         }
+        for x in &other.renames {
+            if self.renames.len() >= MAX_TEAM_LOG {
+                break;
+            }
+            if !self.renames.contains(x) && x.verifies(&self.id) {
+                self.renames.push(x.clone());
+                changed = true;
+            }
+        }
         if let Some(s) = &other.roles_since
             && signed_by(&s.by, &since_bytes(&self.id, &s.by, s.at), &s.sig)
             && self.roles_since.as_ref().is_none_or(|mine| s.at < mine.at)
@@ -1019,6 +1084,31 @@ impl TeamFile {
             sig,
         };
         self.shares.push(x.clone());
+        Ok(Some(x))
+    }
+
+    pub fn rename(&mut self, me: &SecretKey, name: &str) -> Result<Option<NameChange>> {
+        let name: String = name.trim().chars().take(80).collect();
+        if name.is_empty() {
+            bail!("member name cannot be empty");
+        }
+        let key = me.public();
+        let r = self.roster();
+        if !r.members.contains_key(&key) {
+            bail!("only a member can change their name");
+        }
+        if r.name(&key) == Some(name.as_str()) {
+            return Ok(None);
+        }
+        let (k, at) = (key.to_string(), self.stamp());
+        let sig = hex::encode(me.sign(&rename_bytes(&self.id, &k, &name, at)).to_bytes());
+        let x = NameChange {
+            key: k,
+            name,
+            at,
+            sig,
+        };
+        self.renames.push(x.clone());
         Ok(Some(x))
     }
 
@@ -1583,6 +1673,56 @@ mod tests {
         fake.id = t.id.clone();
         assert!(fake.check_id().is_err());
         assert!(fake.members().is_empty());
+    }
+
+    #[test]
+    fn a_member_renames_themselves_and_keeps_the_name_across_rotation() {
+        let (ana, bruno, bruno_new, stranger) = (key(1), key(2), key(3), key(9));
+        let mut t = TeamFile::create(&ana, "Estúdio", "Ana");
+        t.add(&ana, &bruno.public(), "Bruno", Role::Editor).unwrap();
+        let mut other = t.clone();
+
+        assert!(t.rename(&stranger, "Intruso").is_err());
+        assert!(t.rename(&bruno, "   ").is_err());
+        assert!(t.rename(&bruno, "Bruno").unwrap().is_none());
+
+        assert!(t.rename(&bruno, "Bruno Silva").unwrap().is_some());
+        assert!(t.rename(&ana, "Ana Paula").unwrap().is_some());
+        assert_eq!(t.roster().name(&bruno.public()), Some("Bruno Silva"));
+        assert_eq!(t.roster().name(&ana.public()), Some("Ana Paula"));
+
+        // Merging preserves both member entries and their updated names.
+        assert!(other.merge(&t).unwrap());
+        assert!(other.is_member(&ana.public()));
+        assert!(other.is_member(&bruno.public()));
+        assert_eq!(other.roster().name(&bruno.public()), Some("Bruno Silva"));
+        assert_eq!(other.roster().name(&ana.public()), Some("Ana Paula"));
+
+        // Forged rename signed by the wrong key is ignored.
+        let forged_at = t.stamp();
+        let forged_sig = hex::encode(
+            stranger
+                .sign(&rename_bytes(
+                    &t.id,
+                    &bruno.public().to_string(),
+                    "Hackeado",
+                    forged_at,
+                ))
+                .to_bytes(),
+        );
+        t.renames.push(NameChange {
+            key: bruno.public().to_string(),
+            name: "Hackeado".into(),
+            at: forged_at,
+            sig: forged_sig,
+        });
+        assert_eq!(t.roster().name(&bruno.public()), Some("Bruno Silva"));
+
+        // Rotating a key inherits the latest renamed display name and still allows future renames.
+        t.rotate(&bruno, &bruno_new, Upto::new()).unwrap();
+        assert_eq!(t.roster().name(&bruno_new.public()), Some("Bruno Silva"));
+        assert!(t.rename(&bruno_new, "Bruno S.").unwrap().is_some());
+        assert_eq!(t.roster().name(&bruno_new.public()), Some("Bruno S."));
     }
 
     #[test]

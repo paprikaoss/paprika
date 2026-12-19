@@ -1,10 +1,10 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
-import { Archive, Briefcase, Clock, Download, Globe, Languages, Layers, Library, Lightbulb, Network, Plug, Plus, Settings, Star, Upload } from "lucide-react";
+import { Archive, Briefcase, ChevronsUpDown, Clock, Download, Globe, Languages, Layers, Library, Lightbulb, LogOut, Network, Plug, Plus, Settings, Star, Upload } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar } from "@/components/ui/avatar";
 import { IconButton } from "@/components/ui/icon-button";
-import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { NavItem } from "@/components/ui/nav-item";
 import { Profile } from "@/components/ui/profile";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -16,7 +16,7 @@ import { TextField } from "@/components/ui/text-field";
 import { cn, focusRing } from "@/lib/utils";
 import { favoriteWorkspacesCount, recentWorkspacesCount, sameView } from "./model";
 import { rootDropId } from "./use-workspace-drag";
-import type { CommunityStatus, OverviewLanguage, OverviewProfile, OverviewTheme, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
+import type { ActionResult, CommunityStatus, OverviewLanguage, OverviewProfile, OverviewTheme, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
 
 const dropTargetClasses = "rounded-lg transition-colors motion-reduce:transition-none data-[drop-target=true]:bg-drop-active data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-select";
 
@@ -49,6 +49,7 @@ export type SidebarProps = {
   onOpenNewVersion?: () => void;
   onOpenSuggestion?: () => void;
   onOpenSettings?: () => void;
+  onSignOut?: () => ActionResult;
   community?: { explore: CommunityStatus; federation: CommunityStatus };
   onOpenCommunity?: (feature: "explore" | "federation") => void;
 };
@@ -81,6 +82,7 @@ export function Sidebar({
   onOpenNewVersion,
   onOpenSuggestion,
   onOpenSettings,
+  onSignOut,
   community,
   onOpenCommunity,
 }: SidebarProps) {
@@ -117,6 +119,7 @@ export function Sidebar({
   const showVersion = version !== undefined && onOpenAbout !== undefined;
   const settingsAction = onOpenSettings ?? onOpenProfile;
   const showSettings = settingsAction !== undefined;
+  const hasProfileMenu = Boolean(profile && (onOpenConnectAgent || onOpenImport || settingsAction || onSignOut));
   const showUtilitySettings = !profile && showSettings;
   const settingsButton = settingsAction ? (
     <Tooltip content={t("frontends.overview.sidebar.settingsShortcut")} side="top">
@@ -278,10 +281,10 @@ export function Sidebar({
         {onOpenSuggestion ? <NavItem icon={<Lightbulb />} label={t("frontends.overview.sidebar.suggest")} onClick={onOpenSuggestion} /> : null}
       </div>
       <div className="flex-1" />
-      {onOpenConnectAgent || onOpenImport || profile || showLanguage || showTheme || showVersion || showSettings ? (
+      {onOpenConnectAgent || onOpenImport || profile || showLanguage || showTheme || showVersion || showSettings || onSignOut ? (
         <div className="flex flex-col gap-1.5 border-t border-line px-2.5 py-2">
-          {onOpenConnectAgent ? <NavItem icon={<Plug />} label={t("frontends.overview.sidebar.connectAgent")} onClick={onOpenConnectAgent} /> : null}
-          {onOpenImport ? <NavItem icon={<Upload />} label={t("frontends.overview.sidebar.importFiles")} onClick={onOpenImport} /> : null}
+          {!profile && onOpenConnectAgent ? <NavItem icon={<Plug />} label={t("frontends.overview.sidebar.connectAgent")} onClick={onOpenConnectAgent} /> : null}
+          {!profile && onOpenImport ? <NavItem icon={<Upload />} label={t("frontends.overview.sidebar.importFiles")} onClick={onOpenImport} /> : null}
           {newVersion && onOpenNewVersion ? (
             <NavItem
               icon={<Download />}
@@ -292,12 +295,53 @@ export function Sidebar({
             />
           ) : null}
           {profile ? (
-            <Profile
-              name={profile.name}
-              detail={profile.detail}
-              avatar={<Avatar initials={profile.initials} tone="select-pill" />}
-              action={settingsButton}
-            />
+            hasProfileMenu ? (
+              <Menu pendingAnnouncement={t("common.working")}>
+                <MenuTrigger
+                  aria-label={t("frontends.overview.sidebar.profileMenu", { name: profile.name })}
+                  className={cn(
+                    "group w-full cursor-pointer rounded-lg text-start transition-colors motion-reduce:transition-none hover:bg-surface data-[open]:bg-surface data-[open]:ring-1 data-[open]:ring-select",
+                    focusRing,
+                  )}
+                >
+                  <Profile
+                    name={profile.name}
+                    detail={profile.detail}
+                    avatar={<Avatar initials={profile.initials} tone="select-pill" />}
+                    trailing={<ChevronsUpDown aria-hidden="true" className="size-4 text-muted transition-colors group-hover:text-fg group-data-[open]:text-fg" />}
+                  />
+                </MenuTrigger>
+                <MenuContent side="top" align="start" sideOffset={6}>
+                  {onOpenConnectAgent ? (
+                    <MenuItem icon={<Plug aria-hidden="true" />} onSelect={onOpenConnectAgent}>
+                      {t("frontends.overview.sidebar.connectAgent")}
+                    </MenuItem>
+                  ) : null}
+                  {onOpenImport ? (
+                    <MenuItem icon={<Upload aria-hidden="true" />} onSelect={onOpenImport}>
+                      {t("frontends.overview.sidebar.importFiles")}
+                    </MenuItem>
+                  ) : null}
+                  {settingsAction ? (
+                    <MenuItem icon={<Settings aria-hidden="true" />} shortcut="mod+," onSelect={settingsAction}>
+                      {t("frontends.overview.sidebar.settings")}
+                    </MenuItem>
+                  ) : null}
+                  {onSignOut && (onOpenConnectAgent || onOpenImport || settingsAction) ? <MenuSeparator /> : null}
+                  {onSignOut ? (
+                    <MenuItem destructive icon={<LogOut aria-hidden="true" />} onSelect={() => void onSignOut()}>
+                      {t("frontends.overview.sidebar.signOut")}
+                    </MenuItem>
+                  ) : null}
+                </MenuContent>
+              </Menu>
+            ) : (
+              <Profile
+                name={profile.name}
+                detail={profile.detail}
+                avatar={<Avatar initials={profile.initials} tone="select-pill" />}
+              />
+            )
           ) : null}
           {showLanguage || showTheme || showVersion || showUtilitySettings ? (
             <div className="flex items-center justify-between gap-2 px-1">

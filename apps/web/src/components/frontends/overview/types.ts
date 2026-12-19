@@ -135,5 +135,7 @@ export type OverviewProps = {
   renderCommunity?: (view: OverviewView) => ReactNode;
   /** Opens the settings page; only given with login on, to the signed-in owner. */
   onOpenSettings?: () => void;
+  /** Signs out the current session and locks the encrypted database/vault. */
+  onSignOut?: () => ActionResult;
   className?: string;
 };

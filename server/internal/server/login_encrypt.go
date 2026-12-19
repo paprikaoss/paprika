@@ -41,6 +41,8 @@ func (l *login) handleEncrypt(c *gin.Context) {
 	if !l.verifyPassword(c, in.Password) {
 		return
 	}
+	l.lifecycleMu.Lock()
+	defer l.lifecycleMu.Unlock()
 	l.mu.Lock()
 	if l.encrypted || l.migrating || l.encrypt == nil || l.ks == nil {
 		msg := "this database is already encrypted"

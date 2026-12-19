@@ -52,6 +52,12 @@ func (k *teamKeys) current() (server.Vault, error) {
 	return k.vault, nil
 }
 
+func (k *teamKeys) detach() {
+	k.mu.Lock()
+	k.vault = nil
+	k.mu.Unlock()
+}
+
 func (k *teamKeys) attach(v server.Vault) error {
 	k.mu.Lock()
 	k.vault = v

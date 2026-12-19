@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -199,13 +200,19 @@ func (r *serverRun) shutdown() {
 	if r.login != nil {
 		removeServeInfo(r.dbPath)
 	}
-	if r.teamSvc != nil {
-		r.teamSvc.Close()
+	r.keyMu.Lock()
+	teamSvc := r.teamSvc
+	r.teamSvc, r.teamHTTP = nil, nil
+	store := r.store
+	r.store = nil
+	clear(r.dbKey)
+	r.dbKey = nil
+	r.vault = nil
+	r.keyMu.Unlock()
+	if teamSvc != nil {
+		teamSvc.Close()
 	}
 	r.shot.Close()
-	r.keyMu.Lock()
-	store := r.store
-	r.keyMu.Unlock()
 	if store != nil {
 		store.Close()
 	}
@@ -248,7 +255,8 @@ func (r *serverRun) openStore(key []byte) (*server.Store, error) {
 	logf(fmt.Sprintf("banco: %s%s · documento %q (%s)", r.dbPath, mode, store.Doc().Str("name"), store.DocID()))
 	r.keyMu.Lock()
 	r.store = store
-	r.dbKey = key
+	clear(r.dbKey)
+	r.dbKey = bytes.Clone(key)
 	r.keyMu.Unlock()
 	return store, nil
 }
@@ -302,7 +310,7 @@ func runServe(o serveOptions) error {
 	if err != nil {
 		return err
 	}
-	r.login = &server.LoginOptions{KeysPath: dbPath + ".keys", OnUnlock: func(v server.Vault) { r.unlocked(v, dbPath) }, VaultKey: vaultKey, Desktop: desk}
+	r.login = &server.LoginOptions{KeysPath: dbPath + ".keys", OnUnlock: func(v server.Vault) { r.unlocked(v, dbPath) }, OnLock: r.locked, VaultKey: vaultKey, Desktop: desk}
 	if o.Team {
 		if err := r.setupTeam(o, dbPath, encrypted, false); err != nil {
 			return err
@@ -313,8 +321,8 @@ func runServe(o serveOptions) error {
 			logf("time: desativado (" + err.Error() + ")")
 		}
 	}
+	r.login.Open = func(key []byte) (*server.Store, server.TeamRoutes, error) { return r.openEncrypted(o, dbPath, key) }
 	if encrypted {
-		r.login.Open = func(key []byte) (*server.Store, server.TeamRoutes, error) { return r.openEncrypted(o, dbPath, key) }
 		logf(fmt.Sprintf("banco: %s · cifrado; abre quando o dono destravar", dbPath))
 	} else {
 		r.login.Encrypt = func(ctx context.Context, key []byte) (*server.Store, server.TeamRoutes, string, error) {
@@ -499,6 +507,37 @@ func (r *serverRun) unlocked(v server.Vault, dbPath string) {
 	}
 	_ = r.reconfigureFederation()
 	_ = r.reconfigureExplore()
+}
+
+func (r *serverRun) locked() {
+	r.stopExplore()
+	r.stopFederationListener()
+	r.keyMu.Lock()
+	keys := r.teamKeys
+	r.vault = nil
+	wasEncrypted := r.dbKey != nil
+	clear(r.dbKey)
+	r.dbKey = nil
+	var (
+		teamSvc *team.Service
+		store   *server.Store
+	)
+	if wasEncrypted {
+		teamSvc = r.teamSvc
+		r.teamSvc, r.teamHTTP = nil, nil
+		store = r.store
+		r.store = nil
+	}
+	r.keyMu.Unlock()
+	if keys != nil {
+		keys.detach()
+	}
+	if teamSvc != nil {
+		teamSvc.Close()
+	}
+	if store != nil {
+		store.Close()
+	}
 }
 
 func (r *serverRun) scheduleBackup(o serveOptions, dbPath string, encrypted bool) error {

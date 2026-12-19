@@ -57,7 +57,7 @@ export const overlays: readonly CanvasOverlay[] = [
   // Pins and the pin being drawn.
   { id: "pins", Component: Pins },
   { id: "pin-draft", Component: PinDraft },
-  // Visual verification diff overlays and score badges (PAP-A-153).
+  // Visual verification diff overlays and score badges.
   { id: "verify-overlay", Component: VerifyOverlay },
   // The editors, over everything.
   { id: "text-editor", Component: TextEditor },

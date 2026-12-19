@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// MaxRounds is the hard ceiling of generator x discriminator rounds before a human decides (PAP-A-153).
+// MaxRounds is the hard ceiling of generator x discriminator rounds before a human decides.
 const MaxRounds = 3
 
 // LoopStatus summarizes the outcome of a verification session.

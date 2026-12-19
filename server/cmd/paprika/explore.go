@@ -238,7 +238,7 @@ func printJSON(stdout io.Writer, v any) error {
 	return err
 }
 
-// runExploreBlocks runs search, the blocks and the block list subscriptions (PAP-A-172).
+// runExploreBlocks runs search, the blocks and the block list subscriptions.
 func runExploreBlocks(conn *sql.DB, o exploreOptions, stdout, stderr io.Writer) error {
 	now := time.Now()
 	switch o.Action {

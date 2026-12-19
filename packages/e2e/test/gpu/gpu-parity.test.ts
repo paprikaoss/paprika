@@ -18,7 +18,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { wasmFallbackRule, type Document } from "@paprika/core";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticateContext, serverAuth, startServer, type ExternalServer } from "../harness.js";
 import { pinLocale } from "../e2e/locale.js";
 import { repoRoot, webDist } from "../e2e/seededCanvas.js";
 import { HIDE_FLOATING, hasWasmAsset } from "../e2e/support-e2.js";
@@ -231,7 +231,7 @@ async function compare(page: Page, a: Buffer, b: Buffer): Promise<Metrics> {
 }
 
 async function workspaceUrl(base: string): Promise<string> {
-  const active = ((await (await fetch(`${base}/api/workspaces`)).json()) as { active: string }).active;
+  const active = ((await (await fetch(`${base}/api/workspaces`, { headers: serverAuth(base)?.authHeaders })).json()) as { active: string }).active;
   return `${base}/w/${encodeURIComponent(active)}`;
 }
 
@@ -419,6 +419,7 @@ describe.skipIf(!enabled)("GPU parity: DOM × WASM on a real GPU", () => {
         const failures: string[] = [];
         for (const v of variants) {
           context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: dpr, colorScheme: v.theme });
+          await authenticateContext(context, server.url);
           const page = await context.newPage();
           await pinLocale(page, "pt-BR");
           await page.addInitScript((t) => localStorage.setItem("paprika-theme", t), v.theme);

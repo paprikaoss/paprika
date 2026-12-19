@@ -12,7 +12,7 @@ export type OnboardingStep = "profile" | "codes" | "twoFactor" | "backup" | "age
 export type SetupProfileScreenProps = {
   minPassword: number;
   steps?: readonly OnboardingStep[];
-  /** `migration`: an old image with a plain database is getting its owner (PAP-A-187). */
+  /** `migration`: an old image with a plain database is getting its owner. */
   variant?: "new" | "migration";
   /** ISO time the setup claim of this browser ends. */
   expiresAt?: string;
@@ -28,7 +28,7 @@ export type SetupCodesScreenProps = {
 /** Which system keychain the desktop app can use (`DesktopOptions.Kind` in `server/internal/server/login_desktop.go`). */
 export type KeychainKind = "macos" | "windows" | "secret-service" | "none";
 
-/** "Remember on this computer" (PAP-A-189): only in the desktop app window. */
+/** "Remember on this computer": only in the desktop app window. */
 export type RememberOption = { keychain: KeychainKind; checked: boolean; failed: boolean };
 
 export type UnlockScreenProps = {

@@ -27,7 +27,7 @@ func newSetupLinkCmd(h handlers) *cobra.Command {
 		Use:   "setup-link",
 		Short: "Mostra um link de uso único para a primeira configuração do login (Docker)",
 		Long: "Pede ao servidor que está rodando neste computador um link de uso único, válido por 10 minutos, que\n" +
-			"reserva a primeira configuração do login (serve --login) para o navegador que abrir. Só responde a um\n" +
+			"reserva a primeira configuração do login para o navegador que abrir. Só responde a um\n" +
 			"processo no loopback do servidor: no Docker, rode dentro do container\n" +
 			"(docker compose exec paprika /app/paprika setup-link) e abra o link no navegador do host. Nada vai para o log.",
 		Args: cobra.NoArgs,
@@ -43,7 +43,7 @@ func newSetupLinkCmd(h handlers) *cobra.Command {
 	return cmd
 }
 
-var errNoLogin = errors.New("este Paprika não está com o login ligado (serve --login ou PAPRIKA_LOGIN=1): não há primeira configuração para reservar")
+var errNoLogin = errors.New("o servidor não respondeu ao estado de autenticação esperado: não há primeira configuração para reservar")
 
 func loginIsOn(client *http.Client, base string) error {
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, base+"/api/auth/state", nil)

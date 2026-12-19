@@ -183,7 +183,7 @@ const ChatExpanded = memo(function ChatExpanded({
 });
 
 /**
- * Floating workspace chat channel at the bottom center of the canvas (PAP-A-159, ADR 0025).
+ * Floating workspace chat channel at the bottom center of the canvas (ADR 0025).
  * While collapsed, stays lightweight: zero `/api/chat` fetches and zero subscriptions to `doc.nodes`, `selection`, or `team`.
  */
 export const ChatRegion = memo(function ChatRegion() {

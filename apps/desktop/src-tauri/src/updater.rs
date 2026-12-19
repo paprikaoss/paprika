@@ -1,5 +1,5 @@
 //! Desktop signed-update policy, Tauri updater bridge, and automatic startup rollback state machine
-//! (PAP-A-137, PAP-A-161, ADR 0017).
+//! (ADR 0017).
 //!
 //! Guarantees:
 //! - Monotonic semver comparison: never downgrades on its own.

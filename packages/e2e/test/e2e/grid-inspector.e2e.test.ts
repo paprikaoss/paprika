@@ -15,7 +15,7 @@ describe.skipIf(!existsSync(webDist))("E2E: grade no inspector e no canvas (ADR 
   const clients: Client[] = [];
 
   const open = async (renderer: "dom" | "cpu") => {
-    const { active } = (await (await fetch(`${session.url}/api/workspaces`)).json()) as { active: string };
+    const { active } = (await (await session.external.fetch("/api/workspaces")).json()) as { active: string };
     await page.goto(`${session.url}/w/${encodeURIComponent(active)}?renderer=${renderer}`);
     await page.waitForSelector('[data-canvas-world] [data-paprika-id="g-a"]');
     if (renderer === "cpu") {

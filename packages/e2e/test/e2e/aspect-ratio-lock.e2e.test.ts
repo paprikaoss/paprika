@@ -36,7 +36,7 @@ describe.skipIf(!existsSync(webDist))("E2E: aspect-ratio lock on create, inspect
         { type: "rect", id: "ratio-card", name: "Banner", x: 100, y: 100, width: 200, height: 100, fill: "#242B42" },
       ],
     });
-    const { active } = (await (await fetch(`${session.url}/api/workspaces`)).json()) as { active: string };
+    const { active } = (await (await session.external.fetch("/api/workspaces")).json()) as { active: string };
     await page.goto(`${session.url}/w/${encodeURIComponent(active)}?renderer=dom`);
     await page.getByRole("button", { name: "Ratio E2E" }).click();
     await page.waitForSelector('[data-canvas-world] [data-paprika-id="ratio-card"]');

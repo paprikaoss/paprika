@@ -2,7 +2,7 @@ import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { ApiError, api, fetchTeamStatus, jsonRequest } from "../api";
 
-/** `GET /api/auth/state` (`login.stateBody` in `server/internal/server/login.go`); `{login: false}` when the server runs without `--login`. */
+/** `GET /api/auth/state` (`login.stateBody` in `server/internal/server/login.go`). */
 export type AuthState =
   | { login: false }
   | {
@@ -27,6 +27,12 @@ export type EncryptionState = { state: "plain" | "encrypted" | "migrating"; canE
 export const twoFactorRequired = "two-factor code required";
 
 export const isTwoFactorRequired = (error: unknown) => error instanceof ApiError && error.status === 401 && error.message === twoFactorRequired;
+
+export type SignedInAuthState = Extract<AuthState, { login: true }>;
+
+export function isOwnerSignedIn(state: AuthState | undefined): state is SignedInAuthState {
+  return state?.login === true && state.state === "unlocked" && state.authenticated;
+}
 
 export type UnlockResult = { state: "unlocked"; recoveryCodesLeft: number; remembered?: boolean };
 
@@ -65,7 +71,7 @@ export function useAuthActions() {
   }, [client]);
 }
 
-/** Two-step verification (PAP-A-188) and encryption of an old plain database (PAP-A-187); both the first setup and Settings › Security use them. */
+/** Two-step verification and encryption of an old plain database; both the first setup and Settings › Security use them. */
 export function useSecurityActions() {
   const client = useQueryClient();
   return useMemo(() => {
@@ -223,7 +229,7 @@ export function authRefusal(error: unknown): AuthRefusal {
   }
 }
 
-/** The settings page (PAP-A-184): profile, password, recovery codes, sessions, lock and agent tokens. */
+/** The settings page: profile, password, recovery codes, sessions, lock and agent tokens. */
 export function useSettingsActions() {
   const client = useQueryClient();
   return useMemo(() => {

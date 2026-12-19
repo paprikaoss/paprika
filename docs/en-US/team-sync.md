@@ -29,8 +29,8 @@ server/bin/paprika serve --team --team-name Ana
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--team` | off | Starts the sidecar immediately at boot. When omitted, if `paprika-sync` is found beside `paprika` (or via `PAPRIKA_SYNC`), team mode activates on demand the first time you create or join a team in **Settings › Team** (and reconnects automatically on future boots once `team.json` exists). Without the binary, the server runs locally only. |
-| `--team-dir` | `<db>.team/` | Directory for the member key (`key`, mode `0600`; stored in the keystore when running `serve --login`), team file, invites, and operation logs. |
-| `--team-name` | `$USER` (or owner profile name) | Display name shown to other members. When an owner profile name is configured (with `--login` or saved in Settings › Profile), it takes precedence and syncs to the team on change. |
+| `--team-dir` | `<db>.team/` | Directory for team files, invites, and sealed operation logs (the member key lives in the encrypted keystore). |
+| `--team-name` | `$USER` (or owner profile name) | Display name shown to other members. When an owner profile name is configured (saved in Settings › Profile), it takes precedence and syncs to the team on change. |
 | `--team-no-relay` | off | Disables public relays and DNS address lookup; restricts connections to loopback and LAN (used in tests). |
 | `--team-bind` | any | UDP address for the Iroh endpoint, for example `127.0.0.1:0`. |
 
@@ -38,7 +38,7 @@ The Docker image already ships `paprika-sync` next to `paprika`. With Docker Com
 
 ## In Settings and on the canvas
 
-Team management lives in **Settings › Team** (`apps/web/src/settings/settings-container.tsx`, reachable with `Ctrl+,` or from the home sidebar even without `--login`). When this instance is in a team, the workspace editor header displays a compact status chip (`Name · N online`) and, on shared workspaces where your role cannot edit, a read-only / comments-only badge; clicking the chip opens **Settings › Team**.
+Team management lives in **Settings › Team** (`apps/web/src/settings/settings-container.tsx`, reachable with `Ctrl+,` or from the home sidebar). When this instance is in a team, the workspace editor header displays a compact status chip (`Name · N online`) and, on shared workspaces where your role cannot edit, a read-only / comments-only badge; clicking the chip opens **Settings › Team**.
 
 ### Creating, joining, and sharing
 
@@ -150,9 +150,9 @@ Rotation follows this sequence:
 2. It writes the new key to `key.next`, saves the updated team file, revokes all active invites (whose links still embed the old address), pushes the team file to connected peers, and returns.
 3. The Go server restarts the sidecar. On startup, the sidecar adopts `key.next` only if the team file contains the matching rotation. Known peer addresses stay in `addrs.json` for initial dials after restart.
 
-### Key storage with `serve --login`
+### Key storage
 
-When running with `serve --login` (`PAP-A-182`), the sidecar starts only after the owner unlocks the instance. Instead of reading a key file from disk, it receives the member key over stdin (`--key-stdin`, first line `{"key": "<hex>", "next": "<hex>"}`) from the keystore entry named `iroh`.
+The sidecar starts only after the owner unlocks the instance. Instead of reading a key file from disk, it receives the member key over stdin (`--key-stdin`, first line `{"key": "<hex>", "next": "<hex>"}`) from the keystore entry named `iroh`.
 
 - A fresh instance never writes a `key` file on disk. An existing instance copies its `key` (and `key.next`) into the keystore on first unlock, leaving the old file in place until the migration in `PAP-A-187`.
 - During key rotation, the sidecar returns the new secret only to the Go server as `nextSecret` (stripped from the HTTP response), and Go stores it under `iroh.next`. On the next start, Go passes both keys; the sidecar adopts `next` only if the team file contains that rotation and reports `adopted` in its `ready` event so Go can promote or discard `iroh.next`.
@@ -329,7 +329,7 @@ When an agent authors an envelope, `cert` holds `{member, agent, name, cap?, sig
 
 `cap` (`editor`, `commenter`, or `viewer`) limits what that member's agents may do and is configured via `agents.cap` or `PUT /api/team/agents/cap`. Certificates with a `cap` are signed over `paprika-cert/2` (all `/1` fields plus `cap`). Every peer rejects an agent envelope that exceeds either its `cap` or its member's role, and the member's own server rejects the write first with the same `403` used for roles.
 
-With `serve --login`, an agent connecting with its own token (`PAP-A-183`) is named after that token and signs with the token's scope as `cap`, overriding the instance cap for that agent. The `local` sidecar command passes this value as `scope`. An agent's effective cap can never exceed its member's role.
+An agent connecting with its own token (`ppk_…`) is named after that token and signs with the token's scope as `cap`, overriding the instance cap for that agent. The `local` sidecar command passes this value as `scope`. An agent's effective cap can never exceed its member's role.
 
 ## Limits (v1)
 

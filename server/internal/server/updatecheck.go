@@ -149,14 +149,8 @@ func (u *UpdateChecker) Enabled() bool {
 	if !u.Comparable() {
 		return false
 	}
-	if u.db == nil {
-		return false
-	}
-	var v string
-	if err := u.db.QueryRow(`SELECT value FROM meta WHERE key = ?`, updateCheckKey).Scan(&v); err != nil {
-		return false
-	}
-	return v == "on"
+	v, err := readMetaValue(u.db, updateCheckKey)
+	return err == nil && v == "on"
 }
 
 var (
@@ -166,14 +160,8 @@ var (
 )
 
 func (u *UpdateChecker) Channel() string {
-	if u.db == nil {
-		return "stable"
-	}
-	var v string
-	if err := u.db.QueryRow(`SELECT value FROM meta WHERE key = ?`, updateChannelKey).Scan(&v); err != nil {
-		return "stable"
-	}
-	if v == "beta" {
+	v, err := readMetaValue(u.db, updateChannelKey)
+	if err == nil && v == "beta" {
 		return "beta"
 	}
 	return "stable"
@@ -183,10 +171,8 @@ func (u *UpdateChecker) SetChannel(ch string) error {
 	if ch != "stable" && ch != "beta" {
 		return ErrInvalidChannel
 	}
-	if u.db != nil {
-		if _, err := u.db.Exec(`INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, updateChannelKey, ch); err != nil {
-			return err
-		}
+	if err := writeMetaValue(u.db, updateChannelKey, ch); err != nil {
+		return err
 	}
 	u.mu.Lock()
 	u.latest, u.checkedAt, u.failedAt, u.lastErr = nil, time.Time{}, time.Time{}, ""
@@ -237,7 +223,7 @@ func (u *UpdateChecker) SetEnabled(on bool) error {
 	if on {
 		value = "on"
 	}
-	if _, err := u.db.Exec(`INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, updateCheckKey, value); err != nil {
+	if err := writeMetaValue(u.db, updateCheckKey, value); err != nil {
 		return err
 	}
 	if !on {

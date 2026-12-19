@@ -6,43 +6,39 @@ Português: [pt-BR/mcp.md](../pt-BR/mcp.md).
 
 ## Connecting an agent
 
-You can copy a ready-made config directly from the web app: click **Connect agent** in the overview sidebar, in the editor header (when no agent is active), or in the footer of the active agents popover. It fills in the live `/mcp` URL and generates snippets for Claude Code, Cursor, Codex, VS Code, and generic HTTP/stdio clients (including auth token placeholders and a shortcut to Settings › Agents when login is enabled).
+You can copy a ready-made config directly from the web app: click **Connect agent** in the overview sidebar, in the editor header (when no agent is active), or in the footer of the active agents popover. It fills in the live `/mcp` URL and generates snippets for Claude Code, Cursor, Codex, VS Code, and generic HTTP/stdio clients (including the `<PAPRIKA_AGENT_TOKEN>` placeholder and a shortcut to **Settings › Agents**).
 
 ### HTTP (recommended)
 
-Start Paprika (`docker compose up -d --build`, or `paprika serve` from source) with the canvas open, then point your agent at `http://127.0.0.1:4777/mcp`. Docker also supports stdio; see [docker.md](docker.md).
+Start Paprika (`docker compose up -d --build`, or `paprika serve` from source), unlock it in your browser, create a per-agent token (`ppk_…`) in **Settings › Agents**, and point your agent at `http://127.0.0.1:4777/mcp`.
 
 Claude Code:
 
 ```bash
-claude mcp add --transport http paprika http://127.0.0.1:4777/mcp
+claude mcp add --transport http paprika http://127.0.0.1:4777/mcp --header "Authorization: Bearer <PAPRIKA_AGENT_TOKEN>"
 ```
 
-### Access token
+### Per-agent tokens
 
-By default, the server answers any client that can reach port 4777, which is fine on loopback (`127.0.0.1`). Set `PAPRIKA_TOKEN` before running `paprika serve` or `docker compose up -d` to require authentication across every surface: `/mcp` (both protocol eras), `/api/*` (including team routes), `/ws`, and the web app.
+Starting in v2.0, every Paprika instance runs with owner login and encryption at rest enabled.
 
-- Agents send `Authorization: Bearer <token>`. Without it, `/mcp` returns `401` with `WWW-Authenticate: Bearer`.
-- Browsers open `http://127.0.0.1:4777/?token=<token>` once. The server sets an `HttpOnly` cookie derived from the token (never the raw token itself), with `Secure` on every remote, proxied or TLS request (omitted only on direct plain-HTTP loopback so WebKitGTK and WKWebView store it), and strips `token` from the URL. Because remote requests always get `Secure`, opening the app from another machine still requires TLS in front. The first browser that opens the app over loopback after startup receives the same cookie automatically without the query link.
+- Agents authenticate with `Authorization: Bearer ppk_…` created in **Settings › Agents**, scoped to `viewer`, `commenter`, `editor`, or `admin`. Without a valid token, `/mcp` returns `401` with `WWW-Authenticate: Bearer`; while the instance is locked, it returns `423`.
+- Browsers unlock via the owner password and receive an `HttpOnly`, `SameSite=Strict` `paprika_session` cookie (with `Secure` on every remote, proxied, or TLS request).
 - `GET /api/health` stays open without authentication and answers only `{"ok": true}`.
-- `paprika serve` refuses `--host` beyond loopback unless a token is set (override with `--insecure-no-auth`).
-- The startup log reports which auth mode is active and never prints the token.
-
-```bash
-export PAPRIKA_TOKEN="$(openssl rand -hex 32)"
-claude mcp add --transport http paprika http://127.0.0.1:4777/mcp --header "Authorization: Bearer $PAPRIKA_TOKEN"
-```
 
 ### stdio
 
-For agents that only speak stdio, run `paprika mcp`. The process also serves the canvas on port 4777 if the port is free:
+For agents that only speak stdio, `paprika mcp` bridges stdio to an unlocked running Paprika server using `PAPRIKA_AGENT_TOKEN`:
 
 ```json
 {
   "mcpServers": {
     "paprika": {
       "command": "<PATH>/paprika/server/bin/paprika",
-      "args": ["mcp", "--db", "<PATH>/design.db"]
+      "args": ["mcp"],
+      "env": {
+        "PAPRIKA_AGENT_TOKEN": "<PAPRIKA_AGENT_TOKEN>"
+      }
     }
   }
 }
@@ -550,7 +546,7 @@ Cutout FK rigging ([ADR 0022](adr/0022-sprite-rigging.md), [ADR 0024](adr/0024-p
 - The guide, tool descriptions, errors, warnings, and lint messages are written in English (the design guide is also available in `pt-BR`).
 - Tools returning JSON declare an `outputSchema` and return `structuredContent` alongside a matching text block (`get_nodes` returns `{nodes, missing?}`, `get_history` `{entries, redo, steps, canUndo, canRedo}`, and `list_workspace_ops` `{entries}` in text as well; `analyze_image`, `compare_reference`, and `fit_to_reference` return a compact text summary). `create_nodes`, `duplicate_nodes`, and the import tools append one readable line per root.
 - Every write tool accepts `historyLabel` (shown in undo history and the History panel) and `batch` (consecutive writes sharing the same key collapse into one undo step). Inside `draw_diagram`, `label` on an edge is the arrow text.
-- Legacy single-action tool names folded into `reveal_nodes`, `arrange_nodes`, `group_nodes`, `step_history`, `manage_folder`, `manage_workspace`, `act_on_pin`, `detach`, `import_image` (`asReference`), `export_sprite` (`audit`), and `list_libraries` (`includeUpdates`) are omitted from `tools/list`, while `tools/call` still accepts them as deprecated hidden aliases until 2.0 (see [Contract stability (1.x)](#contract-stability-1x)).
+- Legacy single-action tool names folded into `reveal_nodes`, `arrange_nodes`, `group_nodes`, `step_history`, `manage_folder`, `manage_workspace`, `act_on_pin`, `detach`, `import_image` (`asReference`), `export_sprite` (`audit`), and `list_libraries` (`includeUpdates`) are omitted from `tools/list`, while `tools/call` still accepts them as deprecated hidden aliases until the next major release (see [Contract stability (2.x)](#contract-stability-2x)).
 
 ### Workspaces, change tokens, and links
 
@@ -565,17 +561,17 @@ Cutout FK rigging ([ADR 0022](adr/0022-sprite-rigging.md), [ADR 0024](adr/0024-p
   - `2026-07-28` (stateless): no `initialize` and no session. Each request includes `_meta` with `io.modelcontextprotocol/protocolVersion`, `io.modelcontextprotocol/clientCapabilities`, and `clientInfo` (whose `name` labels the agent in history). Over HTTP it also requires `MCP-Protocol-Version`, `Mcp-Method`, and on `tools/call`, `Mcp-Name` (plain or `=?base64?…?=`); missing or mismatched headers return `-32020` (HTTP `400`). Supported methods are `server/discover`, `tools/list`, and `tools/call`. Every result includes `resultType: "complete"` and `serverInfo` in `_meta`, and `server/discover` and `tools/list` add `ttlMs` (one hour) and `cacheScope: "public"`. `ping` is not part of this era (`-32601`, HTTP `404`).
   - `2025-11-25` down to `2024-11-05` (with `initialize`): standard session handshake. JSON-RPC batches are refused when the request sends an `MCP-Protocol-Version` header (batches left the spec in `2025-06-18`; `2025-03-26` clients send no such header and may still batch).
   - Unsupported protocol versions (in `_meta` or headers) return `-32022` (HTTP `400`) with `data.supported` and `data.requested`. Unknown tools return protocol error `-32602` (`Unknown tool: <name>`) in both eras. The server advertises `capabilities.tools` without `listChanged` because the tool list is static at runtime.
-- Open canvas tabs report their renderer over WebSocket (`{type:"hello", renderer:"wasm"|"dom"}`), repeating the message whenever the user toggles renderers. The server replies with the same hello, and `get_document_outline` reports one value per connected tab (or `none`). Screenshots continue to use the HTML path.
+- Open canvas tabs report their renderer over WebSocket (`{type:"hello", renderer:"wasm"|"dom"}`), repeating the message whenever the user toggles renderers. The server replies with the same hello, and `get_document_outline` reports one value per connected tab (or `none`). Screenshots are drawn by the `paprika-render` sidecar.
 
-## Contract stability (1.x)
+## Contract stability (2.x)
 
-From 1.0 onward, the MCP contract (`server/contract/mcp.json`: tool names, arguments, result shapes, error codes, and the guide) follows [Semantic Versioning](https://semver.org) together with the app:
+The MCP contract (`server/contract/mcp.json`: tool names, arguments, result shapes, error codes, and the guide) follows [Semantic Versioning](https://semver.org) together with the app:
 
-- Changes within 1.x are additive. A minor release may add a tool, an optional argument, a result field, an enum value, or a warning. It will not remove or rename existing items, make an optional argument required, change the meaning of a field, or alter a result's shape. Build clients to ignore unrecognized fields and warnings.
+- Changes within 2.x are additive. A minor release may add a tool, an optional argument, a result field, an enum value, or a warning. It will not remove or rename existing items, make an optional argument required, change the meaning of a field, or alter a result's shape. Build clients to ignore unrecognized fields and warnings.
 - Renaming keeps the old name as a deprecated alias. It leaves `tools/list`, keeps working in `tools/call`, and is noted in the CHANGELOG alongside its replacement. Currently deprecated: the single-action tool names folded into consolidated tools (listed under [Arguments, responses, and undo batches](#arguments-responses-and-undo-batches)).
-- Removals wait for 2.0. Deprecated names and arguments are dropped only in a major release, and that release's CHANGELOG lists every removal.
+- Removals wait for the next major release (3.0). Deprecated names and arguments are dropped only in a major release, and that release's CHANGELOG lists every removal.
 - Excluded from the contract: the exact wording of text results, errors, warnings, and lint messages (match on codes, fields, and rule names instead), JSON key order, outline text formatting, timings, and anything marked experimental in its description.
-- All protocol eras listed above remain supported throughout 1.x; support for newer MCP protocol versions is additive.
+- All protocol eras listed above remain supported throughout 2.x; support for newer MCP protocol versions is additive.
 
 ## Document format
 

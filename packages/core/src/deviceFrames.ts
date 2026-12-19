@@ -21,7 +21,7 @@ export type DevicePreset = {
   readonly bezel: Exclude<DeviceFrameKind, "custom">;
 };
 
-/** Built-in screen size presets shared by the editor inspector, canvas, and MCP `create_nodes` (PAP-A-107). */
+/** Built-in screen size presets shared by the editor inspector, canvas, and MCP `create_nodes`. */
 export const DEVICE_PRESETS: readonly DevicePreset[] = [
   { id: "ios-phone", category: "mobile", width: 390, height: 844, bezel: "ios-phone" },
   { id: "android-phone", category: "mobile", width: 412, height: 915, bezel: "android-phone" },
@@ -77,7 +77,7 @@ export type DeviceBezelGeometry = {
 
 const DEFAULT_CUSTOM_INSET: DeviceFrameInset = { top: 20, right: 20, bottom: 20, left: 20 };
 
-/** Generic original Paprika bezel metrics per device kind (reused by canvas overlay and PAP-A-221 Present mode). */
+/** Generic original Paprika bezel metrics per device kind (reused by canvas overlay and Present mode). */
 export const DEVICE_BEZEL_SPECS: Readonly<Record<Exclude<DeviceFrameKind, "custom">, DeviceBezelGeometry>> = {
   "ios-phone": {
     kind: "ios-phone",

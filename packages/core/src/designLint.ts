@@ -172,7 +172,7 @@ function insideComponent(doc: Document, node: Node, compId: string): boolean {
 }
 
 /**
- * The design-rule findings (ADR 0019, PAP-A-144): every rule with a check, inherited first then local, run over `ids`.
+ * The design-rule findings (ADR 0019): every rule with a check, inherited first then local, run over `ids`.
  * token-only: the props must hold `$tokens`. scale: the props must hold a value of the scale (a token in it, or its value).
  * font: text must use one of the font tokens' families. prefer-component: a frame named like `match` should be an instance.
  */

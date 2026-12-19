@@ -100,14 +100,11 @@ export function toCanvasVerifyOverlays(
   return round.screens.map((sc) => {
     const modeLabel = sc.mode === "dark" ? labels.dark : labels.light;
     const imageUrl = layer === "capture" ? sc.captureUrl : sc.diffUrl;
-    const defaultActive = layer === "capture" ? true : layer === "diff" ? !sc.ok : false;
+    const defaultActive = layer === "capture" || (layer === "diff" && !sc.ok);
     const overlayActive = layer !== "off" && imageUrl !== null && (toggled.has(sc.frameId) ? !defaultActive : defaultActive);
-    const layerLabel =
-      layer === "capture"
-        ? labels.capture
-        : overlayActive
-          ? labels.diffOpacity(pct)
-          : labels.diff;
+    let layerLabel = labels.diff;
+    if (layer === "capture") layerLabel = labels.capture;
+    else if (overlayActive) layerLabel = labels.diffOpacity(pct);
     return {
       frameId: sc.frameId,
       pageId: doc ? pageOfNode(doc, sc.frameId) : null,

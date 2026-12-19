@@ -62,8 +62,6 @@ export const appEn = {
     more: "{{name}} +{{count}}",
   },
   settings: {
-    noLoginTitle: "Settings need login",
-    noLoginText: "This Paprika runs without --login, so there is no owner, password or agent token to manage. Start it with `paprika serve --login`.",
     back: "Back to workspaces",
   },
   overview: {
@@ -200,7 +198,20 @@ export const appEn = {
     pixelTabs: { label: "Pixel right panel", palette: "Palette", rig: "Rig" },
     mcpOn: "MCP at /mcp",
     resizeSection: "Resize",
-    renderers: { dom: "DOM", domMenu: "DOM (SVG)", cpu: "WASM · CPU", gpu: "WASM · GPU", wasmUnavailable: "this build has no WASM renderer", noWebGpu: "no WebGPU" },
+    renderers: {
+      auto: "Auto",
+      autoMenu: "Automatic",
+      autoVulkan: "Auto · Vulkan",
+      autoGpu: "Auto · GPU",
+      autoCpu: "Auto · CPU",
+      autoDom: "Auto · DOM",
+      dom: "DOM",
+      domMenu: "Compatibility mode (DOM)",
+      cpu: "WASM · CPU",
+      gpu: "WASM · GPU",
+      wasmUnavailable: "this build has no WASM renderer",
+      noWebGpu: "no WebGPU",
+    },
     actionFailedTitle: "Could not apply the change",
     actionFailed: "The server did not accept it.",
     readOnly: {
@@ -490,8 +501,6 @@ export const appPtBR: typeof appEn = {
     more: "{{name}} +{{count}}",
   },
   settings: {
-    noLoginTitle: "As configurações precisam de login",
-    noLoginText: "Este Paprika roda sem --login, então não há dono, senha nem token de agente para gerenciar. Inicie com `paprika serve --login`.",
     back: "Voltar aos workspaces",
   },
   overview: {
@@ -628,7 +637,20 @@ export const appPtBR: typeof appEn = {
     pixelTabs: { label: "Painel direito de pixel", palette: "Paleta", rig: "Rig" },
     mcpOn: "MCP em /mcp",
     resizeSection: "Redimensionar",
-    renderers: { dom: "DOM", domMenu: "DOM (SVG)", cpu: "WASM · CPU", gpu: "WASM · GPU", wasmUnavailable: "esta versão não tem o renderizador WASM", noWebGpu: "sem WebGPU" },
+    renderers: {
+      auto: "Auto",
+      autoMenu: "Automático",
+      autoVulkan: "Auto · Vulkan",
+      autoGpu: "Auto · GPU",
+      autoCpu: "Auto · CPU",
+      autoDom: "Auto · DOM",
+      dom: "DOM",
+      domMenu: "Modo compatibilidade (DOM)",
+      cpu: "WASM · CPU",
+      gpu: "WASM · GPU",
+      wasmUnavailable: "esta versão não tem o renderizador WASM",
+      noWebGpu: "sem WebGPU",
+    },
     actionFailedTitle: "Não foi possível aplicar a alteração",
     readOnly: {
       title: "Não dá para editar este workspace",

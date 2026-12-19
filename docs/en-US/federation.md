@@ -43,7 +43,7 @@ Packages are signed with your publisher key. With login enabled, the key lives i
 1. Accept the risks.
    - In the app: click **Federations (F2P)** in the overview sidebar (or open **Settings > Community** with login enabled), read the risk notice, tick **I understand the risks**, and turn it on.
    - From the command line: run `paprika federation consent`, read the text, and type `entendo os riscos`.
-   - Only a person can turn federation on. Requests with an `Authorization` header (an agent or a script using an access token) are refused. When login is enabled, only a signed-in browser session counts, and in team mode only an admin can enable it.
+   - Only a signed-in person can turn federation on. Requests with an `Authorization` header (an agent or a script using an agent token) are refused, and in team mode only an admin can enable it.
    - The database records who accepted, when, and which version of the text they agreed to. If a later version of Paprika exposes something new, that version increments and the listener stays off until you accept again.
 
 2. Publish a library outside:

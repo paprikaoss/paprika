@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import type { Browser, Page } from "playwright";
 import { launchBrowser } from "../browser.js";
 import { pinLocale } from "./locale.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticateContext, startServer, type ExternalServer } from "../harness.js";
 
 const root = resolve(import.meta.dirname, "../../../..");
 const webRoot = join(root, "apps/web/dist/client");
@@ -22,10 +22,11 @@ describe.skipIf(!existsSync(webRoot))("E2E: transição do overview para o canva
   let browser: Browser;
 
   const workspace = async (name: string) =>
-    ((await (await fetch(`${external.url}/api/workspaces`, { method: "POST", headers: { "content-type": "application/json", origin: external.url }, body: JSON.stringify({ name }) })).json()) as { workspace: { id: string } }).workspace.id;
+    ((await (await external.fetch("/api/workspaces", { method: "POST", headers: { "content-type": "application/json", origin: external.url }, body: JSON.stringify({ name }) })).json()) as { workspace: { id: string } }).workspace.id;
 
   async function open(id: string, { delay = 0, reducedMotion = false, transition = "view" } = {}): Promise<{ page: Page; samples: Sample[] }> {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: reducedMotion ? "reduce" : "no-preference" });
+    await authenticateContext(context, external.url);
     const page = await context.newPage();
     if (transition === "view") {
       await page.addInitScript(() => {

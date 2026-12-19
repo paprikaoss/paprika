@@ -17,7 +17,7 @@ import type { CommunityFeatureSummary, Outcome, SettingsFailure, SettingsProps }
 
 type Feature = "explore" | "federation";
 
-/** Settings > Community (PAP-A-173, redesigned in board "Configurações · comunidade"): live status, moderation lists, and admin switches. */
+/** Settings > Community: live status, moderation lists, and admin switches. */
 type SectionProps = {
   community: SettingsProps["community"];
   onTurnOn: SettingsProps["onCommunityTurnOn"];

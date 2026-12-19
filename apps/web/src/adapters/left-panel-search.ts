@@ -4,7 +4,7 @@ import type { PageEntry } from "@/components/frontends/pages-panel";
 import { layerKind, layerLabel } from "./layer-rows";
 
 /**
- * Pure filtering and cross-page search for the editor's left panel (PAP-A-213).
+ * Pure filtering and cross-page search for the editor's left panel.
  *
  * Accent-insensitive and case-insensitive across page names and layer names, node kinds (EN + pt-BR),
  * and full text content (`node.text`). Every walk is O(N) with zero allocations on an empty query.

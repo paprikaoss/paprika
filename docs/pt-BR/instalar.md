@@ -103,7 +103,7 @@ Builds de desenvolvimento (`dev`) não têm versão para comparar, então nunca 
 ## Bom saber
 
 - Mantenha a porta 4777 ao rodar com Docker ou pelo código-fonte. O servidor verifica cabeçalhos Host/Origin para impedir que outros sites falem com ele.
-- No Docker e pelo código-fonte, o Paprika escuta apenas na sua máquina (`127.0.0.1`) e sobe sem login por padrão. Para ativar login do dono, criptografia em repouso, 2FA, backups criptografados e tokens por agente com escopo, suba com `PAPRIKA_LOGIN=1` e siga a [primeira configuração com login](docker.md#primeira-configuração-com-login). Em qualquer caso, não exponha o servidor em uma rede em que você não confia.
+- O Paprika escuta apenas na sua máquina (`127.0.0.1`) e sempre roda com login do dono, criptografia em repouso, 2FA opcional, backups criptografados e tokens por agente com escopo ([primeira configuração](docker.md#primeira-configuração), [atualizando para a v2.0](atualizando-v2.md)). Mesmo assim, não exponha o servidor em uma rede em que você não confia.
 - Tanto o app desktop quanto a imagem Docker já incluem o sidecar `paprika-render` para screenshots e exportação de imagens/PDF, sem precisar de navegador.
 
 ## Próximos passos

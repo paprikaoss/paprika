@@ -24,44 +24,38 @@ func (stubTeamRoutes) OnMessage(func(string)) func() { return func() {} }
 func (stubTeamRoutes) Recent() []string              { return nil }
 func (stubTeamRoutes) LocalRole() string             { return "admin" }
 
-func TestWave2RevokedImportedAccessTokenIsAuthoritative(t *testing.T) {
-	e, _ := startPlainLogin(t, "legacy-secret-token")
+func TestWave2RevokedAgentTokenIsAuthoritative(t *testing.T) {
+	e, _ := startPlainLogin(t, "")
 	owner, _ := setupOwner(t, e)
-	if r := owner.do("POST", "/api/auth/encrypt", map[string]string{"password": ownerPassword}); r.status != 200 || r.body["importedAgent"] != true {
+	if r := owner.do("POST", "/api/auth/encrypt", map[string]string{"password": ownerPassword}); r.status != 200 || r.body["importedAgent"] != false {
 		t.Fatalf("encrypt: %d %s", r.status, r.raw)
 	}
 
-	// Find the imported agent token ID and revoke it.
-	agents := owner.do("GET", "/api/auth/agents", nil)
-	list, _ := agents.body["agents"].([]any)
-	var importedID string
-	for _, item := range list {
-		m, _ := item.(map[string]any)
-		if m["name"] == ImportedAgentName {
-			importedID, _ = m["id"].(string)
-		}
+	created := owner.do("POST", "/api/auth/agents", map[string]any{"name": "claude", "scope": ScopeEditor})
+	if created.status != 201 {
+		t.Fatalf("create agent: %d %s", created.status, created.raw)
 	}
-	if importedID == "" {
-		t.Fatalf("imported agent not found: %s", agents.raw)
-	}
-	if r := owner.do("POST", "/api/auth/agents/"+importedID+"/revoke", nil); r.status != 200 {
+	agentToken, _ := created.body["token"].(string)
+	agentObj, _ := created.body["agent"].(map[string]any)
+	agentID, _ := agentObj["id"].(string)
+	if r := owner.do("POST", "/api/auth/agents/"+agentID+"/revoke", nil); r.status != 200 {
 		t.Fatalf("revoke: %d %s", r.status, r.raw)
 	}
 
-	// Revoked PAPRIKA_TOKEN must no longer grant access to /api/document or /mcp.
+	// Revoked agent token must no longer grant access to /api/document or /mcp.
 	req, _ := http.NewRequest("GET", e.srv.URL+"/api/document", nil)
-	req.Header.Set("Authorization", "Bearer legacy-secret-token")
+	req.Header.Set("Authorization", "Bearer "+agentToken)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	res.Body.Close()
 	if res.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("revoked PAPRIKA_TOKEN accessed /api/document: status=%d", res.StatusCode)
+		t.Fatalf("revoked agent token accessed /api/document: status=%d", res.StatusCode)
 	}
 
 	mcpReq, _ := http.NewRequest("POST", e.srv.URL+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
-	mcpReq.Header.Set("Authorization", "Bearer legacy-secret-token")
+	mcpReq.Header.Set("Authorization", "Bearer "+agentToken)
 	mcpReq.Header.Set("Content-Type", "application/json")
 	mcpRes, err := http.DefaultClient.Do(mcpReq)
 	if err != nil {
@@ -69,63 +63,47 @@ func TestWave2RevokedImportedAccessTokenIsAuthoritative(t *testing.T) {
 	}
 	mcpRes.Body.Close()
 	if mcpRes.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("revoked PAPRIKA_TOKEN accessed /mcp: status=%d", mcpRes.StatusCode)
+		t.Fatalf("revoked agent token accessed /mcp: status=%d", mcpRes.StatusCode)
 	}
 }
 
-func TestWave2TeamRoutesRequirePersonAndOpsDerivesActor(t *testing.T) {
+func TestWave2TeamRoutesRequirePersonAndAgentCannotHitAPI(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := dir + "/paprika.db"
-	var lastStore *Store
 	open := func(key []byte) (*Store, TeamRoutes, error) {
 		s, err := OpenStore(dbPath, OpenOptions{Key: key, Poll: -1})
 		if err != nil {
 			return nil, nil, err
 		}
-		lastStore = s
 		t.Cleanup(func() { _ = s.Close() })
 		return s, stubTeamRoutes{}, nil
 	}
 	e := &loginEnv{open: open, keys: dbPath + ".keys", clock: &clock{t: time.Unix(1_800_000_000, 0)}}
-	e.start(t, "bearer-token-123")
+	e.start(t, "")
 	owner, _ := setupOwner(t, e)
+	created := owner.do("POST", "/api/auth/agents", map[string]any{"name": "claude", "scope": ScopeEditor})
+	if created.status != 201 {
+		t.Fatalf("create agent: %d %s", created.status, created.raw)
+	}
+	agentToken, _ := created.body["token"].(string)
 
 	// Owner session can mutate /api/team/invites.
 	if r := owner.do("POST", "/api/team/invites", map[string]any{}); r.status != 200 {
 		t.Fatalf("owner POST /api/team/invites: %d %s", r.status, r.raw)
 	}
-	// Bearer token cannot mutate /api/team/invites.
-	req, _ := http.NewRequest("POST", e.srv.URL+"/api/team/invites", strings.NewReader(`{}`))
-	req.Header.Set("Authorization", "Bearer bearer-token-123")
-	req.Header.Set("Content-Type", "application/json")
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusForbidden {
-		t.Fatalf("bearer POST /api/team/invites: got %d, want 403", res.StatusCode)
-	}
-
-	// Bearer token calling POST /api/ops cannot spoof actor="user".
-	var seenActor string
-	lastStore.SetWriteGuard(func(_, actor string, _ bool) error {
-		seenActor = actor
-		return nil
-	})
-	opsReq, _ := http.NewRequest("POST", e.srv.URL+"/api/ops", strings.NewReader(`{"actor":"user","label":"test","ops":[{"op":"create","node":{"type":"rect","id":"r1","name":"R","x":0,"y":0,"width":10,"height":10}}]}`))
-	opsReq.Header.Set("Authorization", "Bearer bearer-token-123")
-	opsReq.Header.Set("Content-Type", "application/json")
-	opsRes, err := http.DefaultClient.Do(opsReq)
-	if err != nil {
-		t.Fatal(err)
-	}
-	opsRes.Body.Close()
-	if opsRes.StatusCode != 200 {
-		t.Fatalf("bearer POST /api/ops: %d", opsRes.StatusCode)
-	}
-	if seenActor == "user" || !strings.HasPrefix(seenActor, "agent:") {
-		t.Fatalf("bearer spoofed actor: got %q, want agent:*", seenActor)
+	// Agent bearer token cannot mutate /api/team/invites or /api/ops (HTTP API requires owner session).
+	for _, path := range []string{"/api/team/invites", "/api/ops"} {
+		req, _ := http.NewRequest("POST", e.srv.URL+path, strings.NewReader(`{}`))
+		req.Header.Set("Authorization", "Bearer "+agentToken)
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("agent bearer POST %s: got %d, want 401", path, res.StatusCode)
+		}
 	}
 }
 
@@ -177,7 +155,7 @@ func TestWave2RateLimiterLRUDoesNotLockOutOtherHosts(t *testing.T) {
 	}
 }
 
-func TestWave2DesktopLinkIsSingleUseAndSetsAccessCookie(t *testing.T) {
+func TestWave2DesktopLinkIsSingleUseAndSetsWindowCookie(t *testing.T) {
 	dir := t.TempDir()
 	o := &opener{t: t, path: dir + "/paprika.db"}
 	k := &fakeKeychain{}
@@ -187,16 +165,16 @@ func TestWave2DesktopLinkIsSingleUseAndSetsAccessCookie(t *testing.T) {
 		clock:   &clock{t: time.Unix(1_800_000_000, 0)},
 		desktop: &DesktopOptions{Window: windowSecret, Kind: "secret-service", Keychain: k},
 	}
-	env.start(t, "desktop-access-token")
+	env.start(t, "")
 
 	first := env.browser(t)
 	r1 := first.do("GET", "/?desktop="+windowSecret, nil)
-	if r1.status != http.StatusSeeOther || first.cookies[WindowCookie] == "" || first.cookies[AccessCookie] == "" {
+	if r1.status != http.StatusSeeOther || first.cookies[WindowCookie] == "" {
 		t.Fatalf("first desktopLink: status=%d cookies=%v", r1.status, first.cookies)
 	}
 	second := env.browser(t)
 	r2 := second.do("GET", "/?desktop="+windowSecret, nil)
-	if r2.status != http.StatusSeeOther || second.cookies[WindowCookie] != "" || second.cookies[AccessCookie] != "" {
+	if r2.status != http.StatusSeeOther || second.cookies[WindowCookie] != "" {
 		t.Fatalf("second desktopLink must not mint cookies: status=%d cookies=%v", r2.status, second.cookies)
 	}
 }

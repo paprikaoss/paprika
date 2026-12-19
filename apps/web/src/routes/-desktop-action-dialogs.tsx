@@ -7,7 +7,7 @@ import { ConnectAgentDialog } from "@/components/frontends/connect-agent";
 import { SuggestionDialog, type SuggestionEnvironment } from "@/components/frontends/suggestion";
 import { AboutDialog, UpdateDialog } from "@/components/frontends/update-notice";
 import { useDesktopUpdater } from "@/data/desktop-updater";
-import { authStateQuery, mcpEndpoint, useBackupActions } from "@/data/queries/auth";
+import { authStateQuery, isOwnerSignedIn, mcpEndpoint, useBackupActions } from "@/data/queries/auth";
 import { useVersion, useVersionActions } from "@/data/queries/version";
 import { paprikaRepository } from "@/lib/issue-url";
 import { writePersisted } from "@/lib/persist";
@@ -53,8 +53,7 @@ function DesktopActionDialogsHost({
   const backupActions = useBackupActions();
   const versionInfo = useMemo(() => toVersionInfo(versionQuery.data), [versionQuery.data]);
   const auth = useQuery({ ...authStateQuery(), enabled: dialog === "connectAgent" });
-  const authRequired = auth.data?.login === true;
-  const ownerSignedIn = auth.data?.login === true && auth.data.state === "unlocked" && auth.data.authenticated;
+  const ownerSignedIn = isOwnerSignedIn(auth.data);
   const mcpUrl = useMemo(() => mcpEndpoint(), []);
   const language = i18n.resolvedLanguage ?? "en";
 
@@ -140,7 +139,6 @@ function DesktopActionDialogsHost({
         open={dialog === "connectAgent"}
         onOpenChange={onConnectAgentChange}
         mcpUrl={mcpUrl}
-        authRequired={authRequired}
         desktop={versionInfo?.install === "desktop"}
         onOpenAgentTokens={ownerSignedIn ? onOpenAgentTokens : undefined}
       />

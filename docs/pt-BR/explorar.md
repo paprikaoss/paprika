@@ -19,7 +19,7 @@ O Explorar vem desligado por padrão e é separado da [federação](federacao.md
 
 Abra **Explorar** na barra lateral da visão geral, ou vá em **Configurações › Comunidade**, para ler a tela de consentimento com os mesmos riscos. O Explorar só liga depois que você clica em **Entendo os riscos**, e o Paprika registra quem aceitou, quando e qual versão do texto foi exibida.
 
-Apenas uma pessoa logada pode ligar o Explorar. Requisições feitas com token de acesso (por um agente ou script) são recusadas e, no modo time, somente um admin tem permissão. Com `PAPRIKA_EXPLORE=off`, a interface mostra o recurso como travado.
+Apenas uma pessoa logada pode ligar o Explorar. Requisições feitas com token de agente (por um agente ou script) são recusadas e, no modo time, somente um admin tem permissão.
 
 ### Navegando e instalando
 

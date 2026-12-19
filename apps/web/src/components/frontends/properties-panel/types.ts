@@ -61,10 +61,10 @@ export type PropertiesPanelProps = {
   onSampleColor?: (onColor: (color: string) => void) => void;
   /** Lets a field take a layer from the canvas (the contour's "replace with a path"): see `PickNode`. Absent, no such button. */
   pickNode?: PickNode;
-  /** Controlled persistent aspect-ratio lock shared with canvas corner resizes (PAP-A-220). */
+  /** Controlled persistent aspect-ratio lock shared with canvas corner resizes. */
   ratioLocked?: boolean;
   onRatioLockedChange?: (locked: boolean) => void;
-  /** Opens the canvas Animation Timeline dock focused on the given root frame (PAP-A-222). */
+  /** Opens the canvas Animation Timeline dock focused on the given root frame. */
   onOpenTimeline?: (frameId: string) => void;
   /** Non-reactive playhead reader so capturing a keyframe lands on the current timeline cursor without re-rendering the panel. */
   getAnimationTimeMs?: () => number;

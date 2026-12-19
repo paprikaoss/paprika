@@ -11,7 +11,7 @@ import { useFailureText } from "./use-apply";
 type Call = () => Promise<StepResult | undefined>;
 
 /**
- * Undo and redo, with the toast the person reads (the old app's wording). `undoOwn`/`redoOwn` are the keyboard's and
+ * Undo and redo with user-facing status toasts. `undoOwn`/`redoOwn` are the keyboard's and
  * the toolbar's; `undoStep`/`redoStep` are the history panel's, which want a failure to REACH it (its own alert), so
  * they throw what the server or the socket said; conflicts, "nothing" and "missing" are answers, not failures.
  */
@@ -23,7 +23,7 @@ export function useHistoryActions() {
   const format = useFormatForDisplay();
 
   return useMemo(() => {
-    // The redo key the toast offers next to its button, as the old app did ("Ctrl Y").
+    // The redo key the toast offers next to its button ("Ctrl Y").
     const redoKeys = format("Mod+Y", { parts: true });
     const shortcut = createElement("span", { className: "flex gap-1" }, ...redoKeys.map((key) => createElement(Kbd, { key }, key)));
     const announce = (outcome: StepOutcome, redoStep: (ord: number) => void) => {

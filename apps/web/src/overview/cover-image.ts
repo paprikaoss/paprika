@@ -1,4 +1,4 @@
-/** Same limits as the old app: a PNG/JPEG/WebP/GIF of at most 2 MiB goes as it is; anything else becomes a 960 px wide WebP. */
+/** A PNG/JPEG/WebP/GIF of at most 2 MiB goes as it is; anything else becomes a 960 px wide WebP. */
 export const maxCoverBytes = 2 * 1024 * 1024;
 export const coverTypes = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const maxWidth = 960;

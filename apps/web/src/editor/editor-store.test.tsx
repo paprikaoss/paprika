@@ -19,6 +19,7 @@ describe("editor store", () => {
       zoom: 1,
       fitRequest: 0,
       renderer: "dom",
+      rendererMode: "auto",
       rendererStatus: { backend: "idle", detail: "" },
       rightTab: "properties",
       rightExpandSeq: 0,

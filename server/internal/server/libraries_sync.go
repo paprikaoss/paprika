@@ -10,7 +10,7 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
-// SyncedVersion is a published version as it travels between team peers (PAP-A-149): the row of library_versions
+// SyncedVersion is a published version as it travels between team peers: the row of library_versions
 // with its snapshot. Its key (fingerprint@createdAt) names it in the shared `<library>/versions` document, so the
 // number can change while the version stays the same.
 type SyncedVersion struct {

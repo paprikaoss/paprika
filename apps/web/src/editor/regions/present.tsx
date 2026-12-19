@@ -14,7 +14,7 @@ function PresentActive() {
 }
 
 /**
- * Full-screen interactive Present / Demo player (PAP-A-221).
+ * Full-screen interactive Present / Demo player.
  * Subscribes only to `dialogs.present` when closed, so it adds zero live-doc subscriptions or React commits during editing.
  */
 export function Present() {

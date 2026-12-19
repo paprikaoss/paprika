@@ -131,7 +131,53 @@ describe("native GPU binary packet encoders", () => {
 });
 
 describe("createNativeGpuRenderer", () => {
-  it("uses WebGL2 texImage2D on first frame and texSubImage2D on subsequent same-size frames", async () => {
+  it("prefers software 2D putImageData (willReadFrequently) even when WebGL2 is also available so WebKitGTK does not overlap-promote zoomed DOM glyphs", async () => {
+    const putImageData = vi.fn();
+    const { gl } = makeFakeWebGl2Canvas(2, 2);
+    const canvas = {
+      width: 2,
+      height: 2,
+      getContext: vi.fn((kind: string) => {
+        if (kind === "2d") return { putImageData };
+        if (kind === "webgl2") return gl;
+        return null;
+      }),
+    } as unknown as HTMLCanvasElement & { __paprikaNativeGpuStats?: NativeGpuStats };
+    const OrigImageData = globalThis.ImageData;
+    globalThis.ImageData = class {
+      data: Uint8ClampedArray;
+      width: number;
+      height: number;
+      constructor(data: Uint8ClampedArray, w: number, h: number) {
+        this.data = data;
+        this.width = w;
+        this.height = h;
+      }
+    } as unknown as typeof ImageData;
+    try {
+      const transport: DesktopGpuTransport = {
+        info: vi.fn(async () => readyInfo),
+        setScene: vi.fn(async () => true),
+        renderView: vi.fn(async () => new Uint8Array(2 * 2 * 4).buffer),
+        addImage: vi.fn(async () => {}),
+        removeImage: vi.fn(async () => {}),
+        addFont: vi.fn(async () => {}),
+      };
+      const r = await createNativeGpuRenderer(canvas, transport);
+      expect(canvas.getContext).toHaveBeenCalledWith("2d", { willReadFrequently: true });
+      expect(canvas.getContext).not.toHaveBeenCalledWith("webgl2", expect.anything());
+      expect(r.adapterInfo).toContain("2d");
+      expect(canvas.__paprikaNativeGpuStats?.blitter).toBe("2d");
+      r.render(0, 0, 1);
+      await r.finish();
+      expect(putImageData).toHaveBeenCalledTimes(1);
+      r.free();
+    } finally {
+      globalThis.ImageData = OrigImageData;
+    }
+  });
+
+  it("falls back to WebGL2 texImage2D/texSubImage2D when 2D context is unavailable", async () => {
     const { canvas, texImage2D, texSubImage2D, drawArrays, deleteTexture, deleteProgram } = makeFakeWebGl2Canvas(4, 2);
     const order: string[] = [];
     const transport: DesktopGpuTransport = {
@@ -185,7 +231,7 @@ describe("createNativeGpuRenderer", () => {
     expect(deleteProgram).toHaveBeenCalledTimes(1);
   });
 
-  it("falls back to 2D putImageData when WebGL2 is unavailable", async () => {
+  it("blits via 2D putImageData when only a 2D context is available", async () => {
     const { canvas, putImageData } = makeFake2dCanvas(2, 2);
     const OrigImageData = globalThis.ImageData;
     globalThis.ImageData = class {

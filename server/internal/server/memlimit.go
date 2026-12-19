@@ -49,7 +49,7 @@ func softLimitFor(container int64, env string) (int64, string) {
 func mib(n int64) string { return fmt.Sprintf("%d MiB", n>>20) }
 
 // ApplyMemoryLimit gives the Go runtime a soft memory limit from the container's cgroup limit, unless GOMEMLIMIT is set, so the
-// GC collects harder before the kernel kills the process (PAP-A-118). It returns the limit in force (0: none).
+// GC collects harder before the kernel kills the process. It returns the limit in force (0: none).
 func ApplyMemoryLimit(log func(string)) int64 {
 	limit, msg := softLimitFor(cgroupMemoryLimit(cgroupLimitFiles), os.Getenv("GOMEMLIMIT"))
 	if limit > 0 {

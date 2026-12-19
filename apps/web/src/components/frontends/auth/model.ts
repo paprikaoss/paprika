@@ -32,7 +32,7 @@ export const codesFile = (codes: readonly string[], title: string) => `${title}\
 
 export const defaultSteps: readonly OnboardingStep[] = ["profile", "codes"];
 
-/** The first setup with its optional steps; an old plain database ends with the step that encrypts it (PAP-A-187). */
+/** The first setup with its optional steps; an old plain database ends with the step that encrypts it. */
 export const onboardingSteps = (plainDatabase: boolean): readonly OnboardingStep[] =>
   plainDatabase ? ["profile", "codes", "twoFactor", "backup", "agent", "encrypt"] : ["profile", "codes", "twoFactor", "backup", "agent"];
 

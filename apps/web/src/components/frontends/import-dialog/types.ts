@@ -1,4 +1,4 @@
-/** `origin` holds only the federation line: follow a library from another team by handle (PAP-A-173, board scene 7). */
+/** `origin` holds only the federation line: follow a library from another team by handle. */
 export type ImportTab = "files" | "libraries" | "workspaces" | "projects" | "origin";
 export type ImportSourceTab = Exclude<ImportTab, "files" | "origin">;
 
@@ -36,7 +36,7 @@ export type ImportDialogProps = {
   sources?: Partial<Record<ImportSourceTab, ImportSource>>;
   onImport: (request: ImportRequest) => void | Promise<unknown>;
   onRetrySource?: (tab: ImportSourceTab) => void;
-  /** "From another team through federation (F2P)" on the source tabs (PAP-A-173): without it the line reads "soon". */
+  /** "From another team through federation (F2P)" on the source tabs: without it the line reads "soon". */
   federation?: ImportFederation;
 };
 

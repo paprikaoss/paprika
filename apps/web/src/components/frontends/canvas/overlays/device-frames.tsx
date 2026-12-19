@@ -7,7 +7,7 @@ type FrameNode = Extract<Node, { type: "frame" }>;
 
 /**
  * Resolves a user-supplied custom bezel `assetId` against `doc.assets` (or a direct safe URL/data URI).
- * Hook for future custom bezel uploads and libraries (PAP-A-107).
+ * Hook for future custom bezel uploads and libraries.
  */
 export function resolveCustomBezelAsset(doc: Document, spec: DeviceFrameSpec): { assetSrc?: string } | null {
   const id = spec.assetId?.trim();
@@ -283,7 +283,7 @@ const DeviceFrameOverlayItem = memo(function DeviceFrameOverlayItem({ id }: { id
   );
 });
 
-/** Decorative device bezels and safe-area guides rendered around root frames that opt into `deviceFrame` (PAP-A-107). */
+/** Decorative device bezels and safe-area guides rendered around root frames that opt into `deviceFrame`. */
 export function DeviceFramesOverlay() {
   const { index } = useCanvasRuntime();
   const roots = useSyncExternalStore(index.subscribeRoots, index.roots, index.roots);

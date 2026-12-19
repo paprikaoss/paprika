@@ -53,7 +53,7 @@ function connectorEnd(doc: Document, end: ConnectorEnd): string {
   return target.name || (target.type === "shape" || target.type === "text" ? target.text.slice(0, 12) : target.id);
 }
 
-/** What a layer is called when it has no name: its text, the two ends of a connector, or its type (as the old app did). */
+/** What a layer is called when it has no name: its text, the two ends of a connector, or its type. */
 export function layerLabel(doc: Document, node: Node): string {
   if (node.name) return node.name;
   if (node.type === "text" || (node.type === "shape" && node.text)) return node.text.slice(0, 24);

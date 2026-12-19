@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright";
 import { launchBrowser } from "../browser.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticatePage, startServer, type ExternalServer } from "../harness.js";
 import { closeSeededCanvas, openSeededCanvas, repoRoot, webDist, type CanvasSession } from "./seededCanvas.js";
 import { pinLocale } from "./locale.js";
 
@@ -86,6 +86,7 @@ describe.skipIf(!existsSync(webDist))("E2E: panel resize and virtualized layers"
     browser = await launchBrowser();
     page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await pinLocale(page, "pt-BR");
+    await authenticatePage(page, external.url);
     await open();
   }, 120_000);
 

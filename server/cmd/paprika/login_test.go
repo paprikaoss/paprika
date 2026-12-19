@@ -36,7 +36,7 @@ func TestServeWithLoginStartsInSetup(t *testing.T) {
 	}
 	db := filepath.Join(t.TempDir(), "p.db")
 	cmd := exec.Command(os.Args[0], "-test.run=^TestServeWithLoginStartsInSetup$")
-	cmd.Env = append(os.Environ(), "PAPRIKA_HELPER_LOGIN=1", "PAPRIKA_LOGIN=1", "PAPRIKA_HELPER_DB="+db, "PAPRIKA_TOKEN=")
+	cmd.Env = append(os.Environ(), "PAPRIKA_HELPER_LOGIN=1", "PAPRIKA_HELPER_DB="+db)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func TestServeWithLoginStartsInSetup(t *testing.T) {
 	lines := bufio.NewScanner(stderr)
 	for lines.Scan() {
 		line := lines.Text()
-		if strings.Contains(line, "login: ligado") && strings.Contains(line, db+".keys") {
+		if strings.Contains(line, "login: sem perfil") && strings.Contains(line, db+".keys") {
 			sawLogin = true
 		}
 		if _, rest, ok := strings.Cut(line, "canvas: "); ok {
@@ -84,22 +84,17 @@ func TestServeWithLoginStartsInSetup(t *testing.T) {
 	}
 }
 
-func TestMCPGoesThroughTheServerWhenTheDatabaseHasLogin(t *testing.T) {
-	db := filepath.Join(t.TempDir(), "p.db")
-	if url, _ := mcpProxyURL(mcpOptions{DB: db, Port: 4777}); url != "" {
-		t.Fatalf("no keystore: opens the database itself, got %q", url)
+func TestMCPAlwaysProxiesThroughTheServer(t *testing.T) {
+	if url := mcpProxyURL(mcpOptions{Port: 4777}); url != "http://127.0.0.1:4777/mcp" {
+		t.Fatalf("default port url: %q", url)
 	}
-	if url, _ := mcpProxyURL(mcpOptions{DB: db, Port: 4777, URL: "http://10.0.0.2:4777/mcp"}); url != "http://10.0.0.2:4777/mcp" {
+	if url := mcpProxyURL(mcpOptions{Port: 4777, URL: "http://10.0.0.2:4777/mcp"}); url != "http://10.0.0.2:4777/mcp" {
 		t.Fatalf("--url wins: %q", url)
 	}
-	if err := os.WriteFile(db+".keys", []byte("{}"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if url, _ := mcpProxyURL(mcpOptions{DB: db, Port: 4800}); url != "http://127.0.0.1:4800/mcp" {
-		t.Fatalf("keystore: %q", url)
+	if url := mcpProxyURL(mcpOptions{Port: 4800}); url != "http://127.0.0.1:4800/mcp" {
+		t.Fatalf("custom port: %q", url)
 	}
 	t.Setenv("PAPRIKA_AGENT_TOKEN", "")
-	t.Setenv("PAPRIKA_TOKEN", "")
 	if err := runMCPProxy("http://127.0.0.1:4800/mcp", strings.NewReader(""), io.Discard); err == nil || !strings.Contains(err.Error(), "PAPRIKA_AGENT_TOKEN") {
 		t.Fatalf("no token: %v", err)
 	}

@@ -67,7 +67,7 @@ export function usePinsHeader() {
 }
 
 /**
- * The box of a node in canvas coordinates, from the layout of `@paprika/core` (the old app measures the node's element; this is the same box).
+ * The box of a node in canvas coordinates, computed from `@paprika/core` layout.
  * Falls back to the node's own numbers when the layout has none.
  */
 function nodeRegion(doc: Document, nodeId: string, measureWidth?: TextWidthMeasurer): PinRegion {

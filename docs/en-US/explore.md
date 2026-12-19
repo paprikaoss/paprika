@@ -19,7 +19,7 @@ Explore is off by default and separate from [federation](federation.md). It stay
 
 Open **Explore** in the overview sidebar, or go to **Settings › Community**, to read the consent screen with the same risks. Explore turns on only after you click **I understand the risks**, and Paprika records who accepted, when, and which version of the text.
 
-Only a signed-in person can turn it on. Requests with an access token (an agent or a script) are refused, and in team mode only an admin can enable it. When `PAPRIKA_EXPLORE=off` is set, the interface shows Explore as locked.
+Only a signed-in person can turn it on. Requests with an agent token (an agent or a script) are refused, and in team mode only an admin can enable it.
 
 ### Browsing and installing
 

@@ -3,8 +3,9 @@
 # The key, team file, invites and operation log live in the same volume (/data/paprika.team), so
 # they survive upgrades like the database. Back the volume up: losing the key means joining again.
 # The hardening of compose.yaml (read-only root, no capabilities, tmpfs /tmp) applies unchanged: the
-# sidecar writes only under /data. If you expose port 4777 beyond loopback, set PAPRIKA_TOKEN or
-# PAPRIKA_LOGIN=1 in compose.yaml / your environment.
+# sidecar writes only under /data. Owner login and Adiantum encryption at rest are always active;
+# run `docker compose exec paprika /app/paprika setup-link` on first start and avoid exposing port
+# 4777 directly without TLS.
 services:
   paprika:
     command:

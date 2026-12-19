@@ -51,7 +51,7 @@ const readTools = new Set([
   "get_selection",
 ]);
 
-/** The tool says whether the agent is reading or writing (the same rule as the old app). */
+/** The tool says whether the agent is reading or writing. */
 export function toolActivity(tool: string): AgentActivity {
   return readTools.has(tool) || /^(get_|find_|list_|lint_|export_|render_|search_)/.test(tool) ? "reading" : "writing";
 }

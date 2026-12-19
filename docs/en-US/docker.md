@@ -77,7 +77,7 @@ PAPRIKA_TEAM_NAME=Ana docker compose -f compose.yaml -f compose.team.yaml up -d 
 
 ### Federation (opt-in)
 
-`compose.yaml` defines an optional `federation-proxy` service (Caddy, `caddy:2.11.9-alpine` pinned by digest, running non-root) that runs only with `--profile federation` and puts TLS in front of the federation listener (TCP 4778 inside the Docker network, never published on the host; team sync's UDP 4778 is a separate socket). Set `PAPRIKA_FEDERATION_DOMAIN` (empty refuses to start) and set `PAPRIKA_TOKEN` or `PAPRIKA_LOGIN=1` before enabling `--profile federation`. Nothing federates until you turn Federation on and save your public HTTPS address in **Settings › Community** (in Docker the listener defaults to `0.0.0.0:4778` and starts live without restarting the container). See [federation](federation.md) for steps and risks.
+`compose.yaml` defines an optional `federation-proxy` service (Caddy, `caddy:2.11.9-alpine` pinned by digest, running non-root) that runs only with `--profile federation` and puts TLS in front of the federation listener (TCP 4778 inside the Docker network, never published on the host; team sync's UDP 4778 is a separate socket). Set `PAPRIKA_FEDERATION_DOMAIN` (empty refuses to start) before enabling `--profile federation`. Nothing federates until you turn Federation on and save your public HTTPS address in **Settings › Community** (in Docker the listener defaults to `0.0.0.0:4778` and starts live without restarting the container). See [federation](federation.md) for steps and risks.
 
 `compose.yaml` also includes an optional `explore-node` service enabled only with `--profile explore-node`. Explore is configured 100% in **Settings › Community** (no environment variables). That service runs a standing Explore node (`paprika-sync --explore --node`) from the same image, with UDP 4779 published, its own volume, no database, and no API. Build the image first (`docker compose build`). See [explore](explore.md#running-a-standing-node).
 
@@ -87,7 +87,7 @@ The SQLite database lives at `/data/paprika.db` inside the container (`PAPRIKA_D
 
 Keep the host port at 4777. As DNS-rebinding protection (so a web page you visit cannot make your browser talk to a Paprika instance under another name), the server only accepts requests whose `Host` or `Origin` is `localhost:4777`, `127.0.0.1:4777`, or `[::1]:4777`. Mapping `-p 8080:4777` returns `403`. To use another port, change both sides of the mapping and the server flag: `-p 127.0.0.1:5000:5000 paprika serve --host 0.0.0.0 --port 5000`, and update the health check port as shown above.
 
-Inside the container, the server binds `0.0.0.0` so Docker port forwarding works. The image sets `PAPRIKA_BIND_INTERNAL=1` so `serve` treats that bind as internal and does not ask for a token. Publish the port on loopback (`127.0.0.1:4777:4777`). Before publishing it anywhere else, set `PAPRIKA_TOKEN` ([mcp](mcp.md#connecting-an-agent)), because the server cannot see how Docker publishes the port.
+Inside the container, the server binds `0.0.0.0` so Docker port forwarding works. Publish the port on loopback (`127.0.0.1:4777:4777`). Owner login and encryption at rest are always active in v2.0; if you publish beyond loopback, put TLS in front of it.
 
 #### Environment variables
 
@@ -97,7 +97,7 @@ Inside the container, the server binds `0.0.0.0` so Docker port forwarding works
 | `PAPRIKA_WEB_ROOT` | `/app/web` | Directory serving the web app. |
 | `PAPRIKA_SYNC` | `/app/paprika-sync` | Path to the team sync sidecar (found next to the binary). |
 | `PAPRIKA_RENDER` | `/app/paprika-render` | Path to the render sidecar (found next to the binary). |
-| `PAPRIKA_TOKEN` | empty | Requires a token on `/api`, `/ws`, `/mcp`, and the web app. Agents send `Authorization: Bearer <token>`; browsers open `http://localhost:4777/?token=<token>` once ([mcp](mcp.md#connecting-an-agent)). `compose.yaml` passes this through. |
+| `PAPRIKA_KEY_FILE` | empty | Optional `0600` vault key file for unattended container restarts (`paprika key-file`). |
 | `PAPRIKA_IMPORT_DIRS` | `/import` | Directories MCP tools may read local files from (defaults to the read-only `/import` directory, never `/data`). |
 | `PAPRIKA_INSTALL` | `docker` | Set by the image so the update notice shows Docker steps. |
 
@@ -114,20 +114,21 @@ docker run --rm --no-healthcheck -v paprika-data:/data paprika export > design.p
 docker run --rm --no-healthcheck -v paprika-data:/data paprika list
 ```
 
-For agents that only speak stdio:
+For agents that only speak stdio, `paprika mcp` proxies stdio to the running, unlocked HTTP container using a per-agent token (`PAPRIKA_AGENT_TOKEN` created in **Settings › Agents**):
 
 ```json
 {
   "mcpServers": {
     "paprika": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "--no-healthcheck", "--read-only", "--tmpfs", "/tmp:size=256m,mode=1777,noexec,nosuid,nodev", "--cap-drop=ALL", "-v", "paprika-data:/data", "paprika", "mcp", "--no-ui"]
+      "args": ["exec", "-i", "-e", "PAPRIKA_AGENT_TOKEN", "paprika", "/app/paprika", "mcp", "--url", "http://127.0.0.1:4777/mcp"],
+      "env": {
+        "PAPRIKA_AGENT_TOKEN": "ppk_..."
+      }
     }
   }
 }
 ```
-
-Stop the HTTP container first if both would write to the same volume at once.
 
 ### Importing files by path
 
@@ -156,13 +157,11 @@ docker cp paprika:/data/backups ./paprika-backups
 
 #### Restoring a backup
 
-With login on (`PAPRIKA_LOGIN=1`), skip the key file. The backup opens with your password or a recovery code, and `docker run --rm -it --no-healthcheck -v paprika-new:/data -v "$PWD/paprika-backups:/in:ro" paprika restore /in/<file>.paprika-backup` prompts for one.
-
-Without login, restore into a fresh volume by passing the key on stdin (`--key -`), since the container user cannot read a host `0600` file:
+Backups carry the sealed keystore and open with your password or a recovery code:
 
 ```bash
-docker run --rm -i --no-healthcheck -v paprika-new:/data -v "$PWD/paprika-backups:/in:ro" \
-  paprika restore /in/<file>.paprika-backup --key - < paprika-backup-key.txt
+docker run --rm -it --no-healthcheck -v paprika-new:/data -v "$PWD/paprika-backups:/in:ro" \
+  paprika restore /in/<file>.paprika-backup
 ```
 
 #### Scheduled backups
@@ -180,11 +179,9 @@ curl -s http://127.0.0.1:4777/api/backup/status
 
 Format, retention, S3 variables, and verification checks are in [the server README](../../server/README.md#backups).
 
-### First setup with login
+### First setup
 
-Turn login on with `PAPRIKA_LOGIN=1 docker compose up -d` (`compose.yaml` passes it through; with `docker run`, add `-e PAPRIKA_LOGIN=1`).
-
-With login on, initial setup is restricted to a browser on the same machine as the server. Behind Docker's port mapping, the server sees your browser coming from the bridge (`172.x`), not from loopback, so the page asks you to set it up from the terminal. Ask the container for a one-time link and open it:
+Initial setup is restricted to a browser on the same machine as the server. Behind Docker's port mapping, the server sees your browser coming from the bridge (`172.x`), not from loopback, so the page asks you to set it up from the terminal. Ask the container for a one-time link and open it:
 
 ```sh
 docker compose exec paprika /app/paprika setup-link
@@ -193,24 +190,24 @@ docker compose exec paprika /app/paprika setup-link
 
 The command talks to the server over the container's own loopback, so only someone who can run commands in the container gets a link. Each link works once and lasts 10 minutes; requesting another cancels the previous one, and nothing secret goes to the log. Opening it reserves setup for that browser for the usual 30 minutes. With a different host port, pass `--open http://localhost:<port>` so the printed link points to it.
 
-### Unattended start with login
+### Unattended start
 
-With login on, a restarted container comes up locked until someone types the password. For a server that must restart unattended, write a key file once (after initial setup in the browser) into a folder outside the volume owned by the container user, then mount it read-only:
+A restarted container comes up locked until someone types the password. For a server that must restart unattended, write a key file once (after initial setup in the browser) into a folder outside the volume owned by the container user, then mount it read-only:
 
 ```bash
 mkdir paprika-key && sudo chown 65532:65532 paprika-key
 docker run --rm -it --no-healthcheck -v paprika-data:/data -v "$PWD/paprika-key:/out" paprika key-file --out /out/paprika.key
 docker run -d --name paprika -p 127.0.0.1:4777:4777 -v paprika-data:/data \
-  -e PAPRIKA_LOGIN=1 -e PAPRIKA_KEY_FILE=/run/paprika.key \
+  -e PAPRIKA_KEY_FILE=/run/paprika.key \
   -v "$PWD/paprika-key/paprika.key:/run/paprika.key:ro" \
   paprika
 ```
 
-The server refuses the file if other users can read it or if the instance was never set up. Whoever reads the file can unlock the data, so keep it out of backups. To revoke it, delete the file and restart. See [SECURITY.md](../../SECURITY.md#threat-model-and-scope) and [the server README](../../server/README.md#login-experimental).
+The server refuses the file if other users can read it or if the instance was never set up. Whoever reads the file can unlock the data, so keep it out of backups. To revoke it, delete the file and restart. See [SECURITY.md](../../SECURITY.md#threat-model-and-scope) and [the server README](../../server/README.md#login-and-encryption-at-rest).
 
-### Running CLI commands inside the container with login and 2FA
+### Running CLI commands inside the container with 2FA
 
-When `PAPRIKA_LOGIN=1` and two-factor authentication (TOTP) are active, the first CLI command inside the container that accesses the encrypted database or keystore (for example `docker exec -it <container> /app/paprika backup --to /data/backups`) prompts for both the owner's password and the 6-digit 2FA code. Once authenticated while the server stays unlocked, subsequent CLI runs inside the container reuse that in-memory unlock-cycle session without prompting again until the server locks or restarts.
+When two-factor authentication (TOTP) is active, the first CLI command inside the container that accesses the encrypted database or keystore (for example `docker exec -it <container> /app/paprika backup --to /data/backups`) prompts for both the owner's password and the 6-digit 2FA code. Once authenticated while the server stays unlocked, subsequent CLI runs inside the container reuse that in-memory unlock-cycle session without prompting again until the server locks or restarts.
 
 ## Screenshots without a browser
 

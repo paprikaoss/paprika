@@ -20,6 +20,8 @@ export type EditorPixelTab = (typeof editorPixelTabs)[number];
 
 /** `cpu` and `gpu` are the WASM renderer with that backend forced; `native-gpu` is the Linux desktop Vulkan backend (ADR 0026). */
 export type EditorRenderer = "dom" | "cpu" | "gpu" | "native-gpu";
+/** User-facing renderer selection in the zoom bar menu: Automatic (hardware GPU with DOM fallback) or Compatibility mode (DOM). */
+export type EditorRendererMode = "auto" | "dom";
 
 import type { VerifyOverlayMode } from "@/components/frontends/verify-report";
 
@@ -54,6 +56,7 @@ export type EditorState = {
   /** Counter the zoom bar bumps to ask the canvas to fit the selection or the page. */
   fitRequest: number;
   renderer: EditorRenderer;
+  rendererMode: EditorRendererMode;
   /** Where the WASM renderer stands (the canvas reports it; the zoom bar's renderer menu shows it). */
   rendererStatus: CanvasRendererStatus;
   rightTab: EditorRightTab;
@@ -64,7 +67,7 @@ export type EditorState = {
   hoveredId: string | null;
   /** Pin selected in the pins list or on the canvas. */
   pinId: string | null;
-  /** Tone of each agent client (`actor`), given on first sight and kept for the life of the editor (batch 4: roster, pins, workspace notice). */
+  /** Tone of each agent client (`actor`), given on first sight and kept for the life of the editor. */
   agentTones: Readonly<Record<string, AgentColor>>;
   /** What the pin tool pointed at on the canvas (a node with its box, or an area), while the new-pin form is open. Cleared when the tool changes. */
   pinPoint: PinPoint | null;
@@ -87,33 +90,33 @@ export type EditorState = {
   pixelUnlink: PixelUnlinkAsk | null;
   pixelPlaying: boolean;
   pixelLoop: boolean;
-  /** Filter query for the left panel (pages and layers, PAP-A-213). */
+  /** Filter query for the left panel (pages and layers). */
   leftSearchQuery: string;
   /** Counter bumped by Ctrl/Cmd+K or Ctrl/Cmd+F to expand the left panel (if collapsed) and focus the search bar. */
   leftSearchFocusSeq: number;
   /** Current stage toolbar edge so bottom-center overlays (chat) stay clear when the toolbar is docked at bottom. */
   toolbarDock: EditorToolbarDock;
-  /** Smart snap points and guides enabled on the canvas (PAP-A-219). */
+  /** Smart snap points and guides enabled on the canvas. */
   snap: boolean;
-  /** Persistent aspect-ratio lock shared by inspector W × H edits and canvas corner resizes (PAP-A-220). */
+  /** Persistent aspect-ratio lock shared by inspector W × H edits and canvas corner resizes. */
   ratioLocked: boolean;
-  /** Visual verification overlay controls (PAP-A-153). */
+  /** Visual verification overlay controls. */
   verifyView: EditorVerifyView;
-  /** Whether interactive flow noodles & Start pills are shown on the canvas (PAP-A-221). */
+  /** Whether interactive flow noodles & Start pills are shown on the canvas. */
   showFlows: boolean;
-  /** Preferred starting root frame id when launching Present / Demo mode (PAP-A-221). */
+  /** Preferred starting root frame id when launching Present / Demo mode. */
   presentStartFrameId: string | null;
-  /** Target root frame id for the canvas Animation Timeline dock (PAP-A-222). */
+  /** Target root frame id for the canvas Animation Timeline dock. */
   timelineFrameId: string | null;
-  /** Current timeline playhead in ms (PAP-A-222). */
+  /** Current timeline playhead in ms. */
   animationTimeMs: number;
-  /** Ephemeral animation preview patches fed into Canvas (null when closed/idle; PAP-A-222). */
+  /** Ephemeral animation preview patches fed into Canvas (null when closed/idle). */
   animationPreview: Readonly<Record<string, PreviewPatch>> | null;
   /** Hide UI chrome (header, side panels, toolbar) to focus on the canvas (Mod+\). */
   focusMode: boolean;
   /** Configured keyboard arrow nudge distances in px (`small` for Arrows, `big` for Shift+Arrows). */
   nudge: NudgeStep;
-  /** Root frame id whose live JSX code panel is open during/from agent build replay (PAP-A-090). */
+  /** Root frame id whose live JSX code panel is open during/from agent build replay. */
   buildCodeFrameId: string | null;
 };
 
@@ -139,6 +142,7 @@ export type EditorActions = {
   zoomOut: () => void;
   fit: () => void;
   setRenderer: (renderer: EditorRenderer) => void;
+  setRendererMode: (mode: EditorRendererMode) => void;
   setRendererStatus: (status: CanvasRendererStatus) => void;
   setRightTab: (tab: EditorRightTab) => void;
   /** Picks a right-panel tab and expands the right panel if it is collapsed. */
@@ -223,6 +227,7 @@ export function initialEditorState(overrides: EditorStateOverrides = {}): Editor
     zoom: 1,
     fitRequest: 0,
     renderer: "dom",
+    rendererMode: "auto",
     rendererStatus: { backend: "idle", detail: "" },
     rightTab: "properties",
     rightExpandSeq: 0,
@@ -289,6 +294,7 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
   zoomOut: () => setState((s) => (s.zoom <= MIN_ZOOM ? s : { ...s, zoom: clampZoom(s.zoom / ZOOM_STEP), following: null })),
   fit: () => setState((s) => ({ ...s, fitRequest: s.fitRequest + 1, following: null })),
   setRenderer: (renderer) => setState((s) => (s.renderer === renderer ? s : { ...s, renderer })),
+  setRendererMode: (rendererMode) => setState((s) => (s.rendererMode === rendererMode ? s : { ...s, rendererMode })),
   setRendererStatus: (rendererStatus) => setState((s) => (s.rendererStatus.backend === rendererStatus.backend && s.rendererStatus.detail === rendererStatus.detail ? s : { ...s, rendererStatus })),
   setRightTab: (rightTab) => setState((s) => (s.rightTab === rightTab ? s : { ...s, rightTab })),
   openRightTab: (rightTab) => setState((s) => ({ ...s, rightTab, rightExpandSeq: s.rightExpandSeq + 1 })),

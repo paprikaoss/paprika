@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright";
 import { launchBrowser } from "../browser.js";
-import { startServer, type ExternalServer } from "../harness.js";
+import { authenticatePage, startServer, type ExternalServer } from "../harness.js";
 import { webDist } from "./seededCanvas.js";
 import { pinLocale } from "./locale.js";
 import { mcp } from "../perf/helpers.js";
@@ -55,6 +55,7 @@ describe.skipIf(!existsSync(webDist))("E2E: incoming write cost does not scale w
     servers.push(srv);
     const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
     await pinLocale(page, "pt-BR");
+    await authenticatePage(page, srv.url);
     await page.goto(`${srv.url}/w/${worst.doc.id}?e2e=1`);
     await page.waitForSelector('[data-testid="canvas-world"] [data-paprika-id]', { timeout: 120_000 });
     await page.waitForTimeout(2500);

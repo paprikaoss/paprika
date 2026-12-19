@@ -267,8 +267,8 @@ EXPOSE 4777
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/app/healthcheck"]
 ENTRYPOINT ["/app/paprika"]
-# 0.0.0.0 inside the container only (PAPRIKA_BIND_INTERNAL=1 tells serve so); publish it on the host's loopback
-# (-p 127.0.0.1:4777:4777), or set PAPRIKA_TOKEN before publishing it anywhere else.
+# 0.0.0.0 inside the container only; publish on loopback (-p 127.0.0.1:4777:4777) or behind HTTPS.
+# Login and encryption at rest are always on; run `docker compose exec paprika /app/paprika setup-link` for first setup.
 CMD ["serve", "--host", "0.0.0.0", "--port", "4777"]
 
 # ------------------------------------------------------------------ runtime (default): the image above

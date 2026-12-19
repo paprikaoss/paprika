@@ -44,11 +44,6 @@ pub fn enabled() -> bool {
     cfg!(target_os = "linux")
 }
 
-#[cfg(target_os = "linux")]
-fn allow_software() -> bool {
-    std::env::var("PAPRIKA_DESKTOP_GPU_ALLOW_SOFTWARE").is_ok_and(|v| v == "1" || v == "true")
-}
-
 pub struct DesktopGpuState {
     #[cfg(target_os = "linux")]
     renderer: Arc<Mutex<Option<NativeGpuRenderer>>>,
@@ -100,9 +95,9 @@ pub fn check_origin(
 }
 
 #[cfg(target_os = "linux")]
-fn raw_body(request: &Request<'_>) -> Result<Vec<u8>, String> {
+fn raw_slice<'a>(request: &'a Request<'_>) -> Result<&'a [u8], String> {
     match request.body() {
-        InvokeBody::Raw(bytes) => Ok(bytes.clone()),
+        InvokeBody::Raw(bytes) => Ok(bytes.as_slice()),
         InvokeBody::Json(_) => Err("expected raw binary IPC body".to_string()),
     }
 }
@@ -115,7 +110,7 @@ fn with_renderer<T>(
     let mut guard = slot
         .lock()
         .map_err(|_| "native GPU state lock poisoned".to_string())?;
-    let renderer = guard.get_or_insert_with(|| NativeGpuRenderer::new(allow_software()));
+    let renderer = guard.get_or_insert_with(|| NativeGpuRenderer::new(false));
     f(renderer)
 }
 
@@ -186,10 +181,9 @@ pub async fn info(state: &DesktopGpuState) -> DesktopGpuInfo {
 pub async fn set_scene(state: &DesktopGpuState, request: Request<'_>) -> Result<bool, String> {
     #[cfg(target_os = "linux")]
     {
-        let bytes = raw_body(&request)?;
+        let pkt = decode_scene_packet(raw_slice(&request)?)?;
         let slot = state.renderer.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            let pkt = decode_scene_packet(&bytes)?;
             with_renderer(&slot, |r| {
                 r.set_scene(
                     &pkt.data,
@@ -216,8 +210,7 @@ pub async fn render_view(
 ) -> Result<Response, String> {
     #[cfg(target_os = "linux")]
     {
-        let bytes = raw_body(&request)?;
-        let pkt = decode_render_view_packet(&bytes)?;
+        let pkt = decode_render_view_packet(raw_slice(&request)?)?;
         let slot = state.renderer.clone();
         let pixels = tauri::async_runtime::spawn_blocking(move || {
             with_renderer(&slot, |r| {
@@ -245,10 +238,9 @@ pub async fn render_view(
 pub async fn add_image(state: &DesktopGpuState, request: Request<'_>) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
-        let bytes = raw_body(&request)?;
+        let pkt = decode_image_packet(raw_slice(&request)?)?;
         let slot = state.renderer.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            let pkt = decode_image_packet(&bytes)?;
             with_renderer(&slot, |r| {
                 r.add_image(pkt.id, pkt.width, pkt.height, pkt.rgba)
             })
@@ -286,10 +278,9 @@ pub async fn remove_image(state: &DesktopGpuState, id: u32) -> Result<(), String
 pub async fn add_font(state: &DesktopGpuState, request: Request<'_>) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
-        let bytes = raw_body(&request)?;
+        let pkt = decode_font_packet(raw_slice(&request)?)?;
         let slot = state.renderer.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            let pkt = decode_font_packet(&bytes)?;
             with_renderer(&slot, |r| r.add_font(pkt.weight, pkt.bytes))
         })
         .await

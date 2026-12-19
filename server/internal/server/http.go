@@ -32,16 +32,15 @@ import (
 )
 
 type HTTPOptions struct {
-	Host        string
-	Port        int
-	WebRoot     string
-	Log         func(string)
-	Shot        Screenshotter
-	Team        TeamRoutes
-	AccessToken string
-	Login       *LoginOptions
-	Updates     *UpdateChecker
-	Backup      BackupStatus
+	Host    string
+	Port    int
+	WebRoot string
+	Log     func(string)
+	Shot    Screenshotter
+	Team    TeamRoutes
+	Login   *LoginOptions
+	Updates *UpdateChecker
+	Backup  BackupStatus
 }
 
 type BackupStatus interface {
@@ -419,17 +418,16 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 		return nil, err
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
-	gate := newAccessGate(opts.AccessToken)
 	var lg *login
 	if opts.Login != nil {
-		lg = newLogin(store, gate, *opts.Login, logf)
+		lg = newLogin(store, *opts.Login, logf)
 	} else if store == nil {
 		ln.Close()
 		return nil, errors.New("StartHTTP: sem banco só com login")
 	}
 
 	gin.SetMode(gin.ReleaseMode)
-	e := &httpEnv{opts: opts, logf: logf, port: port, webRoot: webRoot, gate: gate, lg: lg}
+	e := &httpEnv{opts: opts, logf: logf, port: port, webRoot: webRoot, lg: lg}
 	rs := &RunningServer{
 		URL:  (&url.URL{Scheme: "http", Host: net.JoinHostPort(opts.Host, strconv.Itoa(port))}).String(),
 		Port: port,
@@ -473,7 +471,7 @@ func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
 }
 
 func (e *httpEnv) middleware() gin.HandlerFunc {
-	logf, opts, port, lg, gate := e.logf, e.opts, e.port, e.lg, e.gate
+	logf, opts, port, lg := e.logf, e.opts, e.port, e.lg
 	return func(c *gin.Context) {
 		defer func() {
 			if p := recover(); p != nil {
@@ -501,13 +499,7 @@ func (e *httpEnv) middleware() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		var allowed bool
-		if lg != nil {
-			allowed = lg.check(c.Writer, c.Request)
-		} else {
-			allowed = gate.check(c.Writer, c.Request)
-		}
-		if !allowed {
+		if lg != nil && !lg.check(c.Writer, c.Request) {
 			c.Abort()
 			return
 		}
@@ -516,7 +508,7 @@ func (e *httpEnv) middleware() gin.HandlerFunc {
 }
 
 func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func()) {
-	opts, logf, webRoot, lg, gate := e.opts, e.logf, e.webRoot, e.lg, e.gate
+	opts, logf, webRoot, lg := e.opts, e.logf, e.webRoot, e.lg
 	opts.Team = team
 	hub := &wsHub{conns: map[*websocket.Conn]*outbox{}, renderer: map[*websocket.Conn]string{}, view: map[*websocket.Conn]string{}, sessions: map[*websocket.Conn][32]byte{}}
 	if lg != nil {
@@ -595,7 +587,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 			send(c.Writer, 405, errBody("method not allowed"), "")
 			return
 		}
-		if (lg != nil && !lg.authorized(c.Request)) || (lg == nil && !gate.authorized(c.Request)) {
+		if lg != nil && !lg.authorized(c.Request) {
 			send(c.Writer, 200, jsonv.NewObject("ok", true), "")
 			return
 		}
@@ -1540,7 +1532,6 @@ type httpEnv struct {
 	logf    func(string)
 	port    int
 	webRoot string
-	gate    *accessGate
 	lg      *login
 }
 

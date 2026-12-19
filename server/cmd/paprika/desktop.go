@@ -32,11 +32,11 @@ func readDesktopHello(r *bufio.Reader, out io.Writer) (*server.DesktopOptions, *
 	line, err := r.ReadBytes('\n')
 	defer clear(line)
 	if err != nil {
-		return nil, nil, fmt.Errorf("--desktop-stdin: a segunda linha do stdin deve ter os dados do app desktop: %w", err)
+		return nil, nil, fmt.Errorf("--desktop-stdin: a primeira linha do stdin deve ter os dados do app desktop: %w", err)
 	}
 	var hello desktopHello
 	if err := json.Unmarshal(line, &hello); err != nil {
-		return nil, nil, errors.New("--desktop-stdin: a segunda linha do stdin não é um JSON válido")
+		return nil, nil, errors.New("--desktop-stdin: a primeira linha do stdin não é um JSON válido")
 	}
 	kind, ok := desktopKinds[hello.Keychain]
 	if !ok {

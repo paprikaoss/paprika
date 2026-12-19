@@ -31,7 +31,7 @@ export type EditorHeaderLibrary = {
   onPublish?: () => void;
 };
 
-/** Visual verification report status pill in the header (PAP-A-153); omitted when no report is published. */
+/** Visual verification report status pill in the header; omitted when no report is published. */
 export type EditorHeaderVerify = {
   round: number;
   maxRounds: number;
@@ -41,7 +41,7 @@ export type EditorHeaderVerify = {
   onClick?: () => void;
 };
 
-/** Interactive flow overlay toggle shown when the active page has flow links (PAP-A-221). */
+/** Interactive flow overlay toggle shown when the active page has flow links. */
 export type EditorHeaderFlows = {
   count: number;
   visible: boolean;

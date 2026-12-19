@@ -1,4 +1,4 @@
-// Package explore runs Explore (PAP-A-171, ADR 0020 section 4) inside paprika serve: while a person's consent is
+// Package explore runs Explore (ADR 0020 section 4) inside paprika serve: while a person's consent is
 // current it keeps a paprika-sync sidecar in Explore mode on the gossip topic, announces the libraries this instance
 // publishes there (an entry signed with the publisher key, and the package served by Iroh ticket), and keeps the
 // entries it hears.

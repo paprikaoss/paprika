@@ -5,10 +5,11 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { useLive } from "@/data/live";
+import { copyText } from "@/lib/copy-text";
 import { useEditor, useEditorActions } from "../editor-store";
 
 /**
- * Live JSX code preview panel opened from the "Code" button on an agent's active build-replay frame (PAP-A-090).
+ * Live JSX code preview panel opened from the "Code" button on an agent's active build-replay frame.
  * Subscribes only to `buildCodeFrameId` when closed (0 idle subscriptions to the document).
  */
 export const BuildCodeRegion = memo(function BuildCodeRegion() {
@@ -37,8 +38,9 @@ function BuildCodePanel({ frameId }: { frameId: string }) {
   }, [doc, frameId]);
 
   const onCopy = useCallback(() => {
-    if (!code || typeof navigator === "undefined" || !navigator.clipboard?.writeText) return;
-    void navigator.clipboard.writeText(code).then(() => {
+    if (!code) return;
+    void copyText(code).then((ok) => {
+      if (!ok) return;
       setCopied(true);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), 1600);

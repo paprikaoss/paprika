@@ -159,7 +159,7 @@ export function ChatDock({
 
   if (!open) {
     return (
-      <div className={cn("pointer-events-none absolute inset-x-0 z-10 flex justify-center px-4", positionClass, className)}>
+      <div className={cn("pointer-events-none absolute inset-x-0 z-10 flex justify-start px-3", positionClass, className)}>
         <button
           ref={triggerRef}
           type="button"

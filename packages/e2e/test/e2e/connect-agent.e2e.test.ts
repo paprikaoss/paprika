@@ -28,13 +28,17 @@ describe.skipIf(!existsSync(webDist))("E2E: painel Conectar seu agente", () => {
     const dialog = page.getByRole("dialog", { name: "Conectar seu agente" });
     await expect.poll(() => dialog.isVisible()).toBe(true);
     await expect.poll(() => dialog.getByTestId("connect-agent-url").innerText()).toBe(mcpUrl);
-    await expect.poll(() => dialog.getByTestId("connect-agent-snippet").innerText()).toBe(`claude mcp add --transport http paprika ${mcpUrl}`);
+    await expect.poll(() => dialog.getByTestId("connect-agent-snippet").innerText()).toBe(
+      `claude mcp add --transport http paprika ${mcpUrl} --header "Authorization: Bearer <PAPRIKA_AGENT_TOKEN>"`,
+    );
 
     await dialog.getByRole("tab", { name: "Cursor" }).click();
     await expect.poll(() => dialog.getByTestId("connect-agent-snippet").innerText()).toContain(`"url": "${mcpUrl}"`);
 
     await dialog.getByRole("tab", { name: "Codex" }).click();
-    await expect.poll(() => dialog.getByTestId("connect-agent-snippet").innerText()).toBe(`codex mcp add paprika --url ${mcpUrl}`);
+    await expect.poll(() => dialog.getByTestId("connect-agent-snippet").innerText()).toBe(
+      `[mcp_servers.paprika]\nurl = "${mcpUrl}"\nbearer_token_env_var = "PAPRIKA_AGENT_TOKEN"`,
+    );
 
     await dialog.getByRole("tab", { name: "VS Code" }).click();
     await expect.poll(() => dialog.getByTestId("connect-agent-snippet").innerText()).toContain('"servers"');

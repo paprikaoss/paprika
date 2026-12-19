@@ -341,7 +341,7 @@ export function designSystemFontItems(
   return out;
 }
 
-/** How many design-rule findings each local rule has now (PAP-A-144), for the counts on the Design system page. */
+/** How many design-rule findings each local rule has now, for the counts on the Design system page. */
 export function ruleFindingCounts(doc: Document): Record<string, number> {
   const counts: Record<string, number> = {};
   if (!doc.designSystem?.rules?.some((r) => r.check)) return counts;

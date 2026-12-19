@@ -7,7 +7,6 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"database/sql"
-	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -19,7 +18,7 @@ import (
 )
 
 // FederationConsentVersion is the version of the consent text for federation (ADR 0020 section 7). Raising it, when
-// what federation exposes changes, turns federation off until a person accepts again. Version 2 (PAP-A-170) adds the
+// what federation exposes changes, turns federation off until a person accepts again. Version 2 adds the
 // inbox and fetching from other servers.
 const FederationConsentVersion = 2
 
@@ -58,16 +57,8 @@ type consent struct {
 }
 
 func readConsent(db *sql.DB, key string) (*consent, error) {
-	var raw string
-	err := db.QueryRow(`SELECT value FROM meta WHERE key = ?`, key).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var c consent
-	if err := json.Unmarshal([]byte(raw), &c); err != nil {
+	c, ok, err := readMetaJSON[consent](newSQLiteMetaStore(db), key)
+	if err != nil || !ok {
 		return nil, err
 	}
 	return &c, nil
@@ -75,17 +66,12 @@ func readConsent(db *sql.DB, key string) (*consent, error) {
 
 func recordConsent(db *sql.DB, key, by string, version int) (consent, error) {
 	c := consent{By: by, At: time.Now().UnixMilli(), Version: version}
-	raw, err := json.Marshal(c)
-	if err != nil {
-		return c, err
-	}
-	_, err = db.Exec(`INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, string(raw))
+	err := writeMetaJSON(newSQLiteMetaStore(db), key, c)
 	return c, err
 }
 
 func revokeConsent(db *sql.DB, key string) error {
-	_, err := db.Exec(`DELETE FROM meta WHERE key = ?`, key)
-	return err
+	return newSQLiteMetaStore(db).Delete(key)
 }
 
 // FederatedLibrary is a library published outside.
@@ -218,7 +204,7 @@ func ListFederatedLibraries(db *sql.DB) ([]FederatedLibrary, error) {
 }
 
 // actorKey returns the RSA-2048 key of actor ("instance" or a library id), making it on first use. Mastodon and
-// GoToSocial refuse ed25519 actor keys (PAP-A-166).
+// GoToSocial refuse ed25519 actor keys.
 func actorKey(db *sql.DB, actor string) (*rsa.PrivateKey, error) {
 	var raw string
 	err := db.QueryRow(`SELECT private_pem FROM federation_keys WHERE actor = ?`, actor).Scan(&raw)

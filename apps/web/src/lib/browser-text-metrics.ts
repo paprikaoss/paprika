@@ -79,7 +79,7 @@ function hasLoadedFamily(fonts: FontFaceSetLike, normalizedFamily: string): bool
 /**
  * Creates a per-instance browser text width measurer backed by Canvas 2D `measureText`.
  *
- * Pre-font-load policy (PAP-A-133): before the node's web font is loaded in `document.fonts`
+ * Pre-font-load policy: before the node's web font is loaded in `document.fonts`
  * (or when the family is unknown / unregistered / in a non-browser runtime), `measureWidth`
  * returns `null` so `@paprika/core` falls back to its deterministic built-in tables instead
  * of measuring an arbitrary system fallback font.

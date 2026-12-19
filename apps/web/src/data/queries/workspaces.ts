@@ -78,7 +78,7 @@ export const refreshWorkspaces = (client: QueryClient) =>
 
 /**
  * Mutations of the overview. Every one invalidates the list when it settles (success or not, so the list is the
- * server's truth); renaming also edits the name in the cached list at once, as the old app did.
+ * server's truth); renaming also edits the name in the cached list at once.
  */
 export function createWorkspaceActions(client: QueryClient) {
   const settled = () => refreshWorkspaces(client);

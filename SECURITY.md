@@ -4,14 +4,14 @@
 
 ## Supported versions
 
-Security fixes land on `main` and ship in the next release of the newest 1.x line: a patch (`1.0.1`) when the fix cannot wait for the next minor. Older releases are not patched; there are no maintained release branches. Upgrading within 1.x keeps your data and the MCP contract ([contract stability](docs/en-US/mcp.md#contract-stability-1x)).
+Security fixes land on `main` and ship in the next release of the newest 2.x line: a patch (`2.0.1`) when the fix cannot wait for the next minor. Older releases are not patched; there are no maintained release branches. Upgrading within 2.x keeps your data and the MCP contract ([contract stability](docs/en-US/mcp.md#contract-stability-2x)).
 
 | Version | Supported |
 |---|---|
-| newest `1.x` release | ✅ |
+| newest `2.x` release | ✅ |
 | `main` | ✅ |
-| older `1.x` releases | ❌ (upgrade to the newest) |
-| `0.x` | ❌ |
+| older `2.x` releases | ❌ (upgrade to the newest) |
+| `1.x` and `0.x` | ❌ |
 
 ## Reporting a vulnerability
 
@@ -42,21 +42,21 @@ Once fixed, the issue is disclosed through a GitHub Security Advisory. You will 
 
 ## Threat model and scope
 
-Paprika is a **local** tool: one owner, one instance, on a machine the owner controls. It has two modes, and the threat model depends on which one is running.
+Paprika is a **local** tool: one owner, one instance, on a machine the owner controls. Starting in v2.0, owner login and encryption at rest are always on ([ADR 0028](docs/en-US/adr/0028-v2-zero-feature-flags.md)).
 
-| | Without login (default today) | With login (`serve --login`, experimental) |
-|---|---|---|
-| Who can use the API | anyone who reaches the port (only loopback by default); with `PAPRIKA_TOKEN`, only who has the token | the owner after the password; agents with a per-agent token, within its scope; nobody while locked (`423`) |
-| Data at rest | plain SQLite file and team folder | new instances: encrypted database and team folder; the keystore needs the password or a recovery code |
-| Backups | `age`-encrypted | `age`-encrypted; the key is in the keystore |
+| | Always-on security model (v2.0) |
+|---|---|
+| Who can use the API | the owner after unlocking with the password (session cookie); agents with a per-agent token (`ppk_…`), within its scope; nobody while locked (`423`) |
+| Data at rest | encrypted SQLite database (Adiantum VFS) and sealed team folder; the keystore needs the password or a recovery code |
+| Backups | `age`-encrypted; the backup key is stored in the keystore |
 
 ### What protects what
 
-- **Network.** The server binds to `127.0.0.1` by default and validates the `Host` and `Origin` headers to block DNS rebinding and CSRF from pages open in the browser. With `PAPRIKA_TOKEN` set, every surface (`/api/*`, `/ws`, `/mcp` and the app) requires it, as `Authorization: Bearer` or a browser cookie derived from it. `serve` refuses a non-loopback `--host` without it unless `--insecure-no-auth` is given.
-- **Login** ([server README](server/README.md#login-experimental), [ADR 0015](docs/en-US/adr/0015-access-encryption-backups.md), [ADR 0021](docs/en-US/adr/0021-account-keys-backups.md)). The server starts locked. The owner unlocks with the password (and a 6-digit TOTP code when 2FA is on, or a one-use recovery code) and gets an `HttpOnly`, `SameSite=Strict` session cookie. Failed attempts slow down after 5. The first setup is reserved for the first loopback browser for 30 minutes. Agents use per-agent tokens (`ppk_…`, stored hashed) whose scope (viewer, commenter, editor) is checked on every MCP call. Locking ends every browser and CLI session and stops agents.
-- **CLI sessions** (PAP-A-224). When login and 2FA are active, local CLI commands that read encrypted data or keystore keys require password + TOTP on the first run. While the local server stays unlocked, an ephemeral random CLI session token (hashed in server memory, stored as `0600` in `<db>.cli-session` with no vault or database keys inside) lets subsequent CLI runs reuse allowlisted operational keys (`db`, `publisher`, `backup`) over loopback without re-prompting. Locking the server, restarting, changing the password, enabling 2FA, or using a recovery code invalidates and removes the token immediately. The raw vault master key (`paprika key-file`) is never served over HTTP.
+- **Network.** The server binds to `127.0.0.1` by default and validates the `Host` and `Origin` headers to block DNS rebinding and CSRF from pages open in the browser. Every surface (`/api/*`, `/ws`, `/mcp` and the app) requires an unlocked owner session or a scoped per-agent token on `/mcp`.
+- **Login** ([server README](server/README.md#login-and-encryption-at-rest), [ADR 0015](docs/en-US/adr/0015-access-encryption-backups.md), [ADR 0021](docs/en-US/adr/0021-account-keys-backups.md)). The server starts locked (unless `--key-file` / `PAPRIKA_KEY_FILE` is provided for headless restarts). The owner unlocks with the password (and a 6-digit TOTP code when 2FA is on, or a one-use recovery code) and gets an `HttpOnly`, `SameSite=Strict` session cookie. Failed attempts slow down after 5. The first setup is reserved for the first loopback browser for 30 minutes (or via a one-use `paprika setup-link` token). Agents use per-agent tokens (`ppk_…`, stored hashed) whose scope (viewer, commenter, editor, admin) is checked on every MCP call. Locking ends every browser and CLI session and stops agents.
+- **CLI sessions** (PAP-A-224). When 2FA is active, local CLI commands that read encrypted data or keystore keys require password + TOTP on the first run. While the local server stays unlocked, an ephemeral random CLI session token (hashed in server memory, stored as `0600` in `<db>.cli-session` with no vault or database keys inside) lets subsequent CLI runs reuse allowlisted operational keys (`db`, `publisher`, `backup`) over loopback without re-prompting. Locking the server, restarting, changing the password, enabling 2FA, or using a recovery code invalidates and removes the token immediately. The raw vault master key (`paprika key-file`) is never served over HTTP.
 - **Keystore** (`<db>.keys`, mode `0600`). Random keys (database, team identity, team data, backup) live in a vault encrypted with XChaCha20-Poly1305. The vault key is wrapped by Argon2id(password) and by each of the 6 recovery codes. The password never is a key itself, so changing it does not re-encrypt data.
-- **Database at rest.** With login, a new instance creates its SQLite database through an encrypting VFS ([Adiantum](https://github.com/ncruces/go-sqlite3/tree/main/vfs/adiantum)): the main file, the journal and the WAL are encrypted, temporary tables stay in memory. Adiantum is length-preserving and deterministic: it hides the content, but someone who keeps several copies of the file can tell which 4 KiB blocks changed, and it does **not** detect tampering (a changed block decrypts to garbage instead of failing).
+- **Database at rest.** A new instance creates its SQLite database through an encrypting VFS ([Adiantum](https://github.com/ncruces/go-sqlite3/tree/main/vfs/adiantum)): the main file, the journal and the WAL are encrypted, temporary tables stay in memory. Adiantum is length-preserving and deterministic: it hides the content, but someone who keeps several copies of the file can tell which 4 KiB blocks changed, and it does **not** detect tampering (a changed block decrypts to garbage instead of failing).
 - **Team folder at rest.** In encrypted mode the sidecar seals the operation log, `team.json` and `invites.json` with XChaCha20-Poly1305 under the `team.data` key, bound to the file name. A changed line is rejected.
 - **Backups.** Archives are encrypted with `age` to the backup public key and carry the sealed keystore, so they open with the password or a recovery code. `age` does not prove who made an archive: anyone with the public key (`<db>.backup-pub`) can write one, so restore only archives you made.
 - **Key file** (`paprika key-file`, `serve --key-file`). It holds the vault key, so the server can start unlocked with no one at the keyboard (the browser still asks for the password). It is accepted only for an instance already set up with an encrypted database, and only with mode `0600` (or stricter). Whoever reads it opens everything the keystore protects: it trades protection at rest for unattended restarts. Keep it off the backups and away from the database folder. Changing the password does not revoke it; delete the file instead.
@@ -72,9 +72,8 @@ Paprika is a **local** tool: one owner, one instance, on a machine the owner con
 **In scope**, for example:
 
 - bypassing the Host/Origin checks, or reaching the server from a web page or another origin;
-- with `PAPRIKA_TOKEN` set, reading or changing data through any surface without the token or the access cookie;
-- with login, using the API while locked, without a session or with an agent token beyond its scope; taking over the first setup from another browser; brute-forcing the password faster than the documented backoff;
-- with login, reading the content of an encrypted database, sealed team file, keystore or backup without the password, a recovery code or the key file (for example from a stolen disk or a copied folder while the server is off);
+- using the API while locked, without a session or with an agent token beyond its scope; taking over the first setup from another browser; brute-forcing the password faster than the documented backoff;
+- reading the content of an encrypted database, sealed team file, keystore or backup without the password, a recovery code or the key file (for example from a stolen disk or a copied folder while the server is off);
 - a crafted `.paprika.json` document, MCP call or WebSocket message that leads to code execution, file access outside the document/database, script injection in the canvas or in exported HTML/TSX, or a crash that corrupts data;
 - path traversal or arbitrary file writes in the CLI, `import`/`export` or the store;
 - SSRF or local file reads through the screenshot pipeline beyond the documented `https://` image fetch;
@@ -82,9 +81,8 @@ Paprika is a **local** tool: one owner, one instance, on a machine the owner con
 
 **Out of scope**:
 
-- anything that requires running with `--insecure-no-auth`, or publishing the Docker port beyond loopback without `PAPRIKA_TOKEN`, on an untrusted network: this is documented as unsafe;
-- on a host where `PAPRIKA_TOKEN` is set, the first local browser (loopback) to open the app after a start receives the access cookie: another local user of the same machine who opens it first gets that access;
-- an attacker who controls your user account or root while Paprika runs or is unlocked, or who can read the key file, a remembered key in the OS keychain, the MCP client configuration or a plain-text database;
+- exposing the server directly on an untrusted network without TLS or reverse-proxy protection;
+- an attacker who controls your user account or root while Paprika runs or is unlocked, or who can read the key file, a remembered key in the OS keychain, the MCP client configuration or a pre-v2.0 plain-text `.bak` database;
 - the gaps listed above (which blocks changed in an encrypted database, tampering that only garbles data, forged backups made with the public key);
 - denial of service through huge documents sent by a trusted local client;
 - vulnerabilities in third-party dependencies with no demonstrated impact on Paprika: please report those upstream.

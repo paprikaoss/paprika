@@ -11,11 +11,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { useLive, useLiveActions } from "@/data/live";
 import { resolvePageId } from "@/adapters/pages";
 import { RegionProfiler } from "@/perf";
-import { hasDesktopNativeGpu } from "../desktop-gpu-transport";
 import { writeNudgePreference } from "../nudge-preference";
-import { hasWebGpu, writeRendererPreference } from "../renderer-preference";
+import { resolveAutoRenderer, writeRendererPreference } from "../renderer-preference";
 import { writeSnapPreference } from "../snap-preference";
-import { editorTools, MAX_ZOOM, MIN_ZOOM, useEditor, useEditorActions, useEditorStore, type EditorRenderer, type EditorTool } from "../editor-store";
+import { editorTools, MAX_ZOOM, MIN_ZOOM, useEditor, useEditorActions, useEditorStore, type EditorTool } from "../editor-store";
 import { pixelHotkeys, toolHotkeys, useEditorShortcuts } from "../shortcuts";
 import { useHistoryActions } from "../use-history-actions";
 import { wasmAvailable } from "../wasm-module";
@@ -30,7 +29,7 @@ import { PixelBarRegion, PixelGuard, PixelPreviewRegion, PixelTimelineRegion, Pi
 import { VerifyRegion } from "./verify";
 import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 
-/** The page in view is on its way from the server (ADR 0008): the strip of the design (`PAP-A-071`), over an empty canvas. */
+/** The page in view is on its way from the server (ADR 0008): the strip of the design, over an empty canvas. */
 const PageLoading = memo(function PageLoading() {
   const { t } = useTranslation();
   const ready = useActivePageReady();
@@ -61,7 +60,7 @@ const hotkeyOf = (tool: EditorTool) => Object.entries(toolHotkeys).find(([, id])
 
 const isTool = (id: string): id is EditorTool => (editorTools as readonly string[]).includes(id);
 
-/** The tools of the old app (`TOOL_DEFS`), with its keys; the diagram shapes share one button, as in the design. */
+/** Editor canvas tools and single-key shortcuts; diagram shapes share one button. */
 function useTools(keys: boolean): ToolbarTool[] {
   const { t } = useTranslation();
   return useMemo(() => {
@@ -143,15 +142,11 @@ const StageToolbar = memo(function StageToolbar() {
   );
 });
 
-const isRenderer = (id: string): id is EditorRenderer => id === "dom" || id === "cpu" || id === "gpu" || id === "native-gpu";
-
 /**
  * Zoom lives in the editor store: the canvas reads the bar's commands from it (zoom in and out, fit) and writes its own zoom
- * back once the camera rests. The renderer menu has three modes: DOM, WASM on the CPU and WASM on the GPU: the choice goes to the
- * store, to `paprika.renderer` (the old app's key) and, as a `hello` (`dom` or `wasm`), to the server, which shows it to the agents
- * (`get_context`) and uses it for `render_screenshot`. The canvas reports the renderer's state to the store (`rendererStatus`):
- * the menu reads it to say it is switching, and disables the WASM modes with the reason when this build has no renderer (and the GPU
- * one when the browser has no WebGPU). A failure takes the choice back to the mode that worked before, or DOM (see the canvas region).
+ * back once the camera rests. The renderer menu offers two user-facing modes: Automatic (native Vulkan -> WebGPU -> DOM)
+ * and Compatibility mode (DOM). The active backend is displayed on the zoom bar trigger, persisted under `paprika.renderer`,
+ * and announced to the server (`dom` or `wasm`) via `hello`.
  */
 const StageZoom = memo(function StageZoom() {
   const { t } = useTranslation();
@@ -160,32 +155,43 @@ const StageZoom = memo(function StageZoom() {
   const nudge = useEditor((s) => s.nudge);
   const focusMode = useEditor((s) => s.focusMode);
   const renderer = useEditor((s) => s.renderer);
+  const rendererMode = useEditor((s) => s.rendererMode);
   const backend = useEditor((s) => s.rendererStatus.backend);
   const editor = useEditorActions();
   const live = useLiveActions();
-  const renderers = useMemo<ZoomRenderer[]>(() => {
-    const webGpu = hasWebGpu();
-    const nativeGpu = hasDesktopNativeGpu();
-    const wasmReason = t("app.shell.renderers.wasmUnavailable");
-    const items: ZoomRenderer[] = [];
-    if (nativeGpu) {
-      items.push({ id: "native-gpu", label: `${t("app.shell.renderers.gpu")} (Vulkan)`, shortLabel: "Vulkan", icon: <Cpu /> });
-    } else {
-      items.push({ id: "gpu", label: t("app.shell.renderers.gpu"), icon: <Cpu />, disabled: !wasmAvailable || !webGpu, reason: !wasmAvailable ? wasmReason : t("app.shell.renderers.noWebGpu") });
-    }
-    items.push(
-      { id: "cpu", label: t("app.shell.renderers.cpu"), icon: <Cpu />, disabled: !wasmAvailable, reason: wasmReason },
+  const autoShortLabel = useMemo(() => {
+    if (renderer === "dom") return t("app.shell.renderers.autoDom");
+    if (backend === "native-gpu") return t("app.shell.renderers.autoVulkan");
+    if (backend === "webgpu") return t("app.shell.renderers.autoGpu");
+    if (backend === "cpu") return t("app.shell.renderers.autoCpu");
+    if (renderer === "native-gpu") return t("app.shell.renderers.autoVulkan");
+    if (renderer === "gpu") return t("app.shell.renderers.autoGpu");
+    if (renderer === "cpu") return t("app.shell.renderers.autoCpu");
+    return t("app.shell.renderers.autoDom");
+  }, [backend, renderer, t]);
+  const renderers = useMemo<ZoomRenderer[]>(
+    () => [
+      { id: "auto", label: t("app.shell.renderers.autoMenu"), shortLabel: autoShortLabel, icon: <Cpu /> },
       { id: "dom", label: t("app.shell.renderers.domMenu"), shortLabel: t("app.shell.renderers.dom"), icon: <Monitor /> },
-    );
-    return items;
-  }, [t]);
-  // The `hello` goes on mount (as the old app did on every open) and on every change; the client repeats it after a reconnection.
-  useEffect(() => live.setRenderer(renderer === "dom" ? "dom" : "wasm"), [live, renderer]);
+    ],
+    [autoShortLabel, t],
+  );
+  // Announce `wasm` only once a WASM/GPU backend is actually painting (not while probing a missing hardware adapter).
+  const activeWasm = renderer !== "dom" && (backend === "cpu" || backend === "webgpu" || backend === "native-gpu");
+  useEffect(() => live.setRenderer(activeWasm ? "wasm" : "dom"), [live, activeWasm]);
   const onRendererChange = useCallback(
     (id: string) => {
-      if (!isRenderer(id)) return;
-      writeRendererPreference(id);
-      editor.setRenderer(id);
+      if (id === "dom") {
+        writeRendererPreference("dom");
+        editor.setRendererMode("dom");
+        editor.setRenderer("dom");
+        return;
+      }
+      if (id === "auto") {
+        writeRendererPreference("auto");
+        editor.setRendererMode("auto");
+        editor.setRenderer(resolveAutoRenderer(wasmAvailable));
+      }
     },
     [editor],
   );
@@ -219,7 +225,7 @@ const StageZoom = memo(function StageZoom() {
       focusMode={focusMode}
       onFocusModeChange={onFocusModeChange}
       renderers={renderers}
-      renderer={renderer}
+      renderer={rendererMode}
       switching={renderer !== "dom" && backend === "loading"}
       onRendererChange={onRendererChange}
       className="absolute bottom-3 end-3 z-10"

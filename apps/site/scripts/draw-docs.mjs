@@ -2,14 +2,17 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const URL_ = process.env.PAPRIKA_MCP ?? "http://127.0.0.1:4790/mcp";
+const AUTH = process.env.PAPRIKA_AUTH ?? (process.env.PAPRIKA_AGENT_TOKEN ? `Bearer ${process.env.PAPRIKA_AGENT_TOKEN}` : null);
 const PAGE = process.env.PAPRIKA_PAGE ?? null;
 const WORKSPACE = process.env.PAPRIKA_WORKSPACE ?? null;
 let rpcId = 0;
 
 async function call(name, args) {
+  const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": "docs-agent/1" };
+  if (AUTH) headers.authorization = AUTH;
   const res = await fetch(URL_, {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": "docs-agent/1" },
+    headers,
     body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method: "tools/call", params: { name, arguments: WORKSPACE ? { ...args, workspaceId: WORKSPACE } : args } }),
   });
   const json = await res.json();
@@ -101,14 +104,14 @@ function build(mode, kind, mobile) {
       ["create_nodes", "Creates nodes with nested children, atomically"],
       ["render_screenshot", "PNG of a node, from the same engine as the canvas"],
     ].map((r, i) => row("Linha", r.map((cell, j) => frame("Célula", [T(cell, 14, { fontFamily: j === 0 && i > 0 ? FONT_MONO : undefined, fontWeight: i === 0 ? 700 : 400, color: i === 0 ? t("ink") : t("body"), lineHeight: 1.4 })], { padding: [10, 14, 10, 14] }, j === 0 ? { width: mobile ? 150 : 240 } : {})), { align: "stretch" }, { fill: i === 0 ? t("surface") : undefined, stroke: { color: t("line"), width: 1 } })), {}, { radius: 10, clip: true, stroke: { color: t("line"), width: 1 } });
-    const callout = row("Aviso", [box("Faixa", 4, "fill", { fill: t("yellow"), radius: 2 }), T("Paprika listens only on localhost and has no login. Don't expose port 4777 to a network you don't trust.", 15, { color: t("body") })], { gap: 14, padding: [14, 16, 14, 14], align: "stretch" }, { fill: t("bg.2"), radius: 10 });
+    const callout = row("Aviso", [box("Faixa", 4, "fill", { fill: t("yellow"), radius: 2 }), T("Paprika listens only on localhost and protects data with owner login and encryption at rest. Don't expose port 4777 directly without TLS.", 15, { color: t("body") })], { gap: 14, padding: [14, 16, 14, 14], align: "stretch" }, { fill: t("bg.2"), radius: 10 });
     const pn = (dir, title, align) => frame("Navegação de página", [T(dir, 13, { color: t("muted"), textAlign: align, lineHeight: 1.3 }), T(title, 16, { color: t("link"), fontWeight: 600, textAlign: align, lineHeight: 1.3 })], { gap: 4, padding: [14, 18, 14, 18] }, { radius: 12, stroke: { color: t("line"), width: 1 } });
     main = frame("Conteúdo", [
       T("Agents and MCP", 13, { color: t("muted"), fontWeight: 600, lineHeight: 1.2 }),
       T("MCP tools and file format", mobile ? 32 : 40, { fontWeight: 800, lineHeight: 1.15, letterSpacing: -0.8 }),
       T("Every agent that speaks MCP gets the same tools. They all go through one validated, atomic path, so you and the agent share one undo history.", 17, { color: t("body"), lineHeight: 1.65 }),
       T("Connect an agent", 26, { fontWeight: 700, lineHeight: 1.3 }),
-      code("claude mcp add --transport http paprika http://localhost:4777/mcp", "bash"),
+      code('claude mcp add --transport http paprika http://localhost:4777/mcp --header "Authorization: Bearer $PAPRIKA_AGENT_TOKEN"', "bash"),
       callout,
       T("Reading the document", 26, { fontWeight: 700, lineHeight: 1.3 }),
       table,

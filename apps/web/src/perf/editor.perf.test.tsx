@@ -70,21 +70,26 @@ describe("editor commits with a document of 5 000 nodes", () => {
   }, 30_000);
 
   it("changing the renderer commits only the stage (its zoom bar): never the layers, the properties or the pages, and no ops", async () => {
-    const view = await openEditor();
-    window.localStorage.removeItem("paprika.renderer");
-    const helloBefore = view.socket.sentOf("hello").length;
-    const { default: userEvent } = await import("@testing-library/user-event");
-    vi.useRealTimers();
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Renderer: DOM" }));
-    await user.click(screen.getByRole("menuitemradio", { name: "WASM · CPU" }));
-    expect(await screen.findByRole("button", { name: "Renderer: WASM · CPU" })).toBeInTheDocument();
-    expect(view.socket.sentOf("hello")).toHaveLength(helloBefore + 1);
-    expect(view.socket.sentOf("ops")).toEqual([]);
-    for (const id of ["layers", "properties", "pages"]) expect(view.log.commits(id), id).toBe(0);
-    expect(view.log.commits("stage")).toBeGreaterThan(0);
-    window.localStorage.removeItem("paprika.renderer");
-    view.unmount();
+    window.localStorage.setItem("paprika.renderer", "dom");
+    Object.defineProperty(navigator, "gpu", { value: {}, configurable: true });
+    try {
+      const view = await openEditor();
+      const helloBefore = view.socket.sentOf("hello").length;
+      const { default: userEvent } = await import("@testing-library/user-event");
+      vi.useRealTimers();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Renderer: DOM" }));
+      await user.click(screen.getByRole("menuitemradio", { name: "Automatic" }));
+      expect(await screen.findByRole("button", { name: "Renderer: Auto · GPU" })).toBeInTheDocument();
+      expect(view.socket.sentOf("hello")).toHaveLength(helloBefore + 1);
+      expect(view.socket.sentOf("ops")).toEqual([]);
+      for (const id of ["layers", "properties", "pages"]) expect(view.log.commits(id), id).toBe(0);
+      expect(view.log.commits("stage")).toBeGreaterThan(0);
+      view.unmount();
+    } finally {
+      window.localStorage.removeItem("paprika.renderer");
+      delete (navigator as unknown as { gpu?: unknown }).gpu;
+    }
   }, 30_000);
 
   it("a burst of 200 deltas in one frame commits nothing, and an agent's presence only the regions that show it", async () => {

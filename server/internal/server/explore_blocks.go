@@ -16,7 +16,7 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/libpkg"
 )
 
-// Explore search and blocks (PAP-A-172, ADR 0020 section 4).
+// Explore search and blocks (ADR 0020 section 4).
 
 const (
 	// BlocklistDomain binds a block list's signature to block lists, so a publisher key that signs one never signs a
@@ -446,14 +446,11 @@ func OfferDefaultBlocklists(db *sql.DB, defaults []BlocklistSubscription, now ti
 	if len(defaults) == 0 {
 		return nil
 	}
-	var raw string
+	meta := newSQLiteMetaStore(db)
 	offered := []string{}
-	err := db.QueryRow(`SELECT value FROM meta WHERE key = ?`, exploreDefaultsKey).Scan(&raw)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-	case err != nil:
+	if raw, ok, err := meta.Get(exploreDefaultsKey); err != nil {
 		return err
-	default:
+	} else if ok {
 		_ = json.Unmarshal([]byte(raw), &offered)
 	}
 	changed := false
@@ -470,10 +467,5 @@ func OfferDefaultBlocklists(db *sql.DB, defaults []BlocklistSubscription, now ti
 	if !changed {
 		return nil
 	}
-	out, err := json.Marshal(offered)
-	if err != nil {
-		return err
-	}
-	_, err = db.Exec(`INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, exploreDefaultsKey, string(out))
-	return err
+	return writeMetaJSON(meta, exploreDefaultsKey, offered)
 }

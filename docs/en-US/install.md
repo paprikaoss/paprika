@@ -103,7 +103,7 @@ Development builds (`dev`) have no version to compare, so they never check.
 ## Good to know
 
 - Keep the port at 4777 when running in Docker or from source. The server checks Host/Origin headers to stop other websites from talking to it.
-- In Docker and from source, Paprika listens only on your own machine (`127.0.0.1`) and starts without login by default. To turn on owner login, encryption at rest, 2FA, encrypted backups, and scoped agent tokens, start with `PAPRIKA_LOGIN=1` and follow [first setup with login](docker.md#first-setup-with-login). Either way, don't expose it to a network you don't trust.
+- Paprika binds to your own machine (`127.0.0.1`) and always runs with owner login, encryption at rest, optional 2FA, encrypted backups, and scoped per-agent tokens ([first setup](docker.md#first-setup), [upgrading to v2.0](upgrading-v2.md)). Even so, don't expose it to a network you don't trust.
 - Both the desktop app and the Docker image include Paprika's own `paprika-render` sidecar for screenshots and image/PDF exports, so you don't need a browser.
 
 ## Next steps

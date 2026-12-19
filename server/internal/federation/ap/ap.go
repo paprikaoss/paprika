@@ -1,7 +1,7 @@
-// Package ap speaks ActivityPub for federation (ADR 0020 section 3). The listener (PAP-A-169) serves WebFinger,
+// Package ap speaks ActivityPub for federation (ADR 0020 section 3). The listener serves WebFinger,
 // NodeInfo, the instance actor, one Service actor per library published outside, their outboxes with a LibraryVersion
 // and a preview Note per version, and the signed packages; it runs on its own listener and serves nothing else. The
-// inboxes (PAP-A-170) check each activity's HTTP signature and hand it to a Receiver; Client fetches and delivers.
+// inboxes check each activity's HTTP signature and hand it to a Receiver; Client fetches and delivers.
 package ap
 
 import (

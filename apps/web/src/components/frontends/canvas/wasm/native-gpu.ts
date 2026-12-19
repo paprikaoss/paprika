@@ -48,11 +48,12 @@ export interface NativeGpuStats {
  * Encodes `setScene` into the little-endian binary packet read by `crates/render/src/native_gpu.rs`:
  * `[u32 data_len][f32 * data_len][u32 paths_len][utf8][u32 texts_len][utf8][u32 gradients_len][utf8][u32 images_len][u32 * images_len]`.
  */
+const textEncoder = new TextEncoder();
+
 export function encodeScenePacket(data: Float32Array, paths: string, texts: string, gradients: string, images: Uint32Array): Uint8Array {
-  const encoder = new TextEncoder();
-  const pathsBytes = encoder.encode(paths);
-  const textsBytes = encoder.encode(texts);
-  const gradientsBytes = encoder.encode(gradients);
+  const pathsBytes = textEncoder.encode(paths);
+  const textsBytes = textEncoder.encode(texts);
+  const gradientsBytes = textEncoder.encode(gradients);
   const total = 4 + data.byteLength + 4 + pathsBytes.byteLength + 4 + textsBytes.byteLength + 4 + gradientsBytes.byteLength + 4 + images.byteLength;
   const out = new Uint8Array(total);
   const view = new DataView(out.buffer);
@@ -238,11 +239,18 @@ function tryWebGl2Blitter(canvas: HTMLCanvasElement): CanvasBlitter | null {
   };
 }
 
-function create2dBlitter(canvas: HTMLCanvasElement): CanvasBlitter {
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) {
-    throw new Error("canvas has neither WebGL2 nor 2d context");
+function try2dBlitter(canvas: HTMLCanvasElement): CanvasBlitter | null {
+  let ctx: CanvasRenderingContext2D | null = null;
+  try {
+    // `willReadFrequently` keeps the 2D canvas in software so WebKitGTK does not promote `<canvas data-testid="wasm-layer">`
+    // to an accelerated `GraphicsLayer` that overlap-promotes `[data-canvas-world]` into a 1x-rasterized backing store when zoomed
+    // (mirroring `vello_cpu` in `crates/render/src/web.rs` and `SpriteCanvas` in `node-view.tsx`).
+    // In WebKitGTK, software 2D `putImageData` also uploads straight-alpha RGBA from Vulkan faster than WebGL2 `texSubImage2D` (ADR 0026).
+    ctx = canvas.getContext("2d", { willReadFrequently: true });
+  } catch {
+    return null;
   }
+  if (!ctx) return null;
   return {
     kind: "2d",
     blit(rgba, width, height) {
@@ -255,7 +263,11 @@ function create2dBlitter(canvas: HTMLCanvasElement): CanvasBlitter {
 }
 
 export function createCanvasBlitter(canvas: HTMLCanvasElement): CanvasBlitter {
-  return tryWebGl2Blitter(canvas) ?? create2dBlitter(canvas);
+  const blitter = try2dBlitter(canvas) ?? tryWebGl2Blitter(canvas);
+  if (!blitter) {
+    throw new Error("canvas has neither 2d nor WebGL2 context");
+  }
+  return blitter;
 }
 
 type CanvasWithStats = HTMLCanvasElement & { __paprikaNativeGpuStats?: NativeGpuStats };

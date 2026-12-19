@@ -32,7 +32,7 @@ export type LibraryEntry = {
   updatedAt: number;
   archived?: boolean;
   cover?: string | null;
-  /** Came from outside (federation, Explore or a package file): read only (PAP-A-168). */
+  /** Came from outside (federation, Explore or a package file): read only. */
   fromOutside?: boolean;
 };
 

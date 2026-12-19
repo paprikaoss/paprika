@@ -12,14 +12,14 @@ import (
 
 func TestEncryptAnOldPlainDatabase(t *testing.T) {
 	db := filepath.Join(t.TempDir(), "old.db")
-	r, _, err := openRun(db, "", "127.0.0.1", "", 0)
+	st, err := server.OpenStore(db, server.OpenOptions{Poll: -1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.store.CreateWorkspace("Segredo Delta", "test"); err != nil {
+	if _, err := st.CreateWorkspace("Segredo Delta", "test"); err != nil {
 		t.Fatal(err)
 	}
-	r.shutdown()
+	st.Close()
 
 	s := serveHelper(t, db)
 	owner := &client{t: t, base: s.base, cookies: map[string]string{}}

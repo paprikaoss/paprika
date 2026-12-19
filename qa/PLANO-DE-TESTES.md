@@ -414,9 +414,9 @@ Riscos do próprio plano: (a) suítes de browser pulam silenciosamente sem build
 3. Job CI: **Feito** — a suíte `bdd` entrou na matrix do job `suites` (`pnpm test:bdd`, bloqueante junto com e2e/api). Roteamento em `ci-plan-lib.mjs`: `packages/bdd`, `qa/`, os helpers/fixtures que as specs importam (`harness.ts`, `browser.ts`, `seededCanvas.ts`, `locale.ts`, `demo.paprika.json`), lockfile do importer `packages/bdd` (agora em `KNOWN_LOCKFILE_IMPORTERS`) e as actions de setup; código de `packages/bdd` também dispara o tscheck (o `pnpm typecheck` da raiz já o cobre via `pnpm -r`). Testes do ci-plan atualizados (118/118 verdes) e docs `ci.md` EN/pt-BR na mesma mudança. Métricas de cobertura de regras: *pendente*.
 
 **Fase 3 — Desktop instrumentado e segurança ponta a ponta**
-1. Devtools em build de debug + captura de logs de sidecars + matriz de renderizador (G10, RF-12).
-2. Cenários CLI automatizados de login/TOTP/backup/restore (G6).
-3. Federation/Explore e2e básico quando sair do opt-in experimental (G7).
+1. Devtools em build de debug + captura de logs de sidecars + matriz de renderizador (G10, RF-12). — **Runbook entregue** (`qa/DESKTOP-QA.md`, 2026-12-19): arquitetura dos sidecars (Tauri 2.13, `main.rs:306-331`), métricas opt-in `PAPRIKA_DESKTOP_TIMINGS=*** matriz de renderizadores (WASM / sidecar nativo `native-gpu` / GPU-no-browser WIP), devtools = padrão do Tauri v2 em debug builds (pendente de verificação em execução real por SO), checklist manual de UI do desktop.
+2. Cenários CLI automatizados de login/TOTP/backup/restore (G6). — **Parcial**: backup/restore automatizados e verdes (`qa/features/seguranca-cli.feature` — 4 cenários `@cli @smoke`; steps em `packages/bdd/src/steps/cli.ts`; suíte completa 13/13 em 2026-12-19). Login/TOTP/setup-link/key-file especificados em `qa/features/seguranca-acesso.feature` (`@todo`) com procedimento manual em DESKTOP-QA.md §4.
+3. Federation/Explore e2e básico quando sair do opt-in experimental (G7). — *Adiado* (opt-in/experimental; nenhum teste Go de federation hoje).
 
 ---
 

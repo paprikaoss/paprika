@@ -105,8 +105,20 @@ contrato de protocolo — isso fica em `packages/e2e/test/api.test.ts`. Não dup
 
 ## Instrumentação do app desktop (debug)
 
-- `tauri.conf.json`/`Cargo.toml` não têm devtools configuradas hoje — habilitar em
-  build de debug (trabalho desktop+QA, ver §4.3 do plano).
-- Logs dos sidecars (`paprika serve` stderr, avisos do `paprika-render`) em arquivo.
+Runbook completo em **`qa/DESKTOP-QA.md`** (Fase 3, 2026-12-19). Resumo:
+
+- Devtools: comportamento padrão do Tauri v2 — builds **debug** têm inspetor do
+  webview (WebKitGTK/Safari/WebView2 conforme o SO); release exigiria a feature
+  `tauri/devtools`, não habilitada no repo. Pendente de verificação em execução
+  real por SO (anotar no DESKTOP-QA.md §2).
+- Logs dos sidecars: o desktop pipa stdout/stderr do servidor — rodar o binário
+  a partir de um terminal para capturar; `PAPRIKA_DESKTOP_TIMINGS=1` emite
+  `shutdown_ms`/`server_ready_ms`/`window_navigate_ms` no stderr.
+- Matriz de renderizadores (RF-12): WASM (`build.mjs` → `apps/web/src/wasm`)
+  vs sidecar nativo `paprika-render` (feature `native-gpu`, via `PAPRIKA_RENDER`)
+  vs GPU no browser (`native-gpu.ts`, WIP de outro agente).
+- Segurança de acesso/CLI: backup/restore **automatizados** (`seguranca-cli.feature`,
+  `@cli @smoke`); login/TOTP/setup-link/key-file especificados
+  (`seguranca-acesso.feature`, `@todo`) com procedimento manual em DESKTOP-QA.md §4.
 - `pnpm desktop:perf` (já existe) + `?perf=1` no canvas web para medição.
 - `PAPRIKA_E2E_SHOTS` / `PAPRIKA_HISTORY_SHOTS` para evidência de falhas gráficas.

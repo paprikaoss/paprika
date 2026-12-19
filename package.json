@@ -22,6 +22,7 @@
     "go:test": "pnpm go:vet && cd server && CGO_ENABLED=0 go test -tags nodynamic ./...",
     "go:golden": "node server/scripts/gen-golden.mjs && node server/scripts/gen-measure.mjs",
     "test:api": "pnpm go:build && pnpm --filter @paprika/e2e test:api",
+    "test:bdd": "pnpm --filter @paprika/bdd test",
     "test:e2e": "pnpm go:build && pnpm --filter @paprika/e2e test:e2e",
     "test:e2e:webkit": "pnpm go:build && pnpm --filter @paprika/e2e test:e2e:webkit",
     "test:parity:webkit": "pnpm go:build && pnpm --filter @paprika/e2e test:parity:webkit",

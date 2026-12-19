@@ -1,4 +1,5 @@
 # language: pt
+@todo
 Funcionalidade: Atalhos de teclado do canvas
   Como designer usando o canvas do Paprika
   Quero que os atalhos funcionem de forma previsível e não interfiram na digitação

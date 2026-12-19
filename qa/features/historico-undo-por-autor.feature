@@ -1,4 +1,5 @@
 # language: pt
+@todo
 Funcionalidade: Histórico e undo por autor
   Como designer trabalhando em um canvas compartilhado com agentes MCP
   Quero que meu Ctrl+Z só desfaz as minhas ações

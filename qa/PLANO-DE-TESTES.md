@@ -404,14 +404,14 @@ Riscos do próprio plano: (a) suítes de browser pulam silenciosamente sem build
 ## 10. Roadmap de implementação
 
 **Fase 1 — Baseline e gaps P0/P1 (2–3 sprints)**
-1. Executar `pnpm check` + suítes existentes como baseline documentado ( Registrar flakiness).
+1. Executar `pnpm check` + suítes existentes como baseline documentado (registrar flakiness).
 2. Criar cenários para G1 (updater), G3 (axe + status/lang + zoom), G4 (superfícies Unreleased: focus mode, nudge, selection colors, combine_paths, flex-grow, srcdoc).
 3. Propor `test:perf` na CI (job noturno ou gate com `enforce` apenas nos budgets estáveis) — G2.
 
-**Fase 2 — Camada BDD (Cucumber + Playwright)**
-1. Criar `packages/bdd` (ou `qa/cucumber`) com `@cucumber/cucumber`, world reutilizando `startServer`/`openSeededCanvas`/`closeSeededCanvas` e cliente MCP.
-2. Escrever features dos domínios RF-01…RF-06 a partir das ~125 regras (início: as 5 features em `qa/features/`).
-3. Job CI não bloqueante → virar gate quando estável; métricas de cobertura de regras.
+**Fase 2 — Camada BDD (Cucumber + Playwright)** — *implementada e validada em 2026-12-19*
+1. ~~Criar `packages/bdd` com `@cucumber/cucumber`, world reutilizando `startServer`/`openSeededCanvas`/`closeSeededCanvas` e cliente MCP.~~ **Feito**: `packages/bdd` (cucumber-js 13 + tsx) com `PaprikaWorld`, hooks de sessão por cenário e steps de overview + agente MCP; harness de `packages/e2e` reutilizado por import dinâmico. Rodar: `pnpm test:bdd`.
+2. Escrever features dos domínios RF-01…RF-06 a partir das ~125 regras (início: as 5 features em `qa/features/`). **Parcial**: 9 cenários `@smoke` executáveis e **verdes** (72/72 passos em ~5 s, `typecheck` limpo, sem processos órfãos — validado em 2026-12-19); features de editor/histórico/spacing marcadas `@todo` até mapearem seletores; 4 cenários `@todo-ui` (presença do agente, filtros, card Damaged) aguardam mapeamento de UI.
+3. Job CI não bloqueante → virar gate quando estável; métricas de cobertura de regras. *Pendente.*
 
 **Fase 3 — Desktop instrumentado e segurança ponta a ponta**
 1. Devtools em build de debug + captura de logs de sidecars + matriz de renderizador (G10, RF-12).

@@ -31,22 +31,77 @@ Convenções de e2e que as novas specs devem herdar (ver `packages/e2e/test/harn
 - Asserções assíncronas com `expect.poll`; screenshots só por env var (debug), nunca baseline.
 - Agente age pelo MCP; verificação pelo DOM + estado externo. Nunca o contrário.
 
-## Conectando o Cucumber (Fase 2 do plano)
+## Camada Cucumber (`packages/bdd`) — implementada e validada
 
-Hoje o monorepo não tem Cucumber (grep em todos os `package.json` não achou nada).
-Proposta mínima:
+Specs executáveis vivem em `qa/features/` (Gherkin pt-BR); o runner é o
+`@paprika/bdd` (cucumber-js 13 + tsx), reaproveitando o harness de `packages/e2e`
+por import relativo — sem duplicar `startServer`/`openSeededCanvas`.
+Validado em 2026-12-19: 9/9 cenários `@smoke` verdes (72/72 passos, ~5 s),
+`typecheck` limpo, zero processos/dirs órfãos após o run.
 
-1. Novo workspace `packages/bdd` com `@cucumber/cucumber` + Playwright, dependente de
-   `@paprika/e2e` para reutilizar `startServer`/`openSeededCanvas`/`closeSeededCanvas`.
-2. `src/world.ts`: `World = { server: ExternalServer; page: Page; mcp: MCPClient }`.
-3. `src/hooks.ts`: `Before` → `startServer` + abrir canvas com fixture seed;
-   `After` → `closeSeededCanvas` (sem vazamento de processo/pageerror entre cenários).
-4. `src/steps/` agrupado por domínio (editor, mcp, overview, histórico, sprites…).
-5. Script `test:bdd` na raiz; CI como job não bloqueante no início (Fase 2 do plano).
-6. Features vivem em `qa/features/` (pt-BR); steps em inglês ou pt-BR, consistente.
+```bash
+pnpm test:bdd                                              # tudo, exceto @todo/@todo-ui
+pnpm --filter @paprika/bdd test -- --tags "@smoke"        # só smoke
+pnpm --filter @paprika/bdd exec cucumber-js --dry-run --tags "not @todo"   # valida wire/step match
+```
+
+Estrutura:
+
+| Arquivo | Papel |
+|---|---|
+| `cucumber.mjs` | Config: paths → `qa/features`, format `progress` |
+| `src/world.ts` | `PaprikaWorld`: sessão (servidor+browser), clientes MCP, `data` por cenário |
+| `src/hooks.ts` | `Before` → `openSeededCanvas("paprika-bdd-")`; `After` → `closeSeededCanvas` |
+| `src/steps/overview.ts` | Steps da tela de overview (abrir, F2, Delete confirmado por nome, 409, import atômico) |
+| `src/steps/mcp.ts` | Steps do agente MCP (create_nodes, batch/undo via `step_history`, escada de `get_document_outline`) |
+
+Tags: `@smoke` = executável hoje; `@todo` = feature ainda sem steps;
+`@todo-ui` = depende de seletores de UI/presença ainda não mapeados.
+Cenários `@todo*` ficam fora do `pnpm test:bdd` até terem steps — nunca viram
+teste "falando em verde".
+
+Pegadinhas já resolvidas (não reintroduzir):
+
+1. O cucumber-js carrega step definitions via `require()` (CJS) e o vitest
+   recusa `require()`. Por isso `seededCanvas.ts` entra por **dynamic import()**
+   em `hooks.ts`/`steps/mcp.ts` — mantém o harness reutilizável sem cópia.
+2. Em Cucumber Expression `/` é separador de alternância: steps com URL
+   (`/api/...`, `/w/<id>`) usam **regex literal**, não string.
+3. Keywords pt-BR exigem acento (`Cenário`, não `Cenario`) — sem acento o
+   Gherkin rejeita como keyword desconhecida.
+4. **`setWorldConstructor(PaprikaWorld)` é obrigatório** em `hooks.ts`: sem ele o
+   cucumber-js usa a `World` padrão e `this.session`/`this.page`/`this.url` ficam
+   `undefined` nos steps (falha silenciosa por scenario, não erro de hook).
+5. Step com `{string}`/`{int}` na feature **precisa declarar o parâmetro** na
+   assinatura — cucumber valida aridade na chamada ("function has 0 arguments,
+   should have 1"), não no carregamento.
+6. Import relativo de `seededCanvas.ts` a partir de `src/steps/` sobe **três**
+   níveis (`../../../e2e/...`); de `src/` sobe dois (`../../e2e/...`).
+7. `packages/bdd/tsconfig.json` não define `rootDir` (imports cross-package o
+   violariam) e fixa `"types": ["node"]` — sem isso `process`/`import.meta.dirname`
+   não resolvem nos arquivos do `packages/e2e` importados.
+8. O `After` envolve `closeSeededCanvas` em try/catch com `console.error`: se o
+   cleanup falhar, servers/browser órfãos com pipes abertos **mantêm o processo do
+   cucumber vivo e o run "trava" ao terminar** (síntoma: exit code nunca chega,
+   sem output). Nunca engolir a falha em silêncio.
+9. A fixture `demo.paprika.json` semeia o workspace **"Demo Paprika"** (não
+   "Demo"); o card é `[data-workspace-id="<id>"]` com botão de nome acessível
+   dentro — focar/clique sempre escopados pelo card (padrão de
+   `canvas.e2e.test.ts`). Após cancelar um diálogo, refocar o card antes do
+   próximo Delete.
 
 Regra de ouro: Cucumber cobre **comportamento de produto** (regras de negócio), não
 contrato de protocolo — isso fica em `packages/e2e/test/api.test.ts`. Não duplicar.
+
+## Divergências docs↔código (achados de QA, 2026-12-18)
+
+1. **Abrir workspace no overview**: `docs/en-US/canvas.md:15` diz "Click a card to
+   select it, or double-click (or press Enter) to open", mas o comportamento atual
+   (`canvas.e2e.test.ts:1138`) abre com **um clique**. As specs seguem o
+   comportamento observável; a doc precisa de correção.
+2. **Undo de passo de agente**: Ctrl+Z do humano não desfaz passo de agente (RF-02,
+   `docs/en-US/canvas.md:80`). A regra "batch = um único passo de undo" é verificada
+   via `step_history` (undo do próprio agente), não via Ctrl+Z do humano.
 
 ## Instrumentação do app desktop (debug)
 

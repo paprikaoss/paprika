@@ -1,0 +1,17 @@
+{
+  "name": "@paprika/bdd",
+  "version": "1.8.0",
+  "private": true,
+  "type": "module",
+  "description": "Camada BDD (Cucumber + Playwright): specs executáveis de comportamento em qa/features, reaproveitando o harness de e2e.",
+  "scripts": {
+    "test": "node --import tsx ./node_modules/@cucumber/cucumber/bin/cucumber.js --tags \"not @todo and not @todo-ui\"",
+    "test:smoke": "node --import tsx ./node_modules/@cucumber/cucumber/bin/cucumber.js --tags \"@smoke\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "^13.3.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "tsx": "^4.23.16"
+  }
+}

@@ -3,40 +3,37 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
+import { NumberField } from "@/components/ui/number-field";
 import { Popover } from "@/components/ui/popover";
-import { TextField } from "@/components/ui/text-field";
 import { ToolbarButton, ToolbarToggle } from "@/components/ui/toolbar-button";
 import { ToolbarSeparator } from "@/components/ui/toolbar-group";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ZoomControl } from "@/components/ui/zoom-control";
 import type { ZoomBarProps, ZoomNudgeStep } from "./types";
 
-const clampStep = (raw: string, max: number, fallback: number): number => {
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.min(max, Math.max(1, Math.round(n)));
+const clampStep = (raw: number | null, max: number, fallback: number): number => {
+  if (raw === null || !Number.isFinite(raw)) return fallback;
+  return Math.min(max, Math.max(1, Math.round(raw)));
 };
 
 function NudgeStepPopover({ nudge, onChange }: { nudge: ZoomNudgeStep; onChange: (next: ZoomNudgeStep) => void }) {
   const { t } = useTranslation();
-  const [smallDraft, setSmallDraft] = useState(String(nudge.small));
-  const [bigDraft, setBigDraft] = useState(String(nudge.big));
+  const [draft, setDraft] = useState<{ small?: number | null; big?: number | null }>({});
   const [seen, setSeen] = useState(`${nudge.small}:${nudge.big}`);
   const current = `${nudge.small}:${nudge.big}`;
   if (seen !== current) {
     setSeen(current);
-    setSmallDraft(String(nudge.small));
-    setBigDraft(String(nudge.big));
+    setDraft({});
   }
 
-  const commitSmall = () => {
-    const next = clampStep(smallDraft, 100, nudge.small);
-    setSmallDraft(String(next));
+  const commitSmall = (raw: number | null) => {
+    setDraft((prev) => ({ ...prev, small: undefined }));
+    const next = clampStep(raw, 100, nudge.small);
     if (next !== nudge.small) onChange({ small: next, big: nudge.big });
   };
-  const commitBig = () => {
-    const next = clampStep(bigDraft, 200, nudge.big);
-    setBigDraft(String(next));
+  const commitBig = (raw: number | null) => {
+    setDraft((prev) => ({ ...prev, big: undefined }));
+    const next = clampStep(raw, 200, nudge.big);
     if (next !== nudge.big) onChange({ small: nudge.small, big: next });
   };
 
@@ -46,7 +43,6 @@ function NudgeStepPopover({ nudge, onChange }: { nudge: ZoomNudgeStep; onChange:
       align="end"
       title={t("frontends.zoomBar.nudgeTitle")}
       description={t("frontends.zoomBar.nudgeSaved")}
-      contentProps={{ className: "w-64" }}
       trigger={
         <ToolbarButton
           aria-label={t("frontends.zoomBar.nudgeButton", { small: nudge.small, big: nudge.big })}
@@ -57,38 +53,47 @@ function NudgeStepPopover({ nudge, onChange }: { nudge: ZoomNudgeStep; onChange:
         </ToolbarButton>
       }
     >
-      <div className="grid grid-cols-2 gap-2.5">
-        <TextField
+      <div className="grid grid-cols-2 items-end gap-3">
+        <NumberField
           label={t("frontends.zoomBar.nudgeSmall")}
-          type="number"
+          incrementLabel={t("frontends.zoomBar.nudgeSmallIncrement")}
+          decrementLabel={t("frontends.zoomBar.nudgeSmallDecrement")}
+          suffix="px"
           min={1}
           max={100}
-          value={smallDraft}
-          className="h-8 text-sm"
-          data-testid="nudge-small-input"
-          onChange={(event) => setSmallDraft(event.target.value)}
-          onBlur={commitSmall}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") commitSmall();
-          }}
+          step={1}
+          value={draft.small !== undefined ? draft.small : nudge.small}
+          inputClassName="tabular-nums"
+          boxProps={{ "data-testid": "nudge-small-field" }}
+          onValueChange={(value) => setDraft((prev) => ({ ...prev, small: value }))}
+          onValueCommit={commitSmall}
         />
-        <TextField
+        <NumberField
           label={t("frontends.zoomBar.nudgeBig")}
-          type="number"
+          incrementLabel={t("frontends.zoomBar.nudgeBigIncrement")}
+          decrementLabel={t("frontends.zoomBar.nudgeBigDecrement")}
+          suffix="px"
           min={1}
           max={200}
-          value={bigDraft}
-          className="h-8 text-sm"
-          data-testid="nudge-big-input"
-          onChange={(event) => setBigDraft(event.target.value)}
-          onBlur={commitBig}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") commitBig();
-          }}
+          step={1}
+          value={draft.big !== undefined ? draft.big : nudge.big}
+          inputClassName="tabular-nums"
+          boxProps={{ "data-testid": "nudge-big-field" }}
+          onValueChange={(value) => setDraft((prev) => ({ ...prev, big: value }))}
+          onValueCommit={commitBig}
         />
       </div>
       {nudge.small !== 1 || nudge.big !== 10 ? (
-        <Button type="button" variant="secondary" size="sm" data-testid="nudge-reset" onClick={() => onChange({ small: 1, big: 10 })}>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          data-testid="nudge-reset"
+          onClick={() => {
+            setDraft({});
+            onChange({ small: 1, big: 10 });
+          }}
+        >
           {t("frontends.zoomBar.nudgeReset")}
         </Button>
       ) : null}

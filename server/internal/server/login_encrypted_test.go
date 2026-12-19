@@ -93,11 +93,20 @@ func TestEncryptedDatabaseOpensOnlyAfterSetupAndUnlock(t *testing.T) {
 	if r := b.do("POST", "/api/auth/lock", nil); r.status != 200 {
 		t.Fatalf("lock: %d", r.status)
 	}
+	if err := o.last.DB().Ping(); err == nil {
+		t.Fatal("locking must close the encrypted SQLite handle instead of keeping it open in memory")
+	}
+	if r := b.do("GET", "/api/document", nil); r.status != http.StatusLocked {
+		t.Fatalf("document while locked: %d %s", r.status, r.raw)
+	}
 	if r := b.do("POST", "/api/auth/unlock", map[string]string{"password": ownerPassword}); r.status != 200 {
 		t.Fatalf("unlock after lock: %d %s", r.status, r.raw)
 	}
-	if o.calls() != 1 {
-		t.Fatalf("unlocking a running instance reopened the database: %d", o.calls())
+	if o.calls() != 2 || !bytes.Equal(o.keys[0], o.keys[1]) {
+		t.Fatalf("unlock after lock must reopen the encrypted database with the same key (%d calls)", o.calls())
+	}
+	if r := b.do("GET", "/api/document", nil); r.status != 200 {
+		t.Fatalf("document after lock/unlock: %d %s", r.status, r.raw)
 	}
 
 	e.restartEncrypted(t, o)
@@ -108,7 +117,7 @@ func TestEncryptedDatabaseOpensOnlyAfterSetupAndUnlock(t *testing.T) {
 	if r := c.do("POST", "/api/auth/unlock", map[string]string{"password": ownerPassword}); r.status != 200 {
 		t.Fatalf("unlock after restart: %d %s", r.status, r.raw)
 	}
-	if o.calls() != 2 || !bytes.Equal(o.keys[0], o.keys[1]) {
+	if o.calls() != 3 || !bytes.Equal(o.keys[0], o.keys[2]) {
 		t.Fatalf("restart must reopen with the same key (%d calls)", o.calls())
 	}
 	if r := c.do("GET", "/api/auth/state", nil); r.body["profile"].(map[string]any)["name"] != "Leonardo" {
@@ -221,5 +230,61 @@ func TestWrongKeyFileStopsTheStart(t *testing.T) {
 	}
 	if o.calls() != 1 {
 		t.Fatalf("a wrong key file opened the database: %d", o.calls())
+	}
+}
+
+func TestLockCallsOnLockAndClosesEncryptedStore(t *testing.T) {
+	dir := t.TempDir()
+	o := &opener{t: t, path: filepath.Join(dir, "paprika.db")}
+	var onLockCalls int
+	var closedByCallback bool
+	clk := &clock{t: time.Unix(1_800_000_000, 0)}
+	srv, err := StartHTTP(nil, HTTPOptions{
+		Host: "127.0.0.1",
+		Port: 0,
+		Login: &LoginOptions{
+			KeysPath: filepath.Join(dir, "paprika.db.keys"),
+			KDF:      testKDF,
+			Now:      clk.now,
+			Open:     o.open,
+			OnLock: func() {
+				onLockCalls++
+				o.mu.Lock()
+				last := o.last
+				o.mu.Unlock()
+				if last != nil {
+					_ = last.Close()
+					closedByCallback = true
+				}
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { srv.Close() })
+	env := &loginEnv{srv: srv, keys: filepath.Join(dir, "paprika.db.keys"), clock: clk}
+	owner, _ := setupOwner(t, env)
+	firstStore := o.last
+	if r := owner.do("POST", "/api/auth/lock", nil); r.status != http.StatusOK || r.body["state"] != StateLocked {
+		t.Fatalf("lock: %d %s", r.status, r.raw)
+	}
+	if onLockCalls != 1 || !closedByCallback {
+		t.Fatalf("OnLock calls=%d closed=%v", onLockCalls, closedByCallback)
+	}
+	if err := firstStore.DB().Ping(); err == nil {
+		t.Fatal("first encrypted store handle stayed open after lock")
+	}
+	if r := owner.do("GET", "/api/auth/state", nil); r.body["state"] != StateLocked || r.body["authenticated"] != false {
+		t.Fatalf("state after lock: %s", r.raw)
+	}
+	if r := owner.do("POST", "/api/auth/unlock", map[string]string{"password": ownerPassword}); r.status != http.StatusOK {
+		t.Fatalf("re-unlock: %d %s", r.status, r.raw)
+	}
+	if o.calls() != 2 {
+		t.Fatalf("expected reopen on unlock (got %d calls)", o.calls())
+	}
+	if r := owner.do("GET", "/api/document", nil); r.status != http.StatusOK {
+		t.Fatalf("document after re-unlock: %d %s", r.status, r.raw)
 	}
 }

@@ -58,7 +58,7 @@ function assertEverythingOn(p, why) {
   );
   assert.deepEqual(
     JSON.parse(p.suites_matrix),
-    [{ suite: "e2e" }, { suite: "api" }],
+    [{ suite: "e2e" }, { suite: "api" }, { suite: "bdd" }],
     `${why}: suites_matrix`,
   );
   assert.deepEqual(JSON.parse(p.codeql_matrix), ["actions", "javascript-typescript", "go", "rust"], `${why}: codeql_matrix`);
@@ -174,7 +174,7 @@ describe("non-CI workflows, composite actions, scripts, and CodeQL config are sc
       ...NOTHING,
       build: true,
       suites: true,
-      suites_matrix: JSON.stringify([{ suite: "e2e" }]),
+      suites_matrix: JSON.stringify([{ suite: "e2e" }, { suite: "bdd" }]),
       team_browser: true,
       gpu_browser: true,
       codeql: true,
@@ -206,7 +206,7 @@ describe("non-CI workflows, composite actions, scripts, and CodeQL config are sc
       { pkg: "@paprika/core", mode: "all" },
       { pkg: "@paprika/web", mode: "all" },
     ]);
-    assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }, { suite: "api" }]);
+    assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }, { suite: "api" }, { suite: "bdd" }]);
     assert.equal(p.golden, true);
     assert.equal(p.team_browser, true);
     assert.equal(p.gpu_browser, true);
@@ -264,7 +264,7 @@ describe("JS workspace infra and pnpm-lock.yaml scoping", () => {
         ],
         file,
       );
-      assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }, { suite: "api" }], file);
+      assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }, { suite: "api" }, { suite: "bdd" }], file);
       assert.equal(p.golden, true, file);
       assert.equal(p.team_browser, true, file);
       assert.equal(p.docker, true, file);
@@ -315,6 +315,19 @@ describe("JS workspace infra and pnpm-lock.yaml scoping", () => {
       suites: true,
       suites_matrix: JSON.stringify([{ suite: "e2e" }, { suite: "api" }]),
       team_browser: true,
+    });
+  });
+
+  it("pnpm-lock.yaml scoped to packages/bdd runs only the bdd suite", () => {
+    const p = planFor(["packages/bdd/package.json", "pnpm-lock.yaml"], {
+      lockfileImporters: new Set(["packages/bdd"]),
+    });
+    assert.deepEqual(p, {
+      ...NOTHING,
+      build: true,
+      ts: true,
+      suites: true,
+      suites_matrix: JSON.stringify([{ suite: "bdd" }]),
     });
   });
 
@@ -453,7 +466,7 @@ describe("each area selects its jobs", () => {
       build: true,
       ts: true,
       suites: true,
-      suites_matrix: JSON.stringify([{ suite: "e2e" }, { suite: "api" }]),
+      suites_matrix: JSON.stringify([{ suite: "e2e" }, { suite: "api" }, { suite: "bdd" }]),
       team_browser: true,
     });
 
@@ -462,12 +475,27 @@ describe("each area selects its jobs", () => {
       build: true,
       ts: true,
       suites: true,
-      suites_matrix: JSON.stringify([{ suite: "e2e" }]),
+      suites_matrix: JSON.stringify([{ suite: "e2e" }, { suite: "bdd" }]),
       team_browser: true,
       gpu_browser: true,
     });
 
     assert.deepEqual(plan(["packages/e2e/scripts/seed-demo.mjs"]), NOTHING);
+  });
+
+  it("packages/bdd and qa/features run the bdd suite; bdd source also tschecks", () => {
+    const bddSrc = plan(["packages/bdd/src/steps/mcp.ts"]);
+    assert.deepEqual(JSON.parse(bddSrc.suites_matrix), [{ suite: "bdd" }]);
+    assert.equal(bddSrc.ts, true, "root typecheck (pnpm -r run typecheck) covers packages/bdd");
+    assert.equal(bddSrc.build, true);
+    assert.equal(bddSrc.team_browser, false);
+    assert.equal(bddSrc.gpu_browser, false);
+    assert.equal(bddSrc.docker, false);
+
+    const feature = plan(["qa/features/overview-workspaces.feature"]);
+    assert.deepEqual(JSON.parse(feature.suites_matrix), [{ suite: "bdd" }]);
+    assert.equal(feature.ts, false, "Gherkin specs are not TypeScript");
+    assert.equal(feature.build, true, "the bdd suite needs the Go binary and web build");
   });
 
   it("the removed TypeScript server path is no longer an area", () => {
@@ -504,9 +532,9 @@ describe("each area selects its jobs", () => {
     }
   });
 
-  it("the e2e fixtures run the e2e suite and golden (for .paprika.json), not api", () => {
+  it("the e2e fixtures run the e2e suite (demo also bdd) and golden, not api", () => {
     const p = plan(["packages/e2e/fixtures/demo.paprika.json"]);
-    assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }]);
+    assert.deepEqual(JSON.parse(p.suites_matrix), [{ suite: "e2e" }, { suite: "bdd" }]);
     assert.equal(p.unit, false);
     assert.equal(p.golden, true, "gen-golden.mjs reads packages/e2e/fixtures/*.paprika.json");
     assert.equal(p.build, true);

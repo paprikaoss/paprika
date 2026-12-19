@@ -113,19 +113,22 @@ func (l *login) desktopBodyLocked() *jsonv.Object {
 	return jsonv.NewObject("keychain", kind, "remembered", d.remembered, "rememberFailed", d.failed)
 }
 
-func (l *login) windowVaultLocked(r *http.Request, remember *bool) ([]byte, bool) {
+func (l *login) windowVaultLocked(r *http.Request, remember *bool) (vault []byte, drop bool, reportFalse bool) {
 	d := l.desktop
 	if d == nil || l.ks == nil || !l.windowOK(r) {
-		return nil, false
+		return nil, false, false
 	}
 	d.failed = false
 	if remember == nil {
-		return nil, false
+		return nil, false, false
 	}
 	if *remember && d.kind != "" {
-		return l.ks.VaultKey(), false
+		return l.ks.VaultKey(), false, false
 	}
-	return nil, !*remember && d.remembered
+	if !*remember && d.kind != "" {
+		return nil, d.remembered, !d.remembered
+	}
+	return nil, false, false
 }
 
 func (l *login) remember(vault []byte) bool {

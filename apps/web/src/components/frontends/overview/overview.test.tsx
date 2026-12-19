@@ -498,25 +498,68 @@ describe("Overview", () => {
       expect(screen.getByRole("heading", { level: 1, name: "Workspaces" })).toBeInTheDocument();
     });
 
-    it("shows community as coming soon and fires import, settings icon on profile, and new project", async () => {
+    it("shows community as coming soon and moves connect agent, import, settings and sign out into the profile menu", async () => {
       const user = userEvent.setup();
+      const onOpenConnectAgent = vi.fn();
       const onOpenImport = vi.fn();
       const onOpenSettings = vi.fn();
+      const onSignOut = vi.fn();
       const onCreateProject = vi.fn();
-      setup({ onOpenImport, onOpenSettings, onCreateProject, profile: { name: "Leo", detail: "North studio", initials: "LM" } });
+      setup({
+        onOpenConnectAgent,
+        onOpenImport,
+        onOpenSettings,
+        onSignOut,
+        onCreateProject,
+        profile: { name: "Leo", detail: "North studio", initials: "LM" },
+      });
       expect(screen.getByRole("button", { name: /Explore/ })).toBeDisabled();
       expect(screen.getByRole("button", { name: /Federations/ })).toBeDisabled();
-      await user.click(screen.getByRole("button", { name: "Import…" }));
-      // Clicking the profile name itself does not open settings; only the single settings icon button does.
-      await user.click(screen.getByText("Leo"));
-      expect(onOpenSettings).not.toHaveBeenCalled();
-      const settingsButtons = screen.getAllByRole("button", { name: "Settings" });
-      expect(settingsButtons).toHaveLength(1);
-      await user.click(settingsButtons[0]!);
-      await user.click(screen.getByRole("button", { name: "New project" }));
+      // Footer stays uncluttered: connect agent, import and settings live inside the profile menu.
+      expect(screen.queryByRole("button", { name: "Connect agent" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Import…" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Settings" })).not.toBeInTheDocument();
+
+      const profileTrigger = screen.getByRole("button", { name: "Leo · Open profile menu" });
+      await user.click(profileTrigger);
+      await user.click(await screen.findByRole("menuitem", { name: "Connect agent" }));
+      expect(onOpenConnectAgent).toHaveBeenCalledOnce();
+
+      await user.click(profileTrigger);
+      await user.click(await screen.findByRole("menuitem", { name: "Import…" }));
       expect(onOpenImport).toHaveBeenCalledOnce();
+
+      await user.click(profileTrigger);
+      await user.click(await screen.findByRole("menuitem", { name: /Settings/ }));
       expect(onOpenSettings).toHaveBeenCalledOnce();
+
+      await user.click(profileTrigger);
+      const signOutItem = await screen.findByRole("menuitem", { name: "Sign out" });
+      expect(signOutItem).toHaveAttribute("data-destructive");
+      await user.click(signOutItem);
+      expect(onSignOut).toHaveBeenCalledOnce();
+
+      await user.click(screen.getByRole("button", { name: "New project" }));
       expect(onCreateProject).toHaveBeenCalledOnce();
+      expect(screen.getByText("Leo")).toBeInTheDocument();
+    });
+
+    it("opens the profile menu from the keyboard and keeps static profile non-interactive without actions", async () => {
+      const user = userEvent.setup();
+      const onSignOut = vi.fn();
+      setup({ onSignOut, profile: { name: "Leo", detail: "Owner", initials: "LM" } });
+      const trigger = screen.getByRole("button", { name: "Leo · Open profile menu" });
+      trigger.focus();
+      await user.keyboard("{Enter}");
+      const signOut = await screen.findByRole("menuitem", { name: "Sign out" });
+      expect(signOut).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("menuitem", { name: "Sign out" })).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
+
+      cleanup();
+      setup({ profile: { name: "Leo", detail: "Owner", initials: "LM" } });
+      expect(screen.queryByRole("button", { name: "Leo · Open profile menu" })).not.toBeInTheDocument();
       expect(screen.getByText("Leo")).toBeInTheDocument();
     });
 

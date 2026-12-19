@@ -258,6 +258,7 @@ export function useSettingsActions() {
       },
       lock: async () => {
         await api("/api/auth/lock", jsonRequest("POST", {}));
+        client.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
         await refresh(authKey);
       },
       createAgent: async (name: string, scope: AgentTokenRow["scope"], expiresInDays: number) => {

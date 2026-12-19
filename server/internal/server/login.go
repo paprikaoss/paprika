@@ -57,6 +57,7 @@ type LoginOptions struct {
 	KDF             keystore.KDF
 	Now             func() time.Time
 	OnUnlock        func(Vault)
+	OnLock          func()
 	OnProfileChange func(name string)
 	Open            func(key []byte) (*Store, TeamRoutes, error)
 	Encrypt         func(ctx context.Context, key []byte) (*Store, TeamRoutes, string, error)
@@ -129,6 +130,7 @@ type attempts struct {
 
 type login struct {
 	mu              sync.Mutex
+	lifecycleMu     sync.Mutex
 	codeMu          sync.Mutex
 	publisherMu     sync.Mutex
 	store           atomic.Pointer[Store]
@@ -141,6 +143,7 @@ type login struct {
 	now             func() time.Time
 	logf            func(string)
 	onUnlock        func(Vault)
+	onLock          func()
 	onProfileChange func(string)
 
 	ks         *keystore.Keystore
@@ -195,6 +198,7 @@ func newLogin(store *Store, opts LoginOptions, logf func(string)) *login {
 		now:             now,
 		logf:            logf,
 		onUnlock:        opts.OnUnlock,
+		onLock:          opts.OnLock,
 		onProfileChange: opts.OnProfileChange,
 		sessions:        map[[32]byte]*session{},
 		tries:           map[string]*attempts{},
@@ -205,7 +209,7 @@ func newLogin(store *Store, opts LoginOptions, logf func(string)) *login {
 	if store != nil {
 		l.store.Store(store)
 	}
-	l.encrypted = opts.Open != nil
+	l.encrypted = store == nil && opts.Open != nil
 	return l
 }
 
@@ -225,11 +229,11 @@ func randomKey() []byte {
 }
 
 func (l *login) needsDBKey(ks *keystore.Keystore) bool {
-	return l.open != nil && ks.Key(DBKey) == nil
+	return l.encrypted && l.open != nil && ks.Key(DBKey) == nil
 }
 
 func (l *login) openStoreLocked(ks *keystore.Keystore) error {
-	if l.open == nil || l.store.Load() != nil {
+	if !l.encrypted || l.open == nil || l.store.Load() != nil {
 		return nil
 	}
 	dbKey := ks.Key(DBKey)
@@ -730,6 +734,8 @@ func (l *login) handleConfirm(c *gin.Context) {
 	if !readAuthBody(c, &in) {
 		return
 	}
+	l.lifecycleMu.Lock()
+	defer l.lifecycleMu.Unlock()
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	owner, status, msg := l.setupGateLocked(c.Request)
@@ -749,7 +755,7 @@ func (l *login) handleConfirm(c *gin.Context) {
 	if l.needsDBKey(p.ks) {
 		p.ks.SetKey(DBKey, randomKey())
 	}
-	if l.open == nil {
+	if !l.encrypted {
 		if err := l.saveProfile(p.name); err != nil {
 			send(c.Writer, http.StatusInternalServerError, errBody("saving the profile: "+err.Error()), "")
 			return
@@ -767,7 +773,7 @@ func (l *login) handleConfirm(c *gin.Context) {
 		send(c.Writer, http.StatusInternalServerError, errBody(err.Error()+"; unlock with the password to try again"), "")
 		return
 	}
-	if l.open != nil {
+	if l.encrypted {
 		if err := l.saveProfile(p.name); err != nil {
 			l.logf("login: perfil não gravado: " + err.Error())
 		}
@@ -842,10 +848,12 @@ func (l *login) handleUnlock(c *gin.Context) {
 		return
 	}
 	l.succeeded(host)
+	l.lifecycleMu.Lock()
 	l.mu.Lock()
 	if l.ks == nil {
 		if err := l.prepareLocked(ks); err != nil {
 			l.mu.Unlock()
+			l.lifecycleMu.Unlock()
 			ks.Wipe()
 			send(c.Writer, http.StatusInternalServerError, errBody(err.Error()), "")
 			return
@@ -858,13 +866,16 @@ func (l *login) handleUnlock(c *gin.Context) {
 	}
 	l.issueSession(c.Writer, c.Request)
 	body := jsonv.NewObject("state", StateUnlocked, "recoveryCodesLeft", float64(l.ks.CodesLeft()))
-	vault, drop := l.windowVaultLocked(c.Request, in.Remember)
+	vault, drop, reportFalse := l.windowVaultLocked(c.Request, in.Remember)
 	l.mu.Unlock()
+	l.lifecycleMu.Unlock()
 	switch {
 	case vault != nil:
 		body.Set("remembered", l.remember(vault))
 	case drop:
 		body.Set("remembered", l.forget() != nil)
+	case reportFalse:
+		body.Set("remembered", false)
 	}
 	send(c.Writer, http.StatusOK, body, "")
 }
@@ -912,6 +923,8 @@ func (l *login) unlockWithCode(c *gin.Context, host string, in unlockInput) {
 		return
 	}
 	l.succeeded(host)
+	l.lifecycleMu.Lock()
+	defer l.lifecycleMu.Unlock()
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	wasLocked := l.ks == nil
@@ -1013,7 +1026,14 @@ func (l *login) handleLock(c *gin.Context) {
 	if !l.requirePerson(c) {
 		return
 	}
+	l.lifecycleMu.Lock()
+	defer l.lifecycleMu.Unlock()
 	l.mu.Lock()
+	if l.migrating {
+		l.mu.Unlock()
+		send(c.Writer, http.StatusConflict, errBody("the database is being encrypted"), "")
+		return
+	}
 	if l.ks != nil {
 		l.ks.Wipe()
 		l.ks = nil
@@ -1021,8 +1041,36 @@ func (l *login) handleLock(c *gin.Context) {
 	l.totpDraft = nil
 	clear(l.sessions)
 	l.clearCLISessionLocked()
+	forgetKeychain := false
+	if l.desktop != nil {
+		l.desktop.loggedOut = true
+		if l.desktop.remembered {
+			l.desktop.remembered = false
+			forgetKeychain = true
+		}
+	}
+	var storeToClose *Store
+	shouldDetach := l.encrypted && l.open != nil
+	if shouldDetach {
+		storeToClose = l.store.Swap(nil)
+	}
 	l.mu.Unlock()
 	l.closeAllWS()
+	if shouldDetach {
+		if l.detach != nil {
+			l.detach()
+		}
+		if l.onLock != nil {
+			l.onLock()
+		} else if storeToClose != nil {
+			_ = storeToClose.Close()
+		}
+	} else if l.onLock != nil {
+		l.onLock()
+	}
+	if forgetKeychain {
+		_ = l.forget()
+	}
 	clearCookie(c.Writer, c.Request, SessionCookie)
 	l.logf("login: travado a pedido do dono (de " + remoteHost(c.Request) + ")")
 	send(c.Writer, http.StatusOK, jsonv.NewObject("state", StateLocked), "")

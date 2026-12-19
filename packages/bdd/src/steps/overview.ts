@@ -191,3 +191,95 @@ Then("nenhum workspace parcial é criado no banco", async function (this: Paprik
     `a importação falhou mas deixou workspace órfão (${after} vs ${this.data.countBefore})`,
   );
 });
+
+// ---------------------------------------------------------------- Filtro All/Favorites/Archived
+//
+// Padrão do e2e do repo (packages/e2e/test/e2e/canvas.e2e.test.ts, specs PAP-A-077..080):
+// radiogroup "Filtrar workspaces" com os radios "Todos"/"Favoritos"/"Arquivados"
+// (apps/web/src/i18n/locales/frontends/overview.ts, filter.all/favorites/archived);
+// favorito pelo botão "Favoritar" do card (hover) e arquivamento por
+// "Mais ações" → "Arquivar" no menu do card.
+
+const FILTER_RADIOS: Record<string, string> = {
+  All: "Todos",
+  Favorites: "Favoritos",
+  Archived: "Arquivados",
+};
+
+async function activeWorkspaceId(world: PaprikaWorld): Promise<string> {
+  const res = await world.session!.external.fetch("/api/workspaces");
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { active: string };
+  return body.active;
+}
+
+async function visibleCardIds(world: PaprikaWorld): Promise<string[]> {
+  return world.page.locator("[data-workspace-id]").evaluateAll((els) =>
+    els.map((el) => el.getAttribute("data-workspace-id") ?? ""),
+  );
+}
+
+Given("que há workspaces favoritos e arquivados", async function (this: PaprikaWorld) {
+  // Workspace extra (via API), que vai para a lista de arquivados.
+  const res = await this.session!.external.fetch("/api/workspaces", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "BDD Filtro" }),
+  });
+  assert.equal(res.status, 201, `criação do workspace "BDD Filtro" falhou (${res.status})`);
+  const extraId = ((await res.json()) as { workspace: WsInfo }).workspace.id;
+
+  // Workspace ativo da fixture (o que a página abre) vai para a lista de favoritos.
+  const favId = await activeWorkspaceId(this);
+
+  // Recarrega para o card novo aparecer de forma determinística.
+  await this.page.reload();
+  await this.page.waitForSelector(`[data-workspace-id="${extraId}"]`, { timeout: 10_000 });
+
+  // Favorita o card ativo (padrão do e2e: hover → "Favoritar" → aria-pressed=true).
+  const favCard = this.page.locator(`[data-workspace-id="${favId}"]`);
+  await favCard.hover();
+  await favCard.getByRole("button", { name: "Favoritar" }).click();
+  await favCard
+    .getByRole("button", { pressed: true })
+    .first()
+    .waitFor({ state: "visible", timeout: 5_000 });
+
+  // Arquiva o workspace extra pelo menu do card.
+  const extraCard = this.page.locator(`[data-workspace-id="${extraId}"]`);
+  await extraCard.getByRole("button", { name: "Mais ações" }).click();
+  await this.page.getByRole("menuitem", { name: "Arquivar" }).click();
+  await extraCard.waitFor({ state: "detached", timeout: 10_000 });
+
+  this.data.favIds = [favId];
+  this.data.archIds = [extraId];
+});
+
+// O nome do step é específico ("de workspaces") porque
+// history.ts já registra "eu ativo o filtro {string}" para o filtro
+// do painel de histórico (radiogroup "Filtrar histórico").
+When(
+  "eu ativo o filtro de workspaces {string}",
+  async function (this: PaprikaWorld, filtro: string) {
+    const label = FILTER_RADIOS[filtro];
+    assert.ok(label, `filtro desconhecido: "${filtro}" (use All/Favorites/Archived)`);
+    const group = this.page.getByRole("radiogroup", { name: "Filtrar workspaces" });
+    await group.getByRole("radio", { name: label }).click();
+  },
+);
+
+Then("apenas os workspaces favoritados são exibidos", async function (this: PaprikaWorld) {
+  const favIds = this.data.favIds as string[];
+  await poll(
+    () => visibleCardIds(this),
+    (ids) => ids.length === favIds.length && favIds.every((id) => ids.includes(id)),
+  );
+});
+
+Then("apenas os workspaces arquivados são exibidos", async function (this: PaprikaWorld) {
+  const archIds = this.data.archIds as string[];
+  await poll(
+    () => visibleCardIds(this),
+    (ids) => ids.length === archIds.length && archIds.every((id) => ids.includes(id)),
+  );
+});

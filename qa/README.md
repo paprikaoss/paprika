@@ -18,6 +18,11 @@ pnpm go:build     # o harness falha alto sem server/bin/paprika
 pnpm check        # build + typecheck + goldens + unit + Go + API + E2E
 ```
 
+**Baseline documentado**: `qa/BASELINE.md` — run de 2026-12-19 **verde**
+(exit 0): unit 3.162 testes, go 21 pacotes, API 105, E2E 56 arquivos/311
+testes em 70 s. Inclui a pegadinha do `CARGO_TARGET_DIR` com o
+`crates/render/build.mjs` e o comando de reprodução em worktree.
+
 Suítes individuais: `pnpm test:api`, `pnpm test:e2e`, `pnpm test:e2e:webkit`,
 `pnpm test:parity:webkit`, `pnpm test:gpu`, `pnpm test:perf`,
 `PAPRIKA_TEAM=1 pnpm --filter @paprika/e2e test:team`.

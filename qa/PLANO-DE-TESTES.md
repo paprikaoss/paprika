@@ -404,7 +404,7 @@ Riscos do próprio plano: (a) suítes de browser pulam silenciosamente sem build
 ## 10. Roadmap de implementação
 
 **Fase 1 — Baseline e gaps P0/P1 (2–3 sprints)**
-1. Executar `pnpm check` + suítes existentes como baseline documentado (registrar flakiness).
+1. Executar `pnpm check` + suítes existentes como baseline documentado (registrar flakiness). — **Feito** (2026-12-19): run **verde** (exit 0) registrado em `qa/BASELINE.md` (worktree limpo em `3e980d2a`; unit 3.162, go 21 pacotes, API 105, E2E 56 arquivos/311 testes/70 s). Flakiness: nenhuma em run único — medir com runs repetidos continua pendente.
 2. Criar cenários para G1 (updater), G3 (axe + status/lang + zoom), G4 (superfícies Unreleased: focus mode, nudge, selection colors, combine_paths, flex-grow, srcdoc).
 3. Propor `test:perf` na CI (job noturno ou gate com `enforce` apenas nos budgets estáveis) — G2.
 

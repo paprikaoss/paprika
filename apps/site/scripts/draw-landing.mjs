@@ -8,6 +8,7 @@ import { codeBlock, components, dashboard, pinFlow, pixelSprite, promptChip, pro
 const sharp = createRequire(createRequire(fileURLToPath(new URL("../package.json", import.meta.url))).resolve("astro/package.json"))("sharp");
 
 const URL_ = process.env.PAPRIKA_MCP ?? "http://127.0.0.1:4790/mcp";
+const AUTH = process.env.PAPRIKA_AUTH ?? (process.env.PAPRIKA_AGENT_TOKEN ? `Bearer ${process.env.PAPRIKA_AGENT_TOKEN}` : null);
 const PAGE = process.env.PAPRIKA_PAGE ?? null;
 const WORKSPACE = process.env.PAPRIKA_WORKSPACE ?? null;
 const ONLY = process.env.ONLY ? process.env.ONLY.split(",") : null;
@@ -20,9 +21,11 @@ const REPO = "https://github.com/paprikaoss/paprika";
 let rpcId = 0;
 
 async function call(name, args) {
+  const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": "landing-agent/2" };
+  if (AUTH) headers.authorization = AUTH;
   const res = await fetch(URL_, {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": "landing-agent/2" },
+    headers,
     body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method: "tools/call", params: { name, arguments: WORKSPACE ? { ...args, workspaceId: WORKSPACE } : args } }),
   });
   const json = await res.json();

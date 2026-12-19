@@ -30,10 +30,10 @@ Para mudar a página, edite no canvas ou rode de novo o script de desenho, e ger
 
 ```bash
 pnpm --filter @paprika/core build && pnpm go:build
-server/bin/paprika import apps/site/design/landing.paprika.json --db /tmp/landing.db --replace
 server/bin/paprika serve --db /tmp/landing.db --port 4790
-# em outro terminal
-PAPRIKA_MCP=http://127.0.0.1:4790/mcp pnpm --filter @paprika/site site:draw
+# destrave em http://127.0.0.1:4790, crie um token editor em Configurações › Agentes e então importe e desenhe:
+server/bin/paprika import apps/site/design/landing.paprika.json --db /tmp/landing.db --replace
+PAPRIKA_MCP=http://127.0.0.1:4790/mcp PAPRIKA_AGENT_TOKEN="ppk_..." pnpm --filter @paprika/site site:draw
 # ao terminar, de volta ao arquivo versionado
 server/bin/paprika export --db /tmp/landing.db -o apps/site/design/landing.paprika.json
 ```

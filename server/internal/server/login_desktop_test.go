@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/paprikaoss/paprika/server/internal/totp"
 )
 
 const windowSecret = "the-window-secret"
@@ -131,7 +133,7 @@ func TestDesktopWindowRemembersTheKeyAndOpensWithoutThePassword(t *testing.T) {
 	}
 
 	e.restartDesktop(t, o, k.key())
-	if o.calls() != 2 {
+	if o.calls() != 3 {
 		t.Fatalf("the remembered key must open the database at start (%d calls)", o.calls())
 	}
 	r = w.do("GET", "/api/auth/state", nil)
@@ -266,5 +268,67 @@ func TestDesktopAndProxiedSessionCookieSecureFlag(t *testing.T) {
 	proxied.header["X-Forwarded-Proto"] = "https"
 	if r := proxied.do("POST", "/api/auth/unlock", map[string]string{"password": ownerPassword}); r.status != 200 || proxied.cookies[SessionCookie] == "" {
 		t.Fatalf("proxied unlock: %d %s", r.status, r.raw)
+	}
+}
+
+func TestDesktopLockForgetsKeychainAndRequiresPasswordAndTwoFactor(t *testing.T) {
+	e, o, k := startDesktop(t, "secret-service")
+	w := e.window(t)
+	setupIn(t, w)
+
+	// Enable 2FA (TOTP) and remember the vault key in the OS keychain.
+	secret := totpSecret(t, w.do("POST", "/api/auth/2fa/setup", nil))
+	if r := w.do("POST", "/api/auth/2fa/enable", map[string]string{"code": totp.Code(secret, totp.Step(e.clock.now()))}); r.status != http.StatusOK {
+		t.Fatalf("enable 2fa: %d %s", r.status, r.raw)
+	}
+	if r := w.do("POST", "/api/auth/desktop/remember", map[string]string{"password": ownerPassword}); r.status != http.StatusOK || r.body["remembered"] != true {
+		t.Fatalf("remember: %d %s", r.status, r.raw)
+	}
+	if k.key() == nil {
+		t.Fatal("remember did not store the vault key")
+	}
+
+	// Lock / sign out must close the encrypted DB, forget the OS keychain entry, and block auto-unlock.
+	lockedStore := o.last
+	if r := w.do("POST", "/api/auth/lock", nil); r.status != http.StatusOK || r.body["state"] != StateLocked {
+		t.Fatalf("lock: %d %s", r.status, r.raw)
+	}
+	if err := lockedStore.DB().Ping(); err == nil {
+		t.Fatal("encrypted DB handle remained open after desktop lock")
+	}
+	if k.key() != nil || k.forgets == 0 {
+		t.Fatalf("lock must forget the remembered desktop keychain key (forgets=%d)", k.forgets)
+	}
+	r := w.do("GET", "/api/auth/state", nil)
+	if r.body["state"] != StateLocked || r.body["authenticated"] != false || desktopOf(t, r)["remembered"] != false {
+		t.Fatalf("desktop state after lock: %s", r.raw)
+	}
+	if r := w.do("GET", "/api/document", nil); r.status != http.StatusLocked {
+		t.Fatalf("document after desktop lock: %d %s", r.status, r.raw)
+	}
+
+	// Even after restarting the desktop app with whatever remains in the keychain, it stays locked.
+	e.restartDesktop(t, o, k.key())
+	w = e.window(t)
+	r = w.do("GET", "/api/auth/state", nil)
+	if r.body["state"] != StateLocked || r.body["authenticated"] != false || desktopOf(t, r)["remembered"] != false {
+		t.Fatalf("desktop restarted after lock must remain locked: %s", r.raw)
+	}
+
+	// Password alone must fail because 2FA is enabled.
+	if r := w.do("POST", "/api/auth/unlock", map[string]any{"password": ownerPassword}); r.status != http.StatusUnauthorized || r.body["twoFactor"] != true {
+		t.Fatalf("unlock without 2FA must be refused: %d %s", r.status, r.raw)
+	}
+
+	// Advance TOTP window and unlock with password + 2FA.
+	e.clock.mu.Lock()
+	e.clock.t = e.clock.t.Add(2 * time.Minute)
+	e.clock.mu.Unlock()
+	code := totp.Code(secret, totp.Step(e.clock.now()))
+	if r := w.do("POST", "/api/auth/unlock", map[string]any{"password": ownerPassword, "totp": code}); r.status != http.StatusOK || r.body["state"] != StateUnlocked {
+		t.Fatalf("unlock with password + 2FA: %d %s", r.status, r.raw)
+	}
+	if r := w.do("GET", "/api/document", nil); r.status != http.StatusOK {
+		t.Fatalf("document after password + 2FA unlock: %d %s", r.status, r.raw)
 	}
 }

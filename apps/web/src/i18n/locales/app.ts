@@ -69,6 +69,7 @@ export const appEn = {
     owner: "Owner",
     openFailed: "Could not open the workspace.",
     coverConvertFailed: "The image could not be converted.",
+    signOutFailed: "Could not sign out and lock Paprika.",
   },
   canvas: {
     order: { front: "bring to front", forward: "bring forward", back: "send to back", backward: "send backward" },
@@ -508,6 +509,7 @@ export const appPtBR: typeof appEn = {
     owner: "Dono",
     openFailed: "Não foi possível abrir o workspace.",
     coverConvertFailed: "Não foi possível converter a imagem.",
+    signOutFailed: "Não foi possível sair e travar o Paprika.",
   },
   canvas: {
     order: { front: "trazer para frente", forward: "avançar", back: "enviar para fundo", backward: "recuar" },

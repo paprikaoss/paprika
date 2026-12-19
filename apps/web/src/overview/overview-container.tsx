@@ -17,7 +17,7 @@ import { useLibraries, useLibraryActions } from "@/data/queries/libraries";
 import { fetchRawWorkspace, openWorkspace, useWorkspaceActions, useWorkspaces, useWorkspacesFollow, type PreviewShape } from "@/data/queries/workspaces";
 import { useVersion, useVersionActions } from "@/data/queries/version";
 import { useDesktopUpdater } from "@/data/desktop-updater";
-import { isOwnerSignedIn, mcpEndpoint, useAuthState, useBackupActions } from "@/data/queries/auth";
+import { isOwnerSignedIn, mcpEndpoint, useAuthState, useBackupActions, useSettingsActions } from "@/data/queries/auth";
 import { paprikaRepository } from "@/lib/issue-url";
 import { prefersReducedMotion } from "@/lib/reduced-motion";
 import { usePersistedState } from "@/lib/use-persisted-state";
@@ -306,6 +306,23 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
     [navigate, owner],
   );
   const onOpenAgentTokens = useCallback(() => void navigate({ to: "/settings", search: { section: "agents" } }), [navigate]);
+  const settingsActions = useSettingsActions();
+  const signingOut = useRef(false);
+  const onSignOut = useCallback(async () => {
+    if (signingOut.current) return;
+    signingOut.current = true;
+    try {
+      await settingsActions.lock();
+    } catch (error) {
+      showStatusToast({
+        status: "danger",
+        title: t("app.overview.signOutFailed"),
+        description: errorText(error) || undefined,
+      });
+    } finally {
+      signingOut.current = false;
+    }
+  }, [settingsActions, t]);
   const profile = useMemo(
     () => (owner?.profile ? { name: owner.profile.name, detail: t("app.overview.owner"), initials: initialsOf(owner.profile.name) } : undefined),
     [owner?.profile, t],
@@ -360,6 +377,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
           onOpenConnectAgent={onOpenConnectAgent}
           profile={profile}
           onOpenSettings={canOpenSettings ? onOpenSettings : undefined}
+          onSignOut={owner ? onSignOut : undefined}
           community={community}
           onOpenCommunity={setConsenting}
           renderCommunity={renderCommunity}

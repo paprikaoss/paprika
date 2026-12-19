@@ -45,7 +45,7 @@ export const PLAN_KEYS = [
   "site",
 ];
 
-const KNOWN_LOCKFILE_IMPORTERS = new Set([".", "packages/core", "apps/web", "packages/e2e", "apps/site"]);
+const KNOWN_LOCKFILE_IMPORTERS = new Set([".", "packages/core", "apps/web", "packages/e2e", "packages/bdd", "apps/site"]);
 const KNOWN_LOCKFILE_SECTIONS = new Set([
   "lockfileVersion",
   "settings",
@@ -399,6 +399,7 @@ export function planFor(files, { ciFull = false, versionOnlyPackageJsons, lockfi
   let lockfileCore = false;
   let lockfileWeb = false;
   let lockfileE2e = false;
+  let lockfileBdd = false;
   let lockfileSite = false;
 
   if (lockfileChanged) {
@@ -413,6 +414,7 @@ export function planFor(files, { ciFull = false, versionOnlyPackageJsons, lockfi
       lockfileCore = lockfileImporters.has("packages/core");
       lockfileWeb = lockfileImporters.has("apps/web");
       lockfileE2e = lockfileImporters.has("packages/e2e");
+      lockfileBdd = lockfileImporters.has("packages/bdd");
       lockfileSite = lockfileImporters.has("apps/site");
     }
   }
@@ -452,7 +454,19 @@ export function planFor(files, { ciFull = false, versionOnlyPackageJsons, lockfi
   let e2eFixturesJson = false;
   let e2eTsFiles = false;
 
+  // The BDD layer (packages/bdd) imports these e2e helpers and seeds from this
+  // fixture, so edits there must re-run the bdd suite too.
+  const BDD_IMPORTS = new Set([
+    "packages/e2e/test/harness.ts",
+    "packages/e2e/test/browser.ts",
+    "packages/e2e/test/e2e/seededCanvas.ts",
+    "packages/e2e/test/e2e/locale.ts",
+    "packages/e2e/fixtures/demo.paprika.json",
+  ]);
+  let e2eBddImport = false;
+
   for (const f of e2eFiles) {
+    if (BDD_IMPORTS.has(f)) e2eBddImport = true;
     if (f === "packages/e2e/test/api.test.ts") {
       e2eApiOnly = true;
       e2eTsFiles = true;
@@ -508,6 +522,19 @@ export function planFor(files, { ciFull = false, versionOnlyPackageJsons, lockfi
   if (coreProd || serverProd || e2eAllSuites || e2eApiOnly) {
     suites.push({ suite: "api" });
   }
+  // BDD layer: the package itself, the Gherkin specs in qa/, and the e2e
+  // helpers/fixtures the specs import.
+  const bddFiles = effective.some((f) => /^packages\/bdd\//.test(f) || /^qa\//.test(f));
+  const bddTsFiles = effective.some((f) => /^packages\/bdd\//.test(f));
+  const bdd =
+    full ||
+    jsWorkspaceAll ||
+    lockfileBdd ||
+    setupNodePnpm ||
+    setupPlaywright ||
+    bddFiles ||
+    e2eBddImport;
+  if (bdd) suites.push({ suite: "bdd" });
 
   // The app in team mode, two servers with their sidecars: what the team panel, the Go team service or the sidecar touch.
   const teamBrowser =
@@ -538,6 +565,7 @@ export function planFor(files, { ciFull = false, versionOnlyPackageJsons, lockfi
     wasm ||
     e2eTsFiles ||
     e2eAllSuites ||
+    bddTsFiles ||
     setupRustWasm;
 
   const golden =

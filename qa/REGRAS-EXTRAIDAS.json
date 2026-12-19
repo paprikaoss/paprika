@@ -1,0 +1,626 @@
+{
+  "fonte": "docs/en-US (canvas.md, mcp.md, team-sync.md, docker.md, visual-verification.md) via varredura subagente 2026-12-18",
+  "total": 124,
+  "regras": [
+    {
+      "area": "Canvas/Editor",
+      "regra": "Atalhos de tecla única: V seleciona, F frame, R retângulo, O elipse, T texto, P caneta; não disparam enquanto o foco está em input/textarea/select/contenteditable ou durante digitação",
+      "fonte": "docs/en-US/canvas.md — Atalhos"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Toggle 'Single-key shortcuts' no header fica ligado por padrão (WCAG 2.1.4) e desativa os atalhos de tecla única",
+      "fonte": "docs/en-US/canvas.md — Atalhos"
+    },
+    {
+      "area": "Histórico/Undo",
+      "regra": "Ctrl+Z desfaz a última ação; Ctrl+Y e Ctrl+Shift+Z refazem",
+      "fonte": "docs/en-US/canvas.md — Atalhos"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Ctrl+D duplica a seleção; Delete remove; setas movem (Shift = 10px); Esc seleciona o pai; Enter seleciona os filhos",
+      "fonte": "docs/en-US/canvas.md — Atalhos"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Ctrl+G agrupa, Ctrl+Shift+G desagrupa, Ctrl+Alt+G embrulha a seleção em um frame",
+      "fonte": "docs/en-US/canvas.md — Atalhos"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Page Up/Down altera a ordem Z um passo por vez; Ctrl+Page Up envia para frente de tudo; Ctrl+Page Down para trás; cada operação é um passo de undo; não disparam dentro de campos de texto",
+      "fonte": "docs/en-US/canvas.md — Ordem Z"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Shift/Cmd-click adiciona ou remove da seleção; Ctrl-click seleciona o nó sob o cursor atravessando grupos e instâncias; arrastar sobre área vazia faz marquee",
+      "fonte": "docs/en-US/canvas.md — Seleção"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Smart snap: magnetismo a bordas, centros e vãos iguais de irmãos/pai/página com guias vermelhas e pills de distância em px; Ctrl/Cmd bypassa temporariamente; toggle persistente 'Magnet' (localStorage paprika.snap) ligado por padrão",
+      "fonte": "docs/en-US/canvas.md — Smart snap"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Toggle 'Lock aspect ratio' (paprika.ratioLock) mantém proporção em redimensionamento e edições numéricas; Shift desbloqueia temporariamente; Shift+Alt força 1:1; Shift ao desenhar trava 1:1 ao vivo",
+      "fonte": "docs/en-US/canvas.md — Proporção"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Resize usa 4 alças de canto com o canto oposto fixo; cada resize é um passo de undo; alças e outline de nó rotacionado alinham à caixa rotacionada; alça de rotação fica acima da borda superior; Shift snapa em 15°",
+      "fonte": "docs/en-US/canvas.md — Resize/Rotação"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Tecla Alt mostra medições de distância em px do documento; Alt+Ctrl mede até o nó mais profundo; várias nós medem do bounding box combinado; medição desativa durante drags, resizes e edição de texto",
+      "fonte": "docs/en-US/canvas.md — Medição"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Spacing handles: barra de padding por lado (4 lados diferentes salvam padding top/right/bottom/left; Alt iguala os 4) e barra de vão edita layout.gap; preview ao vivo durante o drag e commit como UM único passo de undo ao soltar; clique sem arrasto não escreve; barras ocultas em frames travados, instâncias e cópias de componente",
+      "fonte": "docs/en-US/canvas.md — Spacing handles"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Botão 'Center' ativa layout row, justifica/alinha ao centro, zera padding e mantém gap; Alt+C aplica centralização a todos os frames selecionados num único undo; se todos já estiverem centralizados, remove o auto-layout",
+      "fonte": "docs/en-US/canvas.md — Centralização"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Conteúdo (texto/ícones/imagens) totalmente dentro de um retângulo/elipse visível e destravado permite converter a forma em frame no lugar preservando id, geometria e estilo; desfazer restaura a forma original",
+      "fonte": "docs/en-US/canvas.md — Conversão de formas"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Edição inline de texto: duplo clique edita; Enter quebra linha; Esc ou Ctrl/Cmd+Enter confirma; substituir o texto no inspetor limpa os runs",
+      "fonte": "docs/en-US/canvas.md — Texto"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Link sem cor explícita herda a cor do texto e é renderizado sublinhado de forma idêntica entre editor, canvas, screenshots e exports",
+      "fonte": "docs/en-US/canvas.md — Links"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Theme modes usam a sintaxe 'dark: bg = #14161f'; Theme mode definido em frame ou página aplica o modo a tudo dentro dele",
+      "fonte": "docs/en-US/canvas.md — Theme modes"
+    },
+    {
+      "area": "Componentes/Design Tokens",
+      "regra": "'Make component' marca frame como componente e 'New instance' cria instância; clique dentro seleciona a instância inteira; duplo clique no filho sobrescreve texto/cores/opacidade/visibilidade; edições no componente propagam a todas as instâncias; 'Detach' reverte para nós simples",
+      "fonte": "docs/en-US/canvas.md — Componentes"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Edição de pontos de path: Alt move um handle independentemente; duplo clique no ponto alterna corner/smooth; duplo clique no contorno insere ponto; Delete remove; cada gesto é um passo de undo; curvas quadráticas e arcos convertem para cúbicas ao editar",
+      "fonte": "docs/en-US/canvas.md — Paths"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Formas de diagrama por tecla única: S caixa, D losango, G triângulo, C cilindro, B paralelogramo, U nuvem, N sticky note, A seta; seta arrastada entre duas formas anexa as duas pontas; excluir uma forma exclui suas setas anexadas",
+      "fonte": "docs/en-US/canvas.md — Diagramas"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Drag & drop importa PNG/JPEG/WebP/AVIF/GIF/SVG/HTML/Aseprite; arquivo .ase/.aseprite vira nó sprite editável via POST /api/sprite/import (arquivo cru até 3,5 MB); paste aceita SVG/HTML/raster e recusa .fig e PDF",
+      "fonte": "docs/en-US/canvas.md — Importação"
+    },
+    {
+      "area": "Workspaces/Páginas",
+      "regra": "Deep link via Alt+L ou 'Copy link' no formato /w/<workspace>?page=<page>&node=<id>,<id>; abre apenas na aba atual; page e node são limpos da barra de endereço após abrir",
+      "fonte": "docs/en-US/canvas.md — Deep links"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Troca de idioma EN ↔ pt-BR persiste em localStorage como paprika.locale; posição do toolbar dock persiste em paprika.toolbar.dock",
+      "fonte": "docs/en-US/canvas.md — Preferências"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Painéis: colapsar preserva a ordem relativa; transição de 200 ms; divisor com mínimo de 92 px; Up/Down ajusta em 8 px (Shift 40 px); Enter/duplo clique reseta",
+      "fonte": "docs/en-US/canvas.md — Painéis"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Busca Ctrl/Cmd+K|F filtra Páginas e Camadas ignorando acentos; ramos com match expandem temporariamente; resultados incluem 'In other pages'",
+      "fonte": "docs/en-US/canvas.md — Busca"
+    },
+    {
+      "area": "Workspaces/Páginas",
+      "regra": "Overview: duplo clique ou Enter abre /w/<id>; F2 renomeia; Delete exclui após confirmação; existe um único workspace ativo compartilhado entre overview e agentes",
+      "fonte": "docs/en-US/canvas.md — Overview"
+    },
+    {
+      "area": "Workspaces/Páginas",
+      "regra": "Transição de workspace: documento carregado em ≤300 ms anima a expansão do card em 250 ms; prefers-reduced-motion usa fade de 150 ms; sem documento após 5 s a rota assume",
+      "fonte": "docs/en-US/canvas.md — Overview"
+    },
+    {
+      "area": "Sprites/Animação",
+      "regra": "Modo de edição de pixels entra por duplo clique no sprite ou Enter com ele selecionado; sai por Esc, botão Done, seleção de outro nó ou troca de página",
+      "fonte": "docs/en-US/canvas.md — Sprites"
+    },
+    {
+      "area": "Sprites/Animação",
+      "regra": "Ferramentas de pixel: Pencil B (Alt = gota), Eraser E, Bucket G, Eyedropper I, Line L (Shift snapa 45°), Rectangle U (Shift quadrado); clique esquerdo pinta cor primária, direito a secundária; X troca as cores",
+      "fonte": "docs/en-US/canvas.md — Sprites"
+    },
+    {
+      "area": "Sprites/Animação",
+      "regra": "Traço (stroke) faz preview ao vivo e commita como um único paint op ao soltar; um Ctrl+Z desfaz o traço inteiro; pintura vai para a camada destravada mais visível; camada travada não recebe pintura e dispara toast de aviso",
+      "fonte": "docs/en-US/canvas.md — Sprites"
+    },
+    {
+      "area": "Sprites/Animação",
+      "regra": "Pintar em frame com cel vinculada pergunta antes: 'Separate and paint' copia os pixels e pinta num único op com unlink: true (um undo); 'Cancel' mantém os dois vinculados",
+      "fonte": "docs/en-US/canvas.md — Sprites"
+    },
+    {
+      "area": "Sprites/Animação",
+      "regra": "Editar uma cor da paleta repinta todos os pixels com aquele índice em todos os frames e envia um único update por edição de paleta (~16 ms / 1,3 KB para sprite 256×256 com 8 camadas × 24 frames)",
+      "fonte": "docs/en-US/canvas.md — Sprites"
+    },
+    {
+      "area": "Sprites/Animação",
+      "regra": "Timeline: ponto sólido = cel normal, anel = cel vinculado; toggles de olho e cadeado por camada enviam um update cada; playback respeita a duração de cada frame; ',' e '.' avançam um passo; Enter play/pause; D edita duração em ms (um update)",
+      "fonte": "docs/en-US/canvas.md — Sprites"
+    },
+    {
+      "area": "Componentes/Design Tokens",
+      "regra": "A página 'Design system' é fixada, não pode ser renomeada, excluída nem arrastada, e renderiza os dados do mesmo endpoint get_design_system sem criar nós no canvas",
+      "fonte": "docs/en-US/canvas.md — Design system"
+    },
+    {
+      "area": "Componentes/Design Tokens",
+      "regra": "Regras de design editáveis no lugar: 'Save rule' commita um único op set_design_system (um Ctrl+Z desfaz); regras importadas de biblioteca são somente leitura com badge",
+      "fonte": "docs/en-US/canvas.md — Design system"
+    },
+    {
+      "area": "Componentes/Design Tokens",
+      "regra": "Achados de regras no painel Review: 'Use $token' corrige com um único update; 'See rule' navega até a página Design system",
+      "fonte": "docs/en-US/canvas.md — Design system"
+    },
+    {
+      "area": "Exportação",
+      "regra": "8 presets de dispositivo prontos; categoria Custom aceita upload PNG/SVG/WebP para doc.assets; bezels são somente overlay do canvas e são omitidos dos exports de código",
+      "fonte": "docs/en-US/canvas.md — Presets"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Cada nó suporta até 16 interações; flowStart marca tela de entrada com pílulas 'Start'; Shift+P abre o modo Present em tela cheia",
+      "fonte": "docs/en-US/canvas.md — Interações"
+    },
+    {
+      "area": "Sprites/Animação",
+      "regra": "Shift+A abre a Animation timeline para playback e scrub sem mutar o documento",
+      "fonte": "docs/en-US/canvas.md — Animação"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Handle previews: hover por 150 ms ou Tab destaca a propriedade e o valor do handle",
+      "fonte": "docs/en-US/canvas.md — Previews"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Efeitos: shadow único ou lista de até 8 camadas; SVG avisa e omite sombras internas e spread; outline e filter/backdropFilter suportados",
+      "fonte": "docs/en-US/canvas.md — Efeitos"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "Conexão MCP recomendada por HTTP em http://127.0.0.1:4777/mcp (ex.: claude mcp add --transport http paprika http://127.0.0.1:4777/mcp)",
+      "fonte": "docs/en-US/mcp.md — Conectando um agente"
+    },
+    {
+      "area": "Segurança/Auth",
+      "regra": "Com PAPRIKA_TOKEN definido, auth é exigida em /mcp, /api/*, /ws e web app; /mcp sem token responde 401 com WWW-Authenticate: Bearer",
+      "fonte": "docs/en-US/mcp.md — Token de acesso"
+    },
+    {
+      "area": "Segurança/Auth",
+      "regra": "Browser abre ?token=<token> uma única vez; o servidor seta cookie HttpOnly derivado (nunca o token cru), com Secure em requisições remotas/proxied/TLS, e remove o token da URL",
+      "fonte": "docs/en-US/mcp.md — Token de acesso"
+    },
+    {
+      "area": "Segurança/Auth",
+      "regra": "GET /api/health permanece aberto e responde apenas {\"ok\": true}; paprika serve recusa --host além do loopback sem token; o log de startup nunca imprime o token",
+      "fonte": "docs/en-US/mcp.md — Token de acesso"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "As 87 ferramentas são servidas verbatim de server/contract/mcp.json com os 4 hints (readOnlyHint, destructiveHint, idempotentHint, openWorldHint) e todo parâmetro tem description (testes TestEveryToolCarriesAnnotations e TestEveryToolParamHasDescription)",
+      "fonte": "docs/en-US/mcp.md — Hints"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "readOnlyHint true nunca modifica documento/workspaces/filesystem; render_screenshot, compare_reference e export_sprite declaram readOnlyHint false porque podem gravar arquivos",
+      "fonte": "docs/en-US/mcp.md — Hints"
+    },
+    {
+      "area": "Histórico/Undo",
+      "regra": "Toda escrita MCP é desfeita com step_history {direction: \"undo\"}, exceto delete_workspace e unload_library (idempotentHint false com token de confirmação de uso único)",
+      "fonte": "docs/en-US/mcp.md — Hints"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "openWorldHint true cobre filesystem, sidecar paprika-render, fontes fora do SQLite e servidores remotos",
+      "fonte": "docs/en-US/mcp.md — Hints"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "Escada de leitura recomendada para evitar estouro de contexto: get_document_outline → find_nodes → get_nodes → get_bounds",
+      "fonte": "docs/en-US/mcp.md — Leitura"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "get_document_outline inicia com linha 'workspace <id> \"<name>\"', versão, contagens, linha renderer: (wasm/dom/none por aba conectada) e reportam a content box da página e o próximo espaço livre",
+      "fonte": "docs/en-US/mcp.md — get_document_outline"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "find_nodes filtra por tipo, nome (substring; exact: true é case-sensitive) ou texto e retorna {nodes:[{id,type,name,parentId,x,y,width,height}], truncated}",
+      "fonte": "docs/en-US/mcp.md — find_nodes"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "get_nodes retorna nós existentes mais a lista missing; só falha se nenhum id existir",
+      "fonte": "docs/en-US/mcp.md — get_nodes"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "get_bounds retorna caixas pós-auto-layout com origin e 4 cantos pós-rotação em sentido horário a partir do top-left; painted: true adiciona a caixa de tinta (path usa geometria em vez de viewBox; frame/group é união dos filhos visíveis clipada; exclui sombras); layout.wrap quebra como flex-wrap; nós sem caixa aparecem em unplaced com motivo",
+      "fonte": "docs/en-US/mcp.md — get_bounds"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "lint_design verifica WCAG AA de contraste de texto medido contra fills de ancestrais e retângulos/frames/imagens/formas pintados abaixo do texto (não mede sobre imagens ou gradientes); não-texto-contrast para borda/traço abaixo de 3:1 (WCAG 1.4.11); texto pequeno; missing-glyph para codepoints ausentes na fonte configurada",
+      "fonte": "docs/en-US/mcp.md — lint_design"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "create_nodes com place: \"free\" posiciona à direita do conteúdo existente no mesmo topo com gap 80 e quebra após 2400; overlap gera warning com espaço livre sugerido; valores válidos: free, below, right, {near, side}, none",
+      "fonte": "docs/en-US/mcp.md — create_nodes"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "Conector copiado com x/y/width/height/d gera warning em vez de recusa; path sem width/height/viewBox ganha caixa que abraça a tinta (d deslocado para (0,0)); children em rect/ellipse/path criam frame com contorno reportado em converted",
+      "fonte": "docs/en-US/mcp.md — create_nodes"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "upsert: true atualiza nós existentes mesclando campos (tipos devem ser compatíveis) num único passo de undo; prune: true apaga filhos listados que não estão mais na lista e acrescenta updated/deleted ao resultado",
+      "fonte": "docs/en-US/mcp.md — create_nodes"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "path_info valida SVG path data e retorna bounds exatos (incluindo extremos de bézier/arco), origin, d normalizado e anchors; edit_path move anchor/handles num único passo de undo e recusa nós travados, cópias em instâncias e índices fora da faixa",
+      "fonte": "docs/en-US/mcp.md — Paths"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "create_shape_path suporta star/polygon/ring/arc/sector; ângulos em graus no sentido horário a partir das 12 h; x/y = centro; omitir fill, gradient e stroke preenche com #000000",
+      "fonte": "docs/en-US/mcp.md — create_shape_path"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "combine_paths opera union/subtract/intersect/exclude sobre 2+ irmãos; operations encadeiam passos com as; style aceita bottom/top/first/last/{from}; deleta as fontes num undo; disponível só via MCP e apply_ops, sem item no menu do canvas",
+      "fonte": "docs/en-US/mcp.md — combine_paths"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "normalize_paths repara paths cuja caixa não abraça a tinta, pulando paths com viewBox, travados e cópias em instâncias com motivo reportado; um undo",
+      "fonte": "docs/en-US/mcp.md — normalize_paths"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "draw_diagram desenha flowchart/arquitetura/mind map com direction down|right; arestas aceitam label e route (straight/elbow/rounded/curve); elbow e rounded contornam outras formas do mesmo pai; relayout: true reroteia conectores existentes num único undo",
+      "fonte": "docs/en-US/mcp.md — draw_diagram"
+    },
+    {
+      "area": "Componentes/Design Tokens",
+      "regra": "create_component marca frame como componente com props (text/boolean/variant); referências bind são validadas no fim da transação, então um único create_nodes pode incluir filhos bound e component: true",
+      "fonte": "docs/en-US/mcp.md — create_component"
+    },
+    {
+      "area": "Componentes/Design Tokens",
+      "regra": "create_instance suporta overrides, propValues, slots e slotNodes (conteúdo de slot inline conectado no mesmo undo); compact: true omite o created completo e retorna totalCopies",
+      "fonte": "docs/en-US/mcp.md — create_instance"
+    },
+    {
+      "area": "Componentes/Design Tokens",
+      "regra": "detach com target \"instances\" converte instâncias em frames simples; com \"tokens\" substitui $name pelo literal resolvido no theme mode de cada nó e registra campos herdados em skipped em vez de falhar",
+      "fonte": "docs/en-US/mcp.md — detach"
+    },
+    {
+      "area": "Componentes/Design Tokens",
+      "regra": "propose_tokens interpreta CSS variables, tema Tailwind (JS theme ou v4 @theme) e tokens JSON (flat ou DTCG) da string content; paths de filesystem são recusados; devolve operações set_tokens prontas",
+      "fonte": "docs/en-US/mcp.md — propose_tokens"
+    },
+    {
+      "area": "Componentes/Design Tokens",
+      "regra": "set_tokens define tokens $name com type opcional validado na escrita e no uso; token shadow guarda texto box-shadow de até 8 camadas; fontWeight/lineHeight unitless; outros numéricos em px; mode seta valores por theme mode; export_code com cssVariables: true emite var(--token)",
+      "fonte": "docs/en-US/mcp.md — set_tokens"
+    },
+    {
+      "area": "Componentes/Design Tokens",
+      "regra": "set_assets mapeia $name para URL http(s) ou data:image/ (null remove); nó image com src $name exige asset definido; exports inlineiam a URL do asset",
+      "fonte": "docs/en-US/mcp.md — set_assets"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "get_design_system devolve em um único call todos os tokens, componentes, regras, fontes, grupos, páginas e avisos de referência quebrada do workspace (ADR 0019)",
+      "fonte": "docs/en-US/mcp.md — get_design_system"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "Biblioteca é documento kind library; deletar biblioteca carregada por algum workspace retorna 409 com loadedBy; publish_library cria versão imutável e recusa quando nada mudou; dryRun reporta notComponents",
+      "fonte": "docs/en-US/mcp.md — Bibliotecas"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "search_components usa SQLite FTS5, case- e accent-insensitive com match por prefixo, e retorna componentes locais primeiro",
+      "fonte": "docs/en-US/mcp.md — search_components"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "load_library trava o workspace numa versão publicada e reporta conflicts sem copiar nós; a política onConflict é salva e reusada por create_instance e update_library posteriores",
+      "fonte": "docs/en-US/mcp.md — load_library"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "create_instance a partir de biblioteca copia componente, aninhados, preenchimentos de slots e tokens usados para a página de sistema Libraries como cópias vinculadas somente leitura com libraryRef, num único undo",
+      "fonte": "docs/en-US/mcp.md — create_instance"
+    },
+    {
+      "area": "Segurança/Auth",
+      "regra": "Bibliotecas externas importadas trazem readOnly: true e origin, e toda escrita nelas é recusada (PAP-A-168)",
+      "fonte": "docs/en-US/mcp.md — Bibliotecas"
+    },
+    {
+      "area": "Workspaces/Páginas",
+      "regra": "manage_workspace: open ativa o workspace para toda tool e todo canvas (abrir workspace arquivado o dessarquiva); archive entrega o slot ativo ao workspace não arquivado mais recentemente atualizado; favorite/unfavorite é bookmark local em SQLite não sincronizado com peers",
+      "fonte": "docs/en-US/mcp.md — manage_workspace"
+    },
+    {
+      "area": "Segurança/Auth",
+      "regra": "delete_workspace em duas chamadas: sem confirmToken nada é deletado e é devolvido resumo do que seria perdido mais token de uso único válido ~2 minutos escopado ao workspace; o único workspace restante não pode ser deletado",
+      "fonte": "docs/en-US/mcp.md — delete_workspace"
+    },
+    {
+      "area": "Workspaces/Páginas",
+      "regra": "list_workspace_ops registra create/rename/open/archive/unarchive/favorite/unfavorite/delete/move com ator e timestamp; entradas de delete sobrevivem ao workspace deletado",
+      "fonte": "docs/en-US/mcp.md — list_workspace_ops"
+    },
+    {
+      "area": "Workspaces/Páginas",
+      "regra": "set_workspace_cover aceita rootId, image (base64/data URL) ou clear — no máximo um; sem capa o card mostra thumbnail ao vivo da página ou a primeira letra",
+      "fonte": "docs/en-US/mcp.md — set_workspace_cover"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "Toda tool de escrita aceita batch, agrupando chamadas consecutivas com a mesma chave num único passo de undo; step_history {direction} desfaz/refaz a última transação sem trocar o canvas",
+      "fonte": "docs/en-US/mcp.md — Histórico"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "post_chat aceita até 4.000 caracteres e até 12 nodeIds/links, e recusa papel viewer; read_chat tem limit default 50 e máximo 200; wait_for_chat bloqueia até mensagem com rev > since endereçada a qualquer agente ou ao chamador",
+      "fonte": "docs/en-US/mcp.md — Chat"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "release_nodes limpa a presença do agente imediatamente em vez do timeout de 120 s e propaga a peers em team mode",
+      "fonte": "docs/en-US/mcp.md — Presença"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "render_screenshot: páginas e canvas pintam sobre o fill da página (branco quando não definido); outras raízes ficam com fundo transparente em PNG/WebP/AVIF e achamam em branco no JPEG; path grava sob <data>/screenshots ou PAPRIKA_SCREENSHOTS (paths fora são recusados); suporte a compare, grid, region, mode, frame e onion; cap de 4096 px por lado",
+      "fonte": "docs/en-US/mcp.md — render_screenshot"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "Painter padrão é o sidecar paprika-render (painter: \"paprika-render\", resources não suportados listados em warnings); fallback é rasterização puro-Go; PDF mantém texto e geometria como vetores e renderiza frames com shadow/filter/backdropFilter/gradient como imagens a 2x",
+      "fonte": "docs/en-US/mcp.md — render_screenshot"
+    },
+    {
+      "area": "Exportação",
+      "regra": "export_code gera HTML standalone, React (TSX), SVG vetorial (computado do layout(doc), sem Chromium headless), React+Tailwind, HTML+Tailwind, React+CSS Modules, Angular e Svelte; fonts aceita link/embed/none (PAP-A-155)",
+      "fonte": "docs/en-US/mcp.md — export_code"
+    },
+    {
+      "area": "Exportação",
+      "regra": "import_html com computed: true roda parser CSS embutido (seletores, especificidade, !important, custom properties var(), unidades rem/em) e embute estilos resolvidos sem Chromium nem acesso à rede",
+      "fonte": "docs/en-US/mcp.md — import_html"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "import_image recusa arquivos acima de 3.500.000 bytes, .fig e PDF; preserva bytes originais de GIF/WebP/AVIF animados; crop em pixels pós-rotação EXIF; asReference: true insere camada de referência travada de fundo a 50% de opacidade",
+      "fonte": "docs/en-US/mcp.md — import_image"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "analyze_image é puro Go e determinístico: paleta com até maxColors (default 8) via k-means perceptual em OKLab; blobs com fit (circle/ellipse/rect/roundRect/polygon/freeform) com iou e nó pronto; regions classifica photo/gradient/text/flat e layout detecta repeats/grids/radials",
+      "fonte": "docs/en-US/mcp.md — analyze_image"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "trace_image cria um path por blob de cor da paleta (maior silhueta primeiro); smoothness default 50 graus; tolerance default 1 px; maxPaths default 60; group default true; dryRun: true devolve d e estatísticas sem modificar o documento",
+      "fonte": "docs/en-US/mcp.md — trace_image"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "fit_to_reference maximiza ink IoU contra reference, é determinístico e exige o screenshot renderer; roda coordinate descent com maxIterations default 60 e target default 0.99; grava uma única transação update_nodes só quando o IoU renderizado não piora",
+      "fonte": "docs/en-US/mcp.md — fit_to_reference"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "create_sprite suporta grade até 1024 com paleta que tem transparente no índice 0 e pixelScale padrão garantindo lado ≥ 256 px; paint_pixels é um undo por chamada, recusa cores fora da paleta e exige unlink: true em cels vinculados; get_pixels limita rows a 128×128 e png scale a 1–32",
+      "fonte": "docs/en-US/mcp.md — Sprites"
+    },
+    {
+      "area": "Workspaces/Páginas",
+      "regra": "Rotas HTTP do overview: GET/POST /api/workspaces, POST /api/workspaces/import, POST /api/workspaces/<id>/open, PATCH/DELETE (409 se for o único); capa aceita PNG/JPEG/WebP/GIF até 2 MiB e rejeita SVG",
+      "fonte": "docs/en-US/canvas.md — Rotas HTTP"
+    },
+    {
+      "area": "Time/Team",
+      "regra": "Papéis admin/editor/commenter/viewer: admin escreve canvas, pins/chat, convites, remoções e papéis; editor escreve canvas, pins/chat; commenter só pins/chat; viewer nada. Cada peer verifica o papel do remetente ao aceitar um envelope",
+      "fonte": "docs/en-US/team-sync.md — Papéis (ADR 0018)"
+    },
+    {
+      "area": "Time/Team",
+      "regra": "O servidor Go local rejeita escritas não permitidas antes do sidecar: instância de viewer bloqueia toda escrita em workspace compartilhado; de commenter, tudo exceto comentários e chat; endpoints HTTP respondem 403 e MCP/WebSocket devolvem erro nomeando o papel; workspaces locais não compartilhados seguem graváveis",
+      "fonte": "docs/en-US/team-sync.md — Enforcement"
+    },
+    {
+      "area": "Time/Team",
+      "regra": "Pins e chat ficam em subdocumentos Loro separados (<doc>/pins e <doc>/chat) para que commenters possam comentar sem escrita no canvas (PAP-A-160)",
+      "fonte": "docs/en-US/team-sync.md — Sincronização"
+    },
+    {
+      "area": "Time/Team",
+      "regra": "Convites (só admin): link de uso único com QR code, escolha de papel, expiração (15 min, 1 h, 24 h, 7 dias) com contagem regressiva, fingerprint do time para verificação out-of-band e revogação; o convidador guarda apenas o hash SHA-256 do segredo",
+      "fonte": "docs/en-US/team-sync.md — Convites"
+    },
+    {
+      "area": "Time/Team",
+      "regra": "Formato do link de convite: paprika://join/<team id>?n=<nome>&a=<endereço base64url>&s=<secret>&e=<expiry unix>; entrada no time via ALPN paprika/join/1 com verificação de segredo, expiração, uso único e formato",
+      "fonte": "docs/en-US/team-sync.md — Fluxo de convite"
+    },
+    {
+      "area": "Time/Team",
+      "regra": "Mudança de papel é assinada paprika-role/1; remoção é assinada paprika-remove/1 com corte upto por documento/autor; o fundador atual não pode ser removido nem sair antes de entregar o papel; rotação de chave é assinada por ambas as chaves (paprika-rotate/1), exige pelo menos outro membro online e revoga todos os convites ativos",
+      "fonte": "docs/en-US/team-sync.md — Papéis e chaves"
+    },
+    {
+      "area": "Time/Team",
+      "regra": "Protocolo peer: ALPN paprika/sync/1, stream QUIC único com frames length-prefix u32 big-endian + JSON até 64 MiB; format ou teamFormat divergente recusa o sync (application error code 3); envelope com sig cobrindo paprika-env/1, doc, author, seq e SHA-256 do blob; peer só aceita envelope de membro atual ou agente com certificado válido e senão descarta incrementando status.rejected",
+      "fonte": "docs/en-US/team-sync.md — Protocolo"
+    },
+    {
+      "area": "Time/Team",
+      "regra": "Certificado de agente {member, agent, name, cap?, sig} é assinado pelo membro que roda o agente; cap (editor/commenter/viewer) limita os agentes daquele membro e o cap efetivo nunca excede o papel do membro; com serve --login, agente com token próprio assina com o escopo do token como cap",
+      "fonte": "docs/en-US/team-sync.md — Certificados"
+    },
+    {
+      "area": "Time/Team",
+      "regra": "Change set local: moves precedem deletes; definir campo ou token como null o remove; dados derivados nunca cruzam o wire (cópias de instância, x/y/width/height/d de conector e width/height de grupo)",
+      "fonte": "docs/en-US/team-sync.md — Change set"
+    },
+    {
+      "area": "Time/Team",
+      "regra": "Versões de biblioteca compartilhadas viajam no documento <doc>/versions aceitando envelopes só de editores e admins; versões não podem ser removidas; duas publicações offline concorrentes são ordenadas por createdAt e depois pela chave",
+      "fonte": "docs/en-US/team-sync.md — Versões"
+    },
+    {
+      "area": "Time/Team",
+      "regra": "Undo local reverte apenas transações locais e pode falhar parcialmente se um peer deletou nó tocado; merge CRDT rejeitado pelo core leva o Go a aplicar operação a operação e reportar as rejeitadas",
+      "fonte": "docs/en-US/team-sync.md — Limites v1"
+    },
+    {
+      "area": "Instalação/Docker",
+      "regra": "Proteção contra DNS-rebinding: o servidor só aceita requisições cujo Host ou Origin seja localhost:4777, 127.0.0.1:4777 ou [::1]:4777; publicar -p 8080:4777 resulta em 403",
+      "fonte": "docs/en-US/docker.md — Exposição"
+    },
+    {
+      "area": "Instalação/Docker",
+      "regra": "Dentro do container o bind é 0.0.0.0 com PAPRIKA_BIND_INTERNAL=1 (não exige token); antes de publicar em qualquer lugar que não loopback, defina PAPRIKA_TOKEN",
+      "fonte": "docs/en-US/docker.md — Exposição"
+    },
+    {
+      "area": "Instalação/Docker",
+      "regra": "Run hardened: --read-only, --cap-drop=ALL, apenas /data e /tmp graváveis, binários com modo 0555, USER 65532:65532; bind mount de /data exige chown 65532:65532",
+      "fonte": "docs/en-US/docker.md — Hardening"
+    },
+    {
+      "area": "Instalação/Docker",
+      "regra": "HEALTHCHECK executa /app/healthcheck sondando GET /api/health na porta 4777 (PAPRIKA_HEALTH_PORT para outra porta); docker stop com SIGTERM encerra com exit code 0 em menos de 1 s (smoke test exige < 8 s)",
+      "fonte": "docs/en-US/docker.md — Health/Shutdown"
+    },
+    {
+      "area": "Instalação/Docker",
+      "regra": "Import por path usa PAPRIKA_IMPORT_DIRS (compose monta ./import como /import read-only); paths fora das pastas permitidas são recusados; data URLs funcionam sem mount até 3.500.000 bytes",
+      "fonte": "docs/en-US/docker.md — Import"
+    },
+    {
+      "area": "Segurança/Auth",
+      "regra": "Com PAPRIKA_LOGIN=1 o setup inicial fica restrito a um browser na mesma máquina via paprika setup-link (link de uso único que dura 10 minutos, cancela o anterior, sem segredos em log; abrir reserva o setup por 30 minutos); CLI com login+2FA pede senha e código TOTP no primeiro comando e reusa a sessão em memória até o servidor travar ou reiniciar",
+      "fonte": "docs/en-US/docker.md — Setup com login"
+    },
+    {
+      "area": "Instalação/Docker",
+      "regra": "Backups: paprika backup --to /data/backups; sem login a chave deve ser exportada para outro lugar ou os backups não abrem; restore com login pula a chave; agendamento via PAPRIKA_BACKUP_TO=s3://... com default 1x/dia e status em GET /api/backup/status",
+      "fonte": "docs/en-US/docker.md — Backups"
+    },
+    {
+      "area": "Instalação/Docker",
+      "regra": "Imagens publicadas em GHCR e Docker Hub com tag exata por release; tags major.minor, major e latest só movem quando a release é estável e a mais nova; verificação por digest com cosign verify e verify-attestation (SBOM SPDX)",
+      "fonte": "docs/en-US/docker.md — Imagens publicadas"
+    },
+    {
+      "area": "Performance",
+      "regra": "Memória em container: workspace ativo fica em memória junto com os 2 mais recentemente lidos; workspace ocioso por 5 minutos volta ao banco; workspace de 15.000 nós usa ~75 MiB de heap Go; screenshot segura pixmap de 4 bytes/px (7,7 MB para 1600x1200); heap Go tem soft limit de 60% do limite de memória com warning acima de 80% no máximo 1x/10 min",
+      "fonte": "docs/en-US/docker.md — Memória"
+    },
+    {
+      "area": "Acessibilidade",
+      "regra": "prefers-reduced-motion: animação de criação de nós é pulada e a transição de workspace usa fade de 150 ms; lint_design aplica WCAG AA de contraste de texto e 3:1 para não-texto",
+      "fonte": "docs/en-US/canvas.md / docs/en-US/mcp.md"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "Undo por autor: Ctrl+Z desfaz apenas o último passo do humano naquela aba, nunca passo de agente; toasts distinguem 'Undone: <step>', passos de agente mais novos mantidos, 'Nothing of yours to undo' e conflito de footprint",
+      "fonte": "docs/en-US/canvas.md — Undo por autor"
+    },
+    {
+      "area": "Histórico/Undo",
+      "regra": "Painel de histórico (Ctrl+H): até 500 passos agrupados por autor, filtros All/Only mine, menu por passo com Undo/Redo/Select/Copy label; desfazer passo de agente pede confirmação em dialog destrutivo",
+      "fonte": "docs/en-US/canvas.md — Histórico"
+    },
+    {
+      "area": "Histórico/Undo",
+      "regra": "Undo seletivo grava actor e footprint em history.meta e aplica a inversa como escrita normal somente se nenhum passo aplicado mais novo tiver footprint sobreposto; senão devolve conflict; passo desfeito vai para a lista de redo marcada com quem desfez",
+      "fonte": "docs/en-US/canvas.md — Undo seletivo"
+    },
+    {
+      "area": "Histórico/Undo",
+      "regra": "WebSocket: Ctrl+Z envia {\"type\":\"undo\",\"mode\":\"own\"} e o painel envia {\"type\":\"undo\"|\"redo\",\"mode\":\"step\",\"step\":<id>}; result ∈ undone/redone/nothing/conflict/missing; GET /api/workspaces/<id>/history alimenta o painel; alterações de peer de time não são passos de histórico",
+      "fonte": "docs/en-US/canvas.md — Undo por autor"
+    },
+    {
+      "area": "MCP/Agentes",
+      "regra": "Presença de agente no canvas: cursor, nome e cor por agente MCP; agente ocioso desvanece após 15 s e some após 2 minutos; toda tool call (inclusive leituras) move o cursor; follow mode limita a no máximo 1 nó por vez a cada 300 ms",
+      "fonte": "docs/en-US/canvas.md — Presença"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Pins: I ativa Comment; Ctrl+Enter envia e Esc cancela; destinatário em To (Any agent default, agente específico, Everyone on the team ou membro); pins numerados com cor de agente; Shift+I abre Comments com chip 'N for you'; até 6 anexos por comentário (PNG/JPEG/WebP/GIF até 5 MiB ou links http(s)); pins nunca são exportados nem entram no undo",
+      "fonte": "docs/en-US/canvas.md — Pins"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Rotas de pins: GET/POST /api/pins, PATCH /api/pins/<id>, POST /api/pins/<id>/replies, DELETE /api/pins/<id>; WebSocket broadcasta {type: \"pins\", rev}",
+      "fonte": "docs/en-US/canvas.md — Pins"
+    },
+    {
+      "area": "Canvas/Editor",
+      "regra": "Dock de chat (Shift+C): canal por workspace compartilhado entre pessoas e agentes MCP, fora do undo e dos exports; to aceita \"\", \"agent:<name>\", \"people\" e \"person:<id>\"; agentes usam read_chat, wait_for_chat e post_chat",
+      "fonte": "docs/en-US/canvas.md — Chat"
+    },
+    {
+      "area": "Verificação Visual",
+      "regra": "Loop de verificação visual: referência aprovada em light e dark; gerador atualiza até screenshot com ≥95% de similaridade; discriminador independente reprova; máximo 3 rodadas, depois humano decide",
+      "fonte": "docs/en-US/visual-verification.md"
+    },
+    {
+      "area": "Verificação Visual",
+      "regra": "paprika verify refs cria *.manifest.json com frameId, mode, width×height, masks, frameHash e pngHash (SHA-256) (PAP-A-150); paprika verify loop suporta --max-rounds, --generator-cmd, --session e --publish",
+      "fonte": "docs/en-US/visual-verification.md"
+    },
+    {
+      "area": "Instalação/Docker",
+      "regra": "A imagem empacota servidor Go, web app, renderer WASM, paprika-render e paprika-sync sem Chrome nem instalação no host; entrypoint é a CLI paprika, então import/export/list e MCP stdio (paprika mcp --no-ui) rodam sobre o mesmo volume",
+      "fonte": "docs/en-US/docker.md"
+    }
+  ]
+}

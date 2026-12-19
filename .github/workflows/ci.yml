@@ -164,14 +164,20 @@ jobs:
           name: build
       - name: Make the server binaries executable
         run: chmod +x server/bin/paprika server/bin/paprika-render
-      # e2e drives the canvas in Playwright; api uses paprika-render directly.
+      # e2e drives the canvas in Playwright; api uses paprika-render directly;
+      # bdd runs the Cucumber specs from qa/features against the same harness.
       - uses: ./.github/actions/setup-playwright
-        if: matrix.suite == 'e2e'
+        if: matrix.suite == 'e2e' || matrix.suite == 'bdd'
       - name: Run ${{ matrix.suite }} against the Go server
         env:
           SUITE: ${{ matrix.suite }}
           PAPRIKA_SERVER_BIN: ${{ github.workspace }}/server/bin/paprika
-        run: pnpm --filter @paprika/e2e run "test:$SUITE"
+        run: |
+          if [ "$SUITE" = "bdd" ]; then
+            pnpm test:bdd
+          else
+            pnpm --filter @paprika/e2e run "test:$SUITE"
+          fi
 
   golden:
     name: Go fixtures up to date

@@ -7,12 +7,13 @@ import { callTool, closeSeededCanvas, connectAgent, openSeededCanvas, webDist, t
 describe.skipIf(!existsSync(webDist))("E2E: design system component previews", () => {
   let session!: CanvasSession;
   let page: Page;
+  let mcp!: Client;
   const clients: Client[] = [];
 
   beforeAll(async () => {
     session = await openSeededCanvas("paprika-ds-preview-");
     page = session.page;
-    const mcp = await connectAgent(session.url, "ds-preview-setup", clients);
+    mcp = await connectAgent(session.url, "ds-preview-setup", clients);
 
     const nodesRes = await callTool(mcp, "create_nodes", {
       nodes: [
@@ -172,6 +173,71 @@ describe.skipIf(!existsSync(webDist))("E2E: design system component previews", (
 
       await handle.click();
       await expect.poll(() => handle.getAttribute("aria-expanded")).toBe(before);
+    }
+  });
+
+  it("renders long semantic design rule ids without overlapping the rule text or overflowing the row", async () => {
+    const res = await callTool(mcp, "set_design_rules", {
+      rules: [
+        {
+          id: "suflex-fonts",
+          text: "Use Barlow ($font-sans) for the whole interface and JetBrains Mono ($font-mono) for serial numbers and labels.",
+        },
+        {
+          id: "suflex-color-tokens",
+          text: "All background, text, and border colors must use $tokens from the official palette.",
+          check: { kind: "token-only", props: ["fill", "stroke", "color"] },
+        },
+        {
+          id: "suflex-institutional-surface",
+          text: "Institutional surfaces use wine $brand-900 (#74121D) and $brand-950 (#5D0E17) with $ink-inverse text and $brand-amber (#FEAB01) accent; never use wine for expiry or error status.",
+        },
+        {
+          id: "brand_typography_heading_hierarchy_level",
+          text: "Keep maximum 40-character rule identifiers readable without clipping or overlapping text.",
+        },
+      ],
+    });
+    expect(res.isError).not.toBe(true);
+
+    for (const id of [
+      "suflex-fonts",
+      "suflex-color-tokens",
+      "suflex-institutional-surface",
+      "brand_typography_heading_hierarchy_level",
+    ]) {
+      const row = page.locator(`[data-rule="${id}"]`);
+      await expect.poll(() => row.isVisible()).toBe(true);
+      const idEl = row.getByText(id, { exact: true });
+      const textEl = row.locator("p");
+      const editBtn = row.getByRole("button", { name: new RegExp(id) }).first();
+
+      const rowBox = await row.boundingBox();
+      const idBox = await idEl.boundingBox();
+      const textBox = await textEl.boundingBox();
+      const btnBox = await editBtn.boundingBox();
+
+      expect(rowBox, `row box for ${id}`).not.toBeNull();
+      expect(idBox, `id box for ${id}`).not.toBeNull();
+      expect(textBox, `text box for ${id}`).not.toBeNull();
+      expect(btnBox, `edit button box for ${id}`).not.toBeNull();
+
+      // Rule ID sits cleanly in the header row above the description text (zero overlap).
+      expect(idBox!.y + idBox!.height, `id must not overlap text for ${id}`).toBeLessThanOrEqual(textBox!.y + 1);
+      // Neither ID nor text nor actions overflow the rule row horizontally.
+      expect(idBox!.x + idBox!.width, `id must stay inside row for ${id}`).toBeLessThanOrEqual(rowBox!.x + rowBox!.width + 1);
+      expect(textBox!.x + textBox!.width, `text must stay inside row for ${id}`).toBeLessThanOrEqual(rowBox!.x + rowBox!.width + 1);
+      expect(btnBox!.x + btnBox!.width, `actions must stay inside row for ${id}`).toBeLessThanOrEqual(rowBox!.x + rowBox!.width + 1);
+      // ID must not overlap the Edit button on the same line.
+      if (idBox!.y < btnBox!.y + btnBox!.height && btnBox!.y < idBox!.y + idBox!.height) {
+        expect(idBox!.x + idBox!.width, `id must not overlap edit button for ${id}`).toBeLessThanOrEqual(btnBox!.x + 1);
+      }
+    }
+
+    if (process.env.PAPRIKA_DS_RULES_SHOT) {
+      const rulesCard = page.locator('[data-rule="suflex-fonts"]').locator("xpath=ancestor::section[1]");
+      await rulesCard.scrollIntoViewIfNeeded();
+      await rulesCard.screenshot({ path: process.env.PAPRIKA_DS_RULES_SHOT });
     }
   });
 });

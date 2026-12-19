@@ -183,37 +183,41 @@ function Rules({ title, rules, library, editable, options, lintCounts, newRuleId
   return (
     <Card title={title} className="col-span-full">
       {rules.length === 0 && editing !== "new" ? <p className="text-sm text-muted">{t("frontends.designSystem.rules.empty")}</p> : null}
-      <ul className="flex flex-col gap-1" aria-label={title}>
-        {rules.map((rule) =>
-          editing === rule.id ? (
-            <li key={rule.id}>
-              <RuleEditor rule={{ id: rule.id, text: rule.text, ...(rule.check ? { check: rule.check } : {}) }} id={rule.id} options={options} lintCount={lintCounts?.[rule.id]} onSave={done} onCancel={() => setEditing(null)} />
+      {rules.length > 0 || editing === "new" ? (
+        <ul className="divide-y divide-line" aria-label={title}>
+          {rules.map((rule) =>
+            editing === rule.id ? (
+              <li key={rule.id} className="py-2.5 first:pt-0 last:pb-0">
+                <RuleEditor rule={{ id: rule.id, text: rule.text, ...(rule.check ? { check: rule.check } : {}) }} id={rule.id} options={options} lintCount={lintCounts?.[rule.id]} onSave={done} onCancel={() => setEditing(null)} />
+              </li>
+            ) : (
+              <li key={rule.id} data-rule={rule.id} className="flex flex-col gap-1.5 py-2.5 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                  <span className="min-w-0 break-all font-mono text-xs text-muted">{rule.id}</span>
+                  <RuleBadge rule={rule} count={lintCounts?.[rule.id]} />
+                  {library ? <Tag className="shrink-0">{library}</Tag> : null}
+                  {editable && rule.editable ? (
+                    <div className="ms-auto flex shrink-0 items-center gap-1.5">
+                      <Button variant="secondary" size="sm" onClick={() => setEditing(rule.id)} aria-label={t("frontends.designSystem.rules.editLabel", { id: rule.id })}>
+                        {t("frontends.designSystem.rules.edit")}
+                      </Button>
+                      <Button variant="ghost" size="sm" disabled={remove.pending} onClick={() => void remove.run(() => onDelete(rule.id))} aria-label={t("frontends.designSystem.rules.deleteLabel", { id: rule.id })}>
+                        {t("frontends.designSystem.rules.delete")}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+                <p className="min-w-0 break-words text-sm text-fg">{rule.text}</p>
+              </li>
+            ),
+          )}
+          {editing === "new" ? (
+            <li className="py-2.5 first:pt-0 last:pb-0">
+              <RuleEditor rule={null} id={newRuleId} options={options} onSave={done} onCancel={() => setEditing(null)} />
             </li>
-          ) : (
-            <li key={rule.id} data-rule={rule.id} className="flex min-h-9 flex-wrap items-center gap-2 py-1">
-              <span className="w-8 shrink-0 font-mono text-xs text-muted">{rule.id}</span>
-              <span className="min-w-40 flex-1 text-sm text-fg">{rule.text}</span>
-              <RuleBadge rule={rule} count={lintCounts?.[rule.id]} />
-              {library ? <Tag className="shrink-0">{library}</Tag> : null}
-              {editable && rule.editable ? (
-                <>
-                  <Button variant="secondary" size="sm" onClick={() => setEditing(rule.id)} aria-label={t("frontends.designSystem.rules.editLabel", { id: rule.id })}>
-                    {t("frontends.designSystem.rules.edit")}
-                  </Button>
-                  <Button variant="ghost" size="sm" disabled={remove.pending} onClick={() => void remove.run(() => onDelete(rule.id))} aria-label={t("frontends.designSystem.rules.deleteLabel", { id: rule.id })}>
-                    {t("frontends.designSystem.rules.delete")}
-                  </Button>
-                </>
-              ) : null}
-            </li>
-          ),
-        )}
-        {editing === "new" ? (
-          <li>
-            <RuleEditor rule={null} id={newRuleId} options={options} onSave={done} onCancel={() => setEditing(null)} />
-          </li>
-        ) : null}
-      </ul>
+          ) : null}
+        </ul>
+      ) : null}
       {remove.error !== null ? <InlineNotice tone="error">{remove.errorText(t("frontends.designSystem.rules.deleteFailed"))}</InlineNotice> : null}
       {editable && editing === null ? (
         <Button variant="secondary" size="sm" className="self-start" onClick={() => setEditing("new")}>

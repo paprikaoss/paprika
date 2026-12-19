@@ -187,6 +187,30 @@ describe("DesignSystemPage", () => {
     expect(smFrame.style.transform).toBe("scale(1)");
   });
 
+  it("renders long semantic rule ids in a dedicated header row above the rule text without fixed narrow clipping", () => {
+    const longId = "suflex-institutional-surface";
+    const ruleText = "Institutional surfaces use brand-900 with inverse ink and amber accent.";
+    setup({
+      sections: [
+        {
+          key: "local",
+          tokenGroups: [],
+          componentGroups: [],
+          rules: [{ id: longId, text: ruleText, editable: true }],
+        },
+      ],
+      counts: { tokens: 0, components: 0, rules: 1, localRules: 1 },
+    });
+    const row = document.querySelector(`[data-rule="${longId}"]`) as HTMLElement;
+    expect(row).toBeTruthy();
+    const idEl = within(row).getByText(longId);
+    const textEl = within(row).getByText(ruleText);
+    expect(idEl.className).not.toContain("w-8");
+    expect(idEl.className).toContain("break-all");
+    expect(idEl.parentElement).not.toBe(textEl.parentElement);
+    expect(within(row).getByRole("button", { name: `Edit rule ${longId}` })).toBeTruthy();
+  });
+
   it("renders the full EmptyState with illustration when the design system has no tokens, components, rules or fonts", () => {
     setup({
       sections: [{ key: "local", tokenGroups: [], componentGroups: [], rules: [], fonts: [] }],

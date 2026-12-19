@@ -902,6 +902,27 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			return jsonResult(out), nil
 		})
 
+	affectedParents := func(doc *core.Document, parentIDs []string) []any {
+		seen := map[string]bool{}
+		out := make([]any, 0, len(parentIDs))
+		for _, pid := range parentIDs {
+			if seen[pid] {
+				continue
+			}
+			seen[pid] = true
+			if pid == "" {
+				out = append(out, jsonv.NewObject("parentId", nil, "children", jsonv.FromGo(doc.Strings("rootIds"))))
+				continue
+			}
+			n := core.GetNode(doc, pid)
+			if n == nil || !n.Has("children") {
+				continue
+			}
+			out = append(out, jsonv.NewObject("parentId", pid, "children", jsonv.FromGo(n.Strings("children"))))
+		}
+		return out
+	}
+
 	add("move_nodes", z.Object(
 		z.Field{Name: "moves", Schema: z.Array(z.Object(
 			z.Field{Name: "id", Schema: z.String()},
@@ -910,10 +931,19 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		)).Min(1)},
 		label(), batch(), workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		beforeDoc, err := docOf(a)
+		if err != nil {
+			return nil, err
+		}
 		moves := a.Arr("moves")
 		ops := make([]any, len(moves))
+		parentIDs := make([]string, 0, len(moves)*2)
 		for i, mv := range moves {
 			mo := mv.(*jsonv.Object)
+			if old := core.GetNode(beforeDoc, mo.Str("id")); old != nil {
+				parentIDs = append(parentIDs, old.Str("parentId"))
+			}
+			parentIDs = append(parentIDs, mo.Str("parentId"))
 			op := jsonv.NewObject("op", "move")
 			for _, k := range mo.Keys() {
 				v, _ := mo.Get(k)
@@ -921,16 +951,35 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			}
 			ops[i] = op
 		}
-		return write(a, ops, labelOr(a, "move "+count(len(moves))+" node(s)"))
+		r, head, err := applyHere(a, ops, labelOr(a, "move "+count(len(moves))+" node(s)"))
+		if err != nil {
+			return nil, err
+		}
+		out := jsonv.NewObject("parents", affectedParents(head.Doc, parentIDs))
+		out.Set("created", jsonv.FromGo(r.Created))
+		out.Set("version", float64(head.Version))
+		stamp(out, head)
+		return jsonResult(out), nil
 	})
 
 	writeSelection := func(opName, resultKey, verb, noun string, extra ...string) func(context.Context, *jsonv.Object) (ToolResult, error) {
 		return func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+			beforeDoc, err := docOf(a)
+			if err != nil {
+				return nil, err
+			}
 			ids := a.Strings("ids")
 			id := a.Str("id")
 			if !a.Has("id") {
 				id = core.NewID()
 			}
+			parentIDs := make([]string, 0, 2)
+			if len(ids) > 0 {
+				if first := core.GetNode(beforeDoc, ids[0]); first != nil {
+					parentIDs = append(parentIDs, first.Str("parentId"))
+				}
+			}
+			parentIDs = append(parentIDs, id)
 			kv := make([]any, 0, 6+2*len(extra))
 			kv = append(kv, "op", opName, "ids", a.Arr("ids"))
 			for _, key := range extra {
@@ -941,7 +990,15 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			if a.Has("name") {
 				op.Set("name", a.Str("name"))
 			}
-			return writeWith(a, []any{op}, labelOr(a, verb+" "+count(len(ids))+" "+noun), resultKey, id)
+			r, head, err := applyHere(a, []any{op}, labelOr(a, verb+" "+count(len(ids))+" "+noun))
+			if err != nil {
+				return nil, err
+			}
+			out := jsonv.NewObject(resultKey, id, "parents", affectedParents(head.Doc, parentIDs))
+			out.Set("created", jsonv.FromGo(r.Created))
+			out.Set("version", float64(head.Version))
+			stamp(out, head)
+			return jsonResult(out), nil
 		}
 	}
 	groupAction := writeSelection("group", "group", "group", "node(s)")
@@ -971,8 +1028,22 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			if err != nil {
 				return nil, err
 			}
+			parentIDs := make([]string, 0, len(ids))
+			for _, gid := range ids {
+				if g := core.GetNode(d, gid); g != nil {
+					parentIDs = append(parentIDs, g.Str("parentId"))
+				}
+			}
 			op := jsonv.NewObject("op", "ungroup", "ids", a.Arr("ids"))
-			return writeWith(a, []any{op}, labelOr(a, "ungroup "+count(len(ids))+" group(s)"), "released", jsonv.FromGo(released))
+			r, head, err := applyHere(a, []any{op}, labelOr(a, "ungroup "+count(len(ids))+" group(s)"))
+			if err != nil {
+				return nil, err
+			}
+			out := jsonv.NewObject("released", jsonv.FromGo(released), "parents", affectedParents(head.Doc, parentIDs))
+			out.Set("created", jsonv.FromGo(r.Created))
+			out.Set("version", float64(head.Version))
+			stamp(out, head)
+			return jsonResult(out), nil
 		default:
 			return nil, fmt.Errorf("unknown action %q", a.Str("action"))
 		}
@@ -2074,6 +2145,8 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		optStr("rootId"),
 		optStr("image"),
 		z.Field{Name: "clear", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "fit", Schema: z.Optional(z.Enum("cover", "contain"))},
+		optStr("background"),
 		workspaceID(),
 	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
 		id := a.Str("id")
@@ -2083,12 +2156,17 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		if id == "" {
 			return nil, errors.New("pass id or workspaceId")
 		}
+		fit := a.Str("fit")
+		bg := a.Str("background")
 		var info WorkspaceInfo
 		var err error
 		switch {
 		case a.Bool("clear"):
 			if a.Str("image") != "" || a.Str("rootId") != "" {
 				return nil, errors.New("pass only one of rootId, image or clear")
+			}
+			if a.Has("fit") || bg != "" {
+				return nil, errors.New("fit and background cannot be combined with clear")
 			}
 			info, err = store.ClearCover(id)
 		case a.Str("image") != "":
@@ -2103,6 +2181,12 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			if derr != nil {
 				return nil, errors.New("image must be base64 (or a data: URL with ;base64,)")
 			}
+			if fit == "contain" {
+				data, derr = export.FitCoverContain(data, bg)
+				if derr != nil {
+					return nil, derr
+				}
+			}
 			info, err = store.SetCover(id, data)
 		default:
 			if m.shot == nil {
@@ -2116,6 +2200,12 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			png, _, _, serr := m.shot.ScreenshotMode(ctx, doc, a.Str("rootId"), 1, "")
 			if serr != nil {
 				return nil, serr
+			}
+			if fit == "contain" {
+				png, serr = export.FitCoverContain(png, bg)
+				if serr != nil {
+					return nil, serr
+				}
 			}
 			info, err = store.SetCover(id, png)
 		}
@@ -2198,6 +2288,17 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		}
 		maxIDs := int(a.Num("maxIds"))
 		groups := core.GroupLint(issues, maxIDs)
+		groupObjs := make([]any, 0, len(groups))
+		for _, g := range groups {
+			groupObjs = append(groupObjs, jsonv.NewObject(
+				"rule", g.Rule,
+				"severity", g.Severity,
+				"count", float64(g.Count),
+				"nodeIds", jsonv.FromGo(g.NodeIDs),
+				"message", g.Message,
+				"ignoreHint", fmt.Sprintf("To silence intentional cases on specific nodes, set lintIgnore: [%q] on those nodes (or pass ignoreRules: [%q] to lint_design).", g.Rule, g.Rule),
+			))
+		}
 		counts := map[string]int{"error": 0, "warning": 0, "info": 0}
 		for _, i := range issues {
 			counts[i.Severity]++
@@ -2205,7 +2306,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		out := jsonv.NewObject(
 			"ok", counts["error"] == 0,
 			"counts", jsonv.NewObject("error", float64(counts["error"]), "warning", float64(counts["warning"]), "info", float64(counts["info"])),
-			"groups", jsonv.FromGo(groups),
+			"groups", groupObjs,
 		)
 		if show, has := a.Get("issues"); !has || show != false {
 			out.Set("issues", jsonv.FromGo(issues))
@@ -2416,28 +2517,139 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 
 	add("export_image", z.Object(
 		optStr("rootId"),
+		z.Field{Name: "rootIds", Schema: z.Optional(z.Array(z.String().Min(1)).Min(1).Max(50))},
+		z.Field{Name: "layout", Schema: z.Optional(z.Enum("grid"))},
+		z.Field{Name: "columns", Schema: z.Optional(z.Int().Min(1).Max(12))},
+		z.Field{Name: "gap", Schema: z.Optional(z.Number().Min(0).Max(200))},
+		optStr("background"),
 		z.Field{Name: "format", Schema: z.Default(z.Enum("png", "jpeg", "webp", "avif", "pdf", "svg"), "png")},
 		z.Field{Name: "scale", Schema: z.Default(z.Number().Min(0.1).Max(4), 1.0)},
 		spriteFrameField(),
 		workspaceID(),
 	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
+		rootID := a.Str("rootId")
+		rootIDs := a.Strings("rootIds")
+		if rootID != "" && len(rootIDs) > 0 {
+			return nil, errors.New("pass either rootId or rootIds, not both")
+		}
+		if len(rootIDs) == 0 && (a.Has("layout") || a.Has("columns") || a.Has("gap") || a.Has("background")) {
+			return nil, errors.New("layout, columns, gap, and background are only used with rootIds")
+		}
 		d, err := docOf(a)
 		if err != nil {
 			return nil, err
 		}
 		d = core.SpriteFrameDoc(d, int(a.Num("frame")))
-		if a.Str("format") == "svg" {
+		format := a.Str("format")
+		scale := a.Num("scale")
+
+		if len(rootIDs) > 0 {
+			for _, id := range rootIDs {
+				if core.GetNode(d, id) == nil {
+					return nil, fmt.Errorf(`node "%s" does not exist`, id)
+				}
+			}
+			cols := 0
+			if a.Has("columns") {
+				cols = int(a.Num("columns"))
+			}
+			gap := 24.0
+			if a.Has("gap") {
+				gap = a.Num("gap")
+			}
+			bg := a.Str("background")
+			if format == "pdf" {
+				return nil, errors.New(`rootIds contact sheet supports png, jpeg, webp, avif, and svg (not pdf)`)
+			}
+			if format == "svg" {
+				fonts, cancelFonts := layoutFontsOf(ctx, m.shot, d)
+				defer cancelFonts()
+				resolver := fontResolverOf(ctx, m.shot)
+				tiles := make([]export.SVGContactTile, 0, len(rootIDs))
+				warnings := []string{}
+				for _, id := range rootIDs {
+					var measure *core.Measure
+					if fonts != nil {
+						mLayout, merr := core.MeasureFromLayoutWith(d, id, fonts)
+						if merr != nil {
+							return nil, merr
+						}
+						measure = &mLayout
+					}
+					r, serr := export.ExportSVGWithFonts(d, id, measure, resolver)
+					if serr != nil {
+						return nil, serr
+					}
+					tiles = append(tiles, export.SVGContactTile{RootID: id, SVG: r.SVG, Width: r.Width, Height: r.Height})
+					warnings = append(warnings, r.Warnings...)
+				}
+				sheet, cerr := export.ComposeContactSheetSVG(tiles, cols, gap, bg)
+				if cerr != nil {
+					return nil, cerr
+				}
+				content := []any{jsonv.NewObject("type", "text", "text", sheet.SVG)}
+				if len(warnings) > 0 {
+					content = append(content, jsonv.NewObject("type", "text", "text", "warnings: "+strings.Join(warnings, "; ")))
+				}
+				sc := jsonv.NewObject(
+					"width", float64(sheet.Width),
+					"height", float64(sheet.Height),
+					"format", "svg",
+					"mimeType", "image/svg+xml",
+					"svg", sheet.SVG,
+					"items", jsonv.FromGo(sheet.Items),
+					"warnings", jsonv.FromGo(warnings),
+				)
+				return jsonv.NewObject("content", content, "structuredContent", sc), nil
+			}
+			tiles := make([]export.ContactTile, 0, len(rootIDs))
+			warnings := []string{}
+			usedScale := scale
+			for _, id := range rootIDs {
+				tileOut, terr := m.exportImage(ctx, d, id, export.FormatPNG, scale)
+				if terr != nil {
+					return nil, terr
+				}
+				tiles = append(tiles, export.ContactTile{RootID: id, PNG: tileOut.Data})
+				warnings = append(warnings, tileOut.Warnings...)
+				if tileOut.Scale > 0 && tileOut.Scale < usedScale {
+					usedScale = tileOut.Scale
+				}
+			}
+			scaledGap := int(math.Round(gap * usedScale))
+			sheet, cerr := export.ComposeContactSheet(tiles, cols, scaledGap, bg, format)
+			if cerr != nil {
+				return nil, cerr
+			}
+			warnings = append(warnings, sheet.Warnings...)
+			content := []any{
+				jsonv.NewObject("type", "image", "data", base64.StdEncoding.EncodeToString(sheet.Data), "mimeType", sheet.Mime),
+				jsonv.NewObject("type", "text", "text", fmt.Sprintf("%d×%d %s (%d items)", sheet.Width, sheet.Height, sheet.Format, len(sheet.Items))),
+			}
+			sc := jsonv.NewObject(
+				"width", float64(sheet.Width),
+				"height", float64(sheet.Height),
+				"format", sheet.Format,
+				"mimeType", sheet.Mime,
+				"scale", usedScale,
+				"items", jsonv.FromGo(sheet.Items),
+				"warnings", jsonv.FromGo(warnings),
+			)
+			return jsonv.NewObject("content", content, "structuredContent", sc), nil
+		}
+
+		if format == "svg" {
 			fonts, cancelFonts := layoutFontsOf(ctx, m.shot, d)
 			defer cancelFonts()
 			var measure *core.Measure
 			if fonts != nil {
-				mLayout, err := core.MeasureFromLayoutWith(d, a.Str("rootId"), fonts)
+				mLayout, err := core.MeasureFromLayoutWith(d, rootID, fonts)
 				if err != nil {
 					return nil, err
 				}
 				measure = &mLayout
 			}
-			r, err := export.ExportSVGWithFonts(d, a.Str("rootId"), measure, fontResolverOf(ctx, m.shot))
+			r, err := export.ExportSVGWithFonts(d, rootID, measure, fontResolverOf(ctx, m.shot))
 			if err != nil {
 				return nil, err
 			}
@@ -2450,11 +2662,12 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 				"height", math.Ceil(r.Height),
 				"format", "svg",
 				"mimeType", "image/svg+xml",
+				"svg", r.SVG,
 				"warnings", jsonv.FromGo(r.Warnings),
 			)
 			return jsonv.NewObject("content", content, "structuredContent", sc), nil
 		}
-		out, err := m.exportImage(ctx, d, a.Str("rootId"), a.Str("format"), a.Num("scale"))
+		out, err := m.exportImage(ctx, d, rootID, format, scale)
 		if err != nil {
 			return nil, err
 		}

@@ -249,7 +249,7 @@ export function pathScale(n: Node, b: { w: number; h: number }): number {
   if (n.type !== "path" || !n.viewBox) return 1;
   const [, , vw, vh] = n.viewBox;
   if (!(vw > 0 && vh > 0)) return 1;
-  return Math.min(b.w / vw, b.h / vh);
+  return n.preserveAspectRatio === "none" ? Math.max(b.w / vw, b.h / vh) : Math.min(b.w / vw, b.h / vh);
 }
 
 function strokeOutset(doc: Document, n: Node, b: Box): number {
@@ -551,7 +551,8 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
       case "path":
         if (onWasm) {
           const vb = n.viewBox ?? [0, 0, 0, 0];
-          paths.push(`${vb.join(" ")} ${n.fillRule} ${n.strokeCap} ${n.strokeJoin}|${n.d.replace(/\s+/g, " ")}`);
+          const par = n.preserveAspectRatio === "none" ? " none" : "";
+          paths.push(`${vb.join(" ")} ${n.fillRule} ${n.strokeCap} ${n.strokeJoin}${par}|${n.d.replace(/\s+/g, " ")}`);
           emit(KIND.path, n, { ...b, x: Math.round(b.x * scale) / scale, y: Math.round(b.y * scale) / scale }, o, true);
           out[out.length - DISPLAY_STRIDE + 5] = paths.length - 1;
         }

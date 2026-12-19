@@ -143,6 +143,9 @@ func DescribeNode(n *Node) string {
 		if vb, ok := n.Get("viewBox"); ok {
 			parts = append(parts, "viewBox="+jsTemplate(vb))
 		}
+		if n.Str("preserveAspectRatio") == "none" {
+			parts = append(parts, "preserveAspectRatio=none")
+		}
 	}
 	if !n.Bool("visible") {
 		parts = append(parts, "hidden")

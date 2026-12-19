@@ -254,11 +254,16 @@ func OutlineStrokeD(segs []Segment, params StrokeOutlineParams) string {
 	return SerializePath(out)
 }
 
-func mapViewBoxSegs(segs []Segment, vb [4]float64, w, h float64) []Segment {
-	k := math.Min(w/vb[2], h/vb[3])
+func mapViewBoxSegs(segs []Segment, vb [4]float64, w, h float64, nonUniform bool) []Segment {
+	sx := math.Min(w/vb[2], h/vb[3])
+	sy := sx
+	if nonUniform {
+		sx = w / vb[2]
+		sy = h / vb[3]
+	}
 	out := make([]Segment, len(segs))
 	for i, s := range segs {
-		mp := func(p Point) Point { return applyViewBox(p, vb, w, h) }
+		mp := func(p Point) Point { return applyViewBox(p, vb, w, h, nonUniform) }
 		switch s.Cmd {
 		case 'M', 'L':
 			s.To = mp(s.To)
@@ -267,8 +272,8 @@ func mapViewBoxSegs(segs []Segment, vb [4]float64, w, h float64) []Segment {
 		case 'Q':
 			s.C, s.To = mp(s.C), mp(s.To)
 		case 'A':
-			s.Rx *= k
-			s.Ry *= k
+			s.Rx *= sx
+			s.Ry *= sy
 			s.To = mp(s.To)
 		}
 		out[i] = s
@@ -315,7 +320,7 @@ func OutlineStrokeOps(doc *Document, id string, keepStroke bool) (*OutlineStroke
 	width := sw
 	if vb := n.Arr("viewBox"); len(vb) == 4 {
 		box := [4]float64{asFloat(vb[0]), asFloat(vb[1]), asFloat(vb[2]), asFloat(vb[3])}
-		segs = mapViewBoxSegs(segs, box, w, h)
+		segs = mapViewBoxSegs(segs, box, w, h, n.Str("preserveAspectRatio") == "none")
 		width = sw * math.Min(w/box[2], h/box[3])
 	}
 	capName, joinName := n.Str("strokeCap"), n.Str("strokeJoin")
@@ -354,6 +359,9 @@ func OutlineStrokeOps(doc *Document, id string, keepStroke bool) (*OutlineStroke
 	d := SerializePath(out)
 	props := jsonv.NewObject("d", d, "x", bounds.X, "y", bounds.Y, "width", bounds.Width, "height", bounds.Height,
 		"fill", func() any { v, _ := stroke.Get("color"); return v }(), "fillRule", "nonzero", "viewBox", nil)
+	if n.Has("preserveAspectRatio") {
+		props.Set("preserveAspectRatio", nil)
+	}
 	if rot != 0 {
 		props.Set("rotation", 0.0)
 	}

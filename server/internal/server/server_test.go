@@ -466,7 +466,7 @@ func TestMCPGroupsAndPages(t *testing.T) {
 		obj("type", "rect", "id", "b", "x", 60.0, "y", 40.0, "width", 30.0, "height", 30.0),
 	})}))
 	out, isErr := callText(t, m, "group_nodes", obj("ids", []any{"a", "b"}, "id", "g", "name", "Par"))
-	if isErr || !strings.HasPrefix(out, fmt.Sprintf("{\n  \"group\": \"g\",\n  \"created\": [\n    \"g\"\n  ],\n  \"version\": 2,\n  \"workspaceId\": %q,\n  \"workspaceName\": %q,\n  \"changes\": {", s.DocID(), s.Doc().Str("name"))) {
+	if isErr || !strings.HasPrefix(out, fmt.Sprintf("{\n  \"group\": \"g\",\n  \"parents\": [\n    {\n      \"parentId\": \"f\",\n      \"children\": [\n        \"g\"\n      ]\n    },\n    {\n      \"parentId\": \"g\",\n      \"children\": [\n        \"a\",\n        \"b\"\n      ]\n    }\n  ],\n  \"created\": [\n    \"g\"\n  ],\n  \"version\": 2,\n  \"workspaceId\": %q,\n  \"workspaceName\": %q,\n  \"changes\": {", s.DocID(), s.Doc().Str("name"))) {
 		t.Fatalf("group: %q", out)
 	}
 	if g := core.GetNode(s.Doc(), "g"); g.Num("x") != 10 || g.Num("width") != 80 || g.Num("height") != 50 {

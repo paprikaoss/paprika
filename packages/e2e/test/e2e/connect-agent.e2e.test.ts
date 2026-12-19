@@ -69,9 +69,10 @@ describe.skipIf(!existsSync(webDist))("E2E: painel Conectar seu agente", () => {
     await page.keyboard.press("Escape");
     await expect.poll(() => dialog.isVisible()).toBe(false);
 
-    // Overview sidebar entry point.
+    // Overview sidebar profile menu entry point.
     await page.goto(session.url);
-    await page.getByRole("button", { name: "Conectar agente" }).click();
+    await page.getByRole("button", { name: /Abrir menu do perfil/ }).click();
+    await page.getByRole("menuitem", { name: "Conectar agente" }).click();
     await expect.poll(() => dialog.isVisible()).toBe(true);
     await expect.poll(() => dialog.getByTestId("connect-agent-url").innerText()).toBe(mcpUrl);
     await dialog.getByRole("button", { name: "Concluir" }).click();

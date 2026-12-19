@@ -1345,7 +1345,8 @@ describe("E2E: canvas + agente via MCP", () => {
     try {
       await page.goto(url);
       const sidebar = page.getByRole("complementary", { name: "Menu de workspaces" });
-      await sidebar.getByRole("button", { name: "Importar…" }).click();
+      await sidebar.getByRole("button", { name: /Abrir menu do perfil/ }).click();
+      await page.getByRole("menuitem", { name: "Importar…" }).click();
       const dialog = page.getByRole("dialog", { name: "Importar workspace" });
       await expect.poll(() => dialog.count(), POLL).toBe(1);
 

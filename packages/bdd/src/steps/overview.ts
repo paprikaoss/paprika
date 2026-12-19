@@ -5,7 +5,8 @@ import { PaprikaWorld } from "../world.js";
 type WsInfo = { id: string; name: string };
 
 async function listWorkspaces(world: PaprikaWorld): Promise<WsInfo[]> {
-  const res = await fetch(`${world.url}/api/workspaces`);
+  // external.fetch injeta o cookie de sessão (o servidor dos e2e exige unlock).
+  const res = await world.session!.external.fetch("/api/workspaces");
   assert.equal(res.status, 200);
   const body = (await res.json()) as { active: string; workspaces: WsInfo[] };
   return body.workspaces;
@@ -55,7 +56,7 @@ Given("que o card do workspace {string} está focado", async function (this: Pap
 });
 
 Given("que existe um workspace {string}", async function (this: PaprikaWorld, name: string) {
-  const res = await fetch(`${this.url}/api/workspaces`, {
+  const res = await this.session!.external.fetch("/api/workspaces", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ name }),
@@ -119,13 +120,13 @@ When("eu repito Delete e digito o nome para confirmar", async function (this: Pa
 });
 
 When(/^tento excluí-lo pela API via DELETE \/api\/workspaces\/<id>$/, async function (this: PaprikaWorld) {
-  const res = await fetch(`${this.url}/api/workspaces/${this.data.onlyWsId}`, { method: "DELETE" });
+  const res = await this.session!.external.fetch(`/api/workspaces/${this.data.onlyWsId}`, { method: "DELETE" });
   this.data.deleteStatus = res.status;
 });
 
 When(/^que envio uma importação SVG inválida para POST \/api\/workspaces\/import$/, async function (this: PaprikaWorld) {
   this.data.countBefore = (await listWorkspaces(this)).length;
-  const res = await fetch(`${this.url}/api/workspaces/import`, {
+  const res = await this.session!.external.fetch("/api/workspaces/import", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ kind: "svg", svg: "not-an-svg" }),

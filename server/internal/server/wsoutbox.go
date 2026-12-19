@@ -255,7 +255,7 @@ func (h *wsHub) broadcastEvent(match func(view string) bool, e ChangeEvent, undo
 	}
 	memo := map[string]pageClosure{}
 	for _, ob := range ts {
-		if pv := ob.pages.Load(); pv != nil && pushPartial(ob, pv, e, undoRedoOnce, memo) {
+		if pv := ob.pages.Load(); pv != nil && pushPartial(ob, pv, e, undoRedoOnce, memo, h.snaps) {
 			continue
 		}
 		if e.Delta != nil && delta == "" {
@@ -269,7 +269,7 @@ func (h *wsHub) broadcastEvent(match func(view string) bool, e ChangeEvent, undo
 	}
 }
 
-func pushPartial(ob *outbox, pv *pageView, e ChangeEvent, undoRedo func() (bool, bool), memo map[string]pageClosure) bool {
+func pushPartial(ob *outbox, pv *pageView, e ChangeEvent, undoRedo func() (bool, bool), memo map[string]pageClosure, snaps *snapshotCache) bool {
 	pv.mu.Lock()
 	defer pv.mu.Unlock()
 	if pv.docID == "" {
@@ -287,8 +287,15 @@ func pushPartial(ob *outbox, pv *pageView, e ChangeEvent, undoRedo func() (bool,
 	if pv.docID == e.Doc.Str("id") {
 		want = pv.wantLocked(e.Doc, e.Delta)
 	}
-	c := computeClosure(e.Doc, want)
-	if ob.pushDoc(partialDocMessage(e.Doc, c, e.Version, e.Actor, e.Label, e.Kind, cu, cr), e.DocID, e.Version) {
+	var msg string
+	var c pageClosure
+	if snaps != nil {
+		msg, c = snaps.partialDocMessage(e.Doc, want, e.Version, e.Actor, e.Label, e.Kind, cu, cr)
+	} else {
+		c = computeClosure(e.Doc, want)
+		msg = partialDocMessage(e.Doc, c, e.Version, e.Actor, e.Label, e.Kind, cu, cr)
+	}
+	if ob.pushDoc(msg, e.DocID, e.Version) {
 		pv.docID = e.Doc.Str("id")
 		pv.commitLocked(c)
 	}

@@ -239,11 +239,18 @@ function tryWebGl2Blitter(canvas: HTMLCanvasElement): CanvasBlitter | null {
   };
 }
 
-function create2dBlitter(canvas: HTMLCanvasElement): CanvasBlitter {
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) {
-    throw new Error("canvas has neither WebGL2 nor 2d context");
+function try2dBlitter(canvas: HTMLCanvasElement): CanvasBlitter | null {
+  let ctx: CanvasRenderingContext2D | null = null;
+  try {
+    // `willReadFrequently` keeps the 2D canvas in software so WebKitGTK does not promote `<canvas data-testid="wasm-layer">`
+    // to an accelerated `GraphicsLayer` that overlap-promotes `[data-canvas-world]` into a 1x-rasterized backing store when zoomed
+    // (mirroring `vello_cpu` in `crates/render/src/web.rs` and `SpriteCanvas` in `node-view.tsx`).
+    // In WebKitGTK, software 2D `putImageData` also uploads straight-alpha RGBA from Vulkan faster than WebGL2 `texSubImage2D` (ADR 0026).
+    ctx = canvas.getContext("2d", { willReadFrequently: true });
+  } catch {
+    return null;
   }
+  if (!ctx) return null;
   return {
     kind: "2d",
     blit(rgba, width, height) {
@@ -256,7 +263,11 @@ function create2dBlitter(canvas: HTMLCanvasElement): CanvasBlitter {
 }
 
 export function createCanvasBlitter(canvas: HTMLCanvasElement): CanvasBlitter {
-  return tryWebGl2Blitter(canvas) ?? create2dBlitter(canvas);
+  const blitter = try2dBlitter(canvas) ?? tryWebGl2Blitter(canvas);
+  if (!blitter) {
+    throw new Error("canvas has neither 2d nor WebGL2 context");
+  }
+  return blitter;
 }
 
 type CanvasWithStats = HTMLCanvasElement & { __paprikaNativeGpuStats?: NativeGpuStats };

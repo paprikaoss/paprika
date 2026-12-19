@@ -249,4 +249,27 @@ describe("PresentPlayer (PAP-A-221)", () => {
     expect(img).not.toBeNull();
     expect(img.getAttribute("src")).toBe("data:image/svg+xml;base64,PHN2Zy8+");
   });
+
+  it("uses safe auto-margin centering with start/end padding and resets scroll on frame change", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<PresentPlayer doc={buildFlowDoc()} pageId="p1" onClose={vi.fn()} />);
+
+    const stage = container.querySelector("[data-present-stage]") as HTMLElement;
+    const stageContent = container.querySelector("[data-present-stage-content]") as HTMLElement;
+    expect(stage).not.toBeNull();
+    expect(stageContent).not.toBeNull();
+
+    // Unsafe flex centering directly on an overflow-auto container clips tall/wide frames above scrollTop=0
+    expect(stage.className).not.toContain("items-center");
+    expect(stage.className).not.toContain("justify-center");
+    expect(stageContent.className).toContain("m-auto");
+    expect(stageContent.className).toContain("shrink-0");
+    expect(stageContent.className).toContain("py-12");
+    expect(stageContent.className).toContain("px-8");
+
+    const scrollTo = vi.fn();
+    stage.scrollTo = scrollTo;
+    await user.click(screen.getByText("Get started"));
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0 });
+  });
 });

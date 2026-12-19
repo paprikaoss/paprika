@@ -481,6 +481,13 @@ export function PresentPlayer({ doc, pageId, initialFrameId, onClose }: PresentP
     setState(createPresentState(frameId));
   }, []);
 
+  // Reset scroll to top-start when switching frames unless jumping to a scroll target
+  useEffect(() => {
+    if (!state.scrollTargetId && stageRef.current) {
+      stageRef.current.scrollTo?.({ top: 0, left: 0 });
+    }
+  }, [state.activeFrameId, state.scrollTargetId]);
+
   // Scroll-to target support
   useEffect(() => {
     if (!state.scrollTargetId || !stageRef.current) return;
@@ -550,7 +557,7 @@ export function PresentPlayer({ doc, pageId, initialFrameId, onClose }: PresentP
       className="fixed inset-0 z-50 flex flex-col bg-bg text-fg"
     >
       {/* Top HUD */}
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-panel px-3">
+      <div data-present-header="" className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-panel px-3">
         <div className="flex items-center gap-2">
           {flowOptions.length > 0 ? (
             <Select
@@ -638,16 +645,17 @@ export function PresentPlayer({ doc, pageId, initialFrameId, onClose }: PresentP
       <div
         ref={stageRef}
         data-present-stage=""
-        className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto bg-canvas p-8"
+        className="relative flex min-h-0 flex-1 overflow-auto bg-canvas scroll-px-8 scroll-py-12"
         onClick={flashHotspots}
       >
-        {activeFrame ? (
-          <BezelFrame mode={activeBezel} customBezel={customBezel}>
-            <div
-              data-present-active-frame={activeFrame.id}
-              data-present-transition={transition?.kind ?? undefined}
-              className="relative overflow-hidden"
-            >
+        <div data-present-stage-content="" className="m-auto shrink-0 px-8 py-12">
+          {activeFrame ? (
+            <BezelFrame mode={activeBezel} customBezel={customBezel}>
+              <div
+                data-present-active-frame={activeFrame.id}
+                data-present-transition={transition?.kind ?? undefined}
+                className="relative overflow-hidden"
+              >
               {/* Outgoing frame during transition */}
               {transition && effectiveDoc.nodes[transition.fromFrameId]?.type === "frame" ? (
                 <div
@@ -763,16 +771,17 @@ export function PresentPlayer({ doc, pageId, initialFrameId, onClose }: PresentP
                   </div>
                 );
               })}
-            </div>
-          </BezelFrame>
-        ) : (
-          <p className="text-base text-muted">{t("frontends.presentPlayer.empty")}</p>
-        )}
+              </div>
+            </BezelFrame>
+          ) : (
+            <p className="text-base text-muted">{t("frontends.presentPlayer.empty")}</p>
+          )}
+        </div>
       </div>
 
       {/* Bottom screen bar */}
       {rootFrames.length > 0 && activeFrame ? (
-        <div className="flex h-11 shrink-0 items-center justify-center gap-3 border-t border-line bg-panel px-4">
+        <div data-present-footer="" className="flex h-11 shrink-0 items-center justify-center gap-3 border-t border-line bg-panel px-4">
           <IconButton
             size="xs"
             bordered

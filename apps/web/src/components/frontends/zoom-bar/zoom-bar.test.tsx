@@ -148,16 +148,23 @@ describe("ZoomBar", () => {
     expect(await screen.findByRole("menuitemradio", { name: "DOM (SVG)" })).toBeChecked();
   });
 
-  it("opens the nudge step popover, emits updated small/big steps, resets defaults, and toggles focus mode", async () => {
+  it("opens the nudge step popover, emits updated small/big steps via NumberField, resets defaults, and toggles focus mode", async () => {
     const user = userEvent.setup();
     const onNudgeChange = vi.fn();
     const onFocusModeChange = vi.fn();
     const { rerender } = setup({ nudge: { small: 1, big: 10 }, onNudgeChange, focusMode: false, onFocusModeChange });
     await user.click(screen.getByTestId("nudge-step-trigger"));
-    const smallInput = await screen.findByTestId("nudge-small-input");
-    await user.clear(smallInput);
-    await user.type(smallInput, "4{Enter}");
+    const smallInput = await screen.findByRole("textbox", { name: "Small (Arrows)" });
+    const bigInput = screen.getByRole("textbox", { name: "Big (Shift+Arrows)" });
+    expect(smallInput).toHaveValue("1");
+    expect(bigInput).toHaveValue("10");
+
+    await user.click(smallInput);
+    await user.keyboard("{Control>}a{/Control}4{Enter}");
     expect(onNudgeChange).toHaveBeenCalledWith({ small: 4, big: 10 });
+
+    await user.click(screen.getByRole("button", { name: "Increase big nudge step" }));
+    expect(onNudgeChange).toHaveBeenLastCalledWith({ small: 1, big: 11 });
 
     rerender(
       <ZoomBar
@@ -171,6 +178,8 @@ describe("ZoomBar", () => {
         onFit={vi.fn()}
       />,
     );
+    expect(screen.getByRole("textbox", { name: "Small (Arrows)" })).toHaveValue("4");
+    expect(screen.getByRole("textbox", { name: "Big (Shift+Arrows)" })).toHaveValue("16");
     await user.click(screen.getByTestId("nudge-reset"));
     expect(onNudgeChange).toHaveBeenLastCalledWith({ small: 1, big: 10 });
 

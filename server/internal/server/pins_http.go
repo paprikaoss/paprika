@@ -33,6 +33,8 @@ var newPinBody = z.Object(
 	z.Field{Name: "workspaceId", Schema: z.Optional(z.String().Min(1))},
 	z.Field{Name: "pageId", Schema: z.Optional(z.String())},
 	z.Field{Name: "nodeId", Schema: z.Optional(z.String())},
+	z.Field{Name: "relatedPinId", Schema: z.Optional(z.String().Max(64))},
+	z.Field{Name: "snapshot", Schema: z.Optional(z.String())},
 	z.Field{Name: "region", Schema: pinRegionSchema},
 	z.Field{Name: "text", Schema: z.String().Min(1).Max(MaxPinText)},
 	z.Field{Name: "to", Schema: z.Optional(z.String().Max(200))},
@@ -44,6 +46,7 @@ var patchPinBody = z.Object(
 	z.Field{Name: "text", Schema: z.Optional(z.String().Min(1).Max(MaxPinText))},
 	z.Field{Name: "reply", Schema: z.Optional(z.String().Max(MaxPinReply))},
 	z.Field{Name: "to", Schema: z.Optional(z.String().Max(200))},
+	z.Field{Name: "relatedPinId", Schema: z.Optional(z.String().Max(64))},
 )
 
 func regionOf(o *jsonv.Object) PinRegion {
@@ -112,7 +115,7 @@ func parseBody(c *gin.Context, schema *z.ObjectSchema) (*jsonv.Object, bool) {
 	return parsed.(*jsonv.Object), true
 }
 
-func registerPinRoutes(engine *gin.Engine, store *Store) {
+func registerPinRoutes(engine *gin.Engine, store *Store, shot Screenshotter) {
 	engine.Any("/api/pins", func(c *gin.Context) {
 		switch c.Request.Method {
 		case http.MethodGet:
@@ -128,16 +131,23 @@ func registerPinRoutes(engine *gin.Engine, store *Store) {
 				return
 			}
 			pin, err := store.CreatePin(b.Str("workspaceId"), NewPin{
-				PageID:     b.Str("pageId"),
-				NodeID:     b.Str("nodeId"),
-				Region:     regionOf(b.Obj("region")),
-				Text:       b.Str("text"),
-				To:         b.Str("to"),
-				References: refsOf(b.Arr("references")),
+				PageID:          b.Str("pageId"),
+				NodeID:          b.Str("nodeId"),
+				RelatedPinID:    b.Str("relatedPinId"),
+				SnapshotDataURL: b.Str("snapshot"),
+				Region:          regionOf(b.Obj("region")),
+				Text:            b.Str("text"),
+				To:              b.Str("to"),
+				References:      refsOf(b.Arr("references")),
 			}, "user")
 			if err != nil {
 				pinError(c.Writer, err)
 				return
+			}
+			if pin.Snapshot == nil && shot != nil {
+				if snap, serr := store.CapturePinSnapshot(c.Request.Context(), shot, pin); serr == nil {
+					pin.Snapshot = &snap
+				}
 			}
 			send(c.Writer, 201, jsonv.NewObject("pin", jsonv.FromGo(pin)), "")
 		default:
@@ -171,6 +181,24 @@ func registerPinRoutes(engine *gin.Engine, store *Store) {
 			return
 		}
 		data, mime, err := store.GetPinRefImage(c.Param("id"))
+		if err != nil {
+			pinError(c.Writer, err)
+			return
+		}
+		h := c.Writer.Header()
+		h.Set("content-type", mime)
+		h.Set("cache-control", "private, max-age=31536000, immutable")
+		h.Set("x-content-type-options", "nosniff")
+		h.Set("content-security-policy", "default-src 'none'")
+		c.Writer.WriteHeader(200)
+		_, _ = c.Writer.Write(data)
+	})
+	engine.Any("/api/pins/:id/snapshot", func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		data, mime, err := store.GetPinSnapshot(c.Param("id"))
 		if err != nil {
 			pinError(c.Writer, err)
 			return
@@ -229,24 +257,24 @@ func registerPinRoutes(engine *gin.Engine, store *Store) {
 				}
 				pin, err = store.ResolvePin(id, "user", reply)
 			default:
+				if !b.Has("text") && !b.Has("to") && !b.Has("relatedPinId") {
+					send(c.Writer, 400, errBody("pass status, text, to or relatedPinId"), "")
+					return
+				}
 				if b.Has("to") {
 					if err := ValidPinTo(b.Str("to")); err != nil {
 						pinError(c.Writer, err)
 						return
 					}
 				}
-				switch {
-				case b.Has("text") && b.Has("to"):
-					if pin, err = store.EditPin(id, b.Str("text")); err == nil {
-						pin, err = store.SetPinTo(id, b.Str("to"))
-					}
-				case b.Has("text"):
+				if b.Has("text") {
 					pin, err = store.EditPin(id, b.Str("text"))
-				case b.Has("to"):
+				}
+				if err == nil && b.Has("to") {
 					pin, err = store.SetPinTo(id, b.Str("to"))
-				default:
-					send(c.Writer, 400, errBody("pass status, text or to"), "")
-					return
+				}
+				if err == nil && b.Has("relatedPinId") {
+					pin, err = store.SetPinRelated(id, b.Str("relatedPinId"))
 				}
 			}
 			if err != nil {

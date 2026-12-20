@@ -12462,7 +12462,7 @@
     {
       "name": "list_pins",
       "title": "List pins (requests from the human)",
-      "description": "Lists canvas pins (comments left with the Comment tool, anchored to a nodeId or canvas region) with resolved node/page links, attached external references (images and http(s) links), and current rev.\n\nBy default returns open and claimed pins addressed to any agent or to this agent (status: open|claimed|resolved|all; to: agents|people|all). Pass includeImages: true to also return inline image content blocks for attached reference images. Only pins addressed to agents are tasks — call this when the user mentions pins/comments or a write returns openPins, then use act_on_pin (claim -> reply -> resolve/reanchor). Use wait_for_pins to long-poll for new pin activity.",
+      "description": "Lists canvas pins (comments left with the Comment tool, anchored to a nodeId or canvas region) with resolved node/page links, optional relatedPinId/relatedPin links to an earlier pin, creation region snapshot metadata, attached external references (images and http(s) links), and current rev.\n\nBy default returns open and claimed pins addressed to any agent or to this agent (status: open|claimed|resolved|all; to: agents|people|all). Pass includeImages: true to also return inline image content blocks for each pin’s creation snapshot and attached reference images. Only pins addressed to agents are tasks — call this when the user mentions pins/comments or a write returns openPins, then use act_on_pin (claim -> reply -> resolve/reanchor). Use wait_for_pins to long-poll for new pin activity.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -12499,7 +12499,7 @@
           },
           "includeImages": {
             "type": "boolean",
-            "description": "When true, also append inline image content blocks for any image references attached to the returned pins (default false)."
+            "description": "When true, also append inline image content blocks for each pin’s creation region snapshot and any attached reference images (default false)."
           }
         },
         "$schema": "http://json-schema.org/draft-07/schema#"
@@ -12532,6 +12532,63 @@
                 },
                 "nodeMissing": {
                   "type": "boolean"
+                },
+                "relatedPinId": {
+                  "type": "string"
+                },
+                "relatedPin": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "n": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "claimed",
+                        "resolved",
+                        "deleted"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "n",
+                    "status",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                "snapshot": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "width",
+                    "height",
+                    "size"
+                  ],
+                  "additionalProperties": false
                 },
                 "region": {
                   "type": "object",
@@ -12788,7 +12845,7 @@
     {
       "name": "act_on_pin",
       "title": "Act on pin",
-      "description": "Performs a write action on an existing canvas pin (comment thread): action \"claim\", \"reply\", \"resolve\", or \"reanchor\".\n\n- claim: assigns the pin to this agent (refused if held by another agent or addressed to people; returns resolved node/page links).\n- reply: appends text to the thread without closing the pin (allowed on any pin).\n- resolve: closes the pin with text (and optional nodeId to re-anchor after a redraw); fails if already resolved.\n- reanchor: moves an open/claimed pin to a replacement nodeId without resolving it.\n\nCall list_pins or wait_for_pins first to read pin IDs.",
+      "description": "Performs a write action on an existing canvas pin (comment thread): action \"claim\", \"reply\", \"resolve\", or \"reanchor\".\n\n- claim: assigns the pin to this agent (refused if held by another agent or addressed to people; returns resolved node/page links, relatedPin summary, creation snapshot image, and attached reference images).\n- reply: appends text to the thread without closing the pin (allowed on any pin).\n- resolve: closes the pin with text (and optional nodeId to re-anchor after a redraw); fails if already resolved.\n- reanchor: moves an open/claimed pin to a replacement nodeId without resolving it.\n\nCall list_pins or wait_for_pins first to read pin IDs.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -12852,6 +12909,63 @@
               },
               "nodeMissing": {
                 "type": "boolean"
+              },
+              "relatedPinId": {
+                "type": "string"
+              },
+              "relatedPin": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "n": {
+                    "type": "integer"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "claimed",
+                      "resolved",
+                      "deleted"
+                    ]
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "n",
+                  "status",
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              "snapshot": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "width": {
+                    "type": "integer"
+                  },
+                  "height": {
+                    "type": "integer"
+                  },
+                  "size": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "url",
+                  "width",
+                  "height",
+                  "size"
+                ],
+                "additionalProperties": false
               },
               "region": {
                 "type": "object",
@@ -13073,7 +13187,7 @@
     {
       "name": "wait_for_pins",
       "title": "Wait for new pins",
-      "description": "Blocks until an open pin for you (any agent or named to you; comments for people never wake it) changed after since (a rev from list_pins or an earlier wait), or timeoutMs passes (max 60000). since 0 returns the open pins at once when there are any. Returns the open pins (including any attached external references) and the rev to pass next time; timedOut is true when nothing came.",
+      "description": "Blocks until an open pin for you (any agent or named to you; comments for people never wake it) changed after since (a rev from list_pins or an earlier wait), or timeoutMs passes (max 60000). since 0 returns the open pins at once when there are any. Returns the open pins (including relatedPinId/relatedPin, creation snapshot metadata, and attached external references) and the rev to pass next time; timedOut is true when nothing came.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -13127,6 +13241,63 @@
                 },
                 "nodeMissing": {
                   "type": "boolean"
+                },
+                "relatedPinId": {
+                  "type": "string"
+                },
+                "relatedPin": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "n": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "claimed",
+                        "resolved",
+                        "deleted"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "n",
+                    "status",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                "snapshot": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "width": {
+                      "type": "integer"
+                    },
+                    "height": {
+                      "type": "integer"
+                    },
+                    "size": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "width",
+                    "height",
+                    "size"
+                  ],
+                  "additionalProperties": false
                 },
                 "region": {
                   "type": "object",

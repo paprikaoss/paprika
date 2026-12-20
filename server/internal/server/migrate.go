@@ -49,6 +49,7 @@ var goMigrations = []*goose.Migration{
 	goose.NewGoMigration(18, &goose.GoFunc{RunTx: spriteCelsTable}, nil),
 	goose.NewGoMigration(19, &goose.GoFunc{RunTx: userFontsTable}, nil),
 	goose.NewGoMigration(20, &goose.GoFunc{RunTx: workspaceFavoritesAndOpened}, nil),
+	goose.NewGoMigration(21, &goose.GoFunc{RunTx: pinRelatedAndSnapshotMigration}, nil),
 }
 
 func workspaceFavoritesAndOpened(ctx context.Context, tx *sql.Tx) error {
@@ -56,6 +57,28 @@ func workspaceFavoritesAndOpened(ctx context.Context, tx *sql.Tx) error {
 		{"documents", "favorited", `ALTER TABLE documents ADD COLUMN favorited INTEGER NOT NULL DEFAULT 0`},
 		{"documents", "last_opened_at", `ALTER TABLE documents ADD COLUMN last_opened_at INTEGER NOT NULL DEFAULT 0`},
 	})
+}
+
+func pinRelatedAndSnapshotMigration(ctx context.Context, tx *sql.Tx) error {
+	if err := addColumns(ctx, tx, []columnAdd{
+		{"pins", "related_pin_id", `ALTER TABLE pins ADD COLUMN related_pin_id TEXT NOT NULL DEFAULT ''`},
+		{"pins", "snapshot", `ALTER TABLE pins ADD COLUMN snapshot TEXT NOT NULL DEFAULT ''`},
+	}); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `
+CREATE TABLE IF NOT EXISTS pin_snapshots (
+  pin_id     TEXT PRIMARY KEY REFERENCES pins(id) ON DELETE CASCADE,
+  doc_id     TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  mime       TEXT NOT NULL,
+  width      INTEGER NOT NULL,
+  height     INTEGER NOT NULL,
+  size       INTEGER NOT NULL,
+  data       BLOB NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pin_snapshots_doc ON pin_snapshots(doc_id)`)
+	return err
 }
 
 type columnAdd struct{ table, column, alter string }

@@ -783,7 +783,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		c.Writer.Header().Set("content-disposition", `attachment; filename="`+safeFileName(store.Doc().Str("name"))+`.paprika.json"`)
 		send(c.Writer, 200, jsonv.Stringify(store.Doc(), "  ")+"\n", "application/json")
 	})
-	registerPinRoutes(engine, store)
+	registerPinRoutes(engine, store, opts.Shot)
 	registerChatRoutes(engine, store)
 	registerVerifyRoutes(engine, store)
 	registerLibraryRoutes(engine, store)

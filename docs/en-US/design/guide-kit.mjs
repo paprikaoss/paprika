@@ -2,7 +2,10 @@
 // instâncias por chave do guia, diálogo com X de fechar (novo), linha chave-valor, cabeçalho da prancha com a fileira de
 // cenários, e o fim comum (lint de todas as raízes + PNGs). Só define funções: importar este arquivo não desenha nada.
 import { readFileSync } from "node:fs";
+import { ensureWordmarkComponent, WORDMARK_COMPONENT_IDS, wordmarkComponentSpec, wordmarkInstance } from "../../../scripts/brand/trio-pixel.mjs";
 import { col, redrawBoardPage, row, saveBoardShots, T, textOf } from "./board-mcp.mjs";
+
+export { ensureWordmarkComponent, WORDMARK_COMPONENT_IDS, wordmarkComponentSpec, wordmarkInstance };
 
 export const THEMES = {
   dark: { suffix: "escuro", bg: "#141827", panel: "#191E2F", tile: "#1E2336", line: "#2C3350", ink: "#EEF0F7", muted: "#9AA3BF", sel: "#4CC7D8", code: "#10131F", link: "#4CC7D8", shadow: "rgba(0,0,0,0.45)" },
@@ -63,7 +66,10 @@ export function guideKit(lib, p7) {
       s.node,
     ]);
 
-  return { guide, dark, compId, inst, note, hr, button, closeButton, dialog, kv, board };
+  const wordmarkInst = (c, name = "Paprika · letreiro", opts = {}) =>
+    wordmarkInstance(WORDMARK_COMPONENT_IDS[dark(c) ? "dark" : "light"], { name, ...opts });
+
+  return { guide, dark, compId, inst, wordmarkInst, note, hr, button, closeButton, dialog, kv, board };
 }
 
 /** Redesenha a página com uma raiz por tema, linta todas as raízes e, com `png`, salva `<file>-<sufixo>.png`. */

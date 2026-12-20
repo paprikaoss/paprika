@@ -239,20 +239,21 @@ func (s *Store) resolveNewPinRefs(docID string, in []NewPinReference, actor stri
 }
 
 type pinSyncWire struct {
-	N          int                `json:"n"`
-	PageID     string             `json:"pageId"`
-	NodeID     string             `json:"nodeId"`
-	Region     PinRegion          `json:"region"`
-	Text       string             `json:"text"`
-	Author     string             `json:"author"`
-	To         string             `json:"to,omitempty"`
-	Status     string             `json:"status"`
-	ClaimedBy  string             `json:"claimedBy"`
-	Reply      string             `json:"reply"`
-	ResolvedBy string             `json:"resolvedBy"`
-	References []PinSyncReference `json:"references,omitempty"`
-	CreatedAt  int64              `json:"createdAt"`
-	UpdatedAt  int64              `json:"updatedAt"`
+	N            int                `json:"n"`
+	PageID       string             `json:"pageId"`
+	NodeID       string             `json:"nodeId"`
+	RelatedPinID string             `json:"relatedPinId,omitempty"`
+	Region       PinRegion          `json:"region"`
+	Text         string             `json:"text"`
+	Author       string             `json:"author"`
+	To           string             `json:"to,omitempty"`
+	Status       string             `json:"status"`
+	ClaimedBy    string             `json:"claimedBy"`
+	Reply        string             `json:"reply"`
+	ResolvedBy   string             `json:"resolvedBy"`
+	References   []PinSyncReference `json:"references,omitempty"`
+	CreatedAt    int64              `json:"createdAt"`
+	UpdatedAt    int64              `json:"updatedAt"`
 }
 
 // PinSyncPayload encodes a pin for Loro team sync, attaching base64 bytes for image references so peers can serve them locally.
@@ -271,7 +272,7 @@ func (s *Store) PinSyncPayload(p Pin) string {
 		}
 	}
 	b, _ := json.Marshal(pinSyncWire{
-		N: p.N, PageID: p.PageID, NodeID: p.NodeID, Region: p.Region, Text: p.Text,
+		N: p.N, PageID: p.PageID, NodeID: p.NodeID, RelatedPinID: p.RelatedPinID, Region: p.Region, Text: p.Text,
 		Author: p.Author, To: p.To, Status: p.Status, ClaimedBy: p.ClaimedBy, Reply: p.Reply,
 		ResolvedBy: p.ResolvedBy, References: syncRefs, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	})

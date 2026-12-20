@@ -81,3 +81,124 @@ export function wordmark({ sw = 24, tracking = 30, dotLift = 8 } = {}) {
   const pad = sw / 2 + 4;
   return { stroke: d, dot, viewBox: [-pad, -50 - pad, w + 2 * pad, 200 + 2 * pad], sw };
 }
+
+export const WORDMARK_COMPONENT_IDS = {
+  dark: "brand-wordmark-dark",
+  light: "brand-wordmark-light",
+};
+
+/** Canonical dimensions and path geometry derived solely from `wordmark()`. */
+export function wordmarkMetrics(height = 96, opts = {}) {
+  const wm = wordmark(opts);
+  const width = Math.round(((wm.viewBox[2] / wm.viewBox[3]) * height) * 100) / 100;
+  return { ...wm, width, height };
+}
+
+/** Master frame specification for the Paprika wordmark component (PAP-A-038). */
+export function wordmarkComponentSpec({
+  id,
+  name,
+  theme = "dark",
+  height = 96,
+  x = 0,
+  y = 0,
+  visible = true,
+  strokeColor,
+  dotColor,
+  opts = {},
+} = {}) {
+  const palette = THEMES[theme] ?? THEMES.dark;
+  const wm = wordmarkMetrics(height, opts);
+  const compId = id ?? WORDMARK_COMPONENT_IDS[theme] ?? WORDMARK_COMPONENT_IDS.dark;
+  const label = name ?? `Marca · letreiro (${theme === "light" ? "claro" : "escuro"})`;
+  const constraints = { horizontal: "scale", vertical: "scale" };
+  return {
+    type: "frame",
+    id: compId,
+    name: label,
+    x,
+    y,
+    width: wm.width,
+    height: wm.height,
+    fill: "transparent",
+    clip: false,
+    visible,
+    children: [
+      {
+        type: "path",
+        id: `${compId}-stroke`,
+        name: "Letreiro · traço",
+        x: 0,
+        y: 0,
+        width: wm.width,
+        height: wm.height,
+        viewBox: wm.viewBox,
+        d: wm.stroke,
+        stroke: { color: strokeColor ?? palette.ink, width: wm.sw },
+        strokeCap: "round",
+        strokeJoin: "round",
+        constraints,
+      },
+      {
+        type: "path",
+        id: `${compId}-dot`,
+        name: "Letreiro · pingo",
+        x: 0,
+        y: 0,
+        width: wm.width,
+        height: wm.height,
+        viewBox: wm.viewBox,
+        d: wm.dot,
+        fill: dotColor ?? palette.amarelo,
+        constraints,
+      },
+    ],
+  };
+}
+
+/** Ensures the canonical wordmark master component exists in the target workspace/page via MCP. */
+export async function ensureWordmarkComponent(
+  call,
+  { id, name, theme = "dark", workspaceId, pageId, height = 96, x = 0, y = 0, visible = false, strokeColor, dotColor, opts = {}, batch } = {},
+) {
+  const spec = wordmarkComponentSpec({ id, name, theme, height, x, y, visible, strokeColor, dotColor, opts });
+  const wsArg = workspaceId ? { workspaceId } : {};
+  let cur = null;
+  try {
+    const existing = await call("get_nodes", { ...wsArg, ids: [spec.id] });
+    cur = existing?.nodes?.[0] ?? null;
+  } catch {
+    cur = null;
+  }
+  await call("create_nodes", {
+    ...wsArg,
+    ...(pageId ? { parentId: pageId } : {}),
+    nodes: [spec],
+    upsert: true,
+    place: "none",
+    historyLabel: `componente ${spec.name}`,
+    ...(batch ? { batch } : {}),
+  });
+  if (!cur?.component) {
+    await call("create_component", {
+      ...wsArg,
+      id: spec.id,
+      ...(batch ? { batch } : {}),
+    });
+  }
+  return { id: spec.id, width: spec.width, height: spec.height, viewBox: wordmark(opts).viewBox };
+}
+
+/** Instance node referencing a canonical wordmark component created by `ensureWordmarkComponent`. */
+export function wordmarkInstance(componentId, { name = "Paprika · letreiro", x = 0, y = 0, height = 96, masterHeight = 96, scale, ...extra } = {}) {
+  const s = scale ?? (height !== masterHeight ? Math.round((height / masterHeight) * 10000) / 10000 : undefined);
+  return {
+    type: "frame",
+    name,
+    instanceOf: componentId,
+    x,
+    y,
+    ...(s != null && s !== 1 ? { scale: s } : {}),
+    ...extra,
+  };
+}

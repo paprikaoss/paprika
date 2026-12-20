@@ -403,6 +403,63 @@ export function PixelEditOverlay() {
             })()}
         </svg>
       )}
+      {sprite?.type === "sprite" &&
+        sprite.slices &&
+        sprite.slices.length > 0 && (
+          <svg
+            data-pixel-slices=""
+            viewBox={`0 0 ${grid.w} ${grid.h}`}
+            preserveAspectRatio="none"
+            style={{ ...LAYER_CSS, overflow: "visible" }}
+          >
+            {sprite.slices.map((sl) => {
+              const stroke =
+                sl.kind === "hitbox"
+                  ? "var(--color-red-ink)"
+                  : sl.kind === "hurtbox"
+                    ? "var(--color-accent)"
+                    : "var(--color-select-brand)";
+              const pivSize = Math.max(0.4, Math.min(grid.w, grid.h) * 0.04);
+              return (
+                <g key={sl.id} data-pixel-slice={sl.id}>
+                  <rect
+                    x={sl.x}
+                    y={sl.y}
+                    width={sl.w}
+                    height={sl.h}
+                    fill="none"
+                    stroke={stroke}
+                    strokeWidth={1.5}
+                    strokeDasharray={sl.kind === "anchor" ? "2 2" : undefined}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  {sl.pivot && (
+                    <>
+                      <line
+                        x1={sl.pivot.x - pivSize}
+                        y1={sl.pivot.y}
+                        x2={sl.pivot.x + pivSize}
+                        y2={sl.pivot.y}
+                        stroke={stroke}
+                        strokeWidth={1.75}
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      <line
+                        x1={sl.pivot.x}
+                        y1={sl.pivot.y - pivSize}
+                        x2={sl.pivot.x}
+                        y2={sl.pivot.y + pivSize}
+                        stroke={stroke}
+                        strokeWidth={1.75}
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </>
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+        )}
       {bones && (
         <svg
           data-pixel-rig=""

@@ -222,7 +222,7 @@ describe("API: MCP", () => {
         "combine_paths", "compare_reference", "convert_to_path", "create_component", "create_instance",
         "create_library", "create_nodes", "create_page", "create_shape_path", "create_sprite", "create_workspace",
         "delete_nodes", "delete_workspace", "detach", "draw_diagram", "duplicate_nodes",
-        "edit_frames", "edit_path", "export_code", "export_image", "export_sprite",
+        "edit_frames", "edit_path", "edit_sprite_meta", "export_code", "export_image", "export_sprite",
         "find_nodes", "fit_to_reference", "follow_library",
         "get_bounds", "get_component", "get_design_guide", "get_design_system", "get_document_outline",
         "get_history", "get_nodes", "get_pixels", "get_rig", "group_nodes",
@@ -1747,7 +1747,28 @@ describe("API: MCP", () => {
     expect(rec.isError, textOf(rec)).toBeFalsy();
     expect(rec.structuredContent).toMatchObject({ action: "recolor", changed: 5 });
 
-    await call(client, "delete_nodes", { ids: [spriteId] });
+    const meta = (await call(client, "edit_sprite_meta", {
+      id: spriteId,
+      layerGroups: [{ id: "g_body", name: "Body", parentId: null, visible: true }],
+      assignLayers: [{ layerId: layerIds[0], groupId: "g_body" }],
+      slices: [{ id: "sl_hit", name: "hit", x: 1, y: 1, w: 3, h: 3, kind: "hitbox", pivot: { x: 2, y: 4 } }],
+      extractTileset: { layerId: layerIds[0], tileWidth: 3, tileHeight: 3 },
+    })) as WithStruct;
+    expect(meta.isError, textOf(meta)).toBeFalsy();
+    expect(meta.structuredContent).toMatchObject({ spriteId, tilesetCount: 1 });
+
+    const aseExp = (await call(client, "export_sprite", { id: spriteId, format: "ase" })) as WithStruct;
+    expect(aseExp.isError, textOf(aseExp)).toBeFalsy();
+    expect(aseExp.structuredContent).toMatchObject({ format: "ase" });
+    const aseRes = aseExp.content.find((c) => c.type === "resource") as { type: string; resource: { uri: string; blob: string } } | undefined;
+    expect(aseRes).toBeDefined();
+    expect(aseRes!.resource.uri).toMatch(/\.aseprite$/);
+
+    const aseImp = (await call(client, "import_sprite", { src: `data:application/octet-stream;base64,${aseRes!.resource.blob}`, name: "BadgeRT" })) as WithStruct;
+    expect(aseImp.isError, textOf(aseImp)).toBeFalsy();
+    const rtId = aseImp.structuredContent.spriteId as string;
+
+    await call(client, "delete_nodes", { ids: [spriteId, rtId] });
   });
 
   it("pixel art rigging: set_rig, pose_rig, get_rig, export_sprite com rig e bake_rig (ADR 0022)", async () => {

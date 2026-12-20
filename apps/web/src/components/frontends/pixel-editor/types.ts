@@ -1,4 +1,4 @@
-import type { BlendMode } from "@paprika/core";
+import type { BlendMode, SpriteSliceKind } from "@paprika/core";
 
 export type PixelSwatch = {
   index: number | null;
@@ -60,14 +60,56 @@ export type PixelPaletteProps = {
 
 export type PixelCel = "cel" | "link" | null;
 
+export type PixelTimelineGroup = {
+  id: string;
+  name: string;
+  parentId: string | null;
+  visible: boolean;
+  collapsed?: boolean;
+};
+
 export type PixelTimelineLayer = {
   id: string;
   name: string;
   visible: boolean;
   locked: boolean;
   blendMode?: BlendMode;
+  groupId?: string | null;
+  isTilemap?: boolean;
   cels: readonly PixelCel[];
   links: readonly (number | null)[];
+};
+
+export type PixelSliceItem = {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  kind: SpriteSliceKind;
+  pivot?: { x: number; y: number };
+};
+
+export type PixelTilesetSummary = {
+  id: string;
+  name: string;
+  tileWidth: number;
+  tileHeight: number;
+  tileCount: number;
+};
+
+export type PixelMetaProps = {
+  gridWidth: number;
+  gridHeight: number;
+  layerName: string;
+  isTilemapLayer: boolean;
+  slices: readonly PixelSliceItem[];
+  tilesets: readonly PixelTilesetSummary[];
+  onAddSlice: (kind: SpriteSliceKind) => void;
+  onUpdateSlice: (id: string, patch: Partial<Omit<PixelSliceItem, "id">>) => void;
+  onDeleteSlice: (id: string) => void;
+  onExtractTileset: (tileWidth: number, tileHeight: number) => void;
 };
 
 export type PixelTimelineTag = {
@@ -131,6 +173,10 @@ export type PixelTimelineProps = {
   onVisibleChange: (layerId: string, visible: boolean) => void;
   onLockedChange: (layerId: string, locked: boolean) => void;
   onBlendModeChange?: (layerId: string, blendMode: BlendMode) => void;
+  groups?: readonly PixelTimelineGroup[];
+  onAddGroup?: () => void;
+  onGroupVisibleChange?: (groupId: string, visible: boolean) => void;
+  onLayerGroupChange?: (layerId: string, groupId: string | null) => void;
   className?: string;
 };
 

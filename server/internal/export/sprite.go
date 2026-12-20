@@ -26,6 +26,7 @@ const (
 	SpriteWebP      = "webp"
 	SpriteFrames    = "frames"
 	SpriteFilmstrip = "filmstrip"
+	SpriteAse       = "ase"
 	spriteMaxOut    = 8192
 )
 
@@ -269,8 +270,10 @@ func ExportSprite(doc *core.Document, id, base string, o SpriteOptions) (SpriteR
 		return SpriteResult{Files: []SpriteFile{{base + "-frames.zip", "application/zip", buf.Bytes()}}, Width: w, Height: h, Frames: len(run.frames)}, nil
 	case SpriteFilmstrip:
 		return spriteFilmstrip(doc, sprite, run, durations, w, h, base, o)
+	case SpriteAse:
+		return spriteAseprite(doc, sprite, run, durations, base)
 	}
-	return SpriteResult{}, fmt.Errorf("unsupported sprite format %q: expected sheet, gif, webp, frames or filmstrip", o.Format)
+	return SpriteResult{}, fmt.Errorf("unsupported sprite format %q: expected sheet, gif, webp, frames, filmstrip or ase", o.Format)
 }
 
 type sheetRect struct {
@@ -441,7 +444,7 @@ func spriteSheet(doc *core.Document, sprite *core.Node, run spriteRun, durations
 			"frames": frames,
 			"meta": map[string]any{
 				"app": "https://paprikaspice.org", "version": "1", "image": imageName, "format": "RGBA8888",
-				"size": sheetSize{sw, sh}, "scale": fmt.Sprint(o.Scale), "frameTags": aseTags, "layers": spriteSheetLayers(doc, sprite), "slices": []any{},
+				"size": sheetSize{sw, sh}, "scale": fmt.Sprint(o.Scale), "frameTags": aseTags, "layers": spriteSheetLayers(doc, sprite), "slices": spriteSheetAseSlices(sprite, o.Scale),
 			},
 		}
 	} else {
@@ -463,6 +466,9 @@ func spriteSheet(doc *core.Document, sprite *core.Node, run spriteRun, durations
 		}
 		if rigMeta := spriteSheetRig(doc, sprite, run.frames); rigMeta != nil {
 			m["rig"] = rigMeta
+		}
+		if rawSlices := sprite.Arr("slices"); len(rawSlices) > 0 {
+			m["slices"] = rawSlices
 		}
 		meta = m
 	}

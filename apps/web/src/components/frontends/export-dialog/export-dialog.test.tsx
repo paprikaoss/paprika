@@ -129,8 +129,19 @@ describe("ExportDialog image", () => {
       expect(screen.queryByRole("radio", { name: "PNG" })).not.toBeInTheDocument();
       await user.click(screen.getByRole("combobox", { name: "Format" }));
       const listbox = screen.getByRole("listbox");
-      expect(within(listbox).getAllByRole("option").map((o) => o.textContent)).toEqual(["PNG", "JPEG", "SVG", "Sprite sheet (PNG + metadata)", "Animated GIF", "Animated WebP", "PNG per frame (.zip)", "Filmstrip (PNG contact sheet)"]);
+      expect(within(listbox).getAllByRole("option").map((o) => o.textContent)).toEqual(["PNG", "JPEG", "SVG", "Sprite sheet (PNG + metadata)", "Aseprite (.aseprite)", "Animated GIF", "Animated WebP", "PNG per frame (.zip)", "Filmstrip (PNG contact sheet)"]);
       expect(within(listbox).getByText("Sprite")).toBeInTheDocument();
+    });
+
+    it("exports Aseprite (.aseprite) directly for round-trip editing", async () => {
+      const user = userEvent.setup();
+      const { clicked } = stubDownload();
+      const { onRequestExport } = setup({ sprite });
+      await pick(user, "Format", "Aseprite (.aseprite)");
+      expect(screen.getByText("Home.aseprite")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Export" }));
+      expect(onRequestExport).toHaveBeenCalledWith(expect.objectContaining({ kind: "sprite", format: "ase", part: "image" }));
+      await waitFor(() => expect(clicked.map((c) => c.download)).toEqual(["Home.aseprite"]));
     });
 
     it("has no sprite group without a sprite", () => {

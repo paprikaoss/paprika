@@ -5,6 +5,8 @@ import {
   Eye,
   EyeOff,
   Film,
+  Folder,
+  FolderPlus,
   Layers,
   Lock,
   LockOpen,
@@ -77,6 +79,10 @@ export function PixelTimeline({
   onVisibleChange,
   onLockedChange,
   onBlendModeChange,
+  groups,
+  onAddGroup,
+  onGroupVisibleChange,
+  onLayerGroupChange,
   className,
 }: PixelTimelineProps) {
   const { t } = useTranslation();
@@ -361,7 +367,8 @@ export function PixelTimeline({
         ) : null}
         {(onActiveTagChange && tags.length > 0) ||
         onTagsChange ||
-        onPreviewOpenChange ? (
+        onPreviewOpenChange ||
+        onAddGroup ? (
           <>
             <ToolbarSeparator />
             {onActiveTagChange && tags.length > 0 ? (
@@ -409,9 +416,53 @@ export function PixelTimeline({
                 <Film aria-hidden="true" />
               </IconToggle>
             ) : null}
+            {onAddGroup ? (
+              <ToolbarButton
+                aria-label={t("frontends.pixelEditor.timeline.addGroup")}
+                title={t("frontends.pixelEditor.timeline.addGroup")}
+                onClick={onAddGroup}
+              >
+                <FolderPlus aria-hidden="true" />
+              </ToolbarButton>
+            ) : null}
           </>
         ) : null}
       </Toolbar>
+      {groups && groups.length > 0 ? (
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          data-testid="pixel-timeline-groups"
+        >
+          {groups.map((g) => (
+            <div
+              key={g.id}
+              data-layer-group={g.id}
+              className="inline-flex items-center gap-1 rounded-xs border border-line bg-surface ps-2 pe-1 py-0.5 text-xs"
+            >
+              <Folder className="size-3 text-muted" aria-hidden="true" />
+              <span className="font-semibold text-fg">{g.name}</span>
+              {onGroupVisibleChange ? (
+                <IconToggle
+                  aria-label={t("frontends.pixelEditor.timeline.hideGroup", {
+                    group: g.name,
+                  })}
+                  size="xs"
+                  pressed={!g.visible}
+                  onPressedChange={(hidden) =>
+                    onGroupVisibleChange(g.id, !hidden)
+                  }
+                >
+                  {g.visible ? (
+                    <Eye aria-hidden="true" />
+                  ) : (
+                    <EyeOff aria-hidden="true" />
+                  )}
+                </IconToggle>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div className="min-h-0 overflow-auto border-t border-line pt-2">
         <div
           ref={grid}
@@ -554,7 +605,8 @@ export function PixelTimeline({
               <div
                 role="rowheader"
                 className={cn(
-                  "flex h-7 min-w-0 items-center gap-1 rounded-xs pe-2 ps-1 text-sm",
+                  "flex h-7 min-w-0 items-center gap-1 rounded-xs pe-2 text-sm",
+                  layer.groupId ? "ps-4" : "ps-1",
                   layer.id === layerId
                     ? "bg-select-soft font-semibold text-select-soft-ink"
                     : layer.visible
@@ -562,7 +614,14 @@ export function PixelTimeline({
                       : "text-muted",
                 )}
               >
-                <span className="min-w-0 flex-1 truncate">{layer.name}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  {layer.name}
+                  {layer.isTilemap ? (
+                    <span className="ms-1 text-[10px] font-semibold text-muted uppercase">
+                      {t("frontends.pixelEditor.timeline.tilemapTag")}
+                    </span>
+                  ) : null}
+                </span>
                 {onBlendModeChange ? (
                   <Popover
                     side="top"
@@ -593,20 +652,50 @@ export function PixelTimeline({
                       </button>
                     }
                   >
-                    <Select
-                      aria-label={t("frontends.pixelEditor.timeline.blendSelect", {
-                        layer: layer.name,
-                      })}
-                      value={layer.blendMode ?? "normal"}
-                      onValueChange={(v) =>
-                        onBlendModeChange(layer.id, v as BlendMode)
-                      }
-                      options={BLEND_MODES.map((m) => ({
-                        value: m,
-                        label: m,
-                      }))}
-                      className="h-8 w-40"
-                    />
+                    <div className="flex flex-col gap-2">
+                      <Select
+                        aria-label={t("frontends.pixelEditor.timeline.blendSelect", {
+                          layer: layer.name,
+                        })}
+                        value={layer.blendMode ?? "normal"}
+                        onValueChange={(v) =>
+                          onBlendModeChange(layer.id, v as BlendMode)
+                        }
+                        options={BLEND_MODES.map((m) => ({
+                          value: m,
+                          label: m,
+                        }))}
+                        className="h-8 w-40"
+                      />
+                      {onLayerGroupChange && groups && groups.length > 0 ? (
+                        <Select
+                          aria-label={t(
+                            "frontends.pixelEditor.timeline.groupSelect",
+                            { layer: layer.name },
+                          )}
+                          value={layer.groupId ?? "__none__"}
+                          onValueChange={(v) =>
+                            onLayerGroupChange(
+                              layer.id,
+                              !v || v === "__none__" ? null : v,
+                            )
+                          }
+                          options={[
+                            {
+                              value: "__none__",
+                              label: t(
+                                "frontends.pixelEditor.timeline.noGroup",
+                              ),
+                            },
+                            ...groups.map((g) => ({
+                              value: g.id,
+                              label: g.name,
+                            })),
+                          ]}
+                          className="h-8 w-40"
+                        />
+                      ) : null}
+                    </div>
                   </Popover>
                 ) : null}
                 <IconToggle

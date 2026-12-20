@@ -706,6 +706,70 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
     }
     expect(errors).toEqual([]);
   }, 60_000);
+
+  it("preenchimento de imagem, padrão tile e ruído procedural (PAP-A-103) mantêm paridade DOM×WASM", async () => {
+    const tinyPng =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAADklEQVR4nGP4z8DAwMAAABcAAwF+Q5q7AAAAAElFTkSuQmCC";
+    await agent.callTool({
+      name: "create_nodes",
+      arguments: {
+        nodes: [
+          {
+            type: "frame",
+            id: "mat-stage",
+            name: "Mat Stage",
+            x: 0,
+            y: 400,
+            width: 320,
+            height: 140,
+            fill: "#f8fafc",
+            children: [
+              {
+                type: "rect",
+                id: "mat-tile",
+                name: "TileNoise",
+                x: 16,
+                y: 20,
+                width: 130,
+                height: 100,
+                radius: 10,
+                fills: [
+                  { kind: "solid", color: "#1e1b4b" },
+                  { kind: "image", src: tinyPng, fit: "tile", tileSize: 24, opacity: 0.7, blendMode: "screen" },
+                  { kind: "noise", amount: 0.25, scale: 1, monochrome: true, seed: 5, blendMode: "overlay" },
+                ],
+              },
+              {
+                type: "rect",
+                id: "mat-cover",
+                name: "Cover",
+                x: 170,
+                y: 20,
+                width: 130,
+                height: 100,
+                radius: 10,
+                fills: [{ kind: "image", src: tinyPng, fit: "cover" }],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    try {
+      await open("dom");
+      await page.waitForSelector('[data-paprika-id="mat-tile"]');
+      const dom = await shot();
+      await open("cpu");
+      await page.waitForSelector('[data-paprika-id="mat-tile"]');
+      expect(await page.locator('[data-paprika-id="mat-tile"]').evaluate((el) => getComputedStyle(el).backgroundRepeat)).toContain("repeat");
+      expect(await page.locator('[data-paprika-id="mat-cover"]').evaluate((el) => getComputedStyle(el).backgroundSize)).toBe("cover");
+      const wasm = await shot();
+      expect(await diffRatio(page, dom, wasm)).toBeLessThan(0.005);
+    } finally {
+      await agent.callTool({ name: "delete_nodes", arguments: { ids: ["mat-stage"] } });
+    }
+    expect(errors).toEqual([]);
+  }, 60_000);
 });
 
 function useFixtureServer(example: string, opts: { consoleErrors?: boolean } = {}) {

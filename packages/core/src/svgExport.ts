@@ -13,6 +13,7 @@ import {
   pathAttrs,
   svgGradientDef,
   svgGradientInner,
+  svgImagePatternDef,
   visibleFills,
   resolveCorners,
   resolveLength,
@@ -350,18 +351,27 @@ export function exportSVG(
         if (lbm !== "normal") hasBlend = true;
         const opAttr = op < 1 ? ` fill-opacity="${f(op)}"` : "";
         const bmAttr = lbm !== "normal" ? ` style="mix-blend-mode:${lbm}"` : "";
-        const geom = (fillSpec: string) => {
+        const geom = (fillSpec: string, useOp = true) => {
+          const oa = useOp ? opAttr : "";
           if (shapeKind === "ellipse") {
-            return `<ellipse cx="${f(w / 2)}" cy="${f(h / 2)}" rx="${f(Math.max(0, (w - insetBy * 2) / 2))}" ry="${f(Math.max(0, (h - insetBy * 2) / 2))}" fill="${fillSpec}"${opAttr}${bmAttr}/>`;
+            return `<ellipse cx="${f(w / 2)}" cy="${f(h / 2)}" rx="${f(Math.max(0, (w - insetBy * 2) / 2))}" ry="${f(Math.max(0, (h - insetBy * 2) / 2))}" fill="${fillSpec}"${oa}${bmAttr}/>`;
           }
           if (shapeKind === "path") {
-            return `<path d="${cornerPath()}" fill="${fillSpec}"${opAttr}${bmAttr}/>`;
+            return `<path d="${cornerPath()}" fill="${fillSpec}"${oa}${bmAttr}/>`;
           }
-          return `<rect ${inset}${radius} fill="${fillSpec}"${opAttr}${bmAttr}/>`;
+          return `<rect ${inset}${radius} fill="${fillSpec}"${oa}${bmAttr}/>`;
         };
         if (layer.kind === "solid") {
           const c = paint(doc, layer.color, mode, warn);
           if (c) layers += geom(escapeHtml(c));
+          return;
+        }
+        if (layer.kind === "image" || layer.kind === "noise") {
+          const pid = escapeHtml(`paprika-flp-${id}-${idx}`);
+          const def = svgImagePatternDef(doc, layer, pid, w, h);
+          if (!def) return;
+          defs += def;
+          layers += geom(`url(#${pid})`, layer.kind !== "noise");
           return;
         }
         const g = layer.gradient;
@@ -520,6 +530,14 @@ export function exportSVG(
         if (layer.kind === "solid") {
           const c = String(resolveValue(doc, layer.color, page.mode));
           pLayers += `<rect width="${f(cb!.width)}" height="${f(cb!.height)}" fill="${escapeHtml(c)}"${opAttr}${bmAttr}/>`;
+        } else if (layer.kind === "image" || layer.kind === "noise") {
+          const pid = escapeHtml(`paprika-pgp-${page.id}-${idx}`);
+          const def = svgImagePatternDef(doc, layer, pid, cb!.width, cb!.height);
+          if (def) {
+            pDefs += def;
+            const oa = layer.kind === "noise" ? "" : opAttr;
+            pLayers += `<rect width="${f(cb!.width)}" height="${f(cb!.height)}" fill="url(#${pid})"${oa}${bmAttr}/>`;
+          }
         } else if (layer.gradient.type === "linear" || layer.gradient.type === "radial") {
           const gid = escapeHtml(`paprika-pg-${page.id}-${idx}`);
           pDefs += svgGradientDef(doc, layer.gradient, gid, cb!.width, cb!.height, page.mode, false);

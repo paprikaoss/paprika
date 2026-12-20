@@ -434,14 +434,41 @@ impl Painter<'_> {
                         index += 1;
                         continue;
                     };
-                    let rounded = it.rounded();
-                    if rounded {
+                    let clip = if it.clip_shape == 1 {
+                        let el = Item {
+                            kind: Kind::Ellipse,
+                            ..*it
+                        };
+                        self.ctx.push_clip_layer(&path(&el.path()));
+                        true
+                    } else if it.clip_shape >= 2 {
+                        if let Some(p) = scene.paths.get(it.clip_shape - 2) {
+                            let fill_rule = if p.even_odd {
+                                vello_cpu::peniko::Fill::EvenOdd
+                            } else {
+                                vello_cpu::peniko::Fill::NonZero
+                            };
+                            self.ctx.set_fill_rule(fill_rule);
+                            self.ctx.push_clip_layer(&path(&p.path));
+                            self.ctx.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
+                            true
+                        } else {
+                            false
+                        }
+                    } else if it.rounded() {
                         self.ctx.push_clip_layer(&path(&it.path()));
-                    }
+                        true
+                    } else {
+                        false
+                    };
                     self.ctx.set_paint(vello_cpu::Image {
                         image: vello_cpu::ImageSource::Pixmap(pic.pixmap.clone()),
                         sampler: vello_cpu::peniko::ImageSampler::new()
-                            .with_extend(vello_cpu::peniko::Extend::Pad)
+                            .with_extend(if it.fit == 3 {
+                                vello_cpu::peniko::Extend::Repeat
+                            } else {
+                                vello_cpu::peniko::Extend::Pad
+                            })
                             .with_quality(if it.pixelated {
                                 vello_cpu::peniko::ImageQuality::Low
                             } else {
@@ -454,7 +481,7 @@ impl Painter<'_> {
                         dest.x0, dest.y0, dest.x1, dest.y1,
                     ));
                     self.ctx.reset_paint_transform();
-                    if rounded {
+                    if clip {
                         self.ctx.pop_layer();
                     }
                 }
@@ -1495,6 +1522,50 @@ mod tests {
                 && scr[3] == 255,
             "scr={scr:?}"
         );
+    }
+
+    #[test]
+    fn tiles_an_image_pattern_across_the_box() {
+        let mut rgba = vec![0u8; 2 * 2 * 4];
+        let set = |buf: &mut [u8], x: usize, y: usize, c: [u8; 4]| {
+            let i = (y * 2 + x) * 4;
+            buf[i..i + 4].copy_from_slice(&c);
+        };
+        set(&mut rgba, 0, 0, [255, 0, 0, 255]);
+        set(&mut rgba, 1, 0, [0, 0, 255, 255]);
+        set(&mut rgba, 0, 1, [0, 0, 255, 255]);
+        set(&mut rgba, 1, 1, [255, 0, 0, 255]);
+
+        let mut d = [0.0f32; STRIDE];
+        d[0] = 8.0; // Kind::Image
+        d[3] = 16.0;
+        d[4] = 16.0;
+        d[7] = 1.0; // opacity
+        d[8] = 3.0; // fit: tile
+        d[9] = 1.0; // pixelated
+        d[10] = 4.0; // tile_size = 4px (2x scale of 2px)
+        d[32] = 1.0; // image index 0
+
+        let mut scene = Scene::parse(&d, "");
+        scene.images = vec![Some(std::sync::Arc::new(
+            crate::scene::Picture::from_rgba(2, 2, rgba).unwrap(),
+        ))];
+        let mut r = CpuRenderer::new(16, 16);
+        let buf = r
+            .render(
+                &scene,
+                &Fonts::default(),
+                vello::kurbo::Affine::IDENTITY,
+                [0.0; 4],
+            )
+            .to_vec();
+
+        // First tile (0..4, 0..4): (0,0) red, (2,0) blue.
+        assert_eq!(px(&buf, 16, 0, 0), [255, 0, 0, 255]);
+        assert_eq!(px(&buf, 16, 2, 0), [0, 0, 255, 255]);
+        // Repeated tile at (8..12, 8..12): (8,8) red, (10,8) blue.
+        assert_eq!(px(&buf, 16, 8, 8), [255, 0, 0, 255]);
+        assert_eq!(px(&buf, 16, 10, 8), [0, 0, 255, 255]);
     }
 }
 

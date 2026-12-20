@@ -1656,10 +1656,19 @@ func fillsColorTokenProblem(doc *Document, n *Node, mode string) string {
 
 func paintBox(css *CSS, doc *Document, node *Node, themeMode string, vars bool, paint func(any) any) {
 	if hasExplicitFills(node) {
-		if bgImg, bgBlend, ok := fillsCSS(doc, node, themeMode, vars); ok {
-			css.Set("backgroundImage", bgImg)
-			if bgBlend != "" {
-				css.Set("backgroundBlendMode", bgBlend)
+		if fc, ok := fillsCSS(doc, node, themeMode, vars); ok {
+			css.Set("backgroundImage", fc.backgroundImage)
+			if fc.backgroundBlend != "" {
+				css.Set("backgroundBlendMode", fc.backgroundBlend)
+			}
+			if fc.backgroundSize != "" {
+				css.Set("backgroundSize", fc.backgroundSize)
+			}
+			if fc.backgroundRepeat != "" {
+				css.Set("backgroundRepeat", fc.backgroundRepeat)
+			}
+			if fc.backgroundPosition != "" {
+				css.Set("backgroundPosition", fc.backgroundPosition)
 			}
 		}
 	} else if g := nodeGradient(node); g != nil {

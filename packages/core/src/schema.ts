@@ -48,6 +48,14 @@ export const Gradient = z.object({
   stops: z.array(GradientStop).min(2).max(12),
 });
 
+const ImageSrc = z
+  .string()
+  .max(5_000_000)
+  .refine((v) => /^(https?:|data:image\/)/.test(v) || /^\$[\w.-]+$/.test(v), "src must be http(s), data:image/ or $asset");
+
+export const ImageFillFit = z.enum(["cover", "contain", "tile"]);
+export type ImageFillFit = z.infer<typeof ImageFillFit>;
+
 const PaintLayerBase = {
   opacity: z.number().min(0).max(1).default(1),
   blendMode: BlendMode.default("normal"),
@@ -66,9 +74,28 @@ export const GradientPaintLayer = z.object({
   ...PaintLayerBase,
 });
 
-export const PaintLayer = z.discriminatedUnion("kind", [SolidPaintLayer, GradientPaintLayer]);
+export const ImagePaintLayer = z.object({
+  kind: z.literal("image"),
+  src: ImageSrc,
+  fit: ImageFillFit.default("cover"),
+  tileSize: z.number().min(4).max(4096).optional(),
+  ...PaintLayerBase,
+});
+
+export const NoisePaintLayer = z.object({
+  kind: z.literal("noise"),
+  amount: z.number().min(0).max(1).default(0.25),
+  scale: z.number().min(0.25).max(8).default(1),
+  monochrome: z.boolean().default(true),
+  seed: z.number().int().min(0).max(999_999).default(1),
+  ...PaintLayerBase,
+});
+
+export const PaintLayer = z.discriminatedUnion("kind", [SolidPaintLayer, GradientPaintLayer, ImagePaintLayer, NoisePaintLayer]);
 export type SolidPaintLayer = z.infer<typeof SolidPaintLayer>;
 export type GradientPaintLayer = z.infer<typeof GradientPaintLayer>;
+export type ImagePaintLayer = z.infer<typeof ImagePaintLayer>;
+export type NoisePaintLayer = z.infer<typeof NoisePaintLayer>;
 export type PaintLayer = z.infer<typeof PaintLayer>;
 export const PaintLayers = z.array(PaintLayer).min(1).max(8);
 
@@ -594,10 +621,7 @@ export const ImageNode = z.object({
   ...Base,
   radius: cornerRadius,
   type: z.literal("image"),
-  src: z
-    .string()
-    .max(5_000_000)
-    .refine((v) => /^(https?:|data:image\/)/.test(v) || /^\$[\w.-]+$/.test(v), "src must be http(s), data:image/ or $asset"),
+  src: ImageSrc,
   fit: z.enum(["cover", "contain", "fill"]).default("cover"),
   alt: z.string().max(1000).default(""),
   decorative: z.boolean().optional(),

@@ -353,6 +353,9 @@ type exportParts struct {
 	bounds              Bounds
 	background          string
 	backgroundBlendMode string
+	backgroundSize      string
+	backgroundRepeat    string
+	backgroundPosition  string
 	bodyMode            string
 	vars                bool
 	fluid               *fluidBox
@@ -395,14 +398,17 @@ func buildExportParts(doc *Document, opts RenderOptions, emit styleEmitter) (exp
 		body = b.String()
 	}
 	bg := opts.Background
-	bgBlend := ""
+	bgBlend, bgSize, bgRepeat, bgPos := "", "", "", ""
 	if bg == "" {
 		bg = "#ffffff"
 		if page != nil {
 			if hasExplicitFills(page) {
-				if img, bm, ok := fillsCSS(doc, page, page.Str("mode"), opts.CSSVariables); ok {
-					bg = img
-					bgBlend = bm
+				if fc, ok := fillsCSS(doc, page, page.Str("mode"), opts.CSSVariables); ok {
+					bg = fc.backgroundImage
+					bgBlend = fc.backgroundBlend
+					bgSize = fc.backgroundSize
+					bgRepeat = fc.backgroundRepeat
+					bgPos = fc.backgroundPosition
 				}
 			} else if g := nodeGradient(page); g != nil {
 				bg = gradientCSS(doc, g, page.Str("mode"), opts.CSSVariables)
@@ -431,7 +437,7 @@ func buildExportParts(doc *Document, opts RenderOptions, emit styleEmitter) (exp
 		_, hNum := h.(float64)
 		autoW, autoH = !wNum, !hNum
 	}
-	return exportParts{body, bounds, bg, bgBlend, bodyMode, opts.CSSVariables, exportFluid(doc, node, page), autoW, autoH}, nil
+	return exportParts{body, bounds, bg, bgBlend, bgSize, bgRepeat, bgPos, bodyMode, opts.CSSVariables, exportFluid(doc, node, page), autoW, autoH}, nil
 }
 
 func useFluid(doc *Document, n *Node, asRoot bool) bool {
@@ -612,14 +618,23 @@ func RenderHTML(doc *Document, opts RenderOptions) (string, Bounds, error) {
 	if p.vars {
 		sheet += SafeStyleCSS(TokenStylesheet(doc))
 	}
-	bgBlendCSS := ""
+	bgExtra := ""
 	if p.backgroundBlendMode != "" {
-		bgBlendCSS = ";background-blend-mode:" + SafeStyleCSS(EscapeHTML(p.backgroundBlendMode))
+		bgExtra += ";background-blend-mode:" + SafeStyleCSS(EscapeHTML(p.backgroundBlendMode))
+	}
+	if p.backgroundSize != "" {
+		bgExtra += ";background-size:" + SafeStyleCSS(EscapeHTML(p.backgroundSize))
+	}
+	if p.backgroundRepeat != "" {
+		bgExtra += ";background-repeat:" + SafeStyleCSS(EscapeHTML(p.backgroundRepeat))
+	}
+	if p.backgroundPosition != "" {
+		bgExtra += ";background-position:" + SafeStyleCSS(EscapeHTML(p.backgroundPosition))
 	}
 	html := "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>" + EscapeHTML(doc.Str("name")) + "</title>\n" +
 		headLinks +
 		"<style>html,body{margin:0;padding:0}body{position:relative;" + BodySizeCSS(p.bounds, p.fluid, p.autoW, p.autoH) +
-		";background:" + SafeStyleCSS(EscapeHTML(p.background)) + bgBlendCSS + ";font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}" + sheet + "</style>\n" +
+		";background:" + SafeStyleCSS(EscapeHTML(p.background)) + bgExtra + ";font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}" + sheet + "</style>\n" +
 		"</head><body" + p.bodyMode + ">" + p.body + "</body></html>"
 	return html, p.bounds, nil
 }

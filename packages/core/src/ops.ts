@@ -1187,6 +1187,7 @@ function detachTokenProps(doc: DocumentT, node: NodeT, fields: readonly string[]
         changed = true;
         return { ...layer, color: String(got.value) };
       }
+      if (layer.kind !== "gradient") return layer;
       let gChanged = false;
       const stops = layer.gradient.stops.map((stop, j) => {
         const got = detachScalar(doc, node.id, `fills.${idx}.gradient.stops.${j}.color`, stop.color, mode, "string", opIndex);

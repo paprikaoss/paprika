@@ -5,6 +5,7 @@ export * from "./color.js";
 export * from "./ops.js";
 export * from "./history.js";
 export * from "./style.js";
+export * from "./noise.js";
 export * from "./shadowToken.js";
 export * from "./render.js";
 export * from "./exportFonts.js";

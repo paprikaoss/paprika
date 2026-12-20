@@ -117,4 +117,44 @@ describe("Blend mode and multiple fills in PropertiesPanel", () => {
       "fill",
     );
   });
+
+  it("supports adding and editing image and procedural noise fill layers (PAP-A-103)", async () => {
+    const user = userEvent.setup();
+    const doc = makeDoc();
+    const { onApply, unmount } = (() => {
+      const fn = vi.fn();
+      const view = render(<PropertiesPanel doc={doc} node={doc.nodes.r1 ?? null} selected={["r1"]} onApply={fn} onSelect={vi.fn()} />);
+      return { onApply: fn, unmount: view.unmount };
+    })();
+
+    await user.click(screen.getByRole("button", { name: "Add noise" }));
+    expect(onApply).toHaveBeenCalledTimes(1);
+    const [noiseOps] = onApply.mock.calls[0]!;
+    expect(noiseOps[0].props.fills).toHaveLength(2);
+    expect(noiseOps[0].props.fills[1]).toMatchObject({ kind: "noise", amount: 0.25, scale: 1, monochrome: true, blendMode: "overlay" });
+    unmount();
+
+    // Render with both an image tile layer and a noise layer and edit controls.
+    const matFills: PaintLayer[] = [
+      { kind: "image", src: "https://example.com/tex.png", fit: "tile", tileSize: 48, opacity: 1, blendMode: "normal", visible: true },
+      { kind: "noise", amount: 0.3, scale: 1, monochrome: true, seed: 2, opacity: 1, blendMode: "overlay", visible: true },
+    ];
+    const matDoc = makeDoc([{ op: "update", id: "r1", props: { fill: null, fills: matFills } }]);
+    const { onApply: onMat } = renderPanel(matDoc);
+
+    // Toggle noise monochrome switch off.
+    await user.click(screen.getByRole("switch", { name: "Monochrome" }));
+    expect(onMat).toHaveBeenLastCalledWith(
+      [{ op: "update", id: "r1", props: { fills: [matFills[0], { ...matFills[1], monochrome: false }], fill: null, gradient: null } }],
+      "fill",
+    );
+
+    // Change image fit from tile to contain.
+    await user.click(screen.getByRole("combobox", { name: "Image fit" }));
+    await user.click(await screen.findByRole("option", { name: "Contain" }));
+    expect(onMat).toHaveBeenLastCalledWith(
+      [{ op: "update", id: "r1", props: { fills: [{ ...matFills[0], fit: "contain" }, matFills[1]], fill: null, gradient: null } }],
+      "fill",
+    );
+  });
 });

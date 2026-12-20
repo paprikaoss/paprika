@@ -142,6 +142,12 @@ var (
 		z.Field{Name: "radius", Schema: z.Default(z.Number().Min(0).Max(2), 0.5)},
 		z.Field{Name: "stops", Schema: z.Array(gradientStopSchema).Min(2).Max(12)},
 	)
+	imageSrcSchema = z.String().Max(5_000_000).Refine(func(v string) string {
+		if !reImageSrc.MatchString(v) && !reAssetRef.MatchString(v) {
+			return "src must be http(s), data:image/ or $asset"
+		}
+		return ""
+	})
 	solidPaintLayerSchema = z.Object(
 		z.Field{Name: "kind", Schema: z.Literal("solid")},
 		z.Field{Name: "color", Schema: colorValue()},
@@ -156,7 +162,32 @@ var (
 		z.Field{Name: "blendMode", Schema: z.Default(blendModeSchema, "normal")},
 		z.Field{Name: "visible", Schema: z.Default(z.Bool(), true)},
 	)
-	paintLayerSchema  = z.DiscriminatedUnion("kind", z.Option("solid", solidPaintLayerSchema), z.Option("gradient", gradientPaintLayerSchema))
+	imagePaintLayerSchema = z.Object(
+		z.Field{Name: "kind", Schema: z.Literal("image")},
+		z.Field{Name: "src", Schema: imageSrcSchema},
+		z.Field{Name: "fit", Schema: z.Default(z.Enum("cover", "contain", "tile"), "cover")},
+		z.Field{Name: "tileSize", Schema: z.Optional(z.Number().Min(4).Max(4096))},
+		z.Field{Name: "opacity", Schema: z.Default(z.Number().Min(0).Max(1), 1.0)},
+		z.Field{Name: "blendMode", Schema: z.Default(blendModeSchema, "normal")},
+		z.Field{Name: "visible", Schema: z.Default(z.Bool(), true)},
+	)
+	noisePaintLayerSchema = z.Object(
+		z.Field{Name: "kind", Schema: z.Literal("noise")},
+		z.Field{Name: "amount", Schema: z.Default(z.Number().Min(0).Max(1), 0.25)},
+		z.Field{Name: "scale", Schema: z.Default(z.Number().Min(0.25).Max(8), 1.0)},
+		z.Field{Name: "monochrome", Schema: z.Default(z.Bool(), true)},
+		z.Field{Name: "seed", Schema: z.Default(z.Int().Min(0).Max(999_999), 1.0)},
+		z.Field{Name: "opacity", Schema: z.Default(z.Number().Min(0).Max(1), 1.0)},
+		z.Field{Name: "blendMode", Schema: z.Default(blendModeSchema, "normal")},
+		z.Field{Name: "visible", Schema: z.Default(z.Bool(), true)},
+	)
+	paintLayerSchema = z.DiscriminatedUnion(
+		"kind",
+		z.Option("solid", solidPaintLayerSchema),
+		z.Option("gradient", gradientPaintLayerSchema),
+		z.Option("image", imagePaintLayerSchema),
+		z.Option("noise", noisePaintLayerSchema),
+	)
 	paintLayersSchema = z.Array(paintLayerSchema).Min(1).Max(8)
 	layoutSchema      = z.Object(
 		z.Field{Name: "mode", Schema: z.Default(z.Enum("none", "row", "column", "grid"), "none")},

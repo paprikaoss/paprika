@@ -410,7 +410,7 @@ Riscos do próprio plano: (a) suítes de browser pulam silenciosamente sem build
 ## 10. Roadmap de implementação
 
 **Fase 1 — Baseline e gaps P0/P1 (2–3 sprints)**
-1. Executar `pnpm check` + suítes existentes como baseline documentado (registrar flakiness). — **Feito** (2026-12-19): run **verde** (exit 0) registrado em `qa/BASELINE.md` (worktree limpo em `3e980d2a`; unit 3.162, go 21 pacotes, API 105, E2E 56 arquivos/311 testes/70 s). Flakiness: nenhuma em run único — medir com runs repetidos continua pendente.
+1. Executar `pnpm check` + suítes existentes como baseline documentado (registrar flakiness). — **Feito** (2026-12-19): run **verde** (exit 0) registrado em `qa/BASELINE.md` (worktree limpo em `3e980d2a`; unit 3.162, go 21 pacotes, API 105, E2E 56 arquivos/311 testes/70 s). Flakiness: **medido em 2026-12-20** com `packages/bdd/flakiness.sh` (harness agora versionado; `RUNS`/`SUITE` configuráveis) — 5 rodadas da suíte canônica BDD: **5/5 PASS, 0 falhas, 0 flaky** (~50 s/run; 12:02–12:05 UTC).
 2. Criar cenários para G1 (updater), G3 (axe + status/lang + zoom), G4 (superfícies Unreleased: focus mode, nudge, selection colors, combine_paths, flex-grow, srcdoc). — **Feito** (2026-12-20): ver "Atualização 2026-12-20" na §9; 2 bugs de acessibilidade encontrados e documentados em `qa/BUGS-ENCONTRADOS.md`; srcdoc/Vulkan pendentes.
 3. Propor `test:perf` na CI (job noturno ou gate com `enforce` apenas nos budgets estáveis) — G2.
 

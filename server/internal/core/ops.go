@@ -209,6 +209,8 @@ var (
 			z.Field{Name: "from", Schema: z.Optional(z.String())},
 			z.Field{Name: "fill", Schema: z.Optional(colorValue())},
 			z.Field{Name: "gradient", Schema: z.Optional(gradientSchema)},
+			z.Field{Name: "fills", Schema: z.Optional(paintLayersSchema)},
+			z.Field{Name: "blendMode", Schema: z.Optional(blendModeSchema)},
 			z.Field{Name: "stroke", Schema: z.Optional(strokeSchema)},
 			z.Field{Name: "opacity", Schema: z.Optional(z.Number().Min(0).Max(1))},
 			z.Field{Name: "shadow", Schema: z.Optional(shadowValue)},
@@ -1680,6 +1682,13 @@ func contourError(n *Node) string {
 		}
 		if g := nodeGradient(n); g != nil && g.Str("type") == "conic" {
 			return fmt.Sprintf(`frame "%s" has contour "path": use a linear or radial gradient, a conic gradient is not supported on it yet`, id)
+		}
+		for _, item := range n.Arr("fills") {
+			if l, ok := item.(*jsonv.Object); ok && l.Str("kind") == "gradient" {
+				if g := l.Obj("gradient"); g != nil && g.Str("type") == "conic" {
+					return fmt.Sprintf(`frame "%s" has contour "path": use a linear or radial gradient, a conic gradient is not supported on it yet`, id)
+				}
+			}
 		}
 	}
 	return ""

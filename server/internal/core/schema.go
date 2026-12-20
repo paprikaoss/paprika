@@ -120,9 +120,16 @@ var (
 		}
 		return "filter needs at least one of blur, saturate, grayscale, brightness, sepia, invert, hueRotate"
 	})
-	padLength          = lengthMin(0)
-	paddingSchema      = paddingValue()
-	cornerOne          = lengthMin(0)
+	padLength     = lengthMin(0)
+	paddingSchema = paddingValue()
+	cornerOne     = lengthMin(0)
+	BlendModes    = []string{
+		"normal", "multiply", "screen", "overlay",
+		"darken", "lighten", "color-dodge", "color-burn",
+		"hard-light", "soft-light", "difference", "exclusion",
+		"hue", "saturation", "color", "luminosity",
+	}
+	blendModeSchema    = z.Enum(BlendModes...)
 	gradientStopSchema = z.Object(
 		z.Field{Name: "color", Schema: colorValue()},
 		z.Field{Name: "offset", Schema: z.Number().Min(0).Max(1)},
@@ -135,7 +142,23 @@ var (
 		z.Field{Name: "radius", Schema: z.Default(z.Number().Min(0).Max(2), 0.5)},
 		z.Field{Name: "stops", Schema: z.Array(gradientStopSchema).Min(2).Max(12)},
 	)
-	layoutSchema = z.Object(
+	solidPaintLayerSchema = z.Object(
+		z.Field{Name: "kind", Schema: z.Literal("solid")},
+		z.Field{Name: "color", Schema: colorValue()},
+		z.Field{Name: "opacity", Schema: z.Default(z.Number().Min(0).Max(1), 1.0)},
+		z.Field{Name: "blendMode", Schema: z.Default(blendModeSchema, "normal")},
+		z.Field{Name: "visible", Schema: z.Default(z.Bool(), true)},
+	)
+	gradientPaintLayerSchema = z.Object(
+		z.Field{Name: "kind", Schema: z.Literal("gradient")},
+		z.Field{Name: "gradient", Schema: gradientSchema},
+		z.Field{Name: "opacity", Schema: z.Default(z.Number().Min(0).Max(1), 1.0)},
+		z.Field{Name: "blendMode", Schema: z.Default(blendModeSchema, "normal")},
+		z.Field{Name: "visible", Schema: z.Default(z.Bool(), true)},
+	)
+	paintLayerSchema  = z.DiscriminatedUnion("kind", z.Option("solid", solidPaintLayerSchema), z.Option("gradient", gradientPaintLayerSchema))
+	paintLayersSchema = z.Array(paintLayerSchema).Min(1).Max(8)
+	layoutSchema      = z.Object(
 		z.Field{Name: "mode", Schema: z.Default(z.Enum("none", "row", "column", "grid"), "none")},
 		z.Field{Name: "gap", Schema: z.Default(lengthMin(0), 0.0)},
 		z.Field{Name: "padding", Schema: z.Default(paddingSchema, 0.0)},
@@ -232,6 +255,7 @@ func baseFields() []z.Field {
 		{Name: "height", Schema: z.Default(size(), 100.0)},
 		{Name: "rotation", Schema: z.Default(z.Number(), 0.0)},
 		{Name: "opacity", Schema: z.Default(z.Number().Min(0).Max(1), 1.0)},
+		{Name: "blendMode", Schema: z.Optional(blendModeSchema)},
 		{Name: "visible", Schema: z.Default(z.Bool(), true)},
 		{Name: "locked", Schema: z.Default(z.Bool(), false)},
 		{Name: "layoutPositioning", Schema: z.Optional(z.Enum("auto", "absolute"))},
@@ -244,6 +268,7 @@ func baseFields() []z.Field {
 		))},
 		{Name: "fill", Schema: z.Optional(colorValue())},
 		{Name: "gradient", Schema: z.Optional(gradientSchema)},
+		{Name: "fills", Schema: z.Optional(paintLayersSchema)},
 		{Name: "stroke", Schema: z.Optional(strokeSchema)},
 		{Name: "radius", Schema: z.Default(lengthMin(0), 0.0)},
 		{Name: "shadow", Schema: z.Optional(shadowValue)},
@@ -379,7 +404,7 @@ func groupSchema() *z.ObjectSchema {
 		baseField("x"), baseField("y"),
 		z.Field{Name: "width", Schema: z.Default(z.Number().Min(0), 0.0)},
 		z.Field{Name: "height", Schema: z.Default(z.Number().Min(0), 0.0)},
-		baseField("opacity"), baseField("visible"), baseField("locked"), baseField("notes"), baseField("sourceId"), baseField("lintIgnore"),
+		baseField("opacity"), baseField("blendMode"), baseField("visible"), baseField("locked"), baseField("notes"), baseField("sourceId"), baseField("lintIgnore"),
 		baseField("layoutPositioning"),
 		baseField("layoutGrow"),
 		baseField("gridColumn"),
@@ -398,6 +423,7 @@ func pageSchema() *z.ObjectSchema {
 		z.Field{Name: "type", Schema: z.Literal("page")},
 		z.Field{Name: "fill", Schema: z.Optional(colorValue())},
 		z.Field{Name: "gradient", Schema: z.Optional(gradientSchema)},
+		z.Field{Name: "fills", Schema: z.Optional(paintLayersSchema)},
 		z.Field{Name: "mode", Schema: z.Optional(ModeNameSchema)},
 		baseField("notes"), baseField("lintIgnore"),
 		z.Field{Name: "children", Schema: z.Default(z.Array(z.String()), []any{})},
@@ -536,7 +562,7 @@ func connectorSchema() *z.ObjectSchema {
 		baseField("x"), baseField("y"),
 		z.Field{Name: "width", Schema: z.Default(z.Number().Min(0), 0.0)},
 		z.Field{Name: "height", Schema: z.Default(z.Number().Min(0), 0.0)},
-		baseField("opacity"), baseField("visible"), baseField("locked"), baseField("notes"), baseField("sourceId"), baseField("lintIgnore"),
+		baseField("opacity"), baseField("blendMode"), baseField("visible"), baseField("locked"), baseField("notes"), baseField("sourceId"), baseField("lintIgnore"),
 		baseField("layoutPositioning"),
 		z.Field{Name: "from", Schema: connectorEndSchema()},
 		z.Field{Name: "to", Schema: connectorEndSchema()},

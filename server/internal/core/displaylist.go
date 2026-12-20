@@ -24,7 +24,27 @@ const (
 	kindImage    = 8
 	kindFilter   = 9
 	kindBackdrop = 10
+	kindBlend    = 11
 )
+
+var blendModeCode = map[string]float64{
+	"normal":      0,
+	"multiply":    1,
+	"screen":      2,
+	"overlay":     3,
+	"darken":      4,
+	"lighten":     5,
+	"color-dodge": 6,
+	"color-burn":  7,
+	"hard-light":  8,
+	"soft-light":  9,
+	"difference":  10,
+	"exclusion":   11,
+	"hue":         12,
+	"saturation":  13,
+	"color":       14,
+	"luminosity":  15,
+}
 
 var imageFitCode = map[string]float64{"cover": 0, "contain": 1, "fill": 2}
 
@@ -323,6 +343,12 @@ var WASMFallbackRules = []WASMRule{
 		}
 		return false
 	}},
+	{"blend-mode", "a node with a non-normal blendMode composites against elements behind it on the DOM", func(_ *Document, n *Node) bool {
+		return nodeBlendMode(n) != ""
+	}},
+	{"multi-fill", "multiple layered fills (fills[]) are painted by the DOM with CSS background-image and background-blend-mode", func(_ *Document, n *Node) bool {
+		return hasExplicitFills(n)
+	}},
 	{"stroke-position", "WASM strokes a path on its centre line only; an inside or outside path stroke is clipped by SVG", func(doc *Document, n *Node) bool {
 		return n.Str("type") == "path" && n.Obj("stroke") != nil && strokeWidthOf(doc, n) > 0 && StrokePositionOf(n) != "center"
 	}},
@@ -345,10 +371,45 @@ func StandalonePaintable(doc *Document, n *Node) bool {
 
 func StandaloneRule(doc *Document, n *Node) *WASMRule { return StandaloneRuleWith(doc, n, nil) }
 
+func fillsStandalonePaintable(doc *Document, n *Node) bool {
+	t := n.Str("type")
+	if t != "frame" && t != "rect" && t != "ellipse" && t != "path" && !imageLike(t) {
+		return false
+	}
+	mode := ModeOf(doc, n)
+	for _, layer := range visibleFillLayers(n) {
+		if layer.Str("kind") == "solid" {
+			if _, ok := fieldColor(doc, layer, "color", mode); !ok {
+				return false
+			}
+			continue
+		}
+		g := layer.Obj("gradient")
+		if g == nil {
+			return false
+		}
+		for _, s := range gradientStops(g) {
+			if _, ok := fieldColor(doc, s, "color", mode); !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func StandaloneRuleWith(doc *Document, n *Node, fonts FontSet) *WASMRule {
 	for i := range WASMFallbackRules {
 		r := &WASMFallbackRules[i]
-		if r.blocks(doc, n) && !ColorOnlyRule(r.ID, n) && (r.ID != "text-font" || !ShapedTextFace(doc, n, fonts)) {
+		if !r.blocks(doc, n) {
+			continue
+		}
+		if r.ID == "blend-mode" {
+			continue
+		}
+		if r.ID == "multi-fill" && fillsStandalonePaintable(doc, n) {
+			continue
+		}
+		if !ColorOnlyRule(r.ID, n) && (r.ID != "text-font" || !ShapedTextFace(doc, n, fonts)) {
 			return r
 		}
 	}
@@ -480,6 +541,12 @@ func coversArea(doc *Document, n *Node) bool {
 			return true
 		}
 	}
+	if nodeBlendMode(n) != "" {
+		return true
+	}
+	if len(visibleFillLayers(n)) > 0 {
+		return true
+	}
 	if nodeGradient(n) != nil {
 		return true
 	}
@@ -537,7 +604,7 @@ func coverage(doc *Document, n *Node, b LayoutBox) aabb {
 }
 
 func boxPainted(n *Node) bool {
-	return n.Has("fill") || n.Obj("stroke") != nil || n.Has("shadow")
+	return n.Has("fill") || hasExplicitFills(n) || n.Obj("stroke") != nil || n.Has("shadow")
 }
 
 func numList(vs []float64) string {
@@ -601,11 +668,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		return v
 	}
 
-	gradientIndex := func(n *Node, mode string) float64 {
-		g := nodeGradient(n)
-		if g == nil || n.Str("type") == "path" {
-			return 0
-		}
+	encodeGradient := func(g *jsonv.Object, mode string) float64 {
 		parts := []string{g.Str("type") + " " + numList([]float64{g.Num("angle"), g.Num("cx"), g.Num("cy"), g.Num("radius")})}
 		for _, s := range gradientStops(g) {
 			c, _ := fieldColor(doc, s, "color", mode)
@@ -613,6 +676,25 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		}
 		gradients = append(gradients, strings.Join(parts, "|"))
 		return float64(len(gradients))
+	}
+
+	gradientIndex := func(n *Node, mode string) float64 {
+		g := nodeGradient(n)
+		if g == nil || n.Str("type") == "path" {
+			return 0
+		}
+		return encodeGradient(g, mode)
+	}
+
+	pushBlend := func(code float64) {
+		item := make([]float64, DisplayStride)
+		item[0], item[1] = kindBlend, code
+		out = append(out, item...)
+	}
+
+	popLayer := func() {
+		out = append(out, kindPopClip)
+		out = append(out, make([]float64, DisplayStride-1)...)
 	}
 
 	strokeOutline := func(n *Node) bool {
@@ -708,6 +790,55 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			c[0], c[1], c[2], c[3], -1, -1, -1, 0, 0, 0, 0, 0)
 	}
 
+	emitFillLayers := func(kind float64, n *Node, b LayoutBox, opacity float64, pathIdx int) {
+		vis := visibleFillLayers(n)
+		if len(vis) == 0 {
+			return
+		}
+		mode := ModeOf(doc, n)
+		hasBlend := false
+		for _, layer := range vis {
+			if layerBlendMode(layer) != "normal" {
+				hasBlend = true
+				break
+			}
+		}
+		if hasBlend {
+			pushBlend(0)
+		}
+		r := cornerRadius(n, mode)
+		extras := displayExtras(doc, n, 0, 0, mode, scale)
+		for _, layer := range vis {
+			op := opacity * layerOpacity(layer)
+			bmCode := blendModeCode[layerBlendMode(layer)]
+			if bmCode != 0 {
+				pushBlend(bmCode)
+			}
+			var f rgba4
+			grad := 0.0
+			if layer.Str("kind") == "solid" {
+				f, _ = fieldColor(doc, layer, "color", mode)
+			} else if g := layer.Obj("gradient"); g != nil {
+				grad = encodeGradient(g, mode)
+			}
+			slot5 := r
+			if kind == kindPath {
+				slot5 = float64(pathIdx)
+			}
+			out = append(out, kind, b.X, b.Y, b.Width, b.Height, slot5, n.Num("rotation"), op, f[0], f[1], f[2], f[3],
+				0, 0, 0, 0, 0,
+				0, 0, 0, 0, 0, 0, 0, 0)
+			out = append(out, extras...)
+			out = append(out, grad)
+			if bmCode != 0 {
+				popLayer()
+			}
+		}
+		if hasBlend {
+			popLayer()
+		}
+	}
+
 	paintShape := func(kind float64, n *Node, b LayoutBox, opacity float64) {
 		var outers, inners []*jsonv.Object
 		for _, x := range shadowList(n) {
@@ -716,6 +847,21 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			} else {
 				outers = append(outers, x)
 			}
+		}
+		if hasExplicitFills(n) {
+			for _, sh := range slices.Backward(outers) {
+				shadowItem(kindShadow, n, b, opacity, sh)
+			}
+			fillKind := kind
+			if fillKind == kindPushClip {
+				fillKind = kindRect
+			}
+			emitFillLayers(fillKind, n, b, opacity, 0)
+			for _, sh := range slices.Backward(inners) {
+				shadowItem(kindInner, n, b, opacity, sh)
+			}
+			emit(kind, n, b, opacity, true, "stroke")
+			return
 		}
 		if len(outers) > 1 {
 			for _, sh := range slices.Backward(outers[1:]) {
@@ -726,7 +872,11 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			emit(kind, n, b, opacity, true, "all")
 			return
 		}
-		emit(kindRect, n, b, opacity, true, "fill")
+		if hasExplicitFills(n) {
+			emitFillLayers(kindRect, n, b, opacity, 0)
+		} else {
+			emit(kindRect, n, b, opacity, true, "fill")
+		}
 		for _, sh := range slices.Backward(inners) {
 			shadowItem(kindInner, n, b, opacity, sh)
 		}
@@ -840,7 +990,11 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				shadowItem(kindShadow, n, b, opacity, sh)
 			}
 		}
-		emit(kindRect, n, b, opacity, true, "fill")
+		if hasExplicitFills(n) {
+			emitFillLayers(kindRect, n, b, opacity, 0)
+		} else {
+			emit(kindRect, n, b, opacity, true, "fill")
+		}
 		for _, sh := range slices.Backward(inners) {
 			shadowItem(kindInner, n, b, opacity, sh)
 		}
@@ -849,8 +1003,67 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		outlineItem(n, b, opacity)
 	}
 
-	var walk func(id string, parentOpacity float64, pivots []pivot)
-	walk = func(id string, parentOpacity float64, pivots []pivot) {
+	var blendRegions []aabb
+	if !opts.Standalone {
+		hasBlended := false
+		for id := range boxes {
+			if n := GetNode(doc, id); n != nil && n.Bool("visible") && nodeBlendMode(n) != "" {
+				hasBlended = true
+				break
+			}
+		}
+		if hasBlended {
+			var bClips []aabb
+			var collectBlend func(id string, pivots []pivot, inBlend bool)
+			collectBlend = func(id string, pivots []pivot, inBlend bool) {
+				n := GetNode(doc, id)
+				b, ok := boxes[id]
+				if n == nil || n.Str("type") == "page" || !ok || !n.Bool("visible") || variantHidden(doc, n) {
+					return
+				}
+				blended := inBlend || nodeBlendMode(n) != ""
+				t := n.Str("type")
+				if t == "group" {
+					for _, c := range n.Strings("children") {
+						collectBlend(c, pivots, blended)
+					}
+					return
+				}
+				rot := n.Num("rotation")
+				originX, originY := b.X+b.Width/2, b.Y+b.Height/2
+				visual := placedBox(coverage(doc, n, b), originX, originY, rot, pivots)
+				clipped, inside := clipTo(visual, bClips)
+				if blended && inside {
+					blendRegions = append(blendRegions, clipped)
+				}
+				if t == "frame" {
+					bleed := 0.0
+					if n.Bool("clip") && !ovalFrame(n) {
+						bleed = outlineBleed(doc, n, ModeOf(doc, n))
+					}
+					childPivots := pivots
+					if rot != 0 {
+						childPivots = append([]pivot{{originX, originY, rot * math.Pi / 180}}, pivots...)
+					}
+					if n.Bool("clip") {
+						bClips = append(bClips, placedBox(aabb{b.X - bleed, b.Y - bleed, b.X + b.Width + bleed, b.Y + b.Height + bleed}, originX, originY, rot, pivots))
+					}
+					for _, c := range n.Strings("children") {
+						collectBlend(c, childPivots, blended)
+					}
+					if n.Bool("clip") {
+						bClips = bClips[:len(bClips)-1]
+					}
+				}
+			}
+			for _, id := range roots {
+				collectBlend(id, nil, false)
+			}
+		}
+	}
+
+	var walk func(id string, parentOpacity float64, pivots []pivot, inBlend bool)
+	walk = func(id string, parentOpacity float64, pivots []pivot, inBlend bool) {
 		n := GetNode(doc, id)
 		b, ok := boxes[id]
 		if n == nil || n.Str("type") == "page" || !ok || !n.Bool("visible") || variantHidden(doc, n) {
@@ -858,9 +1071,17 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		}
 		o := parentOpacity * n.Num("opacity")
 		t := n.Str("type")
+		blended := !opts.Standalone && (inBlend || nodeBlendMode(n) != "")
 		if t == "group" {
+			groupBlend := opts.Standalone && nodeBlendMode(n) != ""
+			if groupBlend {
+				pushBlend(blendModeCode[nodeBlendMode(n)])
+			}
 			for _, c := range n.Strings("children") {
-				walk(c, o, pivots)
+				walk(c, o, pivots, blended)
+			}
+			if groupBlend {
+				popLayer()
 			}
 			return
 		}
@@ -876,9 +1097,17 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 					break
 				}
 			}
+			if !blocked {
+				for _, r := range blendRegions {
+					if overlaps(clipped, r) {
+						blocked = true
+						break
+					}
+				}
+			}
 		}
 		off := (t == "text" && opts.NoText) || opts.Hidden[id]
-		paintable := WASMPaintable(doc, n)
+		paintable := !blended && WASMPaintable(doc, n)
 		if opts.Standalone {
 			paintable, blocked = StandaloneRuleWith(doc, n, opts.Fonts) == nil, false
 		}
@@ -898,6 +1127,10 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		childPivots := pivots
 		if rot != 0 {
 			childPivots = append([]pivot{{originX, originY, rot * math.Pi / 180}}, pivots...)
+		}
+		pushBlendNode := opts.Standalone && nodeBlendMode(n) != ""
+		if pushBlendNode {
+			pushBlend(blendModeCode[nodeBlendMode(n)])
 		}
 		blur := 0.0
 		var colorFx [6]float64
@@ -957,7 +1190,7 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				clips = append(clips, placedBox(aabb{b.X - bleed, b.Y - bleed, b.X + b.Width + bleed, b.Y + b.Height + bleed}, originX, originY, rot, pivots))
 			}
 			for _, c := range n.Strings("children") {
-				walk(c, o, childPivots)
+				walk(c, o, childPivots, blended)
 			}
 			if n.Bool("clip") {
 				clips = clips[:len(clips)-1]
@@ -994,8 +1227,15 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 				paths = append(paths, numList(vb)+" "+n.Str("fillRule")+" "+n.Str("strokeCap")+" "+n.Str("strokeJoin")+par+"|"+spaceRunRe.ReplaceAllString(n.Str("d"), " "))
 				pathBox := b
 				pathBox.X, pathBox.Y = math.Floor(b.X*scale+0.5)/scale, math.Floor(b.Y*scale+0.5)/scale
-				emit(kindPath, n, pathBox, o, true, "all")
-				out[len(out)-DisplayStride+5] = float64(len(paths) - 1)
+				pIdx := len(paths) - 1
+				if hasExplicitFills(n) {
+					emitFillLayers(kindPath, n, pathBox, o, pIdx)
+					emit(kindPath, n, pathBox, o, true, "stroke")
+					out[len(out)-DisplayStride+5] = float64(pIdx)
+				} else {
+					emit(kindPath, n, pathBox, o, true, "all")
+					out[len(out)-DisplayStride+5] = float64(pIdx)
+				}
 			}
 		case "image", "sprite":
 			if onWASM {
@@ -1043,15 +1283,22 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 			}
 		}
 		if pushFilter {
-			out = append(out, kindPopClip)
-			out = append(out, make([]float64, DisplayStride-1)...)
+			popLayer()
+		}
+		if pushBlendNode {
+			popLayer()
 		}
 	}
 	if opts.Backdrop != nil {
-		emit(kindRect, opts.Backdrop, snapBox(opts.BackdropBox, 0), 1, true, "fill")
+		bb := snapBox(opts.BackdropBox, 0)
+		if hasExplicitFills(opts.Backdrop) {
+			emitFillLayers(kindRect, opts.Backdrop, bb, 1, 0)
+		} else {
+			emit(kindRect, opts.Backdrop, bb, 1, true, "fill")
+		}
 	}
 	for _, id := range roots {
-		walk(id, 1, nil)
+		walk(id, 1, nil, false)
 	}
 	data := make([]float32, len(out))
 	for i, v := range out {

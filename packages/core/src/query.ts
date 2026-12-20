@@ -10,13 +10,18 @@ export function describeNode(n: Node): string {
   if (n.name) parts.push(JSON.stringify(n.name));
   if (n.type === "sprite_layer") return parts.join(" ");
   if (n.type === "page") {
-    if (n.fill) parts.push(`fill=${n.fill}`);
+    if (n.fills?.length) parts.push(`fills=${n.fills.length}`);
+    else if (n.fill) parts.push(`fill=${n.fill}`);
     if (n.mode) parts.push(`mode=${n.mode}`);
     return parts.join(" ");
   }
   parts.push(sizeStr(n), `@${n.x},${n.y}`);
-  if (n.type !== "group" && n.type !== "connector" && n.gradient) parts.push(`gradient=${n.gradient.type}`);
-  if (n.type !== "group" && n.type !== "connector" && n.fill) parts.push(`fill=${n.fill}`);
+  if (n.type !== "group" && n.type !== "connector" && n.fills?.length) parts.push(`fills=${n.fills.length}`);
+  else {
+    if (n.type !== "group" && n.type !== "connector" && n.gradient) parts.push(`gradient=${n.gradient.type}`);
+    if (n.type !== "group" && n.type !== "connector" && n.fill) parts.push(`fill=${n.fill}`);
+  }
+  if ("blendMode" in n && n.blendMode && n.blendMode !== "normal") parts.push(`blend=${n.blendMode}`);
   if (n.type === "frame" && n.layout && n.layout.mode !== "none") {
     parts.push(`${n.layout.mode} gap=${n.layout.gap}`);
   }

@@ -9,7 +9,7 @@ import {
 import { round4 } from "./num.js";
 
 export const COPY_OVERRIDES = ["fill", "color", "text", "src", "alt", "visible", "opacity", "runs"] as const;
-export const ROOT_DERIVED = ["fill", "stroke", "radius", "shadow", "outline", "filter", "backdropFilter", "layout", "clip", "width", "height"] as const;
+export const ROOT_DERIVED = ["fill", "fills", "blendMode", "stroke", "radius", "shadow", "outline", "filter", "backdropFilter", "layout", "clip", "width", "height"] as const;
 
 const COPY_SET = new Set<string>(COPY_OVERRIDES);
 const ROOT_SET = new Set<string>(ROOT_DERIVED);

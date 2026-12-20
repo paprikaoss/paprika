@@ -1708,7 +1708,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	})
 
 	detachTokenFields := z.Enum(
-		"fill", "radius", "stroke", "stroke.color", "stroke.width",
+		"fill", "fills", "radius", "stroke", "stroke.color", "stroke.width",
 		"shadow", "shadow.x", "shadow.y", "shadow.blur", "shadow.spread", "shadow.color",
 		"outline", "outline.color", "outline.width", "outline.offset",
 		"filter", "filter.blur", "backdropFilter", "backdropFilter.blur",

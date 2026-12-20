@@ -5696,6 +5696,85 @@ describe("API: HTTP + WebSocket", () => {
     const h = pngBytes.readUInt32BE(20);
     expect(w).toBe(h * 2);
   });
+
+  it("blend modes e múltiplos preenchimentos (PAP-A-102): CRUD, detach tokens, export HTML/Tailwind/SVG e render_screenshot", async () => {
+    const setTok = await call(client, "set_tokens", {
+      tokens: { bmInk: "#1e293b", bmGlow: "#38bdf8" },
+      type: "color",
+    });
+    expect(setTok.isError, textOf(setTok)).toBeFalsy();
+
+    const created = await call(client, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "bmCard",
+          name: "Aurora Card",
+          x: 0,
+          y: 260,
+          width: 240,
+          height: 160,
+          radius: 12,
+          fills: [
+            { kind: "solid", color: "$bmInk" },
+            {
+              kind: "gradient",
+              gradient: {
+                type: "linear",
+                angle: 135,
+                stops: [
+                  { color: "$bmGlow", offset: 0 },
+                  { color: "#f43f5e", offset: 1 },
+                ],
+              },
+              opacity: 0.75,
+              blendMode: "screen",
+            },
+            { kind: "solid", color: "#00ff00", visible: false },
+          ],
+          children: [
+            { type: "rect", id: "bmBase", name: "Base", x: 20, y: 20, width: 100, height: 100, fill: "#fbbf24" },
+            { type: "ellipse", id: "bmMult", name: "Lens", x: 70, y: 20, width: 100, height: 100, fill: "#38bdf8", blendMode: "multiply" },
+          ],
+        },
+      ],
+    });
+    expect(created.isError, textOf(created)).toBeFalsy();
+
+    // HTML export includes multi-fill background-image + background-blend-mode and mix-blend-mode (omitting visible:false layer).
+    const html = textOf(await call(client, "export_code", { rootId: "bmCard", format: "html" }));
+    expect(html).toContain("background-image:");
+    expect(html).toContain("background-blend-mode:screen");
+    expect(html).toContain("mix-blend-mode:multiply");
+    expect(html).not.toContain("#00ff00");
+
+    // Tailwind export maps mixBlendMode to mix-blend-multiply.
+    const tw = textOf(await call(client, "export_code", { rootId: "bmCard", format: "tailwind" }));
+    expect(tw).toContain("mix-blend-multiply");
+
+    // SVG export emits isolation:isolate for multi-fill stack and mix-blend-mode on blended node.
+    const svg = textOf(await call(client, "export_code", { rootId: "bmCard", format: "svg" }));
+    expect(svg).toContain("isolation:isolate");
+    expect(svg).toContain("mix-blend-mode:multiply");
+
+    // Detach tokens inside fills resolves both solid color and gradient stop tokens.
+    const det = await call(client, "detach", { target: "tokens", ids: ["bmCard"], fields: ["fills"] });
+    expect(det.isError, textOf(det)).toBeFalsy();
+    const afterDoc = await srv.doc();
+    const card = afterDoc.nodes.bmCard as { fills: { kind: string; color?: string; gradient?: { stops: { color: string }[] } }[] };
+    expect(card.fills[0]?.color).toBe("#1e293b");
+    expect(card.fills[1]?.gradient?.stops[0]?.color).toBe("#38bdf8");
+
+    // render_screenshot via paprika-render draws blend modes and multi-fills natively without warnings.
+    const shot = (await client.callTool({ name: "render_screenshot", arguments: { rootId: "bmCard" } })) as ToolResult & {
+      structuredContent?: { warnings?: string[] };
+    };
+    if (!shot.isError) {
+      const img = shot.content.find((c) => c.type === "image");
+      expect(img?.data).toBeTruthy();
+      expect(shot.structuredContent?.warnings ?? []).toEqual([]);
+    }
+  });
 });
 
 function status(port: number, headers: Record<string, string>): Promise<number> {

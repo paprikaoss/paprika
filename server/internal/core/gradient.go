@@ -8,15 +8,85 @@ import (
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
 
+func nodeBlendMode(n *Node) string {
+	if n == nil {
+		return ""
+	}
+	bm := n.Str("blendMode")
+	if bm == "" || bm == "normal" {
+		return ""
+	}
+	return bm
+}
+
+func hasExplicitFills(n *Node) bool {
+	if n == nil {
+		return false
+	}
+	return len(n.Arr("fills")) > 0
+}
+
+func visibleFillLayers(n *Node) []*jsonv.Object {
+	if n == nil {
+		return nil
+	}
+	arr := n.Arr("fills")
+	if len(arr) == 0 {
+		return nil
+	}
+	out := make([]*jsonv.Object, 0, len(arr))
+	for _, item := range arr {
+		o, ok := item.(*jsonv.Object)
+		if !ok {
+			continue
+		}
+		if v, exists := o.Get("visible"); exists {
+			if b, isBool := v.(bool); isBool && !b {
+				continue
+			}
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
+func layerOpacity(l *jsonv.Object) float64 {
+	if v, ok := l.Get("opacity"); ok {
+		if f, ok := v.(float64); ok {
+			return f
+		}
+	}
+	return 1.0
+}
+
+func layerBlendMode(l *jsonv.Object) string {
+	bm := l.Str("blendMode")
+	if bm == "" {
+		return "normal"
+	}
+	return bm
+}
+
 func nodeGradient(n *Node) *jsonv.Object {
 	if n == nil {
 		return nil
 	}
 	switch n.Str("type") {
-	case "group", "connector":
+	case "group", "connector", "sprite_layer":
 		return nil
 	}
 	return n.Obj("gradient")
+}
+
+func colorWithOpacity(doc *Document, color any, opacity float64, mode string, vars bool) string {
+	c := jsString(paintValue(doc, color, mode, vars))
+	if opacity >= 1 {
+		return c
+	}
+	if opacity <= 0 {
+		return "transparent"
+	}
+	return "color-mix(in srgb, " + c + " " + jsonv.FormatNumber(round2(opacity*100)) + "%, transparent)"
 }
 
 func gradientStops(g *jsonv.Object) []*jsonv.Object {
@@ -41,10 +111,14 @@ func gradientStops(g *jsonv.Object) []*jsonv.Object {
 }
 
 func gradientCSS(doc *Document, g *jsonv.Object, mode string, vars bool) string {
+	return gradientCSSOpacity(doc, g, mode, vars, 1.0)
+}
+
+func gradientCSSOpacity(doc *Document, g *jsonv.Object, mode string, vars bool, opacity float64) string {
 	parts := make([]string, 0, len(g.Arr("stops")))
 	for _, s := range gradientStops(g) {
 		color, _ := s.Get("color")
-		parts = append(parts, jsString(paintValue(doc, color, mode, vars))+" "+jsonv.FormatNumber(round2(s.Num("offset")*100))+"%")
+		parts = append(parts, colorWithOpacity(doc, color, opacity, mode, vars)+" "+jsonv.FormatNumber(round2(s.Num("offset")*100))+"%")
 	}
 	stops := strings.Join(parts, ", ")
 	angle := jsonv.FormatNumber(round2(g.Num("angle")))
@@ -59,6 +133,35 @@ func gradientCSS(doc *Document, g *jsonv.Object, mode string, vars bool) string 
 	default:
 		return "linear-gradient(" + angle + "deg, " + stops + ")"
 	}
+}
+
+func fillsCSS(doc *Document, node *Node, mode string, vars bool) (bgImage, bgBlend string, ok bool) {
+	vis := visibleFillLayers(node)
+	if len(vis) == 0 {
+		return "", "", false
+	}
+	images := make([]string, 0, len(vis))
+	modes := make([]string, 0, len(vis))
+	hasBlend := false
+	for _, layer := range slices.Backward(vis) {
+		op := layerOpacity(layer)
+		bm := layerBlendMode(layer)
+		if bm != "normal" {
+			hasBlend = true
+		}
+		modes = append(modes, bm)
+		if layer.Str("kind") == "solid" {
+			color, _ := layer.Get("color")
+			c := colorWithOpacity(doc, color, op, mode, vars)
+			images = append(images, "linear-gradient("+c+", "+c+")")
+		} else if g := layer.Obj("gradient"); g != nil {
+			images = append(images, gradientCSSOpacity(doc, g, mode, vars, op))
+		}
+	}
+	if hasBlend {
+		bgBlend = strings.Join(modes, ", ")
+	}
+	return strings.Join(images, ", "), bgBlend, true
 }
 
 func gradientLine(angle, w, h float64) (x1, y1, x2, y2 float64) {
@@ -89,6 +192,87 @@ func gradientStopXML(doc *Document, g *jsonv.Object, mode string, vars bool) str
 	return b.String()
 }
 
+func svgGradientDef(doc *Document, g *jsonv.Object, id string, w, h float64, mode string, vars bool) string {
+	stops := gradientStopXML(doc, g, mode, vars)
+	bw, bh := w, h
+	if bw <= 0 {
+		bw = 1
+	}
+	if bh <= 0 {
+		bh = 1
+	}
+	if g.Str("type") == "linear" {
+		x1, y1, x2, y2 := gradientLine(g.Num("angle"), bw, bh)
+		return `<linearGradient id="` + id + `" gradientUnits="objectBoundingBox" x1="` + jsonv.FormatNumber(round2(x1)) + `" y1="` + jsonv.FormatNumber(round2(y1)) + `" x2="` + jsonv.FormatNumber(round2(x2)) + `" y2="` + jsonv.FormatNumber(round2(y2)) + `">` + stops + `</linearGradient>`
+	}
+	return `<radialGradient id="` + id + `" gradientUnits="objectBoundingBox" cx="` + jsonv.FormatNumber(round2(g.Num("cx"))) + `" cy="` + jsonv.FormatNumber(round2(g.Num("cy"))) + `" r="` + jsonv.FormatNumber(round2(g.Num("radius"))) + `">` + stops + `</radialGradient>`
+}
+
+func svgFillsInner(doc *Document, node *Node, w, h float64, pathD, fillRule string, vars bool, prefix string) (fill, inner string, ok bool) {
+	if !hasExplicitFills(node) {
+		return "", "", false
+	}
+	vis := visibleFillLayers(node)
+	if len(vis) == 0 {
+		return "none", "", true
+	}
+	mode := ModeOf(doc, node)
+	if prefix == "" {
+		prefix = "paprika-f-" + node.Str("id")
+	}
+	baseID := xmlEscape(prefix)
+	dEsc := xmlEscape(pathD)
+	frAttr := ""
+	if fillRule != "" {
+		frAttr = ` fill-rule="` + fillRule + `"`
+	}
+	var defs, body strings.Builder
+	hasBlend := false
+	for idx, layer := range vis {
+		op := layerOpacity(layer)
+		bm := layerBlendMode(layer)
+		if bm != "normal" {
+			hasBlend = true
+		}
+		opAttr := ""
+		if op < 1 {
+			opAttr = ` fill-opacity="` + jsonv.FormatNumber(round2(op)) + `"`
+		}
+		bmAttr := ""
+		if bm != "normal" {
+			bmAttr = ` style="mix-blend-mode:` + bm + `"`
+		}
+		if layer.Str("kind") == "solid" {
+			color, _ := layer.Get("color")
+			c := xmlEscape(jsString(paintValue(doc, color, mode, vars)))
+			body.WriteString(`<path d="` + dEsc + `" fill="` + c + `"` + frAttr + opAttr + bmAttr + `/>`)
+			continue
+		}
+		g := layer.Obj("gradient")
+		if g == nil {
+			continue
+		}
+		if g.Str("type") == "linear" || g.Str("type") == "radial" {
+			gid := baseID + "-" + jsonv.FormatNumber(float64(idx))
+			defs.WriteString(svgGradientDef(doc, g, gid, w, h, mode, vars))
+			body.WriteString(`<path d="` + dEsc + `" fill="url(#` + gid + `)"` + frAttr + opAttr + bmAttr + `/>`)
+			continue
+		}
+		maskID := baseID + "-m-" + jsonv.FormatNumber(float64(idx))
+		defs.WriteString(`<mask id="` + maskID + `"><path d="` + dEsc + `" fill="white"` + frAttr + `/></mask>`)
+		css := xmlEscape(gradientCSSOpacity(doc, g, mode, vars, op))
+		body.WriteString(`<foreignObject x="0" y="0" width="100%" height="100%" mask="url(#` + maskID + `)"` + bmAttr + `><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;background:` + css + `"></div></foreignObject>`)
+	}
+	layers := body.String()
+	if hasBlend {
+		layers = `<g style="isolation:isolate">` + layers + `</g>`
+	}
+	if defs.Len() > 0 {
+		return "none", "<defs>" + defs.String() + "</defs>" + layers, true
+	}
+	return "none", layers, true
+}
+
 func svgGradientInner(doc *Document, node *Node, w, h float64, vars bool) (fill, inner string, ok bool) {
 	g := nodeGradient(node)
 	if g == nil {
@@ -96,23 +280,9 @@ func svgGradientInner(doc *Document, node *Node, w, h float64, vars bool) (fill,
 	}
 	mode := ModeOf(doc, node)
 	id := xmlEscape("paprika-g-" + node.Str("id"))
-	stops := gradientStopXML(doc, g, mode, vars)
 	switch g.Str("type") {
 	case "linear", "radial":
-		bw, bh := w, h
-		if bw <= 0 {
-			bw = 1
-		}
-		if bh <= 0 {
-			bh = 1
-		}
-		var el string
-		if g.Str("type") == "linear" {
-			x1, y1, x2, y2 := gradientLine(g.Num("angle"), bw, bh)
-			el = `<linearGradient id="` + id + `" gradientUnits="objectBoundingBox" x1="` + jsonv.FormatNumber(round2(x1)) + `" y1="` + jsonv.FormatNumber(round2(y1)) + `" x2="` + jsonv.FormatNumber(round2(x2)) + `" y2="` + jsonv.FormatNumber(round2(y2)) + `">` + stops + `</linearGradient>`
-		} else {
-			el = `<radialGradient id="` + id + `" gradientUnits="objectBoundingBox" cx="` + jsonv.FormatNumber(round2(g.Num("cx"))) + `" cy="` + jsonv.FormatNumber(round2(g.Num("cy"))) + `" r="` + jsonv.FormatNumber(round2(g.Num("radius"))) + `">` + stops + `</radialGradient>`
-		}
+		el := svgGradientDef(doc, g, id, w, h, mode, vars)
 		return "url(#" + id + ")", "<defs>" + el + "</defs>", true
 	default:
 		css := xmlEscape(gradientCSS(doc, g, mode, vars))

@@ -938,6 +938,14 @@ func styleFromNode(n *Node) *jsonv.Object {
 		v, _ := n.Get("fill")
 		out.Set("fill", jsonv.Clone(v))
 	}
+	if n.Has("fills") {
+		v, _ := n.Get("fills")
+		out.Set("fills", jsonv.Clone(v))
+	}
+	if n.Has("blendMode") {
+		v, _ := n.Get("blendMode")
+		out.Set("blendMode", jsonv.Clone(v))
+	}
 	if n.Has("gradient") {
 		v, _ := n.Get("gradient")
 		out.Set("gradient", jsonv.Clone(v))
@@ -984,7 +992,7 @@ func styleFromNode(n *Node) *jsonv.Object {
 	return out
 }
 
-var combineStyleOverrides = []string{"fill", "gradient", "stroke", "opacity", "shadow", "outline", "filter", "backdropFilter"}
+var combineStyleOverrides = []string{"fill", "gradient", "fills", "blendMode", "stroke", "opacity", "shadow", "outline", "filter", "backdropFilter"}
 
 func CombinePathsOps(doc *Document, op *jsonv.Object) ([]any, string, error) {
 	batch := op.Has("operations")
@@ -1164,6 +1172,9 @@ func CombinePathsOps(doc *Document, op *jsonv.Object) ([]any, string, error) {
 		}
 		if overrides.Has("fill") && !overrides.Has("gradient") {
 			style.Delete("gradient")
+		}
+		if (overrides.Has("fill") || overrides.Has("gradient")) && !overrides.Has("fills") {
+			style.Delete("fills")
 		}
 	}
 	if op.Str("name") != "" {

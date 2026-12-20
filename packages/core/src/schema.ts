@@ -12,6 +12,28 @@ export const ColorValue = z
   .max(200)
   .refine((v) => !/[;{}<>]/.test(v), "a color cannot contain ; { } < >");
 
+export const BLEND_MODES = [
+  "normal",
+  "multiply",
+  "screen",
+  "overlay",
+  "darken",
+  "lighten",
+  "color-dodge",
+  "color-burn",
+  "hard-light",
+  "soft-light",
+  "difference",
+  "exclusion",
+  "hue",
+  "saturation",
+  "color",
+  "luminosity",
+] as const;
+
+export const BlendMode = z.enum(BLEND_MODES);
+export type BlendMode = z.infer<typeof BlendMode>;
+
 export const GradientStop = z.object({
   color: ColorValue,
   offset: z.number().min(0).max(1),
@@ -25,6 +47,30 @@ export const Gradient = z.object({
   radius: z.number().min(0).max(2).default(0.5),
   stops: z.array(GradientStop).min(2).max(12),
 });
+
+const PaintLayerBase = {
+  opacity: z.number().min(0).max(1).default(1),
+  blendMode: BlendMode.default("normal"),
+  visible: z.boolean().default(true),
+};
+
+export const SolidPaintLayer = z.object({
+  kind: z.literal("solid"),
+  color: ColorValue,
+  ...PaintLayerBase,
+});
+
+export const GradientPaintLayer = z.object({
+  kind: z.literal("gradient"),
+  gradient: Gradient,
+  ...PaintLayerBase,
+});
+
+export const PaintLayer = z.discriminatedUnion("kind", [SolidPaintLayer, GradientPaintLayer]);
+export type SolidPaintLayer = z.infer<typeof SolidPaintLayer>;
+export type GradientPaintLayer = z.infer<typeof GradientPaintLayer>;
+export type PaintLayer = z.infer<typeof PaintLayer>;
+export const PaintLayers = z.array(PaintLayer).min(1).max(8);
 
 const HREF_MSG = "href must be a relative URL, #hash, http(s), mailto: or tel:";
 
@@ -331,6 +377,7 @@ const Base = {
   height: Size.default(100),
   rotation: z.number().default(0),
   opacity: z.number().min(0).max(1).default(1),
+  blendMode: BlendMode.optional(),
   visible: z.boolean().default(true),
   locked: z.boolean().default(false),
   layoutPositioning: z.enum(["auto", "absolute"]).optional(),
@@ -345,6 +392,7 @@ const Base = {
     .optional(),
   fill: ColorValue.optional(),
   gradient: Gradient.optional(),
+  fills: PaintLayers.optional(),
   stroke: Stroke.optional(),
   radius: lengthValue(0).default(0),
   shadow: ShadowValue.optional(),
@@ -605,6 +653,7 @@ export const ConnectorNode = z.object({
   width: z.number().min(0).default(0),
   height: z.number().min(0).default(0),
   opacity: Base.opacity,
+  blendMode: Base.blendMode,
   visible: Base.visible,
   locked: Base.locked,
   notes: Base.notes,
@@ -635,6 +684,7 @@ export const GroupNode = z.object({
   width: z.number().min(0).default(0),
   height: z.number().min(0).default(0),
   opacity: Base.opacity,
+  blendMode: Base.blendMode,
   visible: Base.visible,
   locked: Base.locked,
   notes: Base.notes,
@@ -658,6 +708,7 @@ export const PageNode = z.object({
   type: z.literal("page"),
   fill: ColorValue.optional(),
   gradient: Gradient.optional(),
+  fills: PaintLayers.optional(),
   mode: ModeName.optional(),
   notes: Base.notes,
   lintIgnore: Base.lintIgnore,

@@ -7,7 +7,9 @@ import {
   connectorLabelAttrs,
   cssToString,
   cssValue,
+  fillsCSS,
   gradientCSS,
+  hasExplicitFills,
   modeOf,
   nodeGradient,
   nodeStyle,
@@ -325,6 +327,7 @@ export interface ExportParts {
   body: string;
   bounds: Bounds;
   background: string;
+  backgroundBlendMode?: string;
   bodyMode: string;
   vars: boolean;
   fluid: { min: number; max: number } | null;
@@ -353,10 +356,20 @@ export function exportParts(doc: Document, opts: RenderOptions, emit: StyleEmitt
   }
   const fluid = aggregateFluid(fluidNodes);
   const pageGradient = page ? nodeGradient(page) : undefined;
-  const background = opts.background ?? (pageGradient ? gradientCSS(doc, pageGradient, page?.mode, vars) : page?.fill ? cssValue(String(resolveValue(doc, page.fill, page.mode))) : "#ffffff");
+  const pageFills = page && hasExplicitFills(page) ? fillsCSS(doc, page.fills!, page.mode, vars) : undefined;
+  const background =
+    opts.background ??
+    (pageFills
+      ? pageFills.backgroundImage
+      : pageGradient
+        ? gradientCSS(doc, pageGradient, page?.mode, vars)
+        : page?.fill
+          ? cssValue(String(resolveValue(doc, page.fill, page.mode)))
+          : "#ffffff");
+  const backgroundBlendMode = !opts.background ? pageFills?.backgroundBlendMode : undefined;
   const inherited = node && node.type !== "page" && !modeAttr(node) ? modeOf(doc, node) : page?.mode;
   const bodyMode = vars && inherited ? ` data-paprika-mode="${escapeHtml(inherited)}"` : "";
-  return { body, bounds, background, bodyMode, vars, fluid, auto };
+  return { body, bounds, background, backgroundBlendMode, bodyMode, vars, fluid, auto };
 }
 
 const FONT_CSS_FORMAT: Record<string, string> = {
@@ -400,9 +413,10 @@ export function renderHTML(doc: Document, opts: RenderOptions = {}): { html: str
     fontsCSS = safeStyleCSS(plan.workspaceCss);
   }
   const tokensCSS = p.vars ? safeStyleCSS(tokenStylesheet(doc)) : "";
+  const bgBlend = p.backgroundBlendMode ? `;background-blend-mode:${safeStyleCSS(escapeHtml(p.backgroundBlendMode))}` : "";
   const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>${escapeHtml(doc.name)}</title>
-${headLinks}<style>html,body{margin:0;padding:0}body{position:relative;${bodySizeCSS(p.bounds, p.fluid, p.auto)};background:${safeStyleCSS(escapeHtml(p.background))};font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}${fontsCSS}${tokensCSS}</style>
+${headLinks}<style>html,body{margin:0;padding:0}body{position:relative;${bodySizeCSS(p.bounds, p.fluid, p.auto)};background:${safeStyleCSS(escapeHtml(p.background))}${bgBlend};font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}${fontsCSS}${tokensCSS}</style>
 </head><body${p.bodyMode}>${p.body}</body></html>`;
   return { html, bounds: p.bounds };
 }

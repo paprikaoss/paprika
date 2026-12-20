@@ -140,7 +140,7 @@ func paintedBehind(doc *Document, node *Node, boxes map[string]lintBox) (RGBA, b
 	cur := node
 	for cur != nil && !opaque {
 		if cur != node || self {
-			if nodeGradient(cur) != nil || !push(cur, 1) {
+			if nodeGradient(cur) != nil || hasExplicitFills(cur) || nodeBlendMode(cur) != "" || !push(cur, 1) {
 				return RGBA{}, false
 			}
 			if opaque {
@@ -155,7 +155,7 @@ func paintedBehind(doc *Document, node *Node, boxes map[string]lintBox) (RGBA, b
 				if !paintsUnder(doc, sib, box, boxes) {
 					continue
 				}
-				if sib.Str("type") == "image" || nodeGradient(sib) != nil {
+				if sib.Str("type") == "image" || nodeGradient(sib) != nil || hasExplicitFills(sib) || nodeBlendMode(sib) != "" {
 					return RGBA{}, false
 				}
 				alpha := 1.0
@@ -284,6 +284,21 @@ func tokenRefs(n *Node) []string {
 		for _, s := range gradientStops(g) {
 			c, _ := s.Get("color")
 			check(c)
+		}
+	}
+	for _, item := range n.Arr("fills") {
+		l, ok := item.(*jsonv.Object)
+		if !ok {
+			continue
+		}
+		if l.Str("kind") == "solid" {
+			c, _ := l.Get("color")
+			check(c)
+		} else if g := l.Obj("gradient"); g != nil {
+			for _, s := range gradientStops(g) {
+				c, _ := s.Get("color")
+				check(c)
+			}
 		}
 	}
 	return refs
@@ -460,7 +475,7 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 				w, _ := st.Get("width")
 				sw, _ = ResolveLength(doc, w, ModeOf(doc, node))
 			}
-			if !hasFill && nodeGradient(node) == nil && !(sw > 0) {
+			if !hasFill && nodeGradient(node) == nil && len(visibleFillLayers(node)) == 0 && !(sw > 0) {
 				add("invisible-path", "warning", id, "a path without fill or stroke is invisible; set fill or stroke {color,width}")
 			}
 		}
@@ -490,6 +505,26 @@ func LintDocumentOpts(doc *Document, opts LintOpts) []LintIssue {
 				c, _ := s.Get("color")
 				if cs, ok := c.(string); ok && !strings.HasPrefix(cs, "$") {
 					add("raw-color", "info", id, `literal gradient stop "`+cs+`"; prefer a token`)
+				}
+			}
+		}
+		if hasColorTokens && typ != "group" && typ != "connector" && typ != "sprite_layer" {
+			for _, item := range node.Arr("fills") {
+				l, ok := item.(*jsonv.Object)
+				if !ok {
+					continue
+				}
+				if l.Str("kind") == "solid" {
+					if cs := l.Str("color"); cs != "" && !strings.HasPrefix(cs, "$") && cs != "transparent" {
+						add("raw-color", "info", id, `literal fill "`+cs+`"; prefer a token`)
+					}
+				} else if g := l.Obj("gradient"); g != nil {
+					for _, s := range gradientStops(g) {
+						c, _ := s.Get("color")
+						if cs, ok := c.(string); ok && !strings.HasPrefix(cs, "$") {
+							add("raw-color", "info", id, `literal gradient stop "`+cs+`"; prefer a token`)
+						}
+					}
 				}
 			}
 		}
@@ -592,7 +627,7 @@ func nonTextPair(doc *Document, node *Node, boxes map[string]lintBox) (RGBA, RGB
 	if !ok {
 		return RGBA{}, RGBA{}, false
 	}
-	if nodeGradient(node) == nil {
+	if nodeGradient(node) == nil && !hasExplicitFills(node) && nodeBlendMode(node) == "" {
 		if fv, has := node.Get("fill"); has {
 			if fc, ok := ParseColor(jsString(ResolveValue(doc, fv, mode))); ok && fc.A > 0 && ContrastRatio(blend(fc, bg), bg) >= 3 {
 				return RGBA{}, RGBA{}, false
@@ -811,7 +846,7 @@ func opaqueNode(doc *Document, n *Node) bool {
 	if n.Num("opacity") < 0.99 {
 		return false
 	}
-	if nodeGradient(n) != nil {
+	if nodeGradient(n) != nil || hasExplicitFills(n) || nodeBlendMode(n) != "" {
 		return false
 	}
 	fill, ok := n.Get("fill")

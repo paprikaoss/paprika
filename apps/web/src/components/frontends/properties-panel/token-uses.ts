@@ -9,6 +9,15 @@ export function tokenUses(node: Node): TokenUse[] {
   };
   const rec = node as unknown as Record<string, unknown>;
   for (const key of ["fill", "color", "fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing"]) push(key, rec[key]);
+  if (Array.isArray(rec.fills)) {
+    for (const layer of rec.fills as Record<string, unknown>[]) {
+      if (layer?.kind === "solid") push("fills", layer.color);
+      else if (layer?.kind === "gradient" && layer.gradient && typeof layer.gradient === "object") {
+        const stops = (layer.gradient as { stops?: { color?: unknown }[] }).stops;
+        if (Array.isArray(stops)) for (const stop of stops) push("fills", stop?.color);
+      }
+    }
+  }
   if (Array.isArray(rec.radius)) (rec.radius as unknown[]).forEach((item) => push("radius", item));
   else push("radius", rec.radius);
   const stroke = rec.stroke as { color?: unknown; width?: unknown } | undefined;

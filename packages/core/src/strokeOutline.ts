@@ -242,7 +242,7 @@ export function outlineStrokeOps(doc: Document, id: string, opts: { keepStroke?:
   const mode = modeOf(doc, node);
   const sw = resolveLength(doc, node.stroke.width, mode) ?? 0;
   if (!(sw > 0)) throw new Error(`"${id}" has a stroke of width 0: nothing to outline`);
-  if (node.fill !== undefined || node.gradient !== undefined)
+  if (node.fill !== undefined || node.gradient !== undefined || (node.fills !== undefined && node.fills.length > 0))
     throw new Error(`"${id}" has a fill besides the stroke; the outline is one paint. Remove the fill first (update_nodes {fill: null}) or outline a copy`);
   if (strokeStyleOf(node.stroke) !== "solid") throw new Error(`"${id}" has a ${strokeStyleOf(node.stroke)} stroke; outline_stroke only handles solid strokes`);
   const w = typeof node.width === "number" ? node.width : 0;

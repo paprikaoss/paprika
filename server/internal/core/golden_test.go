@@ -52,7 +52,7 @@ func baseDocs(t *testing.T, g *jsonv.Object) map[string]*Document {
 	for _, v := range g.Arr("views") {
 		o := v.(*jsonv.Object)
 		switch name := o.Str("name"); name {
-		case "empty", "card", "demo", "bezier", "styles", "free", "combo", "coin", "grouped", "paged", "comp", "compNested", "themed", "diagram", "corners", "absflow", "grad", "rich", "wrapped", "outlined", "oval", "contourPath", "gridded", "sprites", "rigged", "danglingSlot":
+		case "empty", "card", "demo", "bezier", "styles", "free", "combo", "coin", "grouped", "paged", "comp", "compNested", "themed", "diagram", "corners", "absflow", "grad", "blendFills", "rich", "wrapped", "outlined", "oval", "contourPath", "gridded", "sprites", "rigged", "danglingSlot":
 			docs[name] = mustDoc(t, o.Str("doc"))
 		}
 	}

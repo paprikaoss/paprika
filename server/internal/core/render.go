@@ -349,14 +349,15 @@ type ExportCodeOptions struct {
 type fluidBox struct{ Min, Max float64 }
 
 type exportParts struct {
-	body       string
-	bounds     Bounds
-	background string
-	bodyMode   string
-	vars       bool
-	fluid      *fluidBox
-	autoW      bool
-	autoH      bool
+	body                string
+	bounds              Bounds
+	background          string
+	backgroundBlendMode string
+	bodyMode            string
+	vars                bool
+	fluid               *fluidBox
+	autoW               bool
+	autoH               bool
 }
 
 func buildExportParts(doc *Document, opts RenderOptions, emit styleEmitter) (exportParts, error) {
@@ -394,10 +395,16 @@ func buildExportParts(doc *Document, opts RenderOptions, emit styleEmitter) (exp
 		body = b.String()
 	}
 	bg := opts.Background
+	bgBlend := ""
 	if bg == "" {
 		bg = "#ffffff"
 		if page != nil {
-			if g := nodeGradient(page); g != nil {
+			if hasExplicitFills(page) {
+				if img, bm, ok := fillsCSS(doc, page, page.Str("mode"), opts.CSSVariables); ok {
+					bg = img
+					bgBlend = bm
+				}
+			} else if g := nodeGradient(page); g != nil {
 				bg = gradientCSS(doc, g, page.Str("mode"), opts.CSSVariables)
 			} else if f, ok := page.Get("fill"); ok && f != "" {
 				bg = cssVarValue(jsString(ResolveValue(doc, f, page.Str("mode"))))
@@ -424,7 +431,7 @@ func buildExportParts(doc *Document, opts RenderOptions, emit styleEmitter) (exp
 		_, hNum := h.(float64)
 		autoW, autoH = !wNum, !hNum
 	}
-	return exportParts{body, bounds, bg, bodyMode, opts.CSSVariables, exportFluid(doc, node, page), autoW, autoH}, nil
+	return exportParts{body, bounds, bg, bgBlend, bodyMode, opts.CSSVariables, exportFluid(doc, node, page), autoW, autoH}, nil
 }
 
 func useFluid(doc *Document, n *Node, asRoot bool) bool {
@@ -605,10 +612,14 @@ func RenderHTML(doc *Document, opts RenderOptions) (string, Bounds, error) {
 	if p.vars {
 		sheet += SafeStyleCSS(TokenStylesheet(doc))
 	}
+	bgBlendCSS := ""
+	if p.backgroundBlendMode != "" {
+		bgBlendCSS = ";background-blend-mode:" + SafeStyleCSS(EscapeHTML(p.backgroundBlendMode))
+	}
 	html := "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>" + EscapeHTML(doc.Str("name")) + "</title>\n" +
 		headLinks +
 		"<style>html,body{margin:0;padding:0}body{position:relative;" + BodySizeCSS(p.bounds, p.fluid, p.autoW, p.autoH) +
-		";background:" + SafeStyleCSS(EscapeHTML(p.background)) + ";font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}" + sheet + "</style>\n" +
+		";background:" + SafeStyleCSS(EscapeHTML(p.background)) + bgBlendCSS + ";font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}" + sheet + "</style>\n" +
 		"</head><body" + p.bodyMode + ">" + p.body + "</body></html>"
 	return html, p.bounds, nil
 }

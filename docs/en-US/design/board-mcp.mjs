@@ -82,7 +82,7 @@ export async function redrawBoardPage(call, name, boards) {
   const roots = [];
   let y = 0;
   for (const { tree, label, ...rest } of boards) {
-    const r = await call("create_nodes", { parentId: pageId, nodes: [{ ...tree, x: 0, y }], place: "none", label });
+    const r = await call("create_nodes", { parentId: pageId, nodes: [{ ...tree, x: 0, y }], place: "none", historyLabel: label });
     const first = r.structuredContent?.created?.[0];
     const id = typeof first === "string" ? first : first?.id;
     roots.push({ id, ...rest });

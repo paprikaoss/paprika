@@ -1,11 +1,13 @@
 import {
   ignoresLayout,
   listShadows,
+  type BlendMode,
   type ConnectorNode,
   type Document,
   type Gradient,
   type Layout,
   type Node,
+  type PaintLayer,
   type PathNode,
   type ShadowSpec,
   type ShapeNode,
@@ -174,26 +176,77 @@ function xmlEscape(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
+export function nodeBlendMode(node: Node): BlendMode | undefined {
+  if (!("blendMode" in node) || !node.blendMode || node.blendMode === "normal") return undefined;
+  return node.blendMode;
+}
+
+export function hasExplicitFills(node: Node): boolean {
+  return "fills" in node && Array.isArray(node.fills) && node.fills.length > 0;
+}
+
+export function nodeFills(node: Node): PaintLayer[] {
+  if (hasExplicitFills(node)) return (node as { fills: PaintLayer[] }).fills;
+  const g = nodeGradient(node);
+  if (g) return [{ kind: "gradient", gradient: g, opacity: 1, blendMode: "normal", visible: true }];
+  if ("fill" in node && node.fill) return [{ kind: "solid", color: node.fill, opacity: 1, blendMode: "normal", visible: true }];
+  return [];
+}
+
+export function visibleFills(node: Node): PaintLayer[] {
+  return nodeFills(node).filter((l) => l.visible !== false);
+}
+
 export function nodeGradient(node: Node): Gradient | undefined {
   if (node.type === "group" || node.type === "connector" || node.type === "sprite_layer") return undefined;
   return node.gradient;
 }
 
-function gradientStopsCSS(doc: Document, g: Gradient, mode: string | undefined, vars: boolean | undefined): string {
+function colorWithOpacity(doc: Document, color: string, opacity: number, mode: string | undefined, vars: boolean | undefined): string {
+  const c = String(paintValue(doc, color, mode, vars));
+  if (opacity >= 1) return c;
+  if (opacity <= 0) return "transparent";
+  return `color-mix(in srgb, ${c} ${round(opacity * 100)}%, transparent)`;
+}
+
+function gradientStopsCSS(doc: Document, g: Gradient, mode: string | undefined, vars: boolean | undefined, opacity = 1): string {
   return [...g.stops]
     .sort((a, b) => a.offset - b.offset)
-    .map((s) => `${paintValue(doc, s.color, mode, vars)} ${round(s.offset * 100)}%`)
+    .map((s) => `${colorWithOpacity(doc, s.color, opacity, mode, vars)} ${round(s.offset * 100)}%`)
     .join(", ");
 }
 
-export function gradientCSS(doc: Document, g: Gradient, mode: string | undefined, vars?: boolean): string {
-  const stops = gradientStopsCSS(doc, g, mode, vars);
+export function gradientCSS(doc: Document, g: Gradient, mode: string | undefined, vars?: boolean, opacity = 1): string {
+  const stops = gradientStopsCSS(doc, g, mode, vars, opacity);
   const angle = round(g.angle);
   const cx = round(g.cx * 100);
   const cy = round(g.cy * 100);
   if (g.type === "radial") return `radial-gradient(ellipse ${round(g.radius * 100)}% ${round(g.radius * 100)}% at ${cx}% ${cy}%, ${stops})`;
   if (g.type === "conic") return `conic-gradient(from ${angle}deg at ${cx}% ${cy}%, ${stops})`;
   return `linear-gradient(${angle}deg, ${stops})`;
+}
+
+export function fillsCSS(
+  doc: Document,
+  fills: readonly PaintLayer[],
+  mode: string | undefined,
+  vars?: boolean,
+): { backgroundImage: string; backgroundBlendMode?: string } | undefined {
+  const vis = fills.filter((l) => l.visible !== false);
+  if (vis.length === 0) return undefined;
+  const rev = [...vis].reverse();
+  const images = rev.map((layer) => {
+    const op = layer.opacity ?? 1;
+    if (layer.kind === "solid") {
+      const c = colorWithOpacity(doc, layer.color, op, mode, vars);
+      return `linear-gradient(${c}, ${c})`;
+    }
+    return gradientCSS(doc, layer.gradient, mode, vars, op);
+  });
+  const hasBlend = rev.some((l) => l.blendMode && l.blendMode !== "normal");
+  return hasBlend
+    ? { backgroundImage: images.join(", "), backgroundBlendMode: rev.map((l) => l.blendMode ?? "normal").join(", ") }
+    : { backgroundImage: images.join(", ") };
 }
 
 export function gradientLine(angle: number, w: number, h: number): { x1: number; y1: number; x2: number; y2: number } {
@@ -218,20 +271,70 @@ function gradientStopXML(doc: Document, g: Gradient, mode: string | undefined, v
     .join("");
 }
 
+export function svgGradientDef(doc: Document, g: Gradient, id: string, w: number, h: number, mode: string | undefined, vars?: boolean): string {
+  const stops = gradientStopXML(doc, g, mode, vars);
+  const bw = w > 0 ? w : 1;
+  const bh = h > 0 ? h : 1;
+  const line = gradientLine(g.angle, bw, bh);
+  return g.type === "linear"
+    ? `<linearGradient id="${id}" gradientUnits="objectBoundingBox" x1="${round(line.x1)}" y1="${round(line.y1)}" x2="${round(line.x2)}" y2="${round(line.y2)}">${stops}</linearGradient>`
+    : `<radialGradient id="${id}" gradientUnits="objectBoundingBox" cx="${round(g.cx)}" cy="${round(g.cy)}" r="${round(g.radius)}">${stops}</radialGradient>`;
+}
+
+export function svgFillsInner(
+  doc: Document,
+  node: Node,
+  w: number,
+  h: number,
+  pathD: string,
+  fillRule?: string,
+  vars?: boolean,
+  prefix?: string,
+): { fill: string; inner: string } | undefined {
+  if (!hasExplicitFills(node)) return undefined;
+  const vis = visibleFills(node);
+  if (vis.length === 0) return { fill: "none", inner: "" };
+  const mode = modeOf(doc, node);
+  const baseId = xmlEscape(prefix ?? `paprika-f-${node.id}`);
+  const dEsc = xmlEscape(pathD);
+  const frAttr = fillRule ? ` fill-rule="${fillRule}"` : "";
+  let defs = "";
+  let body = "";
+  let hasBlend = false;
+  vis.forEach((layer, idx) => {
+    const op = layer.opacity ?? 1;
+    const bm = layer.blendMode ?? "normal";
+    if (bm !== "normal") hasBlend = true;
+    const opAttr = op < 1 ? ` fill-opacity="${round(op)}"` : "";
+    const bmAttr = bm !== "normal" ? ` style="mix-blend-mode:${bm}"` : "";
+    if (layer.kind === "solid") {
+      const c = xmlEscape(String(paintValue(doc, layer.color, mode, vars)));
+      body += `<path d="${dEsc}" fill="${c}"${frAttr}${opAttr}${bmAttr}/>`;
+      return;
+    }
+    const g = layer.gradient;
+    if (g.type === "linear" || g.type === "radial") {
+      const gid = `${baseId}-${idx}`;
+      defs += svgGradientDef(doc, g, gid, w, h, mode, vars);
+      body += `<path d="${dEsc}" fill="url(#${gid})"${frAttr}${opAttr}${bmAttr}/>`;
+      return;
+    }
+    const maskId = `${baseId}-m-${idx}`;
+    defs += `<mask id="${maskId}"><path d="${dEsc}" fill="white"${frAttr}/></mask>`;
+    const css = xmlEscape(gradientCSS(doc, g, mode, vars, op));
+    body += `<foreignObject x="0" y="0" width="100%" height="100%" mask="url(#${maskId})"${bmAttr}><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;background:${css}"></div></foreignObject>`;
+  });
+  const layers = hasBlend ? `<g style="isolation:isolate">${body}</g>` : body;
+  return { fill: "none", inner: `${defs ? `<defs>${defs}</defs>` : ""}${layers}` };
+}
+
 export function svgGradientInner(doc: Document, node: Node, w: number, h: number, vars?: boolean): { fill: string; inner: string } | undefined {
   const g = nodeGradient(node);
   if (!g) return undefined;
   const mode = modeOf(doc, node);
   const id = xmlEscape(`paprika-g-${node.id}`);
-  const stops = gradientStopXML(doc, g, mode, vars);
   if (g.type === "linear" || g.type === "radial") {
-    const bw = w > 0 ? w : 1;
-    const bh = h > 0 ? h : 1;
-    const line = gradientLine(g.angle, bw, bh);
-    const el =
-      g.type === "linear"
-        ? `<linearGradient id="${id}" gradientUnits="objectBoundingBox" x1="${round(line.x1)}" y1="${round(line.y1)}" x2="${round(line.x2)}" y2="${round(line.y2)}">${stops}</linearGradient>`
-        : `<radialGradient id="${id}" gradientUnits="objectBoundingBox" cx="${round(g.cx)}" cy="${round(g.cy)}" r="${round(g.radius)}">${stops}</radialGradient>`;
+    const el = svgGradientDef(doc, g, id, w, h, mode, vars);
     return { fill: `url(#${id})`, inner: `<defs>${el}</defs>` };
   }
   const css = xmlEscape(gradientCSS(doc, g, mode, vars));
@@ -398,17 +501,23 @@ export function nodeStyle(doc: Document, node: Node, opts: { asRoot?: boolean; v
 
   if (node.type === "group") {
     if (node.opacity !== 1) css.opacity = node.opacity;
+    const bm = nodeBlendMode(node);
+    if (bm) css.mixBlendMode = bm;
     if (!vis) css.display = "none";
     return css;
   }
   if (node.type === "connector") {
     if (node.opacity !== 1) css.opacity = node.opacity;
+    const bm = nodeBlendMode(node);
+    if (bm) css.mixBlendMode = bm;
     css.overflow = "visible";
     css.display = vis ? "block" : "none";
     return css;
   }
   if (node.rotation) css.transform = `rotate(${round(node.rotation)}deg)`;
   if (node.opacity !== 1) css.opacity = node.opacity;
+  const bm = nodeBlendMode(node);
+  if (bm) css.mixBlendMode = bm;
   if ((node.type === "frame" || node.type === "text") && node.href) {
     css.cursor = "pointer";
     css.textDecoration = "none";
@@ -446,9 +555,17 @@ export function nodeStyle(doc: Document, node: Node, opts: { asRoot?: boolean; v
 }
 
 function paintBox(css: CSS, doc: Document, node: Exclude<Node, { type: "group" | "connector" | "path" | "shape" | "page" | "sprite_layer" }>, mode: string | undefined, vars: boolean | undefined, paint: (v: string | number) => string | number) {
-  const gradient = nodeGradient(node);
-  if (gradient) css.background = gradientCSS(doc, gradient, mode, vars);
-  else if (node.fill) css.background = String(paint(node.fill));
+  if (hasExplicitFills(node)) {
+    const layered = fillsCSS(doc, node.fills!, mode, vars);
+    if (layered) {
+      css.backgroundImage = layered.backgroundImage;
+      if (layered.backgroundBlendMode) css.backgroundBlendMode = layered.backgroundBlendMode;
+    }
+  } else {
+    const gradient = nodeGradient(node);
+    if (gradient) css.background = gradientCSS(doc, gradient, mode, vars);
+    else if (node.fill) css.background = String(paint(node.fill));
+  }
   if (node.stroke) {
     const style = strokeStyleOf(node.stroke);
     const pos = strokePositionOf(node);
@@ -483,10 +600,19 @@ export function contourMarkup(doc: Document, node: FrameNode, cp: ContourPath, p
   const mode = modeOf(doc, node);
   const d = xmlEscape(cp.d);
   const rule = cp.fillRule;
-  const painted = svgGradientInner(doc, node, typeof node.width === "number" ? node.width : 1, typeof node.height === "number" ? node.height : 1);
-  const fill = painted ? painted.fill : node.fill ? xmlEscape(String(resolveValue(doc, node.fill, mode))) : "none";
-  let defs = painted?.inner ?? "";
-  let body = fill === "none" ? "" : `<path d="${d}" fill="${fill}" fill-rule="${rule}"/>`;
+  const w = typeof node.width === "number" ? node.width : 1;
+  const h = typeof node.height === "number" ? node.height : 1;
+  let defs = "";
+  let body = "";
+  if (hasExplicitFills(node)) {
+    const layered = svgFillsInner(doc, node, w, h, cp.d, rule, false, `${prefix}f-${node.id}`);
+    if (layered?.inner) body += layered.inner;
+  } else {
+    const painted = svgGradientInner(doc, node, w, h);
+    const fill = painted ? painted.fill : node.fill ? xmlEscape(String(resolveValue(doc, node.fill, mode))) : "none";
+    defs = painted?.inner ?? "";
+    body = fill === "none" ? "" : `<path d="${d}" fill="${fill}" fill-rule="${rule}"/>`;
+  }
   let mask = `<path d="${d}" fill="#000" fill-rule="${rule}"/>`;
   const sw = node.stroke ? (resolveLength(doc, node.stroke.width, mode) ?? 0) : 0;
   if (node.stroke && sw > 0) {
@@ -737,7 +863,9 @@ export function shapeAttrs(doc: Document, node: ShapeNode, opts: { vars?: boolea
   const radius = resolveLength(doc, node.radius, mode) ?? 0;
   const sw = node.stroke ? (resolveLength(doc, node.stroke.width, mode) ?? 0) : 0;
   const o = shapeOutline({ ...node, radius, stroke: node.stroke ? { ...node.stroke, width: sw } : undefined });
-  const painted = svgGradientInner(doc, node, node.width, node.height, opts.vars);
+  const painted = hasExplicitFills(node)
+    ? svgFillsInner(doc, node, node.width, node.height, o.d, undefined, opts.vars)
+    : svgGradientInner(doc, node, node.width, node.height, opts.vars);
   const path: ReturnType<typeof shapeAttrs>["path"] = {
     d: o.d,
     fill: painted ? painted.fill : node.fill ? String(paintValue(doc, node.fill, mode, opts.vars)) : "none",
@@ -837,7 +965,7 @@ export function connectorMidpoint(d: string): { x: number; y: number } | null {
 function connectorHalo(doc: Document, node: ConnectorNode, vars?: boolean): string {
   let cur = node.parentId ? doc.nodes[node.parentId] : undefined;
   while (cur) {
-    if ((cur.type === "frame" || cur.type === "page" || cur.type === "rect" || cur.type === "ellipse") && cur.gradient) {
+    if ((cur.type === "frame" || cur.type === "page" || cur.type === "rect" || cur.type === "ellipse") && (cur.gradient || hasExplicitFills(cur))) {
       cur = cur.parentId ? doc.nodes[cur.parentId] : undefined;
       continue;
     }
@@ -893,7 +1021,11 @@ export function pathAttrs(doc: Document, node: PathNode, opts: { vars?: boolean 
     svg.viewBox = node.viewBox.map(round).join(" ");
     svg.preserveAspectRatio = node.preserveAspectRatio ?? "xMidYMid meet";
   }
-  const painted = svgGradientInner(doc, node, typeof node.width === "number" ? node.width : 1, typeof node.height === "number" ? node.height : 1, opts.vars);
+  const pw = typeof node.width === "number" ? node.width : 1;
+  const ph = typeof node.height === "number" ? node.height : 1;
+  const painted = hasExplicitFills(node)
+    ? svgFillsInner(doc, node, pw, ph, node.d, node.fillRule, opts.vars)
+    : svgGradientInner(doc, node, pw, ph, opts.vars);
   const path: ReturnType<typeof pathAttrs>["path"] = {
     d: node.d,
     fill: painted ? painted.fill : node.fill ? String(paintValue(doc, node.fill, mode, opts.vars)) : "none",
@@ -906,7 +1038,7 @@ export function pathAttrs(doc: Document, node: PathNode, opts: { vars?: boolean 
     const pos = strokePositionOf(node);
     const shown = strokeWidthAttr(doc, node.stroke.width, opts.vars, sw);
     path.stroke = String(paintValue(doc, node.stroke.color, mode, opts.vars));
-    if (pos === "outside" && node.fill) {
+    if (pos === "outside" && (node.fill || hasExplicitFills(node))) {
       path.strokeWidth = typeof shown === "string" ? `calc(${shown} * 2)` : shown * 2;
       path.paintOrder = "stroke fill";
     } else path.strokeWidth = shown;
@@ -1021,8 +1153,25 @@ export function lengthTokenError(doc: Document): string | undefined {
     }
     if (n.type === "sprite_layer") return;
     if (n.type === "page") {
-      const fill = colorTokenProblem(doc, n.id, "fill", n.fill, modeOf(doc, n));
-      if (fill) return fill;
+      const pMode = modeOf(doc, n);
+      let pageMsg = colorTokenProblem(doc, n.id, "fill", n.fill, pMode);
+      if (n.gradient) {
+        for (let i = 0; i < n.gradient.stops.length && !pageMsg; i++) {
+          pageMsg = colorTokenProblem(doc, n.id, `gradient.stops.${i}.color`, n.gradient.stops[i]!.color, pMode);
+        }
+      }
+      if (n.fills) {
+        for (let i = 0; i < n.fills.length && !pageMsg; i++) {
+          const l = n.fills[i]!;
+          if (l.kind === "solid") pageMsg = colorTokenProblem(doc, n.id, `fills.${i}.color`, l.color, pMode);
+          else {
+            for (let j = 0; j < l.gradient.stops.length && !pageMsg; j++) {
+              pageMsg = colorTokenProblem(doc, n.id, `fills.${i}.gradient.stops.${j}.color`, l.gradient.stops[j]!.color, pMode);
+            }
+          }
+        }
+      }
+      if (pageMsg) return pageMsg;
       for (const c of n.children) {
         const m = visit(c);
         if (m) return m;
@@ -1064,6 +1213,17 @@ export function lengthTokenError(doc: Document): string | undefined {
       if (n.gradient) {
         for (let i = 0; i < n.gradient.stops.length && !msg; i++) {
           msg = colorTokenProblem(doc, n.id, `gradient.stops.${i}.color`, n.gradient.stops[i]!.color, mode);
+        }
+      }
+      if (n.fills) {
+        for (let i = 0; i < n.fills.length && !msg; i++) {
+          const l = n.fills[i]!;
+          if (l.kind === "solid") msg = colorTokenProblem(doc, n.id, `fills.${i}.color`, l.color, mode);
+          else {
+            for (let j = 0; j < l.gradient.stops.length && !msg; j++) {
+              msg = colorTokenProblem(doc, n.id, `fills.${i}.gradient.stops.${j}.color`, l.gradient.stops[j]!.color, mode);
+            }
+          }
         }
       }
       if (n.type === "frame" && n.layout) {

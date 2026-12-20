@@ -55,4 +55,56 @@ describe("selection-colors", () => {
     expect((next2.nodes.t1 as { runs?: { color?: string }[] }).runs?.[0]?.color).toBe("#00aa88");
     expect((next2.nodes.r2 as { gradient?: { stops: { color: string }[] } }).gradient?.stops[0]?.color).toBe("#00aa88");
   });
+
+  it("collects and replaces colors inside multi-fill stacks (solid + gradient stops)", () => {
+    const base = createDocument("MultiFills", "c2");
+    const doc = applyOps(base, [
+      { op: "set_tokens", tokens: { accent: "#e8553d" }, type: "color" },
+      { op: "create", node: { type: "page", id: "p1", name: "Page 1" } },
+      {
+        op: "create",
+        parentId: "p1",
+        node: {
+          type: "rect",
+          id: "m1",
+          name: "Aurora",
+          x: 0,
+          y: 0,
+          width: 120,
+          height: 80,
+          fills: [
+            { kind: "solid", color: "$accent", opacity: 1, visible: true },
+            {
+              kind: "gradient",
+              gradient: {
+                type: "linear",
+                angle: 45,
+                stops: [
+                  { color: "$accent", offset: 0 },
+                  { color: "#1fa3b5", offset: 1 },
+                ],
+              },
+              opacity: 0.7,
+              blendMode: "screen",
+              visible: true,
+            },
+          ],
+        },
+      },
+    ] as Op[]).doc;
+
+    const entries = collectSelectionColors(doc, ["m1"]);
+    expect(entries.map((e) => [e.value, e.count])).toEqual([
+      ["$accent", 2],
+      ["#1fa3b5", 1],
+    ]);
+
+    const ops = replaceSelectionColorOps(doc, ["m1"], "$accent", "#2266aa");
+    expect(ops).toHaveLength(1);
+    const next = applyOps(doc, ops).doc;
+    const fills = (next.nodes.m1 as { fills?: { kind: string; color?: string; gradient?: { stops: { color: string }[] } }[] }).fills!;
+    expect(fills[0]?.color).toBe("#2266aa");
+    expect(fills[1]?.gradient?.stops[0]?.color).toBe("#2266aa");
+    expect(fills[1]?.gradient?.stops[1]?.color).toBe("#1fa3b5");
+  });
 });

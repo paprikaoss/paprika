@@ -50,6 +50,14 @@ function colorsOfNode(node: Node): string[] {
   if ("gradient" in node && node.gradient) {
     for (const stop of node.gradient.stops) push(stop.color);
   }
+  if ("fills" in node && Array.isArray(node.fills)) {
+    for (const layer of node.fills) {
+      if (layer.kind === "solid") push(layer.color);
+      else if (layer.kind === "gradient") {
+        for (const stop of layer.gradient.stops) push(stop.color);
+      }
+    }
+  }
   if ("runs" in node && Array.isArray(node.runs)) {
     for (const run of node.runs) push(run.color);
   }
@@ -105,6 +113,27 @@ export function replaceSelectionColorOps(doc: Document, rootIds: readonly string
         ...node.gradient,
         stops: node.gradient.stops.map((stop) => (stop.color === fromColor ? { ...stop, color: nextColor } : stop)),
       };
+    }
+    if ("fills" in node && Array.isArray(node.fills)) {
+      let changed = false;
+      const nextFills = node.fills.map((layer) => {
+        if (layer.kind === "solid" && layer.color === fromColor) {
+          changed = true;
+          return { ...layer, color: nextColor };
+        }
+        if (layer.kind === "gradient" && layer.gradient.stops.some((stop) => stop.color === fromColor)) {
+          changed = true;
+          return {
+            ...layer,
+            gradient: {
+              ...layer.gradient,
+              stops: layer.gradient.stops.map((stop) => (stop.color === fromColor ? { ...stop, color: nextColor } : stop)),
+            },
+          };
+        }
+        return layer;
+      });
+      if (changed) props.fills = nextFills;
     }
     if ("runs" in node && Array.isArray(node.runs) && node.runs.some((run) => run.color === fromColor)) {
       props.runs = node.runs.map((run) => (run.color === fromColor ? { ...run, color: nextColor } : run));

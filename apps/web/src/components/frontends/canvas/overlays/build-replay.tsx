@@ -3,7 +3,8 @@ import type { AgentColor } from "@/components/ui/agent-tone";
 import { elementOf } from "../geometry";
 import { useCanvasRuntime } from "../runtime";
 import type { Box } from "../types";
-import { ring } from "./stroke";
+import { placeScreenBox } from "./place";
+import { screenRing } from "./stroke";
 import { visibleBox } from "./visible-box";
 
 /** The colour an agent's mark has: its tone token, so the outline follows the theme. */
@@ -12,7 +13,7 @@ const toneVar: Record<AgentColor, string> = { "agent-1": "var(--color-agent-1)",
 /** The room between a node and its replay outline, and the outline's width, in screen pixels. */
 const GAP = 1;
 const WIDTH = 1.5;
-const grow = `calc(${GAP + WIDTH}px / var(--view-zoom, 1))`;
+const OUTSET = `-${GAP + WIDTH}px`;
 
 /**
  * The replay of what an agent builds: the node it is "drawing" now carries `data-build="current"` and `--build` (its colour), and an
@@ -65,23 +66,17 @@ export function BuildReplay() {
         if (!el) {
           el = document.createElement("div");
           el.setAttribute("data-build-outline", step.id);
-          el.className = "pointer-events-none absolute box-content [animation:paprika-build-ring_var(--motion-slow)_var(--motion-ease-out)] motion-reduce:animate-none";
-          el.style.boxShadow = String(ring(WIDTH, toneVar[step.tone]).boxShadow);
-          el.style.padding = grow;
-          el.style.margin = `calc(-1 * ${grow})`;
+          el.className = "pointer-events-none absolute";
+          const inner = document.createElement("div");
+          inner.className = "pointer-events-none absolute [animation:paprika-build-ring_var(--motion-slow)_var(--motion-ease-out)] motion-reduce:animate-none";
+          inner.style.inset = OUTSET;
+          inner.style.boxShadow = String(screenRing(WIDTH, toneVar[step.tone]).boxShadow);
+          el.append(inner);
           host.append(el);
           outlines.set(step.id, el);
         }
         const box = visibleBox(rt, step.id, cache);
-        if (!box) {
-          el.style.display = "none";
-          continue;
-        }
-        el.style.display = "block";
-        el.style.left = `${box.x}px`;
-        el.style.top = `${box.y}px`;
-        el.style.width = `${box.width}px`;
-        el.style.height = `${box.height}px`;
+        placeScreenBox(el, box ? { ...box, rotation: 0 } : null);
       }
     };
     const both = () => {

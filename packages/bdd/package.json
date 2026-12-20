@@ -1,6 +1,6 @@
 {
   "name": "@paprika/bdd",
-  "version": "1.8.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "Camada BDD (Cucumber + Playwright): specs executáveis de comportamento em qa/features, reaproveitando o harness de e2e.",

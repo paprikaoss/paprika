@@ -42,6 +42,7 @@ export function describeNode(n: Node): string {
     parts.push(`d=${JSON.stringify(d)}`);
     if (n.stroke) parts.push(`stroke=${n.stroke.color}/${n.stroke.width}`);
     if (n.viewBox) parts.push(`viewBox=${n.viewBox.join(",")}`);
+    if (n.preserveAspectRatio === "none") parts.push("preserveAspectRatio=none");
   }
   if (n.type === "shape") {
     const t = n.text.length > 60 ? n.text.slice(0, 57) + "..." : n.text;

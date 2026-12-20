@@ -221,6 +221,54 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
     expect(errors).toEqual([]);
   });
 
+  it("path com preserveAspectRatio none estica igual no DOM e no WASM (PAP-A-045)", async () => {
+    const created = await agent.callTool({
+      name: "create_nodes",
+      arguments: {
+        nodes: [
+          {
+            type: "frame",
+            id: "stretch-stage",
+            x: 240,
+            y: 590,
+            width: 300,
+            height: 140,
+            fill: "#ffffff",
+            children: [
+              {
+                type: "path",
+                id: "stretch-path",
+                x: 20,
+                y: 20,
+                width: 260,
+                height: 100,
+                viewBox: [0, 0, 100, 100],
+                d: "M 0 0 L 100 0 L 100 100 L 0 100 Z",
+                preserveAspectRatio: "none",
+                fill: "#cc3322",
+                stroke: { color: "#1e1b4b", width: 4 },
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(created.isError).toBeFalsy();
+    try {
+      await open("dom");
+      await page.waitForSelector('[data-paprika-id="stretch-path"]');
+      const dom = await shot();
+      await open("cpu");
+      await page.waitForSelector('[data-paprika-id="stretch-path"]');
+      expect(await page.locator('[data-paprika-id="stretch-path"] path').count()).toBe(0);
+      const wasm = await shot();
+      expect(await diffRatio(page, dom, wasm)).toBeLessThan(0.005);
+    } finally {
+      await agent.callTool({ name: "delete_nodes", arguments: { ids: ["stretch-stage"] } });
+    }
+    expect(errors).toEqual([]);
+  });
+
   const shapeToFrameParity = async (
     tag: string,
     shape: Record<string, unknown>,

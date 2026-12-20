@@ -316,11 +316,14 @@ func (s *RunningServer) Close() error {
 
 func (s *RunningServer) Shutdown(ctx context.Context) error {
 	s.close()
-	if err := s.server.Shutdown(ctx); err != nil {
+	err := s.server.Shutdown(ctx)
+	if err != nil {
 		_ = s.server.Close()
-		return err
 	}
-	return nil
+	if s.env != nil && s.env.lg != nil {
+		s.env.lg.waitUnlock(ctx)
+	}
+	return err
 }
 
 type wsHub struct {

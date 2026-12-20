@@ -185,11 +185,6 @@ func (r *serverRun) startUI() error {
 const shutdownGrace = 5 * time.Second
 
 func (r *serverRun) shutdown() {
-	r.stopExplore()
-	if r.federationStop != nil {
-		r.federationStop()
-	}
-	r.stopFederationListener()
 	if r.http != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 		if err := r.http.Shutdown(ctx); err != nil {
@@ -197,6 +192,11 @@ func (r *serverRun) shutdown() {
 		}
 		cancel()
 	}
+	r.stopExplore()
+	if r.federationStop != nil {
+		r.federationStop()
+	}
+	r.stopFederationListener()
 	if r.login != nil {
 		removeServeInfo(r.dbPath)
 	}

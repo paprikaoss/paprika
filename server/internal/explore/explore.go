@@ -43,6 +43,8 @@ type Service struct {
 	DefaultBlocklists []server.BlocklistSubscription
 
 	mu         sync.Mutex
+	wakeOnce   sync.Once
+	wake       chan struct{}
 	side       *team.Sidecar
 	neighbors  int
 	failures   int
@@ -64,6 +66,19 @@ func (s *Service) logf(format string, args ...any) {
 	}
 }
 
+func (s *Service) wakeCh() chan struct{} {
+	s.wakeOnce.Do(func() { s.wake = make(chan struct{}, 1) })
+	return s.wake
+}
+
+// Nudge wakes the Run loop for an immediate tick without starting a concurrent Tick.
+func (s *Service) Nudge() {
+	select {
+	case s.wakeCh() <- struct{}{}:
+	default:
+	}
+}
+
 // Run keeps Explore in step with the consent until ctx ends, then leaves the topic.
 func (s *Service) Run(ctx context.Context) {
 	every := s.Every
@@ -73,12 +88,14 @@ func (s *Service) Run(ctx context.Context) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	defer s.stop()
+	wake := s.wakeCh()
 	for {
 		s.Tick(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		case <-wake:
 		}
 	}
 }
@@ -160,6 +177,15 @@ func (s *Service) ensure(ctx context.Context) (*team.Sidecar, error) {
 	}
 	s.failures = 0
 	s.mu.Lock()
+	if ctx.Err() != nil || s.side != nil {
+		existing := s.side
+		s.mu.Unlock()
+		side.Close()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return existing, nil
+	}
 	s.side, s.sentBlocks = side, ""
 	s.mu.Unlock()
 	s.logf("no tópico como %s", side.ID)

@@ -49,6 +49,7 @@ const CLOCK_SKEW: u64 = 600;
 const SAMPLE_EVERY: Duration = Duration::from_secs(3600);
 const SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
 const SAMPLE_SIZE: usize = 5;
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(250);
 
 pub fn topic() -> TopicId {
     TopicId::from_bytes(Sha256::digest(b"paprika/explore/1").into())
@@ -708,7 +709,9 @@ impl ExploreNode {
     pub async fn shutdown(&self) {
         self.0.save_dirty.store(false, Ordering::Release);
         self.save_now().await;
-        self.0.endpoint.close().await;
+        // Bound the QUIC drain wait after entries.json is persisted so unreachable peers cannot
+        // stall shutdown for the 3 s QUIC probe timeout.
+        let _ = tokio::time::timeout(SHUTDOWN_TIMEOUT, self.0.endpoint.close()).await;
     }
 }
 

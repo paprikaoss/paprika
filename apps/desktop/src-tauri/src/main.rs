@@ -20,6 +20,7 @@ use zeroize::Zeroize;
 
 const PREFERRED_PORT: u16 = 4777;
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(7);
+const SHUTDOWN_POLL: Duration = Duration::from_millis(10);
 const READY_PREFIX: &str = "[paprika] canvas: ";
 const DESKTOP_PREFIX: &str = "paprika-desktop/1 ";
 
@@ -324,7 +325,7 @@ fn stop_server(mut child: Child, stdin: &Stdin) {
     while Instant::now() < deadline {
         match child.try_wait() {
             Ok(Some(_)) => return,
-            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Ok(None) => std::thread::sleep(SHUTDOWN_POLL),
             Err(_) => break,
         }
     }
@@ -376,8 +377,13 @@ impl Drop for UpdaterBusyGuard {
 
 fn shutdown_runtime(handle: &tauri::AppHandle) {
     let stop_started = Instant::now();
+    let server = handle.state::<Server>().0.lock().unwrap().take();
+    if let Some((_, ref stdin)) = server {
+        // Signal the Go sidecar to begin graceful shutdown before blocking on Vulkan teardown.
+        drop(stdin.lock().unwrap().take());
+    }
     handle.state::<native_gpu::DesktopGpuState>().shutdown();
-    if let Some((child, stdin)) = handle.state::<Server>().0.lock().unwrap().take() {
+    if let Some((child, stdin)) = server {
         stop_server(child, &stdin);
         log_timing("shutdown_ms", stop_started.elapsed().as_millis());
     }
@@ -527,6 +533,9 @@ fn desktop_retry_start(app: tauri::AppHandle) {
 
 #[tauri::command]
 fn desktop_quit(app: tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
     app.exit(0);
 }
 

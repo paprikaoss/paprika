@@ -220,3 +220,36 @@ func TestServeCheckpointsWALWhenStoppedDuringBackup(t *testing.T) {
 		t.Errorf("WAL file left behind after shutdown while backup schedule was active\nserver stderr:\n%s", out)
 	}
 }
+
+func TestShutdownStopsWorkersConcurrently(t *testing.T) {
+	entered := make(chan struct{}, 2)
+	release := make(chan struct{})
+	block := func() {
+		entered <- struct{}{}
+		<-release
+	}
+	r := &serverRun{
+		exploreStop:    block,
+		federationStop: block,
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r.shutdown()
+	}()
+	deadline := time.After(2 * time.Second)
+	for range 2 {
+		select {
+		case <-entered:
+		case <-deadline:
+			close(release)
+			t.Fatal("shutdown did not stop workers concurrently")
+		}
+	}
+	close(release)
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("shutdown did not return after workers released")
+	}
+}

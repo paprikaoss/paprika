@@ -181,7 +181,10 @@ When(
   "eu defino o passo pequeno de nudge como {int}",
   async function (this: PaprikaWorld, small: number) {
     await this.page.getByTestId("nudge-step-trigger").click();
-    const field = this.page.getByRole("dialog").getByRole("spinbutton", { name: /Pequeno/ });
+    // PR #695 trocou o TextField(type=number) por NumberField do SDK (textbox +
+    // inputmode=numeric, sem role spinbutton). Alinhar ao teste do produto
+    // (zoom-bar.test.tsx usa getByRole("textbox", { name: "Small (Arrows)" })).
+    const field = this.page.getByRole("dialog").getByRole("textbox", { name: /Pequeno/ });
     await field.waitFor({ state: "visible", timeout: 5_000 });
     await field.fill(String(small));
     await field.press("Enter");

@@ -1,4 +1,4 @@
-import { ArrowUpRight, Circle, Cloud, Cpu, Cylinder, Diamond, Eraser, Frame, MapPin, Minimize2, Monitor, MousePointer2, PaintBucket, Pencil, PenTool, Pipette, Shapes, Slash, Square, StickyNote, Triangle, Type } from "lucide-react";
+import { ArrowUpRight, Circle, Cloud, Contrast, Cpu, Cylinder, Diamond, Eraser, Frame, Grid2x2, Lasso, MapPin, Minimize2, Monitor, MousePointer2, PaintBucket, Pencil, PenTool, Pipette, Shapes, Slash, Square, SquareDashed, StickyNote, Triangle, Type } from "lucide-react";
 import { pixelTools, type PixelTool } from "@/components/frontends/canvas";
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -100,7 +100,18 @@ const pixelHotkeyOf = (tool: PixelTool) => Object.entries(pixelHotkeys).find(([,
 function usePixelTools(keys: boolean): ToolbarTool[] {
   const { t } = useTranslation();
   return useMemo(() => {
-    const icons: Record<PixelTool, ToolbarTool["icon"]> = { pencil: <Pencil />, eraser: <Eraser />, bucket: <PaintBucket />, eyedropper: <Pipette />, line: <Slash />, rect: <Square /> };
+    const icons: Record<PixelTool, ToolbarTool["icon"]> = {
+      pencil: <Pencil />,
+      dither: <Grid2x2 />,
+      shade: <Contrast />,
+      eraser: <Eraser />,
+      bucket: <PaintBucket />,
+      eyedropper: <Pipette />,
+      line: <Slash />,
+      rect: <Square />,
+      marquee: <SquareDashed />,
+      lasso: <Lasso />,
+    };
     return pixelTools.map((id) => ({ id, label: t(`app.shell.pixelTools.${id}`), icon: icons[id], hotkey: keys ? pixelHotkeyOf(id) : undefined }));
   }, [t, keys]);
 }

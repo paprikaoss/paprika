@@ -1,8 +1,18 @@
+import type { BlendMode } from "@paprika/core";
+
 export type PixelSwatch = {
   index: number | null;
   color: string | null;
   name?: string;
   value?: string;
+};
+
+export type PixelDitherPattern = "checker" | "bayer2" | "bayer4";
+
+export type PixelTokenRamp = {
+  prefix: string;
+  count: number;
+  colors: readonly string[];
 };
 
 export type PixelBarProps = {
@@ -15,10 +25,22 @@ export type PixelBarProps = {
   grid: boolean;
   onion: boolean;
   rig?: boolean;
+  symmetryX?: boolean;
+  symmetryY?: boolean;
+  showDitherPattern?: boolean;
+  ditherPattern?: PixelDitherPattern;
+  hasSelection?: boolean;
   onBrushChange: (brush: number) => void;
   onGridChange: (on: boolean) => void;
   onOnionChange: (on: boolean) => void;
   onRigChange?: (on: boolean) => void;
+  onSymmetryXChange?: (on: boolean) => void;
+  onSymmetryYChange?: (on: boolean) => void;
+  onDitherPatternChange?: (pattern: PixelDitherPattern) => void;
+  onTransformShift?: (dx: number, dy: number, wrap: boolean) => void;
+  onTransformOutline?: (connectivity: 4 | 8, inside: boolean) => void;
+  onTransformRecolor?: () => void;
+  onClearSelection?: () => void;
   onDone: () => void;
   className?: string;
 };
@@ -27,11 +49,13 @@ export type PixelPaletteProps = {
   swatches: readonly PixelSwatch[];
   primary: number | null;
   secondary: number | null;
+  tokenRamps?: readonly PixelTokenRamp[];
   onPrimaryChange: (index: number | null) => void;
   onSecondaryChange: (index: number | null) => void;
   onSwap: () => void;
   onColorCommit?: (index: number, color: string) => void;
   onAdd?: () => void;
+  onApplyTokenRamp?: (prefix: string, replace: boolean) => void;
 };
 
 export type PixelCel = "cel" | "link" | null;
@@ -41,6 +65,7 @@ export type PixelTimelineLayer = {
   name: string;
   visible: boolean;
   locked: boolean;
+  blendMode?: BlendMode;
   cels: readonly PixelCel[];
   links: readonly (number | null)[];
 };
@@ -105,6 +130,7 @@ export type PixelTimelineProps = {
   onDurationCommit: (frame: number, duration: number) => void;
   onVisibleChange: (layerId: string, visible: boolean) => void;
   onLockedChange: (layerId: string, locked: boolean) => void;
+  onBlendModeChange?: (layerId: string, blendMode: BlendMode) => void;
   className?: string;
 };
 

@@ -234,7 +234,7 @@ describe("API: MCP", () => {
         "read_chat", "reframe_sprite", "release_nodes", "render_screenshot", "repeat_nodes", "resize_image", "reveal_nodes", "round_path_corners",
         "search_components", "search_explore", "set_assets", "set_design_rules", "set_palette", "set_rig", "set_tokens",
         "set_workspace_cover", "step_history",
-        "trace_image", "unload_library", "update_library", "update_nodes", "wait_for_chat", "wait_for_pins",
+        "trace_image", "transform_pixels", "unload_library", "update_library", "update_nodes", "wait_for_chat", "wait_for_pins",
       ].sort(),
     );
     for (const t of tools) {
@@ -1718,6 +1718,35 @@ describe("API: MCP", () => {
     const bad = await call(client, "export_sprite", { id: spriteId, tag: "run" });
     expect(bad.isError).toBe(true);
     expect(textOf(bad)).toContain("tags: walk");
+    await call(client, "delete_nodes", { ids: [spriteId] });
+  });
+
+  it("pixel art pós-MVP: transform_pixels, blendMode por camada e rampa de tokens (PAP-A-116)", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    await call(client, "set_tokens", { tokens: { "pix.dark": "#1e3a8a", "pix.mid": "#3b82f6", "pix.light": "#dbeafe" } });
+    const created = (await call(client, "create_sprite", { name: "Badge", gridWidth: 6, gridHeight: 6, palette: ["#111111", "#e06040"], layers: ["Base", "Shade"] })) as WithStruct;
+    const { spriteId, layerIds } = created.structuredContent as { spriteId: string; layerIds: string[] };
+    const ramp = (await call(client, "set_palette", { id: spriteId, fromTokens: { prefix: "pix" } })) as WithStruct;
+    expect(ramp.isError, textOf(ramp)).toBeFalsy();
+    expect((ramp.structuredContent.palette as Array<{ color: string }>).map((e) => e.color).slice(3)).toEqual(["$pix.dark", "$pix.mid", "$pix.light"]);
+
+    await call(client, "paint_pixels", { id: layerIds[0], points: [[2, 2, 2]] });
+    await call(client, "paint_pixels", { id: layerIds[1], points: [[2, 2, 3]] });
+    const blendUpd = await call(client, "update_nodes", { updates: [{ id: layerIds[1], props: { blendMode: "multiply", opacity: 0.8 } }] });
+    expect(blendUpd.isError, textOf(blendUpd)).toBeFalsy();
+
+    const out = (await call(client, "transform_pixels", { id: layerIds[0], action: "outline", color: 1, connectivity: 4 })) as WithStruct;
+    expect(out.isError, textOf(out)).toBeFalsy();
+    expect(out.structuredContent).toMatchObject({ action: "outline", changed: 4 });
+
+    const shift = (await call(client, "transform_pixels", { id: layerIds[0], action: "shift", dx: 2, dy: 0, wrap: true })) as WithStruct;
+    expect(shift.isError, textOf(shift)).toBeFalsy();
+    expect((shift.structuredContent.changed as number) > 0).toBe(true);
+
+    const rec = (await call(client, "transform_pixels", { id: layerIds[0], action: "recolor", map: [[1, 2], [2, 1]] })) as WithStruct;
+    expect(rec.isError, textOf(rec)).toBeFalsy();
+    expect(rec.structuredContent).toMatchObject({ action: "recolor", changed: 5 });
+
     await call(client, "delete_nodes", { ids: [spriteId] });
   });
 

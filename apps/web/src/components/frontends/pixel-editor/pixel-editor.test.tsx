@@ -610,3 +610,121 @@ describe("PixelRig", () => {
     expect(h.onSelectBone).toHaveBeenCalledWith("hip");
   });
 });
+
+describe("PAP-A-116 post-MVP controls", () => {
+  it("toggles symmetry X/Y, triggers transforms, and shows token ramps & layer blend mode", async () => {
+    const user = userEvent.setup();
+    const onSymX = vi.fn();
+    const onSymY = vi.fn();
+    const onShift = vi.fn();
+    const onOutline = vi.fn();
+    const onRecolor = vi.fn();
+    const onRamp = vi.fn();
+    const onBlend = vi.fn();
+
+    render(
+      <>
+        <PixelBar
+          name="Knight"
+          width={16}
+          height={16}
+          mode="indexed"
+          colors={4}
+          brush={1}
+          grid
+          onion={false}
+          symmetryX={false}
+          symmetryY={false}
+          showDitherPattern
+          ditherPattern="checker"
+          hasSelection
+          onBrushChange={vi.fn()}
+          onGridChange={vi.fn()}
+          onOnionChange={vi.fn()}
+          onSymmetryXChange={onSymX}
+          onSymmetryYChange={onSymY}
+          onDitherPatternChange={vi.fn()}
+          onTransformShift={onShift}
+          onTransformOutline={onOutline}
+          onTransformRecolor={onRecolor}
+          onClearSelection={vi.fn()}
+          onDone={vi.fn()}
+        />
+        <PixelPalette
+          swatches={[
+            { index: 0, color: null },
+            { index: 1, color: "rgb(30, 58, 138)", value: "#1e3a8a" },
+          ]}
+          primary={1}
+          secondary={0}
+          tokenRamps={[
+            {
+              prefix: "brand",
+              count: 3,
+              colors: ["#1e3a8a", "#3b82f6", "#dbeafe"],
+            },
+          ]}
+          onPrimaryChange={vi.fn()}
+          onSecondaryChange={vi.fn()}
+          onSwap={vi.fn()}
+          onApplyTokenRamp={onRamp}
+        />
+        <PixelTimeline
+          layers={[
+            {
+              id: "l1",
+              name: "Shade",
+              visible: true,
+              locked: false,
+              blendMode: "multiply",
+              cels: ["cel"],
+              links: [null],
+            },
+          ]}
+          durations={[100]}
+          tags={[]}
+          frame={0}
+          layerId="l1"
+          playing={false}
+          loop
+          onion={false}
+          onSelect={vi.fn()}
+          onFrameChange={vi.fn()}
+          onPlayingChange={vi.fn()}
+          onLoopChange={vi.fn()}
+          onOnionChange={vi.fn()}
+          onDurationCommit={vi.fn()}
+          onVisibleChange={vi.fn()}
+          onLockedChange={vi.fn()}
+          onBlendModeChange={onBlend}
+        />
+      </>,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Mirror horizontally (X)" }),
+    );
+    expect(onSymX).toHaveBeenCalledWith(true);
+    await user.click(
+      screen.getByRole("button", { name: "Mirror vertically (Y)" }),
+    );
+    expect(onSymY).toHaveBeenCalledWith(true);
+
+    await user.click(screen.getByRole("button", { name: "Transform pixels" }));
+    await user.click(screen.getByRole("button", { name: "Shift" }));
+    expect(onShift).toHaveBeenCalledWith(1, 0, true);
+    await user.click(screen.getByRole("button", { name: "Apply outline" }));
+    expect(onOutline).toHaveBeenCalledWith(4, false);
+    await user.click(screen.getByRole("button", { name: "Replace color" }));
+    expect(onRecolor).toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Append ramp" }));
+    expect(onRamp).toHaveBeenCalledWith("brand", false);
+
+    expect(
+      screen.getByRole("button", {
+        name: "Blend mode for Shade (multiply)",
+      }),
+    ).toBeInTheDocument();
+  });
+});

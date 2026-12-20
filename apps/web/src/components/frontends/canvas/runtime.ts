@@ -7,7 +7,7 @@ import { createOverlayBus, type OverlayBus } from "./overlay-bus";
 import type { PreviewController } from "./preview";
 import type { CanvasActions, CanvasState } from "./region";
 import type { RenderStore } from "./render-index";
-import type { CanvasInputState, CanvasPinPoint, CanvasPixelEdit, CanvasTool, NodeBox, Pt, CanvasDefaults } from "./types";
+import type { CanvasInputState, CanvasPinPoint, CanvasPixelEdit, CanvasTool, NodeBox, PixelSelection, Pt, CanvasDefaults } from "./types";
 import type { ViewStore } from "./view-store";
 
 export type PanMode = "off" | "ready" | "panning";
@@ -71,6 +71,7 @@ export type CanvasRuntime = {
   pixel: () => CanvasPixelEdit | null;
   editSprite: (spriteId: string, layerId: string | null) => void;
   pixelSample: (index: number | null, secondary: boolean) => void;
+  setPixelSelection: (selection: PixelSelection | null) => void;
   pixelLocked: (layerId: string, name: string) => boolean;
   confirmUnlink: (frame: number, link: number) => Promise<boolean> | null;
   startPresent: (frameId: string) => void;
@@ -106,6 +107,7 @@ export type RuntimeParts = {
     pick?: (id: string | null) => void;
     editSprite?: (spriteId: string, layerId: string | null) => void;
     pixelSample?: (index: number | null, secondary: boolean) => void;
+    pixelSelectionChange?: (selection: PixelSelection | null) => void;
     pixelLocked?: (layerId: string, name: string) => void;
     pixelLinked?: (frame: number, link: number) => Promise<boolean>;
     startPresent?: (frameId: string) => void;
@@ -212,6 +214,7 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
     pixel: () => store.state.pixel,
     editSprite: (spriteId, layerId) => callbacks().editSprite?.(spriteId, layerId),
     pixelSample: (index, secondary) => callbacks().pixelSample?.(index, secondary),
+    setPixelSelection: (selection) => callbacks().pixelSelectionChange?.(selection),
     pixelLocked: (layerId, name) => {
       const warn = callbacks().pixelLocked;
       warn?.(layerId, name);

@@ -14,6 +14,7 @@ export {
 export type {
   PixelBarProps,
   PixelCel,
+  PixelDitherPattern,
   PixelOnionOptions,
   PixelPaletteProps,
   PixelPreviewScale,
@@ -26,5 +27,6 @@ export type {
   PixelTimelineLayer,
   PixelTimelineProps,
   PixelTimelineTag,
+  PixelTokenRamp,
   PixelUnlinkDialogProps,
 } from "./types";

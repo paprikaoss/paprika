@@ -120,7 +120,7 @@ function CanvasBody(props: CanvasProps) {
       ratioLocked: () => ratioLockedRef.current,
       callbacks: () => {
         const p = latest.current;
-        return { select: p.onSelect, hover: p.onHover, apply: p.onApply, toolDone: p.onToolDone, error: p.onError, defaults: p.defaults, pinPoint: p.onPinPoint, pinSelect: p.onPinSelect, sample: p.onSample, cameraGesture: p.onCameraGesture, pick: p.onPick, editSprite: p.onEditSprite, pixelSample: p.onPixelSample, pixelLocked: p.onPixelLocked, pixelLinked: p.onPixelLinked, startPresent: p.onStartPresent, inspectBuildCode: p.onInspectBuildCode, text: (path, options) => (textRef.current as unknown as (key: string, options?: object) => string)(`frontends.canvas.${path}`, options) };
+        return { select: p.onSelect, hover: p.onHover, apply: p.onApply, toolDone: p.onToolDone, error: p.onError, defaults: p.defaults, pinPoint: p.onPinPoint, pinSelect: p.onPinSelect, sample: p.onSample, cameraGesture: p.onCameraGesture, pick: p.onPick, editSprite: p.onEditSprite, pixelSample: p.onPixelSample, pixelSelectionChange: p.onPixelSelectionChange, pixelLocked: p.onPixelLocked, pixelLinked: p.onPixelLinked, startPresent: p.onStartPresent, inspectBuildCode: p.onInspectBuildCode, text: (path, options) => (textRef.current as unknown as (key: string, options?: object) => string)(`frontends.canvas.${path}`, options) };
       },
     });
     return runtime;

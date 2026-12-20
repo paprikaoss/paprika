@@ -1,7 +1,9 @@
 import { useMemo } from "react";
-import { defaultLayer } from "@/components/frontends/canvas";
+import { useTranslation } from "react-i18next";
+import { clearSelectionOp, defaultLayer } from "@/components/frontends/canvas";
 import { useLiveClient } from "@/data/live";
 import { useEditorStore } from "./editor-store";
+import { useApplyOps } from "./use-apply";
 
 export function firstColor(
   transparent: number | null,
@@ -12,8 +14,10 @@ export function firstColor(
 }
 
 export function usePixelEdit() {
+  const { t } = useTranslation();
   const live = useLiveClient().store;
   const editor = useEditorStore();
+  const apply = useApplyOps();
   return useMemo(
     () => ({
       enter: (spriteId: string, layerId: string | null = null): boolean => {
@@ -52,7 +56,21 @@ export function usePixelEdit() {
           frame: (pixel.frame + delta + count) % count,
         });
       },
+      clearSelectionPixels: () => {
+        const pixel = editor.state.pixel;
+        const doc = live.state.doc;
+        if (!pixel || !pixel.selection || !doc) return false;
+        const op = clearSelectionOp(
+          doc,
+          pixel.spriteId,
+          pixel.layerId,
+          pixel.frame,
+          pixel.selection,
+        );
+        if (op) void apply([op], t("app.shell.labels.clearPixels"));
+        return true;
+      },
     }),
-    [live, editor],
+    [live, editor, apply, t],
   );
 }

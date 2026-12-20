@@ -37,6 +37,7 @@ export * from "./shapes.js";
 export * from "./strokeOutline.js";
 export * from "./sprite.js";
 export * from "./spriteOps.js";
+export * from "./spriteTransform.js";
 export * from "./spriteRig.js";
 export * from "./spriteAnim.js";
 export * from "./spriteReframe.js";

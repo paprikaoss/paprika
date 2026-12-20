@@ -1,7 +1,10 @@
 import {
+  modeOf,
   paletteRGBA,
   SPRITE_MAX_BONES,
   SPRITE_MAX_PALETTE,
+  tokenColorGroups,
+  type BlendMode,
   type Document,
   type SpriteBone,
 } from "@paprika/core";
@@ -12,6 +15,7 @@ import type {
   PixelSwatch,
   PixelTimelineLayer,
   PixelTimelineTag,
+  PixelTokenRamp,
 } from "@/components/frontends/pixel-editor";
 
 export type PixelSprite = {
@@ -23,6 +27,7 @@ export type PixelSprite = {
   frames: number;
   full: boolean;
   swatches: readonly PixelSwatch[];
+  tokenRamps: readonly PixelTokenRamp[];
 };
 
 const css = (c: readonly number[] | null) =>
@@ -49,6 +54,14 @@ export function pixelSprite(
       ...(entry.name ? { name: entry.name } : {}),
     }),
   );
+  const tokenRamps: PixelTokenRamp[] = tokenColorGroups(
+    doc,
+    modeOf(doc, sprite),
+  ).map((g) => ({
+    prefix: g.prefix,
+    count: g.entries.length,
+    colors: g.entries.map((e) => e.hex),
+  }));
   return {
     name: sprite.name || sprite.id,
     width: sprite.gridWidth,
@@ -58,6 +71,7 @@ export function pixelSprite(
     frames: sprite.frames.length,
     full: sprite.palette.length >= SPRITE_MAX_PALETTE,
     swatches,
+    tokenRamps,
   };
 }
 
@@ -82,6 +96,13 @@ export function samePixelSprite(
         s.color === b.swatches[i]!.color &&
         s.value === b.swatches[i]!.value &&
         s.name === b.swatches[i]!.name,
+    ) &&
+    a.tokenRamps.length === b.tokenRamps.length &&
+    a.tokenRamps.every(
+      (r, i) =>
+        r.prefix === b.tokenRamps[i]!.prefix &&
+        r.count === b.tokenRamps[i]!.count &&
+        sameList(r.colors, b.tokenRamps[i]!.colors),
     )
   );
 }
@@ -116,6 +137,7 @@ export function pixelTimeline(
       name: layer.name || layer.id,
       visible: layer.visible !== false,
       locked: layer.locked === true,
+      blendMode: (layer.blendMode ?? "normal") as BlendMode,
       cels,
       links,
     });
@@ -168,6 +190,7 @@ export function samePixelTimeline(
         l.name === o.name &&
         l.visible === o.visible &&
         l.locked === o.locked &&
+        l.blendMode === o.blendMode &&
         sameList(l.cels, o.cels) &&
         sameList(l.links, o.links)
       );

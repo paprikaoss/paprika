@@ -1,5 +1,7 @@
 import {
   hexColor,
+  modeOf,
+  paletteRampFromTokens,
   parseColor,
   SPRITE_MAX_PALETTE,
   type Document,
@@ -46,5 +48,42 @@ export function paletteAddOps(
   return {
     ops: [{ op: "update", id: spriteId, props: { palette } } as Op],
     index: palette.length - 1,
+  };
+}
+
+export function paletteTokenRampOps(
+  doc: Document | null,
+  spriteId: string,
+  prefix: string,
+  replace: boolean,
+): { ops: Op[]; firstIndex: number } | null {
+  const sprite = doc?.nodes[spriteId];
+  if (!doc || sprite?.type !== "sprite") return null;
+  const ramp = paletteRampFromTokens(doc, {
+    prefix,
+    mode: modeOf(doc, sprite),
+    sortByLuminance: true,
+  });
+  if (ramp.length === 0) return null;
+  const entries = ramp.map((e) => ({ color: e.color, name: e.name }));
+  let palette: { color: string; name?: string }[];
+  let firstIndex: number;
+  if (replace) {
+    palette =
+      sprite.colorMode === "indexed"
+        ? [{ color: "#00000000", name: "transparent" }, ...entries]
+        : [...entries];
+    firstIndex = sprite.colorMode === "indexed" ? 1 : 0;
+  } else {
+    firstIndex = sprite.palette.length;
+    palette = [...sprite.palette, ...entries];
+  }
+  if (palette.length > SPRITE_MAX_PALETTE) {
+    palette = palette.slice(0, SPRITE_MAX_PALETTE);
+  }
+  if (firstIndex >= palette.length) return null;
+  return {
+    ops: [{ op: "update", id: spriteId, props: { palette } } as Op],
+    firstIndex,
   };
 }

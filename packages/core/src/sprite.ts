@@ -1,5 +1,5 @@
 import { parseColor } from "./lint.js";
-import { SPRITE_MAX_LAYER_DATA, SPRITE_MAX_LAYERS, type Document, type Node, type SpriteCel, type SpriteLayerNode, type SpriteNode } from "./schema.js";
+import { SPRITE_MAX_LAYER_DATA, SPRITE_MAX_LAYERS, type BlendMode, type Document, type Node, type SpriteCel, type SpriteLayerNode, type SpriteNode } from "./schema.js";
 import { rigLayerTransforms, rotSpriteSampleReady, scale3xCel, transformedCelBounds } from "./spriteRig.js";
 import { modeOf, resolveValue } from "./style.js";
 
@@ -291,6 +291,139 @@ export function paletteRGBA(doc: Document, sprite: SpriteNode): (RGBA8 | null)[]
 
 const div255 = (x: number) => Math.floor((x + 127) / 255);
 
+const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+function lum(r: number, g: number, b: number): number {
+  return 0.3 * r + 0.59 * g + 0.11 * b;
+}
+
+function clipColor(r: number, g: number, b: number): [number, number, number] {
+  const l = lum(r, g, b);
+  const n = Math.min(r, g, b);
+  const x = Math.max(r, g, b);
+  if (n < 0) {
+    const d = l - n;
+    r = l + ((r - l) * l) / d;
+    g = l + ((g - l) * l) / d;
+    b = l + ((b - l) * l) / d;
+  }
+  if (x > 1) {
+    const d = x - l;
+    r = l + ((r - l) * (1 - l)) / d;
+    g = l + ((g - l) * (1 - l)) / d;
+    b = l + ((b - l) * (1 - l)) / d;
+  }
+  return [clamp01(r), clamp01(g), clamp01(b)];
+}
+
+function setLum(r: number, g: number, b: number, l: number): [number, number, number] {
+  const d = l - lum(r, g, b);
+  return clipColor(r + d, g + d, b + d);
+}
+
+function sat(r: number, g: number, b: number): number {
+  return Math.max(r, g, b) - Math.min(r, g, b);
+}
+
+function setSat(r: number, g: number, b: number, s: number): [number, number, number] {
+  const c: [number, number, number] = [r, g, b];
+  const idx: [0 | 1 | 2, 0 | 1 | 2, 0 | 1 | 2] = [0, 1, 2];
+  if (c[idx[0]] > c[idx[1]]) [idx[0], idx[1]] = [idx[1], idx[0]];
+  if (c[idx[1]] > c[idx[2]]) [idx[1], idx[2]] = [idx[2], idx[1]];
+  if (c[idx[0]] > c[idx[1]]) [idx[0], idx[1]] = [idx[1], idx[0]];
+  const iMin = idx[0];
+  const iMid = idx[1];
+  const iMax = idx[2];
+  if (c[iMax] > c[iMin]) {
+    c[iMid] = ((c[iMid] - c[iMin]) * s) / (c[iMax] - c[iMin]);
+    c[iMax] = s;
+  } else {
+    c[iMid] = 0;
+    c[iMax] = 0;
+  }
+  c[iMin] = 0;
+  return c;
+}
+
+function blendChannel(mode: BlendMode, cb: number, cs: number): number {
+  switch (mode) {
+    case "multiply":
+      return cb * cs;
+    case "screen":
+      return cb + cs - cb * cs;
+    case "overlay":
+      return cb <= 0.5 ? 2 * cb * cs : 1 - 2 * (1 - cb) * (1 - cs);
+    case "darken":
+      return cb < cs ? cb : cs;
+    case "lighten":
+      return cb > cs ? cb : cs;
+    case "color-dodge":
+      return cb === 0 ? 0 : cs === 1 ? 1 : Math.min(1, cb / (1 - cs));
+    case "color-burn":
+      return cb === 1 ? 1 : cs === 0 ? 0 : 1 - Math.min(1, (1 - cb) / cs);
+    case "hard-light":
+      return cs <= 0.5 ? 2 * cb * cs : 1 - 2 * (1 - cb) * (1 - cs);
+    case "soft-light": {
+      if (cs <= 0.5) return cb - (1 - 2 * cs) * cb * (1 - cb);
+      const d = cb <= 0.25 ? ((16 * cb - 12) * cb + 4) * cb : Math.sqrt(cb);
+      return cb + (2 * cs - 1) * (d - cb);
+    }
+    case "difference":
+      return Math.abs(cb - cs);
+    case "exclusion":
+      return cb + cs - 2 * cb * cs;
+    default:
+      return cs;
+  }
+}
+
+function blendRGB(mode: BlendMode, br: number, bg: number, bb: number, sr: number, sg: number, sb: number): [number, number, number] {
+  switch (mode) {
+    case "hue": {
+      const [hr, hg, hb] = setSat(sr, sg, sb, sat(br, bg, bb));
+      return setLum(hr, hg, hb, lum(br, bg, bb));
+    }
+    case "saturation": {
+      const [hr, hg, hb] = setSat(br, bg, bb, sat(sr, sg, sb));
+      return setLum(hr, hg, hb, lum(br, bg, bb));
+    }
+    case "color":
+      return setLum(sr, sg, sb, lum(br, bg, bb));
+    case "luminosity":
+      return setLum(br, bg, bb, lum(sr, sg, sb));
+    default:
+      return [blendChannel(mode, br, sr), blendChannel(mode, bg, sg), blendChannel(mode, bb, sb)];
+  }
+}
+
+function compositePixelBlend(out: Uint8Array | Uint8ClampedArray, d: number, sr: number, sg: number, sb: number, a: number, mode: BlendMode): void {
+  const da = out[d + 3]!;
+  if (da === 0) {
+    out[d] = sr;
+    out[d + 1] = sg;
+    out[d + 2] = sb;
+    out[d + 3] = a;
+    return;
+  }
+  const as = a / 255;
+  const ab = da / 255;
+  const br = out[d]! / 255;
+  const bg = out[d + 1]! / 255;
+  const bb = out[d + 2]! / 255;
+  const csr = sr / 255;
+  const csg = sg / 255;
+  const csb = sb / 255;
+  const [mr, mg, mb] = blendRGB(mode, br, bg, bb, csr, csg, csb);
+  const ao = as + ab * (1 - as);
+  const wSrc = (1 - ab) * as;
+  const wMix = ab * as;
+  const wDst = (1 - as) * ab;
+  out[d] = byte(((wSrc * csr + wMix * mr + wDst * br) / ao) * 255);
+  out[d + 1] = byte(((wSrc * csg + wMix * mg + wDst * bg) / ao) * 255);
+  out[d + 2] = byte(((wSrc * csb + wMix * mb + wDst * bb) / ao) * 255);
+  out[d + 3] = byte(ao * 255);
+}
+
 export interface SpriteRaster {
   width: number;
   height: number;
@@ -324,9 +457,13 @@ export function spriteRaster(doc: Document, spriteId: string, frame = 0): Sprite
   const transforms = sprite.rig && sprite.rig.bones.length > 0 ? rigLayerTransforms(sprite.rig, frame) : null;
   const useRotSprite = sprite.rig?.rotationFilter === "rotsprite";
   const transparentIdx = sprite.transparentIndex;
-  const blendRGBA = (d: number, r: number, g: number, b: number, sa: number, op: number) => {
+  const blendRGBA = (d: number, r: number, g: number, b: number, sa: number, op: number, mode: BlendMode | undefined) => {
     const a = op === 255 ? sa : (((sa * op + 127) / 255) | 0);
     if (a === 0) return;
+    if (mode && mode !== "normal") {
+      compositePixelBlend(out, d, r, g, b, a, mode);
+      return;
+    }
     const da = out[d + 3]!;
     if (a === 255 || da === 0) {
       out[d] = r;
@@ -343,16 +480,16 @@ export function spriteRaster(doc: Document, spriteId: string, frame = 0): Sprite
     out[d + 2] = ((b * a + out[d + 2]! * t + half) / oa) | 0;
     out[d + 3] = oa;
   };
-  const blendAt = (x: number, y: number, px: Uint8Array, p: number, op: number) => {
+  const blendAt = (x: number, y: number, px: Uint8Array, p: number, op: number, mode: BlendMode | undefined) => {
     const d = (y * W + x) * 4;
     if (bpp === 1) {
       const v = px[p]!;
       if (v === transparentIdx) return;
       const c = palette[v];
       if (!c) return;
-      blendRGBA(d, c[0], c[1], c[2], c[3], op);
+      blendRGBA(d, c[0], c[1], c[2], c[3], op, mode);
     } else {
-      blendRGBA(d, px[p]!, px[p + 1]!, px[p + 2]!, px[p + 3]!, op);
+      blendRGBA(d, px[p]!, px[p + 1]!, px[p + 2]!, px[p + 3]!, op, mode);
     }
   };
   for (const lid of sprite.children) {
@@ -363,6 +500,7 @@ export function spriteRaster(doc: Document, spriteId: string, frame = 0): Sprite
     const px = decodeCel(cel, bpp);
     if (typeof px === "string") continue;
     const op = byte(layer.opacity * 255);
+    const mode = layer.blendMode && layer.blendMode !== "normal" ? layer.blendMode : undefined;
     const t = layer.boneId && transforms ? transforms.get(layer.boneId) : undefined;
     if (t && !t.identity) {
       const bounds = transformedCelBounds(cel.x!, cel.y!, cel.w!, cel.h!, t, W, H);
@@ -386,7 +524,7 @@ export function spriteRaster(doc: Document, spriteId: string, frame = 0): Sprite
             const ux = Math.floor((fx - cx0) * 3 + 1e-9);
             const uy = Math.floor((fy - cy0) * 3 + 1e-9);
             if (ux < 0 || uy < 0 || ux >= uw || uy >= uh) continue;
-            blendAt(x, y, up, (uy * uw + ux) * bpp, op);
+            blendAt(x, y, up, (uy * uw + ux) * bpp, op, mode);
           }
         }
         continue;
@@ -400,7 +538,7 @@ export function spriteRaster(doc: Document, spriteId: string, frame = 0): Sprite
           const sx = Math.floor(t.rx + dx * t.cos + dySin + 1e-9);
           const sy = Math.floor(t.ry - dx * t.sin + dyCos + 1e-9);
           if (sx < cx0 || sy < cy0 || sx >= cx0 + cw || sy >= cy0 + ch) continue;
-          blendAt(x, y, px, ((sy - cy0) * cw + (sx - cx0)) * bpp, op);
+          blendAt(x, y, px, ((sy - cy0) * cw + (sx - cx0)) * bpp, op, mode);
         }
       }
       continue;
@@ -410,6 +548,14 @@ export function spriteRaster(doc: Document, spriteId: string, frame = 0): Sprite
     const celW = cel.w!;
     const maxY = Math.min(cel.h!, H - celY);
     const maxX = Math.min(celW, W - celX);
+    if (mode) {
+      for (let cy = 0; cy < maxY; cy++) {
+        for (let cx = 0; cx < maxX; cx++) {
+          blendAt(celX + cx, celY + cy, px, (cy * celW + cx) * bpp, op, mode);
+        }
+      }
+      continue;
+    }
     if (bpp === 1) {
       for (let cy = 0; cy < maxY; cy++) {
         let p = cy * celW;
@@ -485,11 +631,17 @@ export function frameComposer(doc: Document, spriteId: string, frame: number, ra
   const palette = sprite.colorMode === "indexed" ? paletteRGBA(doc, sprite) : [];
   const transforms = sprite.rig && sprite.rig.bones.length > 0 ? rigLayerTransforms(sprite.rig, frame) : null;
   const useRotSprite = sprite.rig?.rotationFilter === "rotsprite";
-  const layers: { id: string; op: number; px: Uint8Array | null; has: Uint8Array | null }[] = [];
+  const layers: { id: string; op: number; mode: BlendMode | undefined; px: Uint8Array | null; has: Uint8Array | null }[] = [];
   for (const lid of sprite.children) {
     const layer = doc.nodes[lid];
     if (layer?.type !== "sprite_layer" || !layer.visible || layer.reference) continue;
-    const entry = { id: lid, op: byte(layer.opacity * 255), px: null as Uint8Array | null, has: null as Uint8Array | null };
+    const entry = {
+      id: lid,
+      op: byte(layer.opacity * 255),
+      mode: layer.blendMode && layer.blendMode !== "normal" ? layer.blendMode : undefined,
+      px: null as Uint8Array | null,
+      has: null as Uint8Array | null,
+    };
     layers.push(entry);
     const cel = celFor(layer, frame);
     if (!cel || cel.data === undefined) continue;
@@ -588,6 +740,10 @@ export function frameComposer(doc: Document, spriteId: string, frame: number, ra
         }
         const a = div255(src[3] * layer.op);
         if (a === 0) continue;
+        if (layer.mode) {
+          compositePixelBlend(out, d, src[0], src[1], src[2], a, layer.mode);
+          continue;
+        }
         const t = div255(out[d + 3]! * (255 - a));
         const oa = a + t;
         for (let k = 0; k < 3; k++) out[d + k] = Math.floor((src[k]! * a + out[d + k]! * t + (oa >> 1)) / oa);

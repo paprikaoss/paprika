@@ -925,6 +925,7 @@ export const SpriteLayerNode = z.object({
   parentId: Base.parentId,
   type: z.literal("sprite_layer"),
   opacity: Base.opacity,
+  blendMode: Base.blendMode,
   visible: Base.visible,
   locked: Base.locked,
   reference: z.boolean().optional(),

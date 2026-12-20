@@ -545,3 +545,85 @@ func TestGoldenSpriteAnim(t *testing.T) {
 		eq(t, label+" undo", jsonv.Stringify(Nodes(undone.Doc), ""), jsonv.Stringify(Nodes(docs[c.Str("doc")]), ""))
 	}
 }
+
+func TestGoldenSpriteTransformsAndBlends(t *testing.T) {
+	g := loadGolden(t)
+	docs := baseDocs(t, g)
+	cases := g.Obj("spriteTransformCases")
+
+	for _, item := range cases.Arr("blends") {
+		c := item.(*jsonv.Object)
+		mode := c.Str("mode")
+		upd, err := ApplyOps(docs["sprites"], []any{
+			jsonv.NewObject("op", "update", "id", "hero-ink", "props", jsonv.NewObject("blendMode", mode, "opacity", 0.75)),
+		})
+		if err != nil {
+			t.Fatalf("blend %s update: %v", mode, err)
+		}
+		r, err := SpriteRaster(upd.Doc, "hero", 0)
+		if err != nil {
+			t.Fatalf("blend %s raster: %v", mode, err)
+		}
+		got := jsonv.NewObject("width", float64(r.Width), "height", float64(r.Height), "data", intsOf(r.Data))
+		want := jsonv.NewObject("width", c.Num("width"), "height", c.Num("height"), "data", c.Arr("data"))
+		eq(t, "sprite blend "+mode, jsonv.Stringify(got, ""), jsonv.Stringify(want, ""))
+	}
+
+	for i, item := range cases.Arr("transforms") {
+		c := item.(*jsonv.Object)
+		actObj := c.Obj("action")
+		act := SpritePixelTransform{Kind: actObj.Str("kind")}
+		switch act.Kind {
+		case "shift":
+			act.DX = int(actObj.Num("dx"))
+			act.DY = int(actObj.Num("dy"))
+			act.Wrap = actObj.Bool("wrap")
+		case "outline":
+			act.Color = bytesOf(actObj.Arr("color"))
+			act.Connectivity = int(actObj.Num("connectivity"))
+			act.Inside = actObj.Bool("inside")
+		case "recolor":
+			for _, p := range actObj.Arr("map") {
+				po := p.(*jsonv.Object)
+				act.Map = append(act.Map, RecolorPair{From: bytesOf(po.Arr("from")), To: bytesOf(po.Arr("to"))})
+			}
+		}
+		var opts SpriteTransformOptions
+		if reg := c.Obj("region"); reg != nil {
+			opts.Region = &PixelRegion{X: int(reg.Num("x")), Y: int(reg.Num("y")), W: int(reg.Num("w")), H: int(reg.Num("h"))}
+		}
+		got, err := TransformSpritePixels(docs[c.Str("doc")], c.Str("spriteId"), c.Str("layerId"), int(c.Num("frame")), act, opts)
+		if err != nil {
+			t.Fatalf("transform %d (%s): %v", i, act.Kind, err)
+		}
+		var boxAny any
+		if got.Box != nil {
+			boxAny = jsonv.NewObject("x", float64(got.Box.X), "y", float64(got.Box.Y), "w", float64(got.Box.W), "h", float64(got.Box.H))
+		}
+		runs := got.Runs
+		if runs == nil {
+			runs = []any{}
+		}
+		gotObj := jsonv.NewObject("changed", float64(got.Changed), "box", boxAny, "runs", runs)
+		eq(t, "transform "+act.Kind, jsonv.Stringify(gotObj, ""), jsonv.Stringify(c.Obj("result"), ""))
+	}
+
+	tokenDoc := CreateDocument("Teste", "doc1")
+	td, err := ApplyOps(tokenDoc, []any{
+		jsonv.NewObject("op", "set_tokens", "tokens", jsonv.NewObject(
+			"brand.900", "#1e1b4b",
+			"brand.500", "#4f46e5",
+			"brand.100", "#e0e7ff",
+			"space.md", 16.0,
+		)),
+	})
+	if err != nil {
+		t.Fatalf("tokenDoc: %v", err)
+	}
+	gotRamp := PaletteRampFromTokens(td.Doc, TokenRampOptions{Prefix: "brand"})
+	gotRampArr := make([]any, len(gotRamp))
+	for i, e := range gotRamp {
+		gotRampArr[i] = jsonv.NewObject("color", e.Color, "name", e.Name, "hex", e.Hex, "luminance", e.Luminance)
+	}
+	eq(t, "paletteRampFromTokens", jsonv.Stringify(gotRampArr, ""), jsonv.Stringify(cases.Arr("ramp"), ""))
+}

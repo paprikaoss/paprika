@@ -42,6 +42,7 @@ func importAse() *aseprite.File {
 			{Name: "body", Visible: true, Opacity: 255},
 			{Name: "gear", Type: aseprite.LayerGroup, Visible: false, Opacity: 255},
 			{Name: "hat", ChildLevel: 1, Visible: true, Opacity: 51, BlendMode: 1},
+			{Name: "addfx", ChildLevel: 1, Visible: true, Opacity: 255, BlendMode: 16},
 			{Name: "map", Type: aseprite.LayerTilemap, Visible: true, Opacity: 255},
 		},
 		Frames: []aseprite.Frame{
@@ -67,7 +68,7 @@ func TestImportSpriteAseprite(t *testing.T) {
 		t.Fatalf("result %v", sc)
 	}
 	warnings := strings.Join(sc.Strings("warnings"), "\n")
-	for _, w := range []string{"groups flattened (gear)", "tilemap layers skipped (map)", "blend modes imported as normal (hat)", "1 cel with opacity below 100%", "1 cel with a z-index", "1 cel cut to the canvas", "1 slice skipped"} {
+	for _, w := range []string{"groups flattened (gear)", "tilemap layers skipped (map)", "blend modes imported as normal (addfx)", "1 cel with opacity below 100%", "1 cel with a z-index", "1 cel cut to the canvas", "1 slice skipped"} {
 		if !strings.Contains(warnings, w) {
 			t.Errorf("missing warning %q in\n%s", w, warnings)
 		}
@@ -82,7 +83,7 @@ func TestImportSpriteAseprite(t *testing.T) {
 	}
 	layers := sc.Strings("layerIds")
 	hat := nodes.Obj(layers[1])
-	if len(layers) != 2 || hat.Str("name") != "hat" || hat.Bool("visible") || hat.Num("opacity") != 0.2 {
+	if len(layers) != 3 || hat.Str("name") != "hat" || hat.Bool("visible") || hat.Num("opacity") != 0.2 || hat.Str("blendMode") != "multiply" {
 		t.Fatalf("layers %v hat %v", layers, hat)
 	}
 	for f := range 2 {

@@ -1,3 +1,4 @@
+import { paletteRGBA, transformSpritePixels, type BlendMode } from "@paprika/core";
 import { memo, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { defaultLayer } from "@/components/frontends/canvas";
@@ -23,7 +24,7 @@ import {
 import { useLive, useLiveClient } from "@/data/live";
 import { useSingleKeyShortcuts } from "@/lib/single-key-shortcuts";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
-import { paletteAddOps, paletteColorOps } from "../pixel-palette";
+import { paletteAddOps, paletteColorOps, paletteTokenRampOps } from "../pixel-palette";
 import {
   addBoneOps,
   bakeRigAllOps,
@@ -47,9 +48,81 @@ function usePixelSprite() {
 }
 
 export const PixelBarRegion = memo(function PixelBarRegion() {
+  const { t } = useTranslation();
   const pixel = useEditor((s) => s.pixel);
   const sprite = usePixelSprite();
   const actions = useEditorActions();
+  const editor = useEditorStore();
+  const live = useLiveClient().store;
+  const apply = useApplyOps();
+
+  const onTransformShift = useCallback(
+    (dx: number, dy: number, wrap: boolean) => {
+      const p = editor.state.pixel;
+      const doc = live.state.doc;
+      if (!p || !doc) return;
+      const res = transformSpritePixels(
+        doc,
+        p.spriteId,
+        p.layerId,
+        p.frame,
+        { kind: "shift", dx, dy, wrap },
+        p.selection ? { mask: p.selection.mask } : {},
+      );
+      if (res.op) void apply([res.op], t("app.shell.labels.pixelShift"));
+    },
+    [apply, editor, live, t],
+  );
+
+  const onTransformOutline = useCallback(
+    (connectivity: 4 | 8, inside: boolean) => {
+      const p = editor.state.pixel;
+      const doc = live.state.doc;
+      const node = p && doc ? doc.nodes[p.spriteId] : undefined;
+      if (!p || !doc || node?.type !== "sprite") return;
+      const color =
+        node.colorMode === "indexed"
+          ? [p.primary ?? node.transparentIndex ?? 0]
+          : p.primary === null
+            ? [0, 0, 0, 0]
+            : [...(paletteRGBA(doc, node)[p.primary] ?? [0, 0, 0, 255])];
+      const res = transformSpritePixels(
+        doc,
+        p.spriteId,
+        p.layerId,
+        p.frame,
+        { kind: "outline", color, connectivity, inside },
+        p.selection ? { mask: p.selection.mask } : {},
+      );
+      if (res.op) void apply([res.op], t("app.shell.labels.pixelOutline"));
+    },
+    [apply, editor, live, t],
+  );
+
+  const onTransformRecolor = useCallback(() => {
+    const p = editor.state.pixel;
+    const doc = live.state.doc;
+    const node = p && doc ? doc.nodes[p.spriteId] : undefined;
+    if (!p || !doc || node?.type !== "sprite") return;
+    const resolve = (idx: number | null) =>
+      node.colorMode === "indexed"
+        ? [idx ?? node.transparentIndex ?? 0]
+        : idx === null
+          ? [0, 0, 0, 0]
+          : [...(paletteRGBA(doc, node)[idx] ?? [0, 0, 0, 255])];
+    const from = resolve(p.secondary);
+    const to = resolve(p.primary);
+    const res = transformSpritePixels(
+      doc,
+      p.spriteId,
+      p.layerId,
+      p.frame,
+      { kind: "recolor", map: [{ from, to }] },
+      p.selection ? { mask: p.selection.mask } : {},
+    );
+    if (res.op) void apply([res.op], t("app.shell.labels.pixelRecolor"));
+  }, [apply, editor, live, t]);
+
   if (!pixel || !sprite) return null;
   return (
     <div className="pointer-events-none absolute inset-x-0 top-16 z-10 flex justify-center px-4">
@@ -64,10 +137,24 @@ export const PixelBarRegion = memo(function PixelBarRegion() {
         grid={pixel.grid}
         onion={pixel.onion}
         rig={pixel.rig ?? true}
+        symmetryX={pixel.symmetryX ?? false}
+        symmetryY={pixel.symmetryY ?? false}
+        showDitherPattern={pixel.tool === "dither"}
+        ditherPattern={pixel.ditherPattern ?? "checker"}
+        hasSelection={Boolean(pixel.selection)}
         onBrushChange={(brush) => actions.setPixel({ brush })}
         onGridChange={(grid) => actions.setPixel({ grid })}
         onOnionChange={(onion) => actions.setPixel({ onion })}
         onRigChange={(rig) => actions.setPixel({ rig })}
+        onSymmetryXChange={(symmetryX) => actions.setPixel({ symmetryX })}
+        onSymmetryYChange={(symmetryY) => actions.setPixel({ symmetryY })}
+        onDitherPatternChange={(ditherPattern) =>
+          actions.setPixel({ ditherPattern })
+        }
+        onTransformShift={onTransformShift}
+        onTransformOutline={onTransformOutline}
+        onTransformRecolor={onTransformRecolor}
+        onClearSelection={() => actions.setPixel({ selection: null })}
         onDone={actions.exitPixels}
       />
     </div>
@@ -101,6 +188,21 @@ export const PixelPaletteRegion = memo(function PixelPaletteRegion() {
       if (ok) actions.setPixel({ primary: added.index });
     });
   }, [actions, apply, editor, live, t]);
+  const onApplyTokenRamp = useCallback(
+    (prefix: string, replace: boolean) => {
+      const pixel = editor.state.pixel;
+      const built =
+        pixel &&
+        paletteTokenRampOps(live.state.doc, pixel.spriteId, prefix, replace);
+      if (!built) return;
+      void apply(built.ops, t("app.shell.labels.paletteTokenRamp")).then(
+        (ok) => {
+          if (ok) actions.setPixel({ primary: built.firstIndex });
+        },
+      );
+    },
+    [actions, apply, editor, live, t],
+  );
   if (!sprite) return null;
   return (
     <div className="h-full min-h-0 overflow-y-auto bg-panel">
@@ -108,11 +210,13 @@ export const PixelPaletteRegion = memo(function PixelPaletteRegion() {
         swatches={sprite.swatches}
         primary={primary}
         secondary={secondary}
+        tokenRamps={sprite.tokenRamps}
         onPrimaryChange={(index) => actions.setPixel({ primary: index })}
         onSecondaryChange={(index) => actions.setPixel({ secondary: index })}
         onSwap={actions.swapPixelColors}
         onColorCommit={onColorCommit}
         onAdd={sprite.full ? undefined : onAdd}
+        onApplyTokenRamp={onApplyTokenRamp}
       />
     </div>
   );
@@ -445,6 +549,14 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
       ),
     [apply, t],
   );
+  const onBlendModeChange = useCallback(
+    (id: string, blendMode: BlendMode) =>
+      void apply(
+        [{ op: "update", id, props: { blendMode } }],
+        t("app.shell.labels.layerBlendMode"),
+      ),
+    [apply, t],
+  );
   if (!pixel || !data || data.durations.length === 0) return null;
   return (
     <div className="pointer-events-none absolute inset-x-3 bottom-16 z-10 flex max-h-[40%] justify-center">
@@ -482,6 +594,7 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
         onDurationCommit={onDurationCommit}
         onVisibleChange={onVisibleChange}
         onLockedChange={onLockedChange}
+        onBlendModeChange={onBlendModeChange}
       />
     </div>
   );

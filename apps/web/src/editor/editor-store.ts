@@ -122,7 +122,12 @@ export type EditorState = {
 
 export type PixelUnlinkAsk = { frame: number; link: number; answer: (ok: boolean) => void };
 
-export type PixelPrefs = Pick<CanvasPixelEdit, "tool" | "brush" | "grid" | "onion"> & { rig: boolean };
+export type PixelPrefs = Pick<CanvasPixelEdit, "tool" | "brush" | "grid" | "onion"> & {
+  rig: boolean;
+  symmetryX: boolean;
+  symmetryY: boolean;
+  ditherPattern: NonNullable<CanvasPixelEdit["ditherPattern"]>;
+};
 
 export type PinPoint = { nodeId: string | null; region: { x: number; y: number; width: number; height: number } };
 export type FocusRequest = { seq: number; nodes?: readonly string[]; box?: { x: number; y: number; width: number; height: number } };
@@ -241,7 +246,7 @@ export function initialEditorState(overrides: EditorStateOverrides = {}): Editor
     following: null,
     picker: null,
     pixel: null,
-    pixelPrefs: { tool: "pencil", brush: 1, grid: true, onion: false, rig: true },
+    pixelPrefs: { tool: "pencil", brush: 1, grid: true, onion: false, rig: true, symmetryX: false, symmetryY: false, ditherPattern: "checker" },
     pixelRightTab: "palette",
     pixelOnion: DEFAULT_PIXEL_ONION,
     pixelSpeed: 1,
@@ -317,13 +322,26 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
     })),
   beginPicking: (onNode) => setState((s) => ({ ...s, picker: onNode, sampler: null })),
   endPicking: () => setState((s) => (s.picker === null ? s : { ...s, picker: null })),
-  enterPixels: (edit) => setState((s) => ({ ...s, pixel: { ...s.pixelPrefs, boneId: null, onionSettings: s.pixelOnion, ...edit }, pixelTag: null, selection: [edit.spriteId], tool: "select", sampler: null, picker: null, pinPoint: null })),
+  enterPixels: (edit) => setState((s) => ({ ...s, pixel: { ...s.pixelPrefs, boneId: null, selection: null, onionSettings: s.pixelOnion, ...edit }, pixelTag: null, selection: [edit.spriteId], tool: "select", sampler: null, picker: null, pinPoint: null })),
   exitPixels: () => setState((s) => (s.pixel === null ? s : { ...s, pixel: null, pixelTag: null, pixelPreviewOpen: false, pixelUnlink: null, pixelPlaying: false })),
   setPixel: (patch) =>
     setState((s) => {
       if (!s.pixel || Object.entries(patch).every(([k, v]) => s.pixel![k as keyof CanvasPixelEdit] === v)) return s;
       const pixel = { ...s.pixel, ...patch };
-      return { ...s, pixel, pixelPrefs: { tool: pixel.tool, brush: pixel.brush, grid: pixel.grid, onion: pixel.onion, rig: pixel.rig ?? true } };
+      return {
+        ...s,
+        pixel,
+        pixelPrefs: {
+          tool: pixel.tool,
+          brush: pixel.brush,
+          grid: pixel.grid,
+          onion: pixel.onion,
+          rig: pixel.rig ?? true,
+          symmetryX: pixel.symmetryX ?? false,
+          symmetryY: pixel.symmetryY ?? false,
+          ditherPattern: pixel.ditherPattern ?? "checker",
+        },
+      };
     }),
   setPixelRightTab: (pixelRightTab) => setState((s) => (s.pixelRightTab === pixelRightTab ? s : { ...s, pixelRightTab })),
   swapPixelColors: () => setState((s) => (s.pixel ? { ...s, pixel: { ...s.pixel, primary: s.pixel.secondary, secondary: s.pixel.primary } } : s)),

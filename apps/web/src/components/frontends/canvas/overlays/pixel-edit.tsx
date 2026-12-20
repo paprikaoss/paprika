@@ -10,7 +10,13 @@ import {
 } from "@paprika/core";
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { useOverlayValue } from "../overlay-bus";
-import { UI_PIXEL, type PixelDraft } from "../pixel/draft";
+import {
+  UI_PIXEL,
+  UI_PIXEL_SELECTION_PREVIEW,
+  type PixelDraft,
+  type PixelSelectionPreview,
+} from "../pixel/draft";
+import { selectionOutlinePath } from "../pixel/stroke";
 import { useCanvasState } from "../region";
 import { useCanvasRuntime } from "../runtime";
 import { placeBox } from "./place";
@@ -150,6 +156,9 @@ export function PixelEditOverlay() {
   const rt = useCanvasRuntime();
   const pixel = useCanvasState((s) => s.pixel);
   const draft = useOverlayValue<PixelDraft>(UI_PIXEL);
+  const selectionPreview = useOverlayValue<PixelSelectionPreview>(
+    UI_PIXEL_SELECTION_PREVIEW,
+  );
   const version = useDocVersion();
   const box = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLCanvasElement>(null);
@@ -288,6 +297,111 @@ export function PixelEditOverlay() {
             backgroundSize: `calc(100% / ${grid.w}) calc(100% / ${grid.h})`,
           }}
         />
+      )}
+      {(pixel.symmetryX || pixel.symmetryY) && (
+        <svg
+          data-pixel-symmetry=""
+          viewBox={`0 0 ${grid.w} ${grid.h}`}
+          preserveAspectRatio="none"
+          style={LAYER_CSS}
+        >
+          {pixel.symmetryX && (
+            <line
+              data-pixel-symmetry-x=""
+              x1={grid.w / 2}
+              y1={0}
+              x2={grid.w / 2}
+              y2={grid.h}
+              stroke="var(--color-select-brand)"
+              strokeWidth={1.5}
+              strokeDasharray="4 3"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+          {pixel.symmetryY && (
+            <line
+              data-pixel-symmetry-y=""
+              x1={0}
+              y1={grid.h / 2}
+              x2={grid.w}
+              y2={grid.h / 2}
+              stroke="var(--color-accent)"
+              strokeWidth={1.5}
+              strokeDasharray="4 3"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+        </svg>
+      )}
+      {(pixel.selection || selectionPreview) && (
+        <svg
+          data-pixel-selection=""
+          viewBox={`0 0 ${grid.w} ${grid.h}`}
+          preserveAspectRatio="none"
+          style={LAYER_CSS}
+        >
+          {selectionPreview?.kind === "rect" ? (
+            <rect
+              x={Math.min(selectionPreview.a.x, selectionPreview.b.x)}
+              y={Math.min(selectionPreview.a.y, selectionPreview.b.y)}
+              width={
+                Math.abs(selectionPreview.b.x - selectionPreview.a.x) + 1
+              }
+              height={
+                Math.abs(selectionPreview.b.y - selectionPreview.a.y) + 1
+              }
+              fill="color-mix(in srgb, var(--color-select-brand) 14%, transparent)"
+              stroke="var(--color-select-brand)"
+              strokeWidth={1.5}
+              strokeDasharray="4 2"
+              vectorEffect="non-scaling-stroke"
+            />
+          ) : selectionPreview?.kind === "lasso" &&
+            selectionPreview.points.length >= 2 ? (
+            <polyline
+              points={selectionPreview.points
+                .map((pt) => `${pt.x + 0.5},${pt.y + 0.5}`)
+                .join(" ")}
+              fill="color-mix(in srgb, var(--color-select-brand) 14%, transparent)"
+              stroke="var(--color-select-brand)"
+              strokeWidth={1.5}
+              strokeDasharray="4 2"
+              vectorEffect="non-scaling-stroke"
+            />
+          ) : (() => {
+              const sel =
+                selectionPreview?.kind === "move"
+                  ? selectionPreview.selection
+                  : pixel.selection;
+              if (!sel || sel.width !== grid.w || sel.height !== grid.h)
+                return null;
+              const dx =
+                selectionPreview?.kind === "move" ? selectionPreview.dx : 0;
+              const dy =
+                selectionPreview?.kind === "move" ? selectionPreview.dy : 0;
+              const d = selectionOutlinePath(sel, dx, dy);
+              if (!d) return null;
+              return (
+                <g>
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke="var(--color-panel)"
+                    strokeWidth={3}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke="var(--color-select-brand)"
+                    strokeWidth={1.5}
+                    strokeDasharray="4 2"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </g>
+              );
+            })()}
+        </svg>
       )}
       {bones && (
         <svg

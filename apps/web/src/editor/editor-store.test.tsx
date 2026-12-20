@@ -46,7 +46,7 @@ describe("editor store", () => {
       following: null,
       picker: null,
       pixel: null,
-      pixelPrefs: { tool: "pencil", brush: 1, grid: true, onion: false, rig: true },
+      pixelPrefs: { tool: "pencil", brush: 1, grid: true, onion: false, rig: true, symmetryX: false, symmetryY: false, ditherPattern: "checker" },
       pixelOnion: { before: 1, after: 1, opacity: 0.35, tint: true, loop: false },
       pixelTag: null,
       pixelPreviewOpen: false,

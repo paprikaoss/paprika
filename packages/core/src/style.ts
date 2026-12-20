@@ -562,6 +562,25 @@ const JUSTIFY = { start: "flex-start", center: "center", end: "flex-end", betwee
 const GRID_JUSTIFY = { start: "start", center: "center", end: "end", between: "space-between" } as const;
 const ALIGN = { start: "flex-start", center: "center", end: "flex-end", stretch: "stretch" } as const;
 
+export function has3DTransform(node: Node): boolean {
+  if (!("rotation" in node)) return false;
+  return Boolean((node.rotateX && node.rotateX !== 0) || (node.rotateY && node.rotateY !== 0) || (node.translateZ && node.translateZ !== 0));
+}
+
+export function has3DSpace(node: Node): boolean {
+  return node.type === "frame" && (Boolean(node.perspective) || node.transformStyle === "preserve-3d");
+}
+
+export function nodeTransformCSS(node: Node): string | undefined {
+  if (!("rotation" in node)) return undefined;
+  const parts: string[] = [];
+  if (node.translateZ) parts.push(`translateZ(${round(node.translateZ)}px)`);
+  if (node.rotateX) parts.push(`rotateX(${round(node.rotateX)}deg)`);
+  if (node.rotateY) parts.push(`rotateY(${round(node.rotateY)}deg)`);
+  if (node.rotation) parts.push(`rotate(${round(node.rotation)}deg)`);
+  return parts.length ? parts.join(" ") : undefined;
+}
+
 export function nodeStyle(doc: Document, node: Node, opts: { asRoot?: boolean; vars?: boolean } = {}): CSS {
   if (node.type === "page" || node.type === "sprite_layer") return {};
   const mode = modeOf(doc, node);
@@ -610,7 +629,9 @@ export function nodeStyle(doc: Document, node: Node, opts: { asRoot?: boolean; v
     css.display = vis ? "block" : "none";
     return css;
   }
-  if (node.rotation) css.transform = `rotate(${round(node.rotation)}deg)`;
+  const transform = nodeTransformCSS(node);
+  if (transform) css.transform = transform;
+  if (node.backfaceVisible === false) css.backfaceVisibility = "hidden";
   if (node.opacity !== 1) css.opacity = node.opacity;
   const bm = nodeBlendMode(node);
   if (bm) css.mixBlendMode = bm;
@@ -738,6 +759,8 @@ export function contourMarkup(doc: Document, node: FrameNode, cp: ContourPath, p
 function frameCSS(css: CSS, doc: Document, node: Node, mode: string | undefined, vis: boolean, opts: { asRoot?: boolean; vars?: boolean }, paint: PaintFn): CSS {
   switch (node.type) {
     case "frame": {
+      if (node.perspective) css.perspective = px(round(node.perspective));
+      if (node.transformStyle === "preserve-3d") css.transformStyle = "preserve-3d";
       if (node.clip) {
         const bleed = outlineBleed(doc, node, mode);
         if (bleed > 0) {

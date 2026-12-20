@@ -891,6 +891,20 @@
       },
       {
         "title": [
+          "ADR 0029: 3D transforms and perspective",
+          "ADR 0029: Transformações 3D e perspectiva"
+        ],
+        "src": [
+          "docs/en-US/adr/0029-3d-transforms-perspective.md",
+          "docs/pt-BR/adr/0029-transformacoes-3d-perspectiva.md"
+        ],
+        "out": [
+          "adr/0029-3d-transforms-perspective.html",
+          "adr/0029-transformacoes-3d-perspectiva.html"
+        ]
+      },
+      {
+        "title": [
           "Research: Paper MCP 0.5.19",
           "Pesquisa: MCP do Paper 0.5.19"
         ],

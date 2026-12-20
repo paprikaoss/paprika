@@ -44,6 +44,8 @@ const fallbacks: Array<[string, string, Spec, Spec?]> = [
   ["stroke-position", "inside path stroke", { type: "path", d: "M0 0 L10 10", width: 10, height: 10, stroke: { ...solid, position: "inside" } }],
   ["blend-mode", "multiply blendMode on a rect", rect({ blendMode: "multiply" })],
   ["multi-fill", "layered fills[] on a rect", rect({ fills: [{ kind: "solid", color: "#111" }, { kind: "solid", color: "#f00", opacity: 0.5, blendMode: "overlay" }] })],
+  ["transform-3d", "rect with rotateX", rect({ rotateX: 20 })],
+  ["transform-3d", "child under perspective frame", rect(), { perspective: 800 }],
 ];
 
 const paintable: Array<[string, Spec, Spec?]> = [

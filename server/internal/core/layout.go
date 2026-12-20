@@ -207,11 +207,61 @@ func cornersOf(x, y, w, h, rotation float64) [4]LayoutPt {
 	return pts
 }
 
-func boxAt(x, y, w, h, rotation float64) LayoutBox {
+type PerspectiveOrigin struct {
+	D  float64
+	CX float64
+	CY float64
+}
+
+func Project3DCorners(x, y, w, h, rotateX, rotateY, rotation, translateZ float64, persp *PerspectiveOrigin) [4]LayoutPt {
+	cx, cy := x+w/2, y+h/2
+	rx := rotateX * math.Pi / 180
+	ry := rotateY * math.Pi / 180
+	rz := rotation * math.Pi / 180
+	cosX, sinX := math.Cos(rx), math.Sin(rx)
+	cosY, sinY := math.Cos(ry), math.Sin(ry)
+	cosZ, sinZ := math.Cos(rz), math.Sin(rz)
+	local := [4][2]float64{
+		{-w / 2, -h / 2},
+		{w / 2, -h / 2},
+		{w / 2, h / 2},
+		{-w / 2, h / 2},
+	}
+	var out [4]LayoutPt
+	for i, pt := range local {
+		lx, ly := pt[0], pt[1]
+		x1 := lx*cosZ - ly*sinZ
+		y1 := lx*sinZ + ly*cosZ
+		x2 := x1 * cosY
+		y2 := y1
+		z2 := -x1 * sinY
+		x3 := x2
+		y3 := y2*cosX - z2*sinX
+		z3 := y2*sinX + z2*cosX
+		wx := cx + x3
+		wy := cy + y3
+		wz := z3 + translateZ
+		if persp != nil && persp.D > 0 {
+			s := persp.D / math.Max(1e-3, persp.D-wz)
+			out[i] = LayoutPt{Round4(persp.CX + (wx-persp.CX)*s), Round4(persp.CY + (wy-persp.CY)*s)}
+		} else {
+			out[i] = LayoutPt{Round4(wx), Round4(wy)}
+		}
+	}
+	return out
+}
+
+func boxAt3D(x, y, w, h, rotation, rx, ry, tz float64, persp *PerspectiveOrigin) LayoutBox {
 	ox, oy := Round4(x), Round4(y)
 	ow, oh := Round4(math.Max(0, w)), Round4(math.Max(0, h))
 	origin := LayoutPt{Round4(ox + ow/2), Round4(oy + oh/2)}
-	return LayoutBox{ox, oy, ow, oh, origin, cornersOf(ox, oy, ow, oh, rotation)}
+	var corners [4]LayoutPt
+	if rx != 0 || ry != 0 || tz != 0 {
+		corners = Project3DCorners(ox, oy, ow, oh, rx, ry, rotation, tz, persp)
+	} else {
+		corners = cornersOf(ox, oy, ow, oh, rotation)
+	}
+	return LayoutBox{ox, oy, ow, oh, origin, corners}
 }
 
 type wh struct{ w, h float64 }
@@ -1136,12 +1186,52 @@ func Layout(doc *Document, opts LayoutOptions) (map[string]LayoutBox, error) {
 		}
 	}
 
+	var byID map[string]place
+	perspOf := func(id string) *PerspectiveOrigin {
+		n := GetNode(doc, id)
+		if n == nil {
+			return nil
+		}
+		for pid := n.Str("parentId"); pid != ""; {
+			anc := GetNode(doc, pid)
+			if anc == nil {
+				break
+			}
+			if anc.Str("type") == "frame" && anc.Num("perspective") > 0 {
+				if byID == nil {
+					byID = make(map[string]place, len(placed))
+					for _, item := range placed {
+						byID[item.id] = item
+					}
+				}
+				if ap, ok := byID[anc.Str("id")]; ok {
+					return &PerspectiveOrigin{
+						D:  anc.Num("perspective"),
+						CX: Round4(ap.x + ap.w/2),
+						CY: Round4(ap.y + ap.h/2),
+					}
+				}
+				return nil
+			}
+			pid = anc.Str("parentId")
+		}
+		return nil
+	}
+
 	out := map[string]LayoutBox{}
 	for _, p := range placed {
 		if keep != nil && !keep[p.id] {
 			continue
 		}
-		out[p.id] = boxAt(p.x, p.y, p.w, p.h, p.rot)
+		var rx, ry, tz float64
+		var persp *PerspectiveOrigin
+		if n := GetNode(doc, p.id); n != nil {
+			rx, ry, tz = n.Num("rotateX"), n.Num("rotateY"), n.Num("translateZ")
+			if rx != 0 || ry != 0 || tz != 0 {
+				persp = perspOf(p.id)
+			}
+		}
+		out[p.id] = boxAt3D(p.x, p.y, p.w, p.h, p.rot, rx, ry, tz, persp)
 	}
 	return out, nil
 }

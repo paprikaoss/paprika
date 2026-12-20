@@ -281,7 +281,41 @@ export function exportSVG(
     const [x, y, w, h] = b;
     let tr = `translate(${f(x - parent[0])} ${f(y - parent[1])})`;
     const rotation = n.type === "group" || n.type === "connector" ? 0 : n.rotation;
-    if (rotation) tr += ` rotate(${f(rotation)} ${f(w / 2)} ${f(h / 2)})`;
+    const rx = "rotateX" in n ? (n.rotateX ?? 0) : 0;
+    const ry = "rotateY" in n ? (n.rotateY ?? 0) : 0;
+    const tz = "translateZ" in n ? (n.translateZ ?? 0) : 0;
+    if (rx || ry || tz) {
+      let perspD = 0;
+      for (let pid = n.parentId; pid; pid = doc.nodes[pid]?.parentId ?? null) {
+        const anc = doc.nodes[pid];
+        if (anc?.type === "frame" && anc.perspective && anc.perspective > 0) {
+          perspD = anc.perspective;
+          break;
+        }
+      }
+      const radX = (rx * Math.PI) / 180;
+      const radY = (ry * Math.PI) / 180;
+      const radZ = (rotation * Math.PI) / 180;
+      const cosX = Math.cos(radX);
+      const sinX = Math.sin(radX);
+      const cosY = Math.cos(radY);
+      const sinY = Math.sin(radY);
+      const cosZ = Math.cos(radZ);
+      const sinZ = Math.sin(radZ);
+      const s = perspD > 0 ? perspD / Math.max(1e-3, perspD - tz) : 1;
+      const a = cosY * cosZ * s;
+      const b = (sinZ * cosX + cosZ * sinY * sinX) * s;
+      const c = -cosY * sinZ * s;
+      const d = (cosZ * cosX - sinZ * sinY * sinX) * s;
+      const ox = w / 2;
+      const oy = h / 2;
+      const e = ox - a * ox - c * oy;
+      const fm = oy - b * ox - d * oy;
+      tr += ` matrix(${f(a)} ${f(b)} ${f(c)} ${f(d)} ${f(e)} ${f(fm)})`;
+      warn("3D transform (rotateX/rotateY/translateZ) on node is approximated as 2D affine in SVG");
+    } else if (rotation) {
+      tr += ` rotate(${f(rotation)} ${f(w / 2)} ${f(h / 2)})`;
+    }
     const id = escapeHtml(n.id);
     let open = `<g data-paprika-id="${id}"${n.name ? ` data-name="${escapeHtml(n.name)}"` : ""} transform="${tr}"`;
     if (n.opacity !== 1) open += ` opacity="${f(n.opacity)}"`;

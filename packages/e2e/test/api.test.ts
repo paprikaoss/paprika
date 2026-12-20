@@ -5899,6 +5899,97 @@ describe("API: HTTP + WebSocket", () => {
     });
     expect(invalid.isError).toBe(true);
   });
+
+  it("supports 3D transforms and perspective (PAP-A-104): get_bounds projection, HTML/Tailwind/SVG exports, and validation", async () => {
+    const created = await call(client, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "spatialStage",
+          name: "Spatial Stage",
+          x: 0,
+          y: 660,
+          width: 400,
+          height: 300,
+          clip: false,
+          perspective: 800,
+          transformStyle: "preserve-3d",
+          fill: "#0f172a",
+          children: [
+            {
+              type: "rect",
+              id: "spatialCard",
+              name: "Tilted Card",
+              x: 100,
+              y: 50,
+              width: 200,
+              height: 200,
+              rotateX: 15,
+              rotateY: -30,
+              rotation: 5,
+              translateZ: 40,
+              backfaceVisible: false,
+              fill: "#3b82f6",
+            },
+          ],
+        },
+      ],
+    });
+    expect(created.isError, textOf(created)).toBeFalsy();
+
+    // get_bounds returns 3D-projected corners reflecting perspective foreshortening.
+    const boundsRes = (await call(client, "get_bounds", { ids: ["spatialCard"] })) as ToolResult & {
+      structuredContent?: { boxes?: Record<string, { corners: { x: number; y: number }[] }> };
+    };
+    const corners = boundsRes.structuredContent?.boxes?.spatialCard?.corners;
+    expect(corners).toHaveLength(4);
+    const leftH = Math.hypot(corners![3]!.x - corners![0]!.x, corners![3]!.y - corners![0]!.y);
+    const rightH = Math.hypot(corners![2]!.x - corners![1]!.x, corners![2]!.y - corners![1]!.y);
+    expect(Math.abs(leftH - rightH)).toBeGreaterThan(5);
+
+    // HTML export emits CSS 3D properties natively.
+    const html = textOf(await call(client, "export_code", { rootId: "spatialStage", format: "html" }));
+    expect(html).toContain("perspective:800px");
+    expect(html).toContain("transform-style:preserve-3d");
+    expect(html).toContain("translateZ(40px) rotateX(15deg) rotateY(-30deg) rotate(5deg)");
+    expect(html).toContain("backface-visibility:hidden");
+
+    // Tailwind export preserves 3D inline styles cleanly.
+    const tw = textOf(await call(client, "export_code", { rootId: "spatialStage", format: "tailwind" }));
+    expect(tw).toContain("perspective");
+    expect(tw).toContain("transformStyle");
+    expect(tw).toContain("backfaceVisibility");
+
+    // SVG export approximates with a 2D affine matrix and surfaces a warning.
+    const svgRes = await call(client, "export_code", { rootId: "spatialStage", format: "svg" });
+    const svgText = textOf(svgRes);
+    expect(svgText).toContain("matrix(");
+    expect(svgText).toContain("3D transform");
+
+    // Clearing optional 3D fields with null works cleanly.
+    const cleared = await call(client, "update_nodes", {
+      updates: [
+        { id: "spatialStage", props: { perspective: null, transformStyle: null } },
+        { id: "spatialCard", props: { rotateX: null, rotateY: null, translateZ: null, backfaceVisible: null } },
+      ],
+    });
+    expect(cleared.isError, textOf(cleared)).toBeFalsy();
+    const afterDoc = await srv.doc();
+    const st = afterDoc.nodes.spatialStage as Record<string, unknown>;
+    const cd = afterDoc.nodes.spatialCard as Record<string, unknown>;
+    expect(st.perspective).toBeUndefined();
+    expect(st.transformStyle).toBeUndefined();
+    expect(cd.rotateX).toBeUndefined();
+    expect(cd.rotateY).toBeUndefined();
+    expect(cd.translateZ).toBeUndefined();
+    expect(cd.backfaceVisible).toBeUndefined();
+
+    // Out-of-range perspective is rejected.
+    const invalid = await call(client, "update_nodes", {
+      updates: [{ id: "spatialStage", props: { perspective: 0 } }],
+    });
+    expect(invalid.isError).toBe(true);
+  });
 });
 
 function status(port: number, headers: Record<string, string>): Promise<number> {

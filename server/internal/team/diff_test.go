@@ -178,3 +178,30 @@ func TestDiffNamesWhatChanged(t *testing.T) {
 		t.Fatal("no change, no diff")
 	}
 }
+
+func TestDiffEmitsSurgicalPerTileSpriteChanges(t *testing.T) {
+	start := apply(t, core.CreateDocument("D", "d"), `[
+		{"op":"create","node":{"type":"sprite","id":"sp","gridWidth":32,"gridHeight":16,"palette":[{"color":"#00000000"},{"color":"#ff0000"},{"color":"#0000ff"}],"children":[
+			{"type":"sprite_layer","id":"l0"}]}}]`)
+	withTileA := apply(t, start, `[
+		{"op":"paint","id":"l0","frame":0,"runs":[{"x":2,"y":3,"values":[1]}]}]`)
+	withBothTiles := apply(t, withTileA, `[
+		{"op":"paint","id":"l0","frame":0,"runs":[{"x":20,"y":5,"values":[2]}]}]`)
+
+	changes := Diff(withTileA, withBothTiles)
+	if len(changes) != 1 {
+		t.Fatalf("expected 1 cel_tiles change, got %d: %v", len(changes), changes)
+	}
+	ch := changes[0]
+	if ch["k"] != "cel_tiles" || ch["id"] != "l0" || ch["frame"] != "0" {
+		t.Fatalf("unexpected change: %v", ch)
+	}
+	parsed, err := jsonv.Parse(ch["tiles"].(json.RawMessage))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tiles := parsed.(*jsonv.Object)
+	if tiles.Len() != 1 || !tiles.Has("1,0") || tiles.Has("0,0") {
+		t.Fatalf("expected only modified tile 1,0, got keys %v", tiles.Keys())
+	}
+}

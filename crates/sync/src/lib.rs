@@ -5,5 +5,6 @@ pub mod keys;
 pub mod node;
 pub mod proto;
 pub mod seal;
+pub mod sprite_tiles;
 pub mod store;
 pub mod team;

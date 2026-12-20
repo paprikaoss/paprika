@@ -853,6 +853,51 @@ mod tests {
     }
 
     #[test]
+    fn paints_upscaled_sprite_with_nearest_sampling_and_transparent_pixels() {
+        // 4x4 sprite (checkerboard of red, blue, and transparent cells) upscaled to 32x32 (8x) and 14x14 (3.5x)
+        let mut rgba = vec![0u8; 4 * 4 * 4];
+        let set = |buf: &mut [u8], x: usize, y: usize, c: [u8; 4]| {
+            let o = (y * 4 + x) * 4;
+            buf[o..o + 4].copy_from_slice(&c);
+        };
+        set(&mut rgba, 0, 0, [255, 0, 0, 255]);
+        set(&mut rgba, 1, 0, [0, 0, 255, 255]);
+        set(&mut rgba, 2, 0, [0, 0, 0, 0]);
+        set(&mut rgba, 3, 0, [0, 200, 0, 255]);
+
+        let pic = std::sync::Arc::new(crate::scene::Picture::from_rgba(4, 4, rgba).unwrap());
+        for (size, w) in [(32u16, 32.0f32), (14u16, 14.0f32)] {
+            let mut it = item(8.0, 0.0, 0.0, w, w, [0.0; 4]);
+            it[8] = 2.0; // FIT.fill (sprites always use fill)
+            it[9] = 1.0; // pixelated / nearest-neighbor
+            it[32] = 1.0;
+            let mut scene = Scene::parse(&it, "");
+            scene.images = vec![Some(pic.clone())];
+            let mut r = CpuRenderer::new(size, size);
+            let buf = r.render(
+                &scene,
+                &Fonts::default(),
+                vello::kurbo::Affine::IDENTITY,
+                [1.0, 1.0, 1.0, 1.0],
+            );
+            // Every pixel in the top row must be pure red, pure blue, pure white (transparent over bg), or pure green — never blended.
+            let allowed: [[u8; 4]; 4] = [
+                [255, 0, 0, 255],
+                [0, 0, 255, 255],
+                [255, 255, 255, 255],
+                [0, 200, 0, 255],
+            ];
+            for x in 0..size as usize {
+                let p = px(buf, size as usize, x, 1);
+                assert!(
+                    allowed.contains(&p),
+                    "size={size} x={x}: expected crisp nearest-neighbor pixel, got {p:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn covers_the_box_with_an_image() {
         let buf = draw_picture(0.0, 0.0, 1.0);
         assert_eq!(px(&buf, 40, 1, 11), [255, 0, 0, 255]);

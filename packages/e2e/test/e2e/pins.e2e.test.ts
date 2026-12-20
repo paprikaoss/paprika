@@ -63,7 +63,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: comentários (apontamentos)", () => 
     await page.getByTestId("pin-badge").waitFor();
     const [pin] = await pins();
     expect(pin).toMatchObject({ n: 1, nodeId: "plano", text: "Deixe este plano com cantos de 16px", status: "open" });
-    await expect(page.getByTestId("new-pin-form").count()).resolves.toBe(0);
+    await expect.poll(() => page.getByTestId("new-pin-form").count()).toBe(0);
   }, 20_000);
 
   it("arrastar marca uma área; Esc cancela sem salvar", async () => {
@@ -81,7 +81,7 @@ describe.skipIf(!existsSync(webRoot))("E2E: comentários (apontamentos)", () => 
     await drag();
     await page.keyboard.type("descartado");
     await page.keyboard.press("Escape");
-    await expect(page.getByTestId("new-pin-form").count()).resolves.toBe(0);
+    await expect.poll(() => page.getByTestId("new-pin-form").count()).toBe(0);
     expect(await pins()).toHaveLength(1);
 
     await drag();

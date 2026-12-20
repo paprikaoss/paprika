@@ -292,6 +292,99 @@ const absflow = () =>
     },
   ]).doc;
 
+const blendFills = () =>
+  applyOps(base(), [
+    { op: "set_tokens", tokens: { brand: "#4cc7d8", warm: "#f59e0b" }, tokenMeta: { brand: { type: "color" }, warm: { type: "color" } } },
+    {
+      op: "create",
+      node: {
+        type: "frame",
+        id: "aurora",
+        name: "Aurora",
+        x: 10,
+        y: 10,
+        width: 240,
+        height: 160,
+        radius: 12,
+        fills: [
+          {
+            kind: "gradient",
+            gradient: { type: "linear", angle: 135, stops: [{ color: "#1a1f31", offset: 0 }, { color: "#7c2d12", offset: 1 }] },
+            opacity: 1,
+            blendMode: "normal",
+            visible: true,
+          },
+          {
+            kind: "gradient",
+            gradient: { type: "radial", cx: 0.3, cy: 0.3, radius: 0.7, stops: [{ color: "$brand", offset: 0 }, { color: "rgba(76, 199, 216, 0)", offset: 1 }] },
+            opacity: 0.8,
+            blendMode: "screen",
+            visible: true,
+          },
+          {
+            kind: "solid",
+            color: "#000000",
+            opacity: 0.5,
+            blendMode: "multiply",
+            visible: false,
+          },
+          {
+            kind: "solid",
+            color: "$warm",
+            opacity: 0.35,
+            blendMode: "overlay",
+            visible: true,
+          },
+        ],
+      },
+    },
+    {
+      op: "create",
+      node: {
+        type: "rect",
+        id: "mul",
+        x: 160,
+        y: 60,
+        width: 120,
+        height: 80,
+        fill: "#c43d27",
+        blendMode: "multiply",
+      },
+    },
+    {
+      op: "create",
+      node: {
+        type: "ellipse",
+        id: "el",
+        x: 20,
+        y: 190,
+        width: 90,
+        height: 90,
+        fills: [
+          { kind: "solid", color: "#1e2336" },
+          { kind: "solid", color: "$brand", opacity: 0.5, blendMode: "screen" },
+        ],
+      },
+    },
+    {
+      op: "create",
+      node: {
+        type: "path",
+        id: "pt",
+        x: 140,
+        y: 190,
+        width: 80,
+        height: 80,
+        d: "M0 0 H80 V80 H0 Z",
+        blendMode: "darken",
+        fills: [
+          { kind: "solid", color: "#c43d27" },
+          { kind: "gradient", gradient: { type: "linear", angle: 90, stops: [{ color: "#ffffff", offset: 0 }, { color: "$warm", offset: 1 }] }, opacity: 0.6, blendMode: "overlay" },
+        ],
+      },
+    },
+  ]).doc;
+
 const grad = () =>
   applyOps(base(), [
     { op: "set_tokens", tokens: { brand: "#4cc7d8" } },
@@ -551,6 +644,7 @@ const docs = {
   diagram: diagram(),
   corners: corners(),
   grad: grad(),
+  blendFills: blendFills(),
   wrapped: wrapped(),
   oval: oval(),
   contourPath: contourPath(),

@@ -202,6 +202,8 @@ export function tailwindClassesFor(key: string, value: string | number): string[
       return DISPLAY.get(v) ? [DISPLAY.get(v)!] : undefined;
     case "opacity":
       return [`opacity-[${v}]`];
+    case "mixBlendMode":
+      return [`mix-blend-${v}`];
     case "transform": {
       const m = v.match(/^rotate\((-?[\d.]+)deg\)$/);
       return m ? [`rotate-[${m[1]!}deg]`] : undefined;

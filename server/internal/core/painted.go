@@ -84,7 +84,7 @@ func paintsOwnBox(doc *Document, n *Node) bool {
 			return true
 		}
 	}
-	if nodeGradient(n) != nil {
+	if nodeGradient(n) != nil || len(visibleFillLayers(n)) > 0 || nodeBlendMode(n) != "" {
 		return true
 	}
 	if st := n.Obj("stroke"); st != nil {

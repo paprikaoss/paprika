@@ -2,6 +2,7 @@ import { modeOf, type ConnectorEnd, type ConnectorNode } from "@paprika/core";
 import { useTranslation } from "react-i18next";
 import { InlineNotice } from "@/components/ui/inline-notice";
 import { PropertyRow } from "@/components/ui/property-row";
+import { BlendModeField } from "../fields/blend-mode-field";
 import { ChoiceField } from "../fields/choice-field";
 import { ColorValueField } from "../fields/color-value-field";
 import { CommitTextField } from "../fields/commit-text-field";
@@ -78,6 +79,7 @@ export function ConnectorPanel({ doc, node, set, onApply, onSelect }: NodePanelB
           <NumericField label={t("frontends.propertiesPanel.border.width")} prefix="W" unit="px" min={0} value={node.stroke.width} onCommit={(width) => set({ stroke: { ...node.stroke, width } }, label)} />
           <OpacityField label={t("frontends.propertiesPanel.position.opacity")} value={node.opacity} onCommit={(opacity) => set({ opacity }, label)} />
         </PropertyRow>
+        <BlendModeField value={node.blendMode} onValueChange={(blendMode) => set({ blendMode: blendMode === "normal" ? null : blendMode }, t("frontends.propertiesPanel.ops.blendMode"))} />
         <InlineNotice>{t("frontends.propertiesPanel.connector.followHint")}</InlineNotice>
       </PanelSection>
       <BindSection doc={doc} node={node} set={set} />

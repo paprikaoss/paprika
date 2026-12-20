@@ -3,7 +3,7 @@ import { parseColor } from "./lint.js";
 import { contourPathOf, isOval, pageRoots, resolveAsset, type Document, type Node, type SceneNode, type ShadowSpec } from "./schema.js";
 import { textGlyphRun } from "./layout.js";
 import { textFace } from "./textMetrics.js";
-import { modeOf, nodeGradient, outlineBleed, resolvedFontFamily, nodeShadows, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner } from "./style.js";
+import { hasExplicitFills, modeOf, nodeBlendMode, nodeGradient, outlineBleed, resolvedFontFamily, nodeShadows, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner, visibleFills } from "./style.js";
 
 export const DISPLAY_STRIDE = 33;
 const STROKE_POSITION = { inside: 0, center: 1, outside: 2 } as const;
@@ -160,6 +160,16 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   { id: "path-shadow", reason: "a path shadow follows the glyph outline in CSS, not the box", blocks: (doc, n) => n.type === "path" && "shadow" in n && nodeShadows(doc, n).length > 0 },
   { id: "non-solid-shadow-color", reason: "shadow color is not a color the core can resolve to sRGB", blocks: (doc, n) => "shadow" in n && nodeShadows(doc, n).some((s) => !solidColor(doc, s.color, modeOf(doc, n))) },
   {
+    id: "blend-mode",
+    reason: "a node with a non-normal blendMode composites against elements behind it on the DOM",
+    blocks: (_doc, n) => !!nodeBlendMode(n),
+  },
+  {
+    id: "multi-fill",
+    reason: "multiple layered fills (fills[]) are painted by the DOM with CSS background-image and background-blend-mode",
+    blocks: (_doc, n) => hasExplicitFills(n),
+  },
+  {
     id: "stroke-position",
     reason: "WASM strokes a path on its centre line only; an inside or outside path stroke is clipped by SVG",
     blocks: (doc, n) => n.type === "path" && !!n.stroke && strokeWidthOf(doc, n) > 0 && strokePositionOf(n) !== "center",
@@ -267,6 +277,8 @@ function covers(doc: Document, n: Node): boolean {
   if (n.type === "group" || n.type === "page") return false;
   if (imageLike(n.type) || n.type === "shape" || n.type === "connector") return true;
   if (n.type === "text" && n.text.length > 0) return true;
+  if (nodeBlendMode(n)) return true;
+  if (visibleFills(n).length > 0) return true;
   if (nodeGradient(n)) return true;
   if ("fill" in n && n.fill !== undefined) {
     const css = String(resolveValue(doc, n.fill, modeOf(doc, n))).trim().toLowerCase();
@@ -473,13 +485,51 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     outlineItem(n, b, opacity);
   };
 
-  const walk = (id: string, parentOpacity: number, pivots: readonly Pivot[]) => {
+  const blendRegions: AABB[] = [];
+  let hasBlended = false;
+  for (const id of boxes.keys()) {
+    const n = doc.nodes[id];
+    if (n && n.type !== "page" && n.visible && nodeBlendMode(n)) {
+      hasBlended = true;
+      break;
+    }
+  }
+  if (hasBlended) {
+    const bClips: AABB[] = [];
+    const collectBlend = (id: string, pivots: readonly Pivot[], inBlend: boolean) => {
+      const n = doc.nodes[id];
+      const b = boxes.get(id);
+      if (!n || n.type === "page" || !b || !n.visible || variantHidden(doc, n)) return;
+      const blended = inBlend || !!nodeBlendMode(n);
+      if (n.type === "group") {
+        for (const c of n.children) collectBlend(c, pivots, blended);
+        return;
+      }
+      const rot = rotationOf(n);
+      const originX = b.x + b.w / 2;
+      const originY = b.y + b.h / 2;
+      const visual = placed(coverage(doc, n, b), originX, originY, rot, pivots);
+      const clipped = clipTo(visual, bClips);
+      if (blended && clipped) blendRegions.push(clipped);
+      if (n.type === "frame") {
+        const bleed = n.clip && !ovalFrame(n) ? outlineBleed(doc, n, modeOf(doc, n)) : 0;
+        const childPivots = rot ? [{ cx: originX, cy: originY, rad: (rot * Math.PI) / 180 }, ...pivots] : pivots;
+        if (n.clip) bClips.push(placed({ minX: b.x - bleed, minY: b.y - bleed, maxX: b.x + b.w + bleed, maxY: b.y + b.h + bleed }, originX, originY, rot, pivots));
+        for (const c of n.children) collectBlend(c, childPivots, blended);
+        if (n.clip) bClips.pop();
+      }
+    };
+    for (const id of pageRoots(doc, pageId)) collectBlend(id, [], false);
+  }
+
+  const walk = (id: string, parentOpacity: number, pivots: readonly Pivot[], inBlend = false) => {
     const n = doc.nodes[id];
     const b = boxes.get(id);
     if (!n || n.type === "page" || !b || !n.visible || variantHidden(doc, n)) return;
     const o = parentOpacity * n.opacity;
+    const blended = inBlend || !!nodeBlendMode(n);
     if (n.type === "group") {
-      for (const c of n.children) walk(c, o, pivots);
+      for (const c of n.children) walk(c, o, pivots, blended);
       return;
     }
     const rot = rotationOf(n);
@@ -487,9 +537,9 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
     const originY = b.y + b.h / 2;
     const visual = placed(coverage(doc, n, b), originX, originY, rot, pivots);
     const clipped = clipTo(visual, clips);
-    const blocked = !!clipped && regions.some((r) => overlaps(clipped, r));
+    const blocked = !!clipped && (regions.some((r) => overlaps(clipped, r)) || blendRegions.some((r) => overlaps(clipped, r)));
     const off = (n.type === "text" && opts.text === false) || !!opts.hidden?.has(id) || (opts.blur === false && (("filter" in n && hasEffects(n.filter)) || backdropBlur(doc, n) > 0));
-    const onWasm = !off && wasmPaintable(doc, n) && clipped !== null && !blocked;
+    const onWasm = !off && !blended && wasmPaintable(doc, n) && clipped !== null && !blocked;
     if (isShape(n)) (onWasm ? painted : domPainted).add(id);
     else if (n.type === "text" && onWasm) painted.add(id);
     if (!onWasm && o > 0 && covers(doc, n) && clipped) regions.push(clipped);
@@ -530,7 +580,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
         else if (clip) emit(KIND.pushClip, n, pb, o, false);
         else if (onWasm) paintShape(KIND.rect, n, pb, o);
         if (n.clip) clips.push(placed({ minX: b.x - bleed, minY: b.y - bleed, maxX: b.x + b.w + bleed, maxY: b.y + b.h + bleed }, originX, originY, rot, pivots));
-        for (const c of n.children) walk(c, o, childPivots);
+        for (const c of n.children) walk(c, o, childPivots, blended);
         if (n.clip) clips.pop();
         if (clip) out.push(KIND.popClip, ...new Array<number>(DISPLAY_STRIDE - 1).fill(0));
         if (onWasm) outlineItem(n, pb, o);

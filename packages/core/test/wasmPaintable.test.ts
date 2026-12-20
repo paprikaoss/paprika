@@ -41,11 +41,14 @@ const fallbacks: Array<[string, string, Spec, Spec?]> = [
   ["non-solid-shadow-color", "hsl shadow", rect({ shadow: { x: 0, y: 2, blur: 4, color: "hsl(200 50% 40%)" } })],
   ["non-solid-shadow-color", "hsl second shadow", rect({ shadow: [{ x: 0, y: 2, blur: 4, color: "#0008" }, { x: 0, y: 8, blur: 16, color: "hsl(200 50% 40%)" }] })],
   ["stroke-position", "inside path stroke", { type: "path", d: "M0 0 L10 10", width: 10, height: 10, stroke: { ...solid, position: "inside" } }],
+  ["blend-mode", "multiply blendMode on a rect", rect({ blendMode: "multiply" })],
+  ["multi-fill", "layered fills[] on a rect", rect({ fills: [{ kind: "solid", color: "#111" }, { kind: "solid", color: "#f00", opacity: 0.5, blendMode: "overlay" }] })],
 ];
 
 const paintable: Array<[string, Spec, Spec?]> = [
   ["a sprite (its composed frame, pixelated)", { type: "sprite", width: 32, height: 32, gridWidth: 2, gridHeight: 2 }],
   ["plain rect", rect()],
+  ["rect with normal blendMode", rect({ blendMode: "normal" })],
   ["plain Inter text", { type: "text", text: "hi", fontFamily: "Inter", fontWeight: 600 }],
   ["text in the default family", { type: "text", text: "hi" }],
   ["uniform radius", rect({ radius: 8 })],

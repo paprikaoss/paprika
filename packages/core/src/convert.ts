@@ -57,6 +57,7 @@ export function convertToPathOps(doc: Document, ids: string[]): { ops: Op[] } {
     if (n.name) node.name = n.name;
     if (n.rotation) node.rotation = n.rotation;
     if (n.opacity !== 1) node.opacity = n.opacity;
+    if (n.blendMode) node.blendMode = n.blendMode;
     if (!n.visible) node.visible = n.visible;
     if (n.locked) node.locked = n.locked;
     if (n.layoutPositioning) node.layoutPositioning = n.layoutPositioning;
@@ -66,6 +67,7 @@ export function convertToPathOps(doc: Document, ids: string[]): { ops: Op[] } {
     if (n.constraints) node.constraints = n.constraints;
     if (n.fill) node.fill = n.fill;
     if (n.gradient) node.gradient = n.gradient;
+    if (n.fills) node.fills = n.fills;
     if (n.stroke) node.stroke = n.stroke;
     if (n.shadow) node.shadow = n.shadow;
     if (n.outline) node.outline = n.outline;

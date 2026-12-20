@@ -207,6 +207,8 @@ func tailwindClassesFor(key string, value any) ([]string, bool) {
 		return twLookup(twDisplay, v)
 	case "opacity":
 		return []string{"opacity-[" + v + "]"}, true
+	case "mixBlendMode":
+		return []string{"mix-blend-" + v}, true
 	case "transform":
 		if m := reRotate.FindStringSubmatch(v); m != nil {
 			return []string{"rotate-[" + m[1] + "deg]"}, true

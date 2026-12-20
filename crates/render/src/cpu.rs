@@ -222,12 +222,35 @@ fn apply_color_filter(pixmap: &mut Pixmap, cf: ColorFilter) {
     }
 }
 
+fn cpu_blend_mode(code: u8) -> vello_cpu::peniko::BlendMode {
+    use vello_cpu::peniko::{BlendMode, Compose, Mix};
+    let mix = match code {
+        1 => Mix::Multiply,
+        2 => Mix::Screen,
+        3 => Mix::Overlay,
+        4 => Mix::Darken,
+        5 => Mix::Lighten,
+        6 => Mix::ColorDodge,
+        7 => Mix::ColorBurn,
+        8 => Mix::HardLight,
+        9 => Mix::SoftLight,
+        10 => Mix::Difference,
+        11 => Mix::Exclusion,
+        12 => Mix::Hue,
+        13 => Mix::Saturation,
+        14 => Mix::Color,
+        15 => Mix::Luminosity,
+        _ => Mix::Normal,
+    };
+    BlendMode::new(mix, Compose::SrcOver)
+}
+
 fn matching_pop(items: &[Item], start: usize) -> usize {
     let mut depth = 1usize;
     let mut i = start + 1;
     while i < items.len() {
         match items[i].kind {
-            Kind::PushClip | Kind::Filter => depth += 1,
+            Kind::PushClip | Kind::Filter | Kind::Blend => depth += 1,
             Kind::PopClip => {
                 depth -= 1;
                 if depth == 0 {
@@ -269,12 +292,20 @@ impl Painter<'_> {
                         continue;
                     };
                     let bp = path(&p.path);
-                    if it.fill[3] > 0.0 {
-                        self.ctx.set_fill_rule(if p.even_odd {
-                            vello_cpu::peniko::Fill::EvenOdd
-                        } else {
-                            vello_cpu::peniko::Fill::NonZero
-                        });
+                    let fill_rule = if p.even_odd {
+                        vello_cpu::peniko::Fill::EvenOdd
+                    } else {
+                        vello_cpu::peniko::Fill::NonZero
+                    };
+                    if let Some((g, bt)) = scene.fill_gradient(it) {
+                        self.ctx.set_fill_rule(fill_rule);
+                        self.ctx.set_paint(g);
+                        self.ctx.set_paint_transform(affine(bt));
+                        self.ctx.fill_path(&bp);
+                        self.ctx.reset_paint_transform();
+                        self.ctx.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
+                    } else if it.fill[3] > 0.0 {
+                        self.ctx.set_fill_rule(fill_rule);
                         self.ctx.set_paint(AlphaColor::<Srgb>::new(it.fill));
                         self.ctx.fill_path(&bp);
                         self.ctx.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
@@ -381,6 +412,17 @@ impl Painter<'_> {
                         .push_layer(None, None, None, None, Some(blur_filter(it.blur)));
                     depth += 1;
                 }
+                Kind::Blend => {
+                    self.ctx.set_transform(affine(view));
+                    self.ctx.push_layer(
+                        None,
+                        Some(cpu_blend_mode(it.blend_mode)),
+                        None,
+                        None,
+                        None,
+                    );
+                    depth += 1;
+                }
                 Kind::Backdrop => self.backdrop(index, it, t),
                 Kind::Image => {
                     let Some(pic) = scene.picture(it) else {
@@ -473,7 +515,7 @@ impl Painter<'_> {
         for it in &self.scene.items[start..end] {
             let full = self.view * it.transform();
             match it.kind {
-                Kind::PopClip | Kind::Filter => {}
+                Kind::PopClip | Kind::Filter | Kind::Blend => {}
                 Kind::Path => {
                     if let Some(p) = self.scene.paths.get(it.path_index) {
                         let bb = full.transform_rect_bbox(p.path.bounding_box());
@@ -1404,6 +1446,55 @@ mod tests {
         // Box [2..6] at 4x zoom covers device pixels [8..24], split cleanly at x=16
         assert_eq!(px(&buf, 32, 15, 16), [240, 0, 0, 255]);
         assert_eq!(px(&buf, 32, 16, 16), [0, 0, 240, 255]);
+    }
+
+    #[test]
+    fn blend_layer_composites_multiply_and_screen() {
+        let mut blend_mul = [0.0f32; STRIDE];
+        blend_mul[0] = 11.0; // Kind::Blend
+        blend_mul[1] = 1.0; // Multiply
+        let mut blend_screen = [0.0f32; STRIDE];
+        blend_screen[0] = 11.0; // Kind::Blend
+        blend_screen[1] = 2.0; // Screen
+        let mut pop = [0.0f32; STRIDE];
+        pop[0] = 3.0; // Kind::PopClip
+
+        // Base cyan rect (0, 1, 1), multiplied by yellow (1, 1, 0) -> pure green (0, 255, 0)
+        // Base dark red (0.5, 0, 0), screened with dark blue (0, 0, 0.5) -> (128, 0, 128)
+        let mut data = Vec::new();
+        data.extend_from_slice(&item(0.0, 0.0, 0.0, 16.0, 16.0, [0.0, 1.0, 1.0, 1.0]));
+        data.extend_from_slice(&blend_mul);
+        data.extend_from_slice(&item(0.0, 0.0, 0.0, 16.0, 16.0, [1.0, 1.0, 0.0, 1.0]));
+        data.extend_from_slice(&pop);
+
+        data.extend_from_slice(&item(0.0, 16.0, 0.0, 16.0, 16.0, [0.5, 0.0, 0.0, 1.0]));
+        data.extend_from_slice(&blend_screen);
+        data.extend_from_slice(&item(0.0, 16.0, 0.0, 16.0, 16.0, [0.0, 0.0, 0.5, 1.0]));
+        data.extend_from_slice(&pop);
+
+        let scene = Scene::parse(&data, "");
+        let mut r = CpuRenderer::new(32, 16);
+        let buf = r
+            .render(
+                &scene,
+                &Fonts::default(),
+                vello::kurbo::Affine::IDENTITY,
+                [1.0, 1.0, 1.0, 1.0],
+            )
+            .to_vec();
+        let mul = px(&buf, 32, 8, 8);
+        assert!(
+            mul[0] <= 2 && mul[1] >= 253 && mul[2] <= 2 && mul[3] == 255,
+            "mul={mul:?}"
+        );
+        let scr = px(&buf, 32, 24, 8);
+        assert!(
+            (scr[0] as i32 - 128).abs() <= 2
+                && scr[1] <= 2
+                && (scr[2] as i32 - 128).abs() <= 2
+                && scr[3] == 255,
+            "scr={scr:?}"
+        );
     }
 }
 

@@ -4,12 +4,16 @@ import { canvasBounds, escapeHtml, svgAttrs } from "./render.js";
 import {
   connectorAttrs,
   connectorLabelAttrs,
+  hasExplicitFills,
   modeOf,
+  nodeBlendMode,
   nodeGradient,
   nodeShadows,
   outlineBleed,
   pathAttrs,
+  svgGradientDef,
   svgGradientInner,
+  visibleFills,
   resolveCorners,
   resolveLength,
   resolveValue,
@@ -22,6 +26,7 @@ import {
   strokeDasharray,
   strokePositionOf,
   strokeStyleOf,
+  gradientCSS,
   LINK_UNDERLINE_OFFSET,
   LINK_UNDERLINE_THICKNESS,
 } from "./style.js";
@@ -269,6 +274,8 @@ export function exportSVG(
     const id = escapeHtml(n.id);
     let open = `<g data-paprika-id="${id}"${n.name ? ` data-name="${escapeHtml(n.name)}"` : ""} transform="${tr}"`;
     if (n.opacity !== 1) open += ` opacity="${f(n.opacity)}"`;
+    const bm = nodeBlendMode(n);
+    if (bm) open += ` style="mix-blend-mode:${bm}"`;
     open += ">";
     const kids = () => (!bodyOnly && isContainer(n) ? n.children.map((c) => doc.nodes[c]).filter((c): c is Node => !!c).map((c) => emit(c, b, false)).join("") : "");
     if (n.type === "group") return `${open}${kids()}</g>`;
@@ -289,8 +296,9 @@ export function exportSVG(
     const sh = n.type === "text" || cssBox ? { defs: "", attr: "" } : svgShadowFilter(doc, n, id, warn);
     let defs = sh.defs;
     const shadowAttr = sh.attr;
-    const painted = nodeGradient(n) ? svgGradientInner(doc, n, w, h, false) : undefined;
-    const fill = n.type === "path" ? undefined : painted ? (painted.fill === "none" ? undefined : painted.fill) : paint(doc, n.fill, mode, warn);
+    const explicitFills = hasExplicitFills(n);
+    const painted = !explicitFills && nodeGradient(n) ? svgGradientInner(doc, n, w, h, false) : undefined;
+    const fill = n.type === "path" || explicitFills ? undefined : painted ? (painted.fill === "none" ? undefined : painted.fill) : paint(doc, n.fill, mode, warn);
     const sw = n.type !== "path" && n.stroke && len(doc, n, n.stroke.width) > 0 ? len(doc, n, n.stroke.width) : 0;
     const pos = sw && n.stroke ? strokePositionOf(n) : "inside";
     const style = sw && n.stroke ? strokeStyleOf(n.stroke) : "solid";
@@ -331,9 +339,69 @@ export function exportSVG(
       return `<clipPath id="${clipId}"><path d="${roundedRectD(-bleed, -bleed, w + bleed * 2, h + bleed * 2, grown)}"/></clipPath>`;
     };
     let body = "";
-    const ovalBody = () =>
-      `<ellipse cx="${f(w / 2)}" cy="${f(h / 2)}" rx="${f(Math.max(0, (w - insetBy * 2) / 2))}" ry="${f(Math.max(0, (h - insetBy * 2) / 2))}"${fillAttr}${strokeAttr}${shadowAttr}/>`;
+    const layeredFills = (shapeKind: "rect" | "path" | "ellipse"): string => {
+      const vis = visibleFills(n);
+      if (vis.length === 0) return "";
+      let layers = "";
+      let hasBlend = false;
+      vis.forEach((layer, idx) => {
+        const op = layer.opacity ?? 1;
+        const lbm = layer.blendMode ?? "normal";
+        if (lbm !== "normal") hasBlend = true;
+        const opAttr = op < 1 ? ` fill-opacity="${f(op)}"` : "";
+        const bmAttr = lbm !== "normal" ? ` style="mix-blend-mode:${lbm}"` : "";
+        const geom = (fillSpec: string) => {
+          if (shapeKind === "ellipse") {
+            return `<ellipse cx="${f(w / 2)}" cy="${f(h / 2)}" rx="${f(Math.max(0, (w - insetBy * 2) / 2))}" ry="${f(Math.max(0, (h - insetBy * 2) / 2))}" fill="${fillSpec}"${opAttr}${bmAttr}/>`;
+          }
+          if (shapeKind === "path") {
+            return `<path d="${cornerPath()}" fill="${fillSpec}"${opAttr}${bmAttr}/>`;
+          }
+          return `<rect ${inset}${radius} fill="${fillSpec}"${opAttr}${bmAttr}/>`;
+        };
+        if (layer.kind === "solid") {
+          const c = paint(doc, layer.color, mode, warn);
+          if (c) layers += geom(escapeHtml(c));
+          return;
+        }
+        const g = layer.gradient;
+        if (g.type === "linear" || g.type === "radial") {
+          const gid = escapeHtml(`paprika-fl-${id}-${idx}`);
+          defs += svgGradientDef(doc, g, gid, w, h, mode, false);
+          layers += geom(`url(#${gid})`);
+          return;
+        }
+        const maskId = escapeHtml(`paprika-flm-${id}-${idx}`);
+        const maskShape =
+          shapeKind === "ellipse"
+            ? `<ellipse cx="${f(w / 2)}" cy="${f(h / 2)}" rx="${f(Math.max(0, (w - insetBy * 2) / 2))}" ry="${f(Math.max(0, (h - insetBy * 2) / 2))}" fill="white"/>`
+            : shapeKind === "path"
+              ? `<path d="${cornerPath()}" fill="white"/>`
+              : `<rect ${inset}${radius} fill="white"/>`;
+        defs += `<mask id="${maskId}">${maskShape}</mask>`;
+        const css = escapeHtml(gradientCSS(doc, g, mode, false, op));
+        layers += `<foreignObject x="0" y="0" width="${f(w)}" height="${f(h)}" mask="url(#${maskId})"${bmAttr}><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;background:${css}"></div></foreignObject>`;
+      });
+      return hasBlend ? `<g style="isolation:isolate">${layers}</g>` : layers;
+    };
+    const ovalBody = () => {
+      if (explicitFills) {
+        const layers = layeredFills("ellipse");
+        const strokeEl = sw || shadowAttr ? `<ellipse cx="${f(w / 2)}" cy="${f(h / 2)}" rx="${f(Math.max(0, (w - insetBy * 2) / 2))}" ry="${f(Math.max(0, (h - insetBy * 2) / 2))}" fill="none"${strokeAttr}${shadowAttr}/>` : "";
+        return `${layers}${strokeEl}`;
+      }
+      return `<ellipse cx="${f(w / 2)}" cy="${f(h / 2)}" rx="${f(Math.max(0, (w - insetBy * 2) / 2))}" ry="${f(Math.max(0, (h - insetBy * 2) / 2))}"${fillAttr}${strokeAttr}${shadowAttr}/>`;
+    };
     const boxBody = () => {
+      if (explicitFills) {
+        const kind = !even && boxRadius ? "path" : "rect";
+        body += layeredFills(kind);
+        if (sw || shadowAttr) {
+          if (kind === "path") body += `<path d="${cornerPath()}" fill="none"${strokeAttr}${shadowAttr}/>`;
+          else body += `<rect ${inset}${radius} fill="none"${strokeAttr}${shadowAttr}/>`;
+        }
+        return;
+      }
       if (!even && boxRadius) {
         if (fill || sw || shadowAttr) body += `<path d="${cornerPath()}"${fillAttr}${strokeAttr}${shadowAttr}/>`;
       } else if (fill || sw) body += `<rect ${inset}${radius}${fillAttr}${strokeAttr}${shadowAttr}/>`;
@@ -345,7 +413,7 @@ export function exportSVG(
           const m = contourMarkup(doc, n, cp, `paprika-cp-${id}-`);
           if (m.paint) body += `<svg width="${f(w)}" height="${f(h)}" viewBox="${cp.viewBox.map(f).join(" ")}" preserveAspectRatio="none" overflow="visible">${m.paint}</svg>`;
         } else if (!isOval(n)) boxBody();
-        else if (fill || sw || shadowAttr) body += ovalBody();
+        else if (explicitFills || fill || sw || shadowAttr) body += ovalBody();
         break;
       case "rect":
       case "text":
@@ -436,10 +504,37 @@ export function exportSVG(
     return `${open}${defs ? `<defs>${defs}</defs>` : ""}${lf.open}${under}${body}${ring}${lf.close}</g>`;
   };
 
-  const pagePaint = page && nodeGradient(page) ? svgGradientInner(doc, page, cb?.width ?? 1, cb?.height ?? 1, false) : undefined;
-  const bg = single
-    ? ""
-    : `${pagePaint?.inner ?? ""}<rect width="${f(cb!.width)}" height="${f(cb!.height)}" fill="${escapeHtml(pagePaint ? pagePaint.fill : page?.fill ? String(resolveValue(doc, page.fill, page.mode)) : "#ffffff")}"/>`;
+  let bg = "";
+  if (!single) {
+    if (page && hasExplicitFills(page)) {
+      const vis = visibleFills(page);
+      let pDefs = "";
+      let pLayers = "";
+      let pHasBlend = false;
+      vis.forEach((layer, idx) => {
+        const op = layer.opacity ?? 1;
+        const lbm = layer.blendMode ?? "normal";
+        if (lbm !== "normal") pHasBlend = true;
+        const opAttr = op < 1 ? ` fill-opacity="${f(op)}"` : "";
+        const bmAttr = lbm !== "normal" ? ` style="mix-blend-mode:${lbm}"` : "";
+        if (layer.kind === "solid") {
+          const c = String(resolveValue(doc, layer.color, page.mode));
+          pLayers += `<rect width="${f(cb!.width)}" height="${f(cb!.height)}" fill="${escapeHtml(c)}"${opAttr}${bmAttr}/>`;
+        } else if (layer.gradient.type === "linear" || layer.gradient.type === "radial") {
+          const gid = escapeHtml(`paprika-pg-${page.id}-${idx}`);
+          pDefs += svgGradientDef(doc, layer.gradient, gid, cb!.width, cb!.height, page.mode, false);
+          pLayers += `<rect width="${f(cb!.width)}" height="${f(cb!.height)}" fill="url(#${gid})"${opAttr}${bmAttr}/>`;
+        } else {
+          const css = escapeHtml(gradientCSS(doc, layer.gradient, page.mode, false, op));
+          pLayers += `<foreignObject x="0" y="0" width="${f(cb!.width)}" height="${f(cb!.height)}"${bmAttr}><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;background:${css}"></div></foreignObject>`;
+        }
+      });
+      bg = `${pDefs ? `<defs>${pDefs}</defs>` : ""}${pHasBlend ? `<g style="isolation:isolate">${pLayers}</g>` : pLayers}`;
+    } else {
+      const pagePaint = page && nodeGradient(page) ? svgGradientInner(doc, page, cb?.width ?? 1, cb?.height ?? 1, false) : undefined;
+      bg = `${pagePaint?.inner ?? ""}<rect width="${f(cb!.width)}" height="${f(cb!.height)}" fill="${escapeHtml(pagePaint ? pagePaint.fill : page?.fill ? String(resolveValue(doc, page.fill, page.mode)) : "#ffffff")}"/>`;
+    }
+  }
   pageBackdrop = bg;
   const content = roots
     .map((r) => doc.nodes[r])

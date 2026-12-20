@@ -20,7 +20,7 @@ export type GradientFieldsProps = {
 const KINDS = ["solid", "linear", "radial", "conic"] as const;
 const MAX_STOPS = 12;
 
-function fresh(type: Gradient["type"], fill: string | undefined): Gradient {
+export function freshGradient(type: Gradient["type"], fill: string | undefined): Gradient {
   const first = fill && !/gradient\(|url\(/i.test(fill) ? fill : "rgb(200, 64, 31)";
   return {
     type,
@@ -49,7 +49,7 @@ export function GradientKindControl({ node, fill, set, noConic = false }: Pick<G
         if (next === null || next === current || (noConic && next === "conic")) return;
         const label = t("frontends.propertiesPanel.ops.fill");
         if (next === "solid") set({ gradient: null }, label);
-        else set({ gradient: gradient ? { ...gradient, type: next as Gradient["type"] } : fresh(next as Gradient["type"], fill) }, label);
+        else set({ gradient: gradient ? { ...gradient, type: next as Gradient["type"] } : freshGradient(next as Gradient["type"], fill) }, label);
       }}
     >
       {KINDS.map((kind) => (
@@ -61,17 +61,20 @@ export function GradientKindControl({ node, fill, set, noConic = false }: Pick<G
   );
 }
 
-export function GradientEditor({ doc, node, mode, set }: Omit<GradientFieldsProps, "fill">) {
+export type GradientControlsProps = {
+  doc: Document;
+  mode?: string;
+  gradient: Gradient;
+  onChange: (next: Gradient) => void;
+};
+
+export function GradientControls({ doc, mode, gradient, onChange }: GradientControlsProps) {
   const { t } = useTranslation();
-  const gradient = nodeGradient(node);
-  if (!gradient) return null;
-  const label = t("frontends.propertiesPanel.ops.gradient");
-  const write = (next: Gradient) => set({ gradient: next }, label);
   const addButton = useRef<HTMLButtonElement>(null);
   return (
     <div className="flex flex-col gap-2">
       {gradient.type !== "radial" ? (
-        <NumericField label={t("frontends.propertiesPanel.fill.angle")} prefix="∠" unit="°" value={gradient.angle} onCommit={(angle) => write({ ...gradient, angle: Number(angle) })} />
+        <NumericField label={t("frontends.propertiesPanel.fill.angle")} prefix="∠" unit="°" value={gradient.angle} onCommit={(angle) => onChange({ ...gradient, angle: Number(angle) })} />
       ) : null}
       <p className="text-xs font-semibold text-label">{t("frontends.propertiesPanel.fill.stops")}</p>
       <ul className="flex flex-col gap-2">
@@ -83,7 +86,7 @@ export function GradientEditor({ doc, node, mode, set }: Omit<GradientFieldsProp
               label={t("frontends.propertiesPanel.fill.stop", { index: index + 1 })}
               value={stop.color}
               clearable={false}
-              onCommit={(color) => color && write({ ...gradient, stops: gradient.stops.map((s, i) => (i === index ? { ...s, color } : s)) })}
+              onCommit={(color) => color && onChange({ ...gradient, stops: gradient.stops.map((s, i) => (i === index ? { ...s, color } : s)) })}
             />
             <NumericField
               label={t("frontends.propertiesPanel.fill.stopOffset", { index: index + 1 })}
@@ -91,7 +94,7 @@ export function GradientEditor({ doc, node, mode, set }: Omit<GradientFieldsProp
               min={0}
               max={100}
               value={Math.round(stop.offset * 1000) / 10}
-              onCommit={(percent) => write({ ...gradient, stops: gradient.stops.map((s, i) => (i === index ? { ...s, offset: Number(percent) / 100 } : s)) })}
+              onCommit={(percent) => onChange({ ...gradient, stops: gradient.stops.map((s, i) => (i === index ? { ...s, offset: Number(percent) / 100 } : s)) })}
             />
             <IconButton
               bordered
@@ -100,7 +103,7 @@ export function GradientEditor({ doc, node, mode, set }: Omit<GradientFieldsProp
               disabled={gradient.stops.length <= 2}
               onClick={() => {
                 addButton.current?.focus();
-                write({ ...gradient, stops: gradient.stops.filter((_, i) => i !== index) });
+                onChange({ ...gradient, stops: gradient.stops.filter((_, i) => i !== index) });
               }}
             >
               <X aria-hidden="true" />
@@ -119,7 +122,7 @@ export function GradientEditor({ doc, node, mode, set }: Omit<GradientFieldsProp
             const previous = gradient.stops[gradient.stops.length - 2];
             if (!last || !previous) return;
             const offset = Math.round(((previous.offset + last.offset) / 2) * 1000) / 1000;
-            write({ ...gradient, stops: [...gradient.stops.slice(0, -1), { color: last.color, offset }, last] });
+            onChange({ ...gradient, stops: [...gradient.stops.slice(0, -1), { color: last.color, offset }, last] });
           }}
         >
           <Plus aria-hidden="true" />
@@ -128,4 +131,12 @@ export function GradientEditor({ doc, node, mode, set }: Omit<GradientFieldsProp
       ) : null}
     </div>
   );
+}
+
+export function GradientEditor({ doc, node, mode, set }: Omit<GradientFieldsProps, "fill">) {
+  const { t } = useTranslation();
+  const gradient = nodeGradient(node);
+  if (!gradient) return null;
+  const label = t("frontends.propertiesPanel.ops.gradient");
+  return <GradientControls doc={doc} mode={mode} gradient={gradient} onChange={(next) => set({ gradient: next }, label)} />;
 }

@@ -35,7 +35,9 @@ func DescribeNode(n *Node) string {
 		return strings.Join(parts, " ")
 	}
 	if typ == "page" {
-		if fill, ok := n.Get("fill"); ok {
+		if fl := n.Arr("fills"); len(fl) > 0 {
+			parts = append(parts, fmt.Sprintf("fills=%d", len(fl)))
+		} else if fill, ok := n.Get("fill"); ok {
 			parts = append(parts, "fill="+jsString(fill))
 		}
 		if m := n.Str("mode"); m != "" {
@@ -46,11 +48,18 @@ func DescribeNode(n *Node) string {
 	w, _ := n.Get("width")
 	h, _ := n.Get("height")
 	parts = append(parts, jsString(w)+"×"+jsString(h), "@"+jsString(n.Num("x"))+","+jsString(n.Num("y")))
-	if g := nodeGradient(n); g != nil {
-		parts = append(parts, "gradient="+g.Str("type"))
+	if fl := n.Arr("fills"); typ != "group" && typ != "connector" && len(fl) > 0 {
+		parts = append(parts, fmt.Sprintf("fills=%d", len(fl)))
+	} else {
+		if g := nodeGradient(n); g != nil {
+			parts = append(parts, "gradient="+g.Str("type"))
+		}
+		if fill, ok := n.Get("fill"); ok {
+			parts = append(parts, "fill="+jsString(fill))
+		}
 	}
-	if fill, ok := n.Get("fill"); ok {
-		parts = append(parts, "fill="+jsString(fill))
+	if bm := nodeBlendMode(n); bm != "" {
+		parts = append(parts, "blend="+bm)
 	}
 	if typ == "frame" {
 		if l := n.Obj("layout"); l != nil && l.Str("mode") != "none" {

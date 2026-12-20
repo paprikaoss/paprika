@@ -151,11 +151,15 @@ type box = [4]float64
 var gradientRe = regexp.MustCompile(`(?i)gradient\(|url\(`)
 
 func svgPaint(doc *Document, n *Node, k string, warn func(string)) (string, bool) {
-	v, ok := n.Get(k)
+	return svgColorVal(doc, n, k, ModeOf(doc, n), warn)
+}
+
+func svgColorVal(doc *Document, obj *jsonv.Object, k, mode string, warn func(string)) (string, bool) {
+	v, ok := obj.Get(k)
 	if !ok {
 		return "", false
 	}
-	s := jsonv.Trim(jsString(ResolveValue(doc, v, ModeOf(doc, n))))
+	s := jsonv.Trim(jsString(ResolveValue(doc, v, mode)))
 	if gradientRe.MatchString(s) {
 		warn("gradients and background images do not go into SVG; the fill was left out")
 		return "", false
@@ -295,17 +299,61 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 	}
 	pageBackdrop := ""
 	if single == nil {
-		fill := "#ffffff"
-		pageInner := ""
-		if page != nil {
-			if pf, extra, ok := svgGradientInner(doc, page, cb.Width, cb.Height, false); ok {
-				pageInner = extra
-				fill = pf
-			} else if v, ok := page.Get("fill"); ok && v != "" && v != nil {
-				fill = jsString(ResolveValue(doc, v, page.Str("mode")))
+		if page != nil && hasExplicitFills(page) {
+			vis := visibleFillLayers(page)
+			var pDefs, pLayers strings.Builder
+			pHasBlend := false
+			for idx, layer := range vis {
+				op := layerOpacity(layer)
+				lbm := layerBlendMode(layer)
+				if lbm != "normal" {
+					pHasBlend = true
+				}
+				opAttr := ""
+				if op < 1 {
+					opAttr = fmt.Sprintf(` fill-opacity="%s"`, f(op))
+				}
+				bmAttr := ""
+				if lbm != "normal" {
+					bmAttr = ` style="mix-blend-mode:` + lbm + `"`
+				}
+				if layer.Str("kind") == "solid" {
+					cv, _ := layer.Get("color")
+					c := jsString(ResolveValue(doc, cv, page.Str("mode")))
+					fmt.Fprintf(&pLayers, `<rect width="%s" height="%s" fill="%s"%s%s/>`, f(cb.Width), f(cb.Height), EscapeHTML(c), opAttr, bmAttr)
+				} else if g := layer.Obj("gradient"); g != nil {
+					if g.Str("type") == "linear" || g.Str("type") == "radial" {
+						gid := EscapeHTML(fmt.Sprintf("paprika-pg-%s-%d", page.Str("id"), idx))
+						pDefs.WriteString(svgGradientDef(doc, g, gid, cb.Width, cb.Height, page.Str("mode"), false))
+						fmt.Fprintf(&pLayers, `<rect width="%s" height="%s" fill="url(#%s)"%s%s/>`, f(cb.Width), f(cb.Height), gid, opAttr, bmAttr)
+					} else {
+						css := EscapeHTML(gradientCSSOpacity(doc, g, page.Str("mode"), false, op))
+						fmt.Fprintf(&pLayers, `<foreignObject x="0" y="0" width="%s" height="%s"%s><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%%;height:100%%;background:%s"></div></foreignObject>`, f(cb.Width), f(cb.Height), bmAttr, css)
+					}
+				}
 			}
+			layersStr := pLayers.String()
+			if pHasBlend {
+				layersStr = `<g style="isolation:isolate">` + layersStr + `</g>`
+			}
+			if pDefs.Len() > 0 {
+				pageBackdrop = "<defs>" + pDefs.String() + "</defs>" + layersStr
+			} else {
+				pageBackdrop = layersStr
+			}
+		} else {
+			fill := "#ffffff"
+			pageInner := ""
+			if page != nil {
+				if pf, extra, ok := svgGradientInner(doc, page, cb.Width, cb.Height, false); ok {
+					pageInner = extra
+					fill = pf
+				} else if v, ok := page.Get("fill"); ok && v != "" && v != nil {
+					fill = jsString(ResolveValue(doc, v, page.Str("mode")))
+				}
+			}
+			pageBackdrop = pageInner + fmt.Sprintf(`<rect width="%s" height="%s" fill="%s"/>`, f(cb.Width), f(cb.Height), EscapeHTML(fill))
 		}
-		pageBackdrop = pageInner + fmt.Sprintf(`<rect width="%s" height="%s" fill="%s"/>`, f(cb.Width), f(cb.Height), EscapeHTML(fill))
 	}
 	behindOf := func(n *Node, b box) (string, error) {
 		var chain []*Node
@@ -560,6 +608,9 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 		if op, _ := n.Get("opacity"); op != 1.0 {
 			fmt.Fprintf(&open, ` opacity="%s"`, f(n.Num("opacity")))
 		}
+		if bm := nodeBlendMode(n); bm != "" {
+			fmt.Fprintf(&open, ` style="mix-blend-mode:%s"`, bm)
+		}
 		open.WriteString(">")
 		kids := func() (string, error) {
 			if mode == emitBody || (mode == emitLayer && n.Obj("filter") == nil) || !IsContainer(typ) {
@@ -605,9 +656,10 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 		if typ != "text" && !cssBox {
 			defs, shadowAttr = svgShadow(doc, n, id, warn)
 		}
+		explicitFills := hasExplicitFills(n)
 		fill, hasFill := "", false
 		paintedInner, hasPainted := "", false
-		if typ != "path" {
+		if typ != "path" && !explicitFills {
 			if pf, extra, ok := svgGradientInner(doc, n, w, h, false); ok {
 				paintedInner, hasPainted = extra, true
 				if pf != "none" {
@@ -709,7 +761,89 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 			return fmt.Sprintf(`<clipPath id="%s"><path d="%s"/></clipPath>`, clipID, roundedRectD(0, 0, w, h, boxRadius, f))
 		}
 		var body strings.Builder
+		cornerPathD := func() string {
+			insetR := boxRadius
+			for i := range insetR {
+				insetR[i] = math.Max(0, boxRadius[i]-insetBy)
+			}
+			return roundedRectD(insetBy, insetBy, math.Max(0, w-insetBy*2), math.Max(0, h-insetBy*2), insetR, f)
+		}
+		layeredFills := func(shapeKind string) string {
+			vis := visibleFillLayers(n)
+			if len(vis) == 0 {
+				return ""
+			}
+			nodeMode := ModeOf(doc, n)
+			var layers strings.Builder
+			hasBlend := false
+			for idx, layer := range vis {
+				op := layerOpacity(layer)
+				lbm := layerBlendMode(layer)
+				if lbm != "normal" {
+					hasBlend = true
+				}
+				opAttr := ""
+				if op < 1 {
+					opAttr = fmt.Sprintf(` fill-opacity="%s"`, f(op))
+				}
+				bmAttr := ""
+				if lbm != "normal" {
+					bmAttr = ` style="mix-blend-mode:` + lbm + `"`
+				}
+				geom := func(fillSpec string) string {
+					switch shapeKind {
+					case "ellipse":
+						return fmt.Sprintf(`<ellipse cx="%s" cy="%s" rx="%s" ry="%s" fill="%s"%s%s/>`, f(w/2), f(h/2), f(math.Max(0, (w-insetBy*2)/2)), f(math.Max(0, (h-insetBy*2)/2)), fillSpec, opAttr, bmAttr)
+					case "path":
+						return fmt.Sprintf(`<path d="%s" fill="%s"%s%s/>`, cornerPathD(), fillSpec, opAttr, bmAttr)
+					default:
+						return fmt.Sprintf(`<rect %s%s fill="%s"%s%s/>`, inset, radius, fillSpec, opAttr, bmAttr)
+					}
+				}
+				if layer.Str("kind") == "solid" {
+					c, ok := svgColorVal(doc, layer, "color", nodeMode, warn)
+					if ok {
+						layers.WriteString(geom(EscapeHTML(c)))
+					}
+					continue
+				}
+				g := layer.Obj("gradient")
+				if g == nil {
+					continue
+				}
+				if g.Str("type") == "linear" || g.Str("type") == "radial" {
+					gid := EscapeHTML(fmt.Sprintf("paprika-fl-%s-%d", id, idx))
+					defs += svgGradientDef(doc, g, gid, w, h, nodeMode, false)
+					layers.WriteString(geom("url(#" + gid + ")"))
+					continue
+				}
+				maskID := EscapeHTML(fmt.Sprintf("paprika-flm-%s-%d", id, idx))
+				var maskShape string
+				switch shapeKind {
+				case "ellipse":
+					maskShape = fmt.Sprintf(`<ellipse cx="%s" cy="%s" rx="%s" ry="%s" fill="white"/>`, f(w/2), f(h/2), f(math.Max(0, (w-insetBy*2)/2)), f(math.Max(0, (h-insetBy*2)/2)))
+				case "path":
+					maskShape = fmt.Sprintf(`<path d="%s" fill="white"/>`, cornerPathD())
+				default:
+					maskShape = fmt.Sprintf(`<rect %s%s fill="white"/>`, inset, radius)
+				}
+				defs += `<mask id="` + maskID + `">` + maskShape + `</mask>`
+				css := EscapeHTML(gradientCSSOpacity(doc, g, nodeMode, false, op))
+				fmt.Fprintf(&layers, `<foreignObject x="0" y="0" width="%s" height="%s" mask="url(#%s)"%s><div xmlns="http://www.w3.org/1999/xhtml" style="width:100%%;height:100%%;background:%s"></div></foreignObject>`, f(w), f(h), maskID, bmAttr, css)
+			}
+			if hasBlend {
+				return `<g style="isolation:isolate">` + layers.String() + `</g>`
+			}
+			return layers.String()
+		}
 		ovalBody := func() {
+			if explicitFills {
+				body.WriteString(layeredFills("ellipse"))
+				if sw != 0 || shadowAttr != "" {
+					fmt.Fprintf(&body, `<ellipse cx="%s" cy="%s" rx="%s" ry="%s" fill="none"%s%s/>`, f(w/2), f(h/2), f(math.Max(0, (w-insetBy*2)/2)), f(math.Max(0, (h-insetBy*2)/2)), strokeAttr, shadowAttr)
+				}
+				return
+			}
 			fmt.Fprintf(&body, `<ellipse cx="%s" cy="%s" rx="%s" ry="%s"%s%s%s/>`, f(w/2), f(h/2), f(math.Max(0, (w-insetBy*2)/2)), f(math.Max(0, (h-insetBy*2)/2)), fillAttr, strokeAttr, shadowAttr)
 		}
 		switch {
@@ -718,16 +852,25 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 				fmt.Fprintf(&body, `<svg width="%s" height="%s" viewBox="%s" preserveAspectRatio="none" overflow="visible">%s</svg>`, f(w), f(h), viewBoxString(cp, f), paintSVG)
 			}
 		case typ == "frame" && oval:
-			if (hasFill && fill != "") || sw != 0 || shadowAttr != "" {
+			if explicitFills || (hasFill && fill != "") || sw != 0 || shadowAttr != "" {
 				ovalBody()
 			}
 		case typ == "frame" || typ == "rect" || typ == "text" || typ == "image" || typ == "sprite":
-			if !even {
-				insetR := boxRadius
-				for i := range insetR {
-					insetR[i] = math.Max(0, boxRadius[i]-insetBy)
+			if explicitFills {
+				kind := "rect"
+				if !even {
+					kind = "path"
 				}
-				d := roundedRectD(insetBy, insetBy, math.Max(0, w-insetBy*2), math.Max(0, h-insetBy*2), insetR, f)
+				body.WriteString(layeredFills(kind))
+				if sw != 0 || shadowAttr != "" {
+					if kind == "path" {
+						fmt.Fprintf(&body, `<path d="%s" fill="none"%s%s/>`, cornerPathD(), strokeAttr, shadowAttr)
+					} else {
+						fmt.Fprintf(&body, `<rect %s%s fill="none"%s%s/>`, inset, radius, strokeAttr, shadowAttr)
+					}
+				}
+			} else if !even {
+				d := cornerPathD()
 				if (hasFill && fill != "") || sw != 0 || shadowAttr != "" {
 					fmt.Fprintf(&body, `<path d="%s"%s%s%s/>`, d, fillAttr, strokeAttr, shadowAttr)
 				}

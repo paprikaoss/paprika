@@ -6,7 +6,7 @@ import { frameInsets, layout, measureTextNode, type TextWidthMeasurer } from "./
 import { round4 } from "./num.js";
 import { placeNum, placementLint } from "./placement.js";
 import { ignoresLayout, isContainer, listShadows, type Document, type GridPlace, type Node } from "./schema.js";
-import { modeOf, resolveLength, resolveValue, resolvedFontWeight, tokenValue } from "./style.js";
+import { hasExplicitFills, modeOf, nodeBlendMode, resolveLength, resolveValue, resolvedFontWeight, tokenValue, visibleFills } from "./style.js";
 
 export interface RGBA {
   r: number;
@@ -97,7 +97,7 @@ function paintedBehind(doc: Document, node: Node, boxes: Record<string, Box>): R
   let cur: Node | undefined = node;
   while (cur && !opaque) {
     if (cur !== node || self) {
-      if (cur.type !== "group" && cur.type !== "connector" && "gradient" in cur && cur.gradient) return undefined;
+      if (cur.type !== "group" && cur.type !== "connector" && (("gradient" in cur && cur.gradient) || hasExplicitFills(cur) || !!nodeBlendMode(cur))) return undefined;
       if (!push(cur, 1)) return undefined;
       if (opaque) break;
     }
@@ -107,7 +107,7 @@ function paintedBehind(doc: Document, node: Node, boxes: Record<string, Box>): R
       for (let i = kids.indexOf(cur.id) - 1; i >= 0 && !opaque; i--) {
         const sib = doc.nodes[kids[i]!];
         if (!sib || !paintsUnder(doc, sib, box, boxes)) continue;
-        if (sib.type === "image" || ("gradient" in sib && sib.gradient)) return undefined;
+        if (sib.type === "image" || ("gradient" in sib && sib.gradient) || hasExplicitFills(sib) || !!nodeBlendMode(sib)) return undefined;
         if (!push(sib, "opacity" in sib ? sib.opacity : 1)) return undefined;
       }
     }
@@ -149,6 +149,12 @@ function tokenRefs(node: Node): string[] {
   check(node.fill);
   if ("gradient" in node && node.gradient) {
     for (const stop of node.gradient.stops) check(stop.color);
+  }
+  if ("fills" in node && node.fills) {
+    for (const layer of node.fills) {
+      if (layer.kind === "solid") check(layer.color);
+      else for (const stop of layer.gradient.stops) check(stop.color);
+    }
   }
   if (node.type === "page") return refs;
   check(node.stroke?.color);
@@ -262,7 +268,7 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
         issues.push({ rule: "raw-color", severity: "info", nodeId: id, message: `literal color "${node.color}"; prefer a token` });
     }
 
-    if (node.type === "path" && !node.fill && !node.gradient && !(node.stroke && (resolveLength(doc, node.stroke.width, modeOf(doc, node)) ?? 0) > 0))
+    if (node.type === "path" && !node.fill && !node.gradient && visibleFills(node).length === 0 && !(node.stroke && (resolveLength(doc, node.stroke.width, modeOf(doc, node)) ?? 0) > 0))
       issues.push({
         rule: "invisible-path",
         severity: "warning",
@@ -291,6 +297,19 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
       for (const stop of node.gradient.stops) {
         if (!stop.color.startsWith("$"))
           issues.push({ rule: "raw-color", severity: "info", nodeId: id, message: `literal gradient stop "${stop.color}"; prefer a token` });
+      }
+    }
+    if (node.type !== "group" && node.type !== "connector" && node.type !== "sprite_layer" && hasColorTokens && "fills" in node && node.fills) {
+      for (const layer of node.fills) {
+        if (layer.kind === "solid") {
+          if (!layer.color.startsWith("$") && layer.color !== "transparent")
+            issues.push({ rule: "raw-color", severity: "info", nodeId: id, message: `literal fill "${layer.color}"; prefer a token` });
+        } else {
+          for (const stop of layer.gradient.stops) {
+            if (!stop.color.startsWith("$"))
+              issues.push({ rule: "raw-color", severity: "info", nodeId: id, message: `literal gradient stop "${stop.color}"; prefer a token` });
+          }
+        }
       }
     }
 
@@ -339,7 +358,7 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
   const opaque = (n: Node) => {
     if (n.type !== "frame" || n.visible === false || variantHidden(doc, n)) return false;
     if (n.opacity < 0.99) return false;
-    if (n.gradient) return false;
+    if (n.gradient || hasExplicitFills(n) || !!nodeBlendMode(n)) return false;
     if (!n.fill) return false;
     const c = parseColor(String(resolveValue(doc, n.fill, modeOf(doc, n))));
     return !!c && c.a >= 0.99;
@@ -450,7 +469,7 @@ function nonTextPair(doc: Document, node: Node, boxes: Record<string, Box>): { f
   if (!stroke || stroke.a === 0) return undefined;
   const bg = paintedBehind(doc, node, boxes);
   if (!bg) return undefined;
-  if (!("gradient" in node && node.gradient) && node.fill) {
+  if (!("gradient" in node && node.gradient) && !hasExplicitFills(node) && !nodeBlendMode(node) && node.fill) {
     const fill = parseColor(String(resolveValue(doc, node.fill, mode)));
     if (fill && fill.a > 0 && contrastRatio(blend(fill, bg), bg) >= 3) return undefined;
   }
@@ -514,7 +533,7 @@ function opaqueNode(doc: Document, n: Node): boolean {
   if (n.type === "shape") {
     if (n.shape !== "rect" && n.shape !== "note") return false;
   } else if (n.type !== "frame" && n.type !== "rect" && n.type !== "image") return false;
-  if ("gradient" in n && n.gradient) return false;
+  if (("gradient" in n && n.gradient) || hasExplicitFills(n) || !!nodeBlendMode(n)) return false;
   if (n.opacity < 0.99 || !n.fill) return false;
   const color = parseColor(String(resolveValue(doc, n.fill, modeOf(doc, n))));
   return !!color && color.a >= 0.99;

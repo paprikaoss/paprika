@@ -298,7 +298,7 @@ func mustToken(obj *jsonv.Object, k string) any {
 }
 
 var tokenFields = map[string]bool{
-	"fill": true, "radius": true, "stroke": true, "stroke.color": true, "stroke.width": true,
+	"fill": true, "fills": true, "radius": true, "stroke": true, "stroke.color": true, "stroke.width": true,
 	"shadow": true, "shadow.x": true, "shadow.y": true, "shadow.blur": true, "shadow.spread": true, "shadow.color": true,
 	"outline": true, "outline.color": true, "outline.width": true, "outline.offset": true,
 	"filter": true, "filter.blur": true, "backdropFilter": true, "backdropFilter.blur": true,
@@ -462,6 +462,73 @@ func detachTokenProps(doc *Document, node *Node, fields map[string]bool, opIndex
 			if changed {
 				props.Set("fill", got)
 			}
+		}
+	}
+	if arr := node.Arr("fills"); len(arr) > 0 && on("fills") {
+		changed := false
+		next := make([]any, len(arr))
+		for idx, item := range arr {
+			l, ok := item.(*jsonv.Object)
+			if !ok {
+				next[idx] = item
+				continue
+			}
+			if l.Str("kind") == "solid" {
+				c, _ := l.Get("color")
+				got, ch, err := take(fmt.Sprintf("fills.%d.color", idx), "string", c)
+				if err != nil {
+					return nil, err
+				}
+				if ch {
+					clone := jsonv.Clone(l).(*jsonv.Object)
+					clone.Set("color", got)
+					next[idx] = clone
+					changed = true
+				} else {
+					next[idx] = l
+				}
+				continue
+			}
+			if g := l.Obj("gradient"); g != nil {
+				stops := g.Arr("stops")
+				gChanged := false
+				newStops := make([]any, len(stops))
+				for j, sItem := range stops {
+					st, ok := sItem.(*jsonv.Object)
+					if !ok {
+						newStops[j] = sItem
+						continue
+					}
+					c, _ := st.Get("color")
+					got, ch, err := take(fmt.Sprintf("fills.%d.gradient.stops.%d.color", idx, j), "string", c)
+					if err != nil {
+						return nil, err
+					}
+					if ch {
+						sc := jsonv.Clone(st).(*jsonv.Object)
+						sc.Set("color", got)
+						newStops[j] = sc
+						gChanged = true
+					} else {
+						newStops[j] = st
+					}
+				}
+				if gChanged {
+					clone := jsonv.Clone(l).(*jsonv.Object)
+					gc := jsonv.Clone(g).(*jsonv.Object)
+					gc.Set("stops", newStops)
+					clone.Set("gradient", gc)
+					next[idx] = clone
+					changed = true
+				} else {
+					next[idx] = l
+				}
+				continue
+			}
+			next[idx] = l
+		}
+		if changed {
+			props.Set("fills", next)
 		}
 	}
 	for _, key := range []string{"color", "fontFamily"} {

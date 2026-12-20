@@ -7,6 +7,7 @@ import { InlineNotice } from "@/components/ui/inline-notice";
 import { PropertyRow } from "@/components/ui/property-row";
 import { Switch } from "@/components/ui/switch";
 import { lockedSize } from "@/lib/numeric-input";
+import { BlendModeField } from "../fields/blend-mode-field";
 import { NumericField } from "../fields/numeric-field";
 import { OpacityField } from "../fields/opacity-field";
 import { flexParentMode, isFlowChild } from "../node-helpers";
@@ -118,6 +119,7 @@ export function PositionSection({ doc, node, set, resizable = true, extra }: Pos
         )}
         <OpacityField label={t("frontends.propertiesPanel.position.opacity")} value={node.opacity} onCommit={(v) => set({ opacity: v }, t("frontends.propertiesPanel.ops.opacity"))} />
       </PropertyRow>
+      <BlendModeField value={node.blendMode} onValueChange={(blendMode) => set({ blendMode: blendMode === "normal" ? null : blendMode }, t("frontends.propertiesPanel.ops.blendMode"))} />
       {extra}
       {flow ? (
         <Switch

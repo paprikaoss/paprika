@@ -97,6 +97,9 @@ func ConvertToPathOps(doc *Document, ids []string) ([]any, error) {
 		if n.Num("opacity") != 1 {
 			node.Set("opacity", n.Num("opacity"))
 		}
+		if bm := n.Str("blendMode"); bm != "" {
+			node.Set("blendMode", bm)
+		}
 		if !n.Bool("visible") {
 			node.Set("visible", false)
 		}
@@ -109,7 +112,7 @@ func ConvertToPathOps(doc *Document, ids []string) ([]any, error) {
 		if g := n.Num("layoutGrow"); g != 0 {
 			node.Set("layoutGrow", g)
 		}
-		for _, k := range []string{"gridColumn", "gridRow"} {
+		for _, k := range []string{"gridColumn", "gridRow", "fills"} {
 			if v, ok := n.Get(k); ok {
 				node.Set(k, v)
 			}

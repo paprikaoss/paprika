@@ -24,6 +24,29 @@ pub enum Kind {
     Image,
     Filter,
     Backdrop,
+    Blend,
+}
+
+pub fn vello_mix(code: u8) -> vello::peniko::Mix {
+    use vello::peniko::Mix;
+    match code {
+        1 => Mix::Multiply,
+        2 => Mix::Screen,
+        3 => Mix::Overlay,
+        4 => Mix::Darken,
+        5 => Mix::Lighten,
+        6 => Mix::ColorDodge,
+        7 => Mix::ColorBurn,
+        8 => Mix::HardLight,
+        9 => Mix::SoftLight,
+        10 => Mix::Difference,
+        11 => Mix::Exclusion,
+        12 => Mix::Hue,
+        13 => Mix::Saturation,
+        14 => Mix::Color,
+        15 => Mix::Luminosity,
+        _ => Mix::Normal,
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -209,6 +232,7 @@ pub struct Item {
     pub pixelated: bool,
     pub blur: f64,
     pub color_filter: Option<ColorFilter>,
+    pub blend_mode: u8,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -701,6 +725,7 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
                     8 => Kind::Image,
                     9 => Kind::Filter,
                     10 => Kind::Backdrop,
+                    11 => Kind::Blend,
                     _ => Kind::Rect,
                 },
                 path_index: match c[0] as u32 {
@@ -725,17 +750,17 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
                 } else {
                     [c[8], c[9], c[10], c[11] * c[7]]
                 },
-                stroke_width: if matches!(c[0] as u32, 9 | 10) {
+                stroke_width: if matches!(c[0] as u32, 9..=11) {
                     0.0
                 } else {
                     c[12] as f64
                 },
-                stroke: if matches!(c[0] as u32, 9 | 10) {
+                stroke: if matches!(c[0] as u32, 9..=11) {
                     [0.0; 4]
                 } else {
                     [c[13], c[14], c[15], c[16] * c[7]]
                 },
-                shadow: (c[24] > 0.0 && !matches!(c[0] as u32, 9 | 10)).then(|| Shadow {
+                shadow: (c[24] > 0.0 && !matches!(c[0] as u32, 9..=11)).then(|| Shadow {
                     dx: c[17] as f64,
                     dy: c[18] as f64,
                     blur: c[19] as f64,
@@ -772,6 +797,11 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
                         hue_rotate: c[18],
                     },
                 ),
+                blend_mode: if c[0] as u32 == 11 {
+                    (c[1].max(0.0) as u8).min(15)
+                } else {
+                    0
+                },
             }
         })
         .collect()
@@ -999,18 +1029,15 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
                 let Some(p) = s.paths.get(it.path_index) else {
                     continue;
                 };
-                if it.fill[3] > 0.0 {
-                    scene.fill(
-                        if p.even_odd {
-                            Fill::EvenOdd
-                        } else {
-                            Fill::NonZero
-                        },
-                        t,
-                        Color::new(it.fill),
-                        None,
-                        &p.path,
-                    );
+                let fill_rule = if p.even_odd {
+                    Fill::EvenOdd
+                } else {
+                    Fill::NonZero
+                };
+                if let Some((g, bt)) = s.fill_gradient(it) {
+                    scene.fill(fill_rule, t, &g, Some(bt), &p.path);
+                } else if it.fill[3] > 0.0 {
+                    scene.fill(fill_rule, t, Color::new(it.fill), None, &p.path);
                 }
                 if it.stroke_width > 0.0 && it.stroke[3] > 0.0 {
                     if let (Some(raw), Some(vbt)) = (&p.raw, p.vb_transform) {
@@ -1089,6 +1116,16 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
                 scene.push_layer(
                     Fill::NonZero,
                     vello::peniko::Mix::Normal,
+                    1.0,
+                    Affine::IDENTITY,
+                    &Rect::new(-1e9, -1e9, 1e9, 1e9),
+                );
+                layer_depth += 1;
+            }
+            Kind::Blend => {
+                scene.push_layer(
+                    Fill::NonZero,
+                    vello_mix(it.blend_mode),
                     1.0,
                     Affine::IDENTITY,
                     &Rect::new(-1e9, -1e9, 1e9, 1e9),

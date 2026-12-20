@@ -518,6 +518,9 @@ func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 		if o := node.Num("opacity"); o != 1 {
 			css.Set("opacity", o)
 		}
+		if bm := nodeBlendMode(node); bm != "" {
+			css.Set("mixBlendMode", bm)
+		}
 		if !vis {
 			css.Set("display", "none")
 		}
@@ -526,6 +529,9 @@ func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 	if node.Str("type") == "connector" {
 		if o := node.Num("opacity"); o != 1 {
 			css.Set("opacity", o)
+		}
+		if bm := nodeBlendMode(node); bm != "" {
+			css.Set("mixBlendMode", bm)
 		}
 		css.Set("overflow", "visible")
 		if vis {
@@ -540,6 +546,9 @@ func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 	}
 	if o := node.Num("opacity"); o != 1 {
 		css.Set("opacity", o)
+	}
+	if bm := nodeBlendMode(node); bm != "" {
+		css.Set("mixBlendMode", bm)
 	}
 	if t := node.Str("type"); (t == "frame" || t == "text") && node.Str("href") != "" {
 		css.Set("cursor", "pointer")
@@ -890,7 +899,10 @@ func ShapeAttrs(doc *Document, node *Node, vars bool) (svg, path, fold []Attr, i
 	themeMode := ModeOf(doc, node)
 	d, f := ShapeOutline(lengthsResolved(doc, node))
 	fill := "none"
-	if painted, extra, ok := svgGradientInner(doc, node, node.Num("width"), node.Num("height"), vars); ok {
+	if painted, extra, ok := svgFillsInner(doc, node, node.Num("width"), node.Num("height"), d, "", vars, ""); ok {
+		fill = painted
+		inner = extra
+	} else if painted, extra, ok := svgGradientInner(doc, node, node.Num("width"), node.Num("height"), vars); ok {
 		fill = painted
 		inner = extra
 	} else if fv, ok := node.Get("fill"); ok {
@@ -974,7 +986,8 @@ func connectorHalo(doc *Document, node *Node, vars bool) string {
 	for cur != nil {
 		switch cur.Str("type") {
 		case "frame", "page", "rect", "ellipse":
-			if nodeGradient(cur) != nil {
+			if nodeGradient(cur) != nil || hasExplicitFills(cur) {
+				cur = parentOf(doc, cur)
 				continue
 			}
 			if f := cur.Str("fill"); f != "" && f != "transparent" && !connectorHaloSkip.MatchString(f) {
@@ -1043,7 +1056,10 @@ func PathAttrsVars(doc *Document, node *Node, vars bool) (svg, path []Attr, inne
 			h = f
 		}
 	}
-	if painted, extra, ok := svgGradientInner(doc, node, w, h, vars); ok {
+	if painted, extra, ok := svgFillsInner(doc, node, w, h, node.Str("d"), node.Str("fillRule"), vars, ""); ok {
+		fill = painted
+		inner = extra
+	} else if painted, extra, ok := svgGradientInner(doc, node, w, h, vars); ok {
 		fill = painted
 		inner = extra
 	} else if f, ok := node.Get("fill"); ok {
@@ -1061,7 +1077,7 @@ func PathAttrsVars(doc *Document, node *Node, vars bool) (svg, path []Attr, inne
 		if sw, ok := ResolveLength(doc, w, themeMode); ok && sw > 0 {
 			pos := StrokePositionOf(node)
 			path = append(path, Attr{"stroke", jsString(paintValue(doc, st.Str("color"), themeMode, vars))})
-			if pos == "outside" && fill != "none" {
+			if pos == "outside" && (fill != "none" || hasExplicitFills(node)) {
 				if ref, ok := lengthVar(doc, w, vars); ok {
 					path = append(path, Attr{"strokeWidth", "calc(" + ref + " * 2)"}, Attr{"paintOrder", "stroke fill"})
 				} else {
@@ -1392,8 +1408,24 @@ func lengthOwnProblem(doc *Document, n *Node) string {
 	case "group":
 		return ""
 	case "page":
+		pMode := ModeOf(doc, n)
 		if fill, ok := n.Get("fill"); ok {
-			return colorTokenProblem(doc, n.Str("id"), "fill", fill, ModeOf(doc, n))
+			if m := colorTokenProblem(doc, n.Str("id"), "fill", fill, pMode); m != "" {
+				return m
+			}
+		}
+		if g := n.Obj("gradient"); g != nil {
+			for i, item := range g.Arr("stops") {
+				if st, ok := item.(*jsonv.Object); ok {
+					c, _ := st.Get("color")
+					if m := colorTokenProblem(doc, n.Str("id"), fmt.Sprintf("gradient.stops.%d.color", i), c, pMode); m != "" {
+						return m
+					}
+				}
+			}
+		}
+		if m := fillsColorTokenProblem(doc, n, pMode); m != "" {
+			return m
 		}
 		return ""
 	}
@@ -1503,6 +1535,9 @@ func lengthOwnProblem(doc *Document, n *Node) string {
 				}
 			}
 		}
+		if msg == "" {
+			msg = fillsColorTokenProblem(doc, n, mode)
+		}
 		if typ == "frame" && msg == "" {
 			if l := n.Obj("layout"); l != nil {
 				g, _ := l.Get("gap")
@@ -1592,8 +1627,42 @@ func LengthTokenError(doc *Document) string {
 	return ""
 }
 
+func fillsColorTokenProblem(doc *Document, n *Node, mode string) string {
+	for i, item := range n.Arr("fills") {
+		layer, ok := item.(*jsonv.Object)
+		if !ok {
+			continue
+		}
+		if layer.Str("kind") == "solid" {
+			c, _ := layer.Get("color")
+			if m := colorTokenProblem(doc, n.Str("id"), fmt.Sprintf("fills.%d.color", i), c, mode); m != "" {
+				return m
+			}
+			continue
+		}
+		if g := layer.Obj("gradient"); g != nil {
+			for j, stopItem := range g.Arr("stops") {
+				if st, ok := stopItem.(*jsonv.Object); ok {
+					c, _ := st.Get("color")
+					if m := colorTokenProblem(doc, n.Str("id"), fmt.Sprintf("fills.%d.gradient.stops.%d.color", i, j), c, mode); m != "" {
+						return m
+					}
+				}
+			}
+		}
+	}
+	return ""
+}
+
 func paintBox(css *CSS, doc *Document, node *Node, themeMode string, vars bool, paint func(any) any) {
-	if g := nodeGradient(node); g != nil {
+	if hasExplicitFills(node) {
+		if bgImg, bgBlend, ok := fillsCSS(doc, node, themeMode, vars); ok {
+			css.Set("backgroundImage", bgImg)
+			if bgBlend != "" {
+				css.Set("backgroundBlendMode", bgBlend)
+			}
+		}
+	} else if g := nodeGradient(node); g != nil {
 		css.Set("background", gradientCSS(doc, g, themeMode, vars))
 	} else if fill, ok := node.Get("fill"); ok {
 		css.Set("background", jsString(paint(fill)))
@@ -1672,14 +1741,20 @@ func ContourMarkup(doc *Document, node *Node, cp *jsonv.Object, prefix string) (
 	}
 	fill := "none"
 	defs := ""
-	if painted, extra, ok := svgGradientInner(doc, node, w, h, false); ok {
-		fill, defs = painted, extra
-	} else if fv, ok := node.Get("fill"); ok {
-		fill = xmlEscape(jsString(ResolveValue(doc, fv, mode)))
-	}
 	body := ""
-	if fill != "none" {
-		body = `<path d="` + d + `" fill="` + fill + `" fill-rule="` + rule + `"/>`
+	if hasExplicitFills(node) {
+		if _, extra, ok := svgFillsInner(doc, node, w, h, cp.Str("d"), rule, false, prefix+"f-"+node.Str("id")); ok {
+			body = extra
+		}
+	} else {
+		if painted, extra, ok := svgGradientInner(doc, node, w, h, false); ok {
+			fill, defs = painted, extra
+		} else if fv, ok := node.Get("fill"); ok {
+			fill = xmlEscape(jsString(ResolveValue(doc, fv, mode)))
+		}
+		if fill != "none" {
+			body = `<path d="` + d + `" fill="` + fill + `" fill-rule="` + rule + `"/>`
+		}
 	}
 	mask = `<path d="` + d + `" fill="#000" fill-rule="` + rule + `"/>`
 	if st := node.Obj("stroke"); st != nil {

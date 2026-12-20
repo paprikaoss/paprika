@@ -287,3 +287,142 @@ Then("o cursor de presença do agente se move no canvas", async function (this: 
     `cursor parado entre as duas tool calls: A=${JSON.stringify(a)} B=${JSON.stringify(b)}`,
   );
 });
+
+// ---------------------------------------------------------------- G4: combine_paths / layoutGrow
+// combine_paths: server/contract/mcp.json ({ids, operation, id}); o resultado é
+// um path e os insumos são consumidos (boolean_test.go cobre a geometria em Go;
+// aqui prova-se a fiação MCP → documento → undo). layoutGrow: packages/core/src/
+// style.ts — filho com layoutGrow:1 ocupa o espaço restante do frame row; a
+// largura é verificada pela caixa renderizada (boundingBox), não pelo valor
+// declarado.
+
+When(
+  "o agente cria dois retângulos sobrepostos {string} e {string}",
+  async function (this: PaprikaWorld, nameA: string, nameB: string) {
+    this.data.unionIds = ["bdd-union-a", "bdd-union-b"] as const;
+    await callToolText(this, "create_nodes", {
+      nodes: [
+        { type: "rect", id: "bdd-union-a", name: nameA, x: 900, y: 150, width: 100, height: 100, fill: "#339966" },
+        { type: "rect", id: "bdd-union-b", name: nameB, x: 950, y: 200, width: 100, height: 100, fill: "#339966" },
+      ],
+    });
+    await waitForNode(this, "bdd-union-a");
+    await waitForNode(this, "bdd-union-b");
+  },
+);
+
+When(
+  "o agente chama combine_paths com operation {string}",
+  async function (this: PaprikaWorld, operation: string) {
+    this.data.combineResult = await callToolText(this, "combine_paths", {
+      ids: [...(this.data.unionIds as readonly string[])],
+      operation,
+      id: "bdd-union-result",
+    });
+  },
+);
+
+Then(
+  "resta um único nó do tipo {string}",
+  async function (this: PaprikaWorld, type: string) {
+    const doc = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
+    const result = doc.nodes["bdd-union-result"];
+    assert.ok(result, "o nó resultante de combine_paths não existe no documento");
+    assert.equal(result.type, type, `o resultado deveria ser do tipo "${type}", está "${result.type}"`);
+    for (const id of this.data.unionIds as readonly string[]) {
+      assert.ok(!doc.nodes[id], `o insumo "${id}" deveria ter sido consumido pela união`);
+    }
+  },
+);
+
+Then(
+  "get_document_outline não lista mais os retângulos originais",
+  async function (this: PaprikaWorld) {
+    const outline = await callToolText(this, "get_document_outline", {});
+    for (const id of this.data.unionIds as readonly string[]) {
+      assert.ok(!outline.includes(id), `get_document_outline ainda lista "${id}" após a união`);
+    }
+  },
+);
+
+Then(
+  "os dois retângulos voltam ao canvas",
+  async function (this: PaprikaWorld) {
+    for (const id of this.data.unionIds as readonly string[]) {
+      await waitForNode(this, id);
+    }
+  },
+);
+
+When(
+  "o agente cria um frame row {string} com dois filhos de 100px e layoutGrow 1 no segundo",
+  async function (this: PaprikaWorld, name: string) {
+    this.data.growChildId = "bdd-grow-b";
+    await callToolText(this, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "bdd-grow-frame",
+          name,
+          x: 900,
+          y: 400,
+          width: 400,
+          height: 80,
+          layout: { mode: "row", gap: 0, padding: 0 },
+          children: [
+            { type: "rect", id: "bdd-grow-a", name: "Fixo", x: 0, y: 0, width: 100, height: 80, fill: "#339966" },
+            { type: "rect", id: "bdd-grow-b", name: "Grow", x: 0, y: 0, width: 100, height: 80, layoutGrow: 1, fill: "#cc4444" },
+          ],
+        },
+      ],
+    });
+    await waitForNode(this, "bdd-grow-frame");
+    await waitForNode(this, "bdd-grow-b");
+  },
+);
+
+When(
+  "o agente define layoutGrow {int} no filho com layoutGrow",
+  async function (this: PaprikaWorld, grow: number) {
+    // Contrato: layoutGrow (number >= 0, omit = 0) — 0 desliga o flex-grow e
+    // o filho volta ao tamanho próprio do eixo principal.
+    await callToolText(this, "update_nodes", {
+      updates: [{ id: this.data.growChildId as string, props: { layoutGrow: grow } }],
+    });
+  },
+);
+
+Then(
+  "o filho com layoutGrow mede {int}px de largura",
+  async function (this: PaprikaWorld, width: number) {
+    const id = this.data.growChildId as string;
+    const frameId = "bdd-grow-frame";
+    // O zoom do canvas pode não ser 100% (fit-to-content): a caixa absoluta
+    // depende do zoom. Comparamos a proporção entre a caixa do filho e a do
+    // frame row (400px declarados no Quando), que é invariante de zoom.
+    const expectedRatio = width / 400;
+    let childBox: { width: number } | null = null;
+    let frameBox: { width: number } | null = null;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      childBox = await this.page.locator(`[data-paprika-id="${id}"]`).boundingBox();
+      frameBox = await this.page.locator(`[data-paprika-id="${frameId}"]`).boundingBox();
+      if (
+        childBox &&
+        frameBox &&
+        frameBox.width > 0 &&
+        Math.abs(childBox.width / frameBox.width - expectedRatio) <= 0.01
+      ) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    assert.ok(childBox && frameBox, `os nós "${id}"/"${frameId}" não foram renderizados no canvas`);
+    const ratio = childBox.width / frameBox.width;
+    assert.ok(
+      Math.abs(ratio - expectedRatio) <= 0.01,
+      `o filho com layoutGrow deveria ocupar ${(expectedRatio * 100).toFixed(0)}% do frame ` +
+        `row de 400px (filho ${childBox.width.toFixed(1)}px / frame ${frameBox.width.toFixed(1)}px ` +
+        `= ${(ratio * 100).toFixed(1)}%)`,
+    );
+  },
+);

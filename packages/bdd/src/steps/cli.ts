@@ -9,22 +9,24 @@ import { PaprikaWorld } from "../world.js";
  * Steps da CLI de segurança (backup/restore) — rodam o binário Go real via
  * execFileSync, sem servidor nem browser. O harness de e2e é importado
  * dinamicamente (mesmo padrão de mcp.ts: cucumber carrega steps via CJS).
+ * Os helpers (harness/runCli/cliDir/fixturePath) são exportados para os
+ * steps de verificação visual (verificacao.ts), que usam o mesmo harness.
  */
 
 // Cache do harness (repoRoot/serverBin) — o import dinâmico é resolvido uma vez.
 let harnessPromise: Promise<{ repoRoot: string; serverBin: string }> | null = null;
-function harness() {
+export function harness() {
   harnessPromise ??= import("../../../e2e/test/harness.js");
   return harnessPromise;
 }
 
-interface CliResult {
+export interface CliResult {
   status: number;
   output: string;
 }
 
 /** Roda o binário paprika e captura status/saída sem lançar em exit != 0. */
-async function runCli(args: string[]): Promise<CliResult> {
+export async function runCli(args: string[]): Promise<CliResult> {
   const { serverBin } = await harness();
   try {
     const out = execFileSync(serverBin, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -36,7 +38,7 @@ async function runCli(args: string[]): Promise<CliResult> {
 }
 
 /** Diretório isolado por cenário (criado preguiçosamente, removido no After). */
-function cliDir(world: PaprikaWorld): string {
+export function cliDir(world: PaprikaWorld): string {
   if (!world.data.cliDir) {
     world.data.cliDir = mkdtempSync(join(tmpdir(), "paprika-cli-"));
     world.data.db = join(world.data.cliDir, "teste.db");
@@ -46,7 +48,7 @@ function cliDir(world: PaprikaWorld): string {
   return world.data.cliDir;
 }
 
-function fixturePath(root: string): string {
+export function fixturePath(root: string): string {
   return join(root, "packages/e2e/fixtures/demo.paprika.json");
 }
 

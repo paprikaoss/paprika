@@ -13,7 +13,7 @@ import (
 
 var contourKeys = map[string]bool{"children": true, "clip": true, "contour": true, "contourPath": true}
 
-var pathOnlyKeys = []string{"d", "fillRule", "strokeCap", "strokeJoin", "viewBox"}
+var pathOnlyKeys = []string{"d", "fillRule", "strokeCap", "strokeJoin", "viewBox", "preserveAspectRatio"}
 
 func frameOnlyKeys() []string {
 	shape := KnownKeys("rect")
@@ -100,7 +100,7 @@ func frameFromPath(node *Node) (*jsonv.Object, error) {
 	if vb := node.Arr("viewBox"); vb != nil {
 		vx, vy, vw, vh := vb[0].(float64), vb[1].(float64), vb[2].(float64), vb[3].(float64)
 		s = math.Min(w/vw, h/vh)
-		if sameAspect(w, h, vw, vh) {
+		if node.Str("preserveAspectRatio") == "none" || sameAspect(w, h, vw, vh) {
 			viewBox = vb
 		} else {
 			viewBox = []any{Round4(vx - (w/s-vw)/2), Round4(vy - (h/s-vh)/2), Round4(w / s), Round4(h / s)}

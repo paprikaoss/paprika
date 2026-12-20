@@ -389,8 +389,11 @@ func ellipseRing(w, h float64) boolRing {
 	return out
 }
 
-func applyViewBox(pt Point, vb [4]float64, w, h float64) Point {
+func applyViewBox(pt Point, vb [4]float64, w, h float64, nonUniform bool) Point {
 	vx, vy, vw, vh := vb[0], vb[1], vb[2], vb[3]
+	if nonUniform {
+		return Point{(pt.X - vx) * w / vw, (pt.Y - vy) * h / vh}
+	}
 	s := math.Min(w/vw, h/vh)
 	ox := (w - vw*s) / 2
 	oy := (h - vh*s) / 2
@@ -520,10 +523,16 @@ func nodeGeometry(doc *Document, n *Node) boolMulti {
 		}
 		if vb := n.Arr("viewBox"); len(vb) == 4 {
 			box := [4]float64{asFloat(vb[0]), asFloat(vb[1]), asFloat(vb[2]), asFloat(vb[3])}
-			s := math.Min(w/box[2], h/box[3])
+			nonUniform := n.Str("preserveAspectRatio") == "none"
+			sx := math.Min(w/box[2], h/box[3])
+			sy := sx
+			if nonUniform {
+				sx = w / box[2]
+				sy = h / box[3]
+			}
 			mapped := make([]Segment, len(segs))
 			for i, seg := range segs {
-				mapP := func(p Point) Point { return applyViewBox(p, box, w, h) }
+				mapP := func(p Point) Point { return applyViewBox(p, box, w, h, nonUniform) }
 				switch seg.Cmd {
 				case 'M', 'L':
 					seg.To = mapP(seg.To)
@@ -532,8 +541,8 @@ func nodeGeometry(doc *Document, n *Node) boolMulti {
 				case 'Q':
 					seg.C, seg.To = mapP(seg.C), mapP(seg.To)
 				case 'A':
-					seg.Rx *= s
-					seg.Ry *= s
+					seg.Rx *= sx
+					seg.Ry *= sy
 					seg.To = mapP(seg.To)
 				}
 				mapped[i] = seg

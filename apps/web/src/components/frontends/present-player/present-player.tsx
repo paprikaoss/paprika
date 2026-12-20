@@ -295,7 +295,7 @@ function PresentNodeView({ doc, node, isRoot = false, highlightHotspots, animate
     const vb = node.viewBox ? node.viewBox.join(" ") : `0 0 ${Math.max(1, Number(node.width) || 100)} ${Math.max(1, Number(node.height) || 100)}`;
     return (
       <div style={baseCss} className={hotspotClass} {...interactiveProps}>
-        <svg viewBox={vb} className="size-full overflow-visible">
+        <svg viewBox={vb} preserveAspectRatio={node.preserveAspectRatio === "none" ? "none" : undefined} className="size-full overflow-visible">
           <path
             d={node.d}
             fill={node.fill ?? "none"}

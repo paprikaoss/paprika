@@ -566,6 +566,7 @@ export const PathNode = z.object({
   viewBox: z
     .tuple([z.number(), z.number(), z.number().positive(), z.number().positive()])
     .optional(),
+  preserveAspectRatio: z.enum(["xMidYMid meet", "none"]).optional(),
 });
 
 export const ShapeKind = z.enum(["rect", "ellipse", "diamond", "triangle", "cylinder", "parallelogram", "cloud", "note"]);

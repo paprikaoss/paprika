@@ -9,7 +9,7 @@ type Flat = Extract<Node, { type: FlatShape }>;
 type Boxed = Flat | FrameNode;
 
 const CONTOUR_KEYS = new Set(["children", "clip", "contour", "contourPath"]);
-const PATH_KEYS = ["d", "fillRule", "strokeCap", "strokeJoin", "viewBox"] as const;
+const PATH_KEYS = ["d", "fillRule", "strokeCap", "strokeJoin", "viewBox", "preserveAspectRatio"] as const;
 
 const FRAME_ONLY = (() => {
   const shape = knownKeys("rect");
@@ -55,7 +55,9 @@ function fitViewBox(path: PathNode, w: number, h: number): { viewBox: [number, n
   if (!path.viewBox) return { viewBox: [0, 0, w, h], s: 1 };
   const [vx, vy, vw, vh] = path.viewBox;
   const s = Math.min(w / vw, h / vh);
-  const viewBox: [number, number, number, number] = sameAspect(w, h, vw, vh) ? path.viewBox : [round4(vx - (w / s - vw) / 2), round4(vy - (h / s - vh) / 2), round4(w / s), round4(h / s)];
+  const viewBox: [number, number, number, number] = path.preserveAspectRatio === "none" || sameAspect(w, h, vw, vh)
+    ? path.viewBox
+    : [round4(vx - (w / s - vw) / 2), round4(vy - (h / s - vh) / 2), round4(w / s), round4(h / s)];
   return { viewBox, s };
 }
 

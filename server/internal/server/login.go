@@ -161,6 +161,7 @@ type login struct {
 	desktop    *desktop
 	docker     bool
 	wsHub      atomic.Pointer[wsHub]
+	unlockWG   sync.WaitGroup
 }
 
 func (l *login) closeAllWS() {
@@ -433,7 +434,19 @@ func (l *login) claimExpiredLocked() bool {
 
 func (l *login) unlocked() {
 	if l.onUnlock != nil {
-		go l.onUnlock(loginVault{l})
+		l.unlockWG.Go(func() { l.onUnlock(loginVault{l}) })
+	}
+}
+
+func (l *login) waitUnlock(ctx context.Context) {
+	done := make(chan struct{})
+	go func() {
+		l.unlockWG.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
 	}
 }
 

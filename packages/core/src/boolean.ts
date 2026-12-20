@@ -284,8 +284,9 @@ function flattenSegments(segs: Segment[]): Ring[] {
   return rings.map(cleanRing).filter((r) => r.length >= 3);
 }
 
-export function applyViewBox(pt: Pt, vb: [number, number, number, number], w: number, h: number): Pt {
+export function applyViewBox(pt: Pt, vb: [number, number, number, number], w: number, h: number, nonUniform = false): Pt {
   const [vx, vy, vw, vh] = vb;
+  if (nonUniform) return { x: ((pt.x - vx) * w) / vw, y: ((pt.y - vy) * h) / vh };
   const s = Math.min(w / vw, h / vh);
   const ox = (w - vw * s) / 2;
   const oy = (h - vh * s) / 2;
@@ -359,8 +360,11 @@ function nodeGeometry(doc: Document, n: NodeT): Multi {
     let segs = parsePath(n.d);
     if (n.viewBox) {
       const vb = n.viewBox as [number, number, number, number];
+      const nonUniform = n.preserveAspectRatio === "none";
+      const sx = nonUniform ? w / vb[2] : Math.min(w / vb[2], h / vb[3]);
+      const sy = nonUniform ? h / vb[3] : sx;
       segs = segs.map((s) => {
-        const map = (p: Pt) => applyViewBox(p, vb, w, h);
+        const map = (p: Pt) => applyViewBox(p, vb, w, h, nonUniform);
         switch (s.cmd) {
           case "M":
           case "L":
@@ -372,8 +376,8 @@ function nodeGeometry(doc: Document, n: NodeT): Multi {
           case "A":
             return {
               ...s,
-              rx: s.rx * Math.min(w / vb[2], h / vb[3]),
-              ry: s.ry * Math.min(w / vb[2], h / vb[3]),
+              rx: s.rx * sx,
+              ry: s.ry * sy,
               to: map(s.to),
             };
           default:

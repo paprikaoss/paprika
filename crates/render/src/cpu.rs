@@ -290,17 +290,33 @@ impl Painter<'_> {
                             vello::kurbo::Join::Bevel => vello_cpu::kurbo::Join::Bevel,
                             _ => vello_cpu::kurbo::Join::Round,
                         };
-                        self.ctx.set_stroke(
-                            Stroke::new(it.stroke_width * p.scale)
-                                .with_caps(cap)
-                                .with_join(join),
-                        );
-                        self.ctx.set_paint(AlphaColor::<Srgb>::new(it.stroke));
-                        if it.dash[0] > 0.0 {
-                            let line = path(&it.dashed(p.path.clone(), p.scale));
-                            self.ctx.stroke_path(&line);
+                        if let (Some(raw), Some(vbt)) = (&p.raw, p.vb_transform) {
+                            self.ctx.set_transform(affine(view * it.transform() * vbt));
+                            self.ctx.set_stroke(
+                                Stroke::new(it.stroke_width).with_caps(cap).with_join(join),
+                            );
+                            self.ctx.set_paint(AlphaColor::<Srgb>::new(it.stroke));
+                            if it.dash[0] > 0.0 {
+                                let line = path(&it.dashed(raw.clone(), 1.0));
+                                self.ctx.stroke_path(&line);
+                            } else {
+                                let raw_bp = path(raw);
+                                self.ctx.stroke_path(&raw_bp);
+                            }
+                            self.ctx.set_transform(t);
                         } else {
-                            self.ctx.stroke_path(&bp);
+                            self.ctx.set_stroke(
+                                Stroke::new(it.stroke_width * p.scale)
+                                    .with_caps(cap)
+                                    .with_join(join),
+                            );
+                            self.ctx.set_paint(AlphaColor::<Srgb>::new(it.stroke));
+                            if it.dash[0] > 0.0 {
+                                let line = path(&it.dashed(p.path.clone(), p.scale));
+                                self.ctx.stroke_path(&line);
+                            } else {
+                                self.ctx.stroke_path(&bp);
+                            }
                         }
                     }
                 }
@@ -1124,6 +1140,32 @@ mod tests {
             px(&buf, 40, 5, 10),
             [255, 255, 255, 255],
             "letterboxed by meet"
+        );
+    }
+
+    #[test]
+    fn path_with_preserve_aspect_ratio_none_stretches_to_box() {
+        let mut d = item(4.0, 0.0, 0.0, 40.0, 20.0, [0.0, 0.0, 1.0, 1.0]);
+        d[5] = 0.0;
+        let table = "0 0 10 10 nonzero round round none|M0 0H10V10H0Z";
+        let mut r = CpuRenderer::new(40, 20);
+        let buf = r
+            .render(
+                &Scene::parse(&d, table),
+                &Fonts::default(),
+                vello::kurbo::Affine::IDENTITY,
+                [1.0; 4],
+            )
+            .to_vec();
+        assert_eq!(
+            px(&buf, 40, 2, 10),
+            [0, 0, 255, 255],
+            "fills left edge when stretched"
+        );
+        assert_eq!(
+            px(&buf, 40, 38, 10),
+            [0, 0, 255, 255],
+            "fills right edge when stretched"
         );
     }
 

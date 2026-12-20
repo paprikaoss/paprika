@@ -745,6 +745,7 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "strokeCap", Schema: z.Default(z.Enum("butt", "round", "square"), "round")},
 		z.Field{Name: "strokeJoin", Schema: z.Default(z.Enum("miter", "round", "bevel"), "round")},
 		z.Field{Name: "viewBox", Schema: z.Optional(z.Tuple(z.Number(), z.Number(), z.Number().Positive(), z.Number().Positive()))},
+		z.Field{Name: "preserveAspectRatio", Schema: z.Optional(z.Enum("xMidYMid meet", "none"))},
 	),
 	"group":        groupSchema(),
 	"page":         pageSchema(),

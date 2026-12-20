@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { blockedIndexes, buildItems, canDrop, dropPosition, keyboardMove, sameStrings, sameStructure, subtreeEnd, topmostIds } from "./tree-data";
+import {
+  blockedIndexes,
+  buildIndexById,
+  buildItems,
+  canDrop,
+  computeVisibleRows,
+  dropPosition,
+  indexTreeItems,
+  keyboardMove,
+  sameStrings,
+  sameStructure,
+  subtreeEnd,
+  syncTreeLabels,
+  topmostIds,
+} from "./tree-data";
 import type { LayerRowData } from "./types";
 
 const row = (id: string, level: number, extra: Partial<LayerRowData> = {}): LayerRowData => ({
@@ -99,17 +113,44 @@ describe("tree-data", () => {
   });
 });
 
-describe("sameStructure and sameStrings", () => {
+describe("sameStructure, syncTreeLabels, computeVisibleRows and sameStrings", () => {
   const r = (id: string, name = id, level = 0): LayerRowData => row(id, level, { name, kind: "rect" });
 
-  it("ignore selection, visibility and lock, and notice ids, names, levels and length", () => {
+  it("ignores names, selection, visibility and lock, and notices ids, levels and length", () => {
     const rows = [r("a"), r("b", "B", 1)];
     expect(sameStructure(rows, rows)).toBe(true);
     expect(sameStructure(rows, [{ ...r("a"), selected: true, visible: false, locked: true }, { ...r("b", "B", 1) }])).toBe(true);
-    expect(sameStructure(rows, [r("a"), r("b", "C", 1)])).toBe(false);
+    expect(sameStructure(rows, [r("a"), r("b", "C", 1)])).toBe(true);
     expect(sameStructure(rows, [r("a"), r("b", "B", 0)])).toBe(false);
     expect(sameStructure(rows, [r("b", "B", 1), r("a")])).toBe(false);
     expect(sameStructure(rows, [r("a")])).toBe(false);
+  });
+
+  it("updates cached TreeItemData labels in place without replacing the items array", () => {
+    const before = [r("a", "Frame", 0), r("b", "Title", 1)];
+    const items = buildItems(before);
+    const byId = indexTreeItems(items);
+    const after = [before[0]!, { ...before[1]!, name: "Heading" }];
+    syncTreeLabels(before, after, byId);
+    expect(items[0]?.children?.[0]?.label).toBe("Heading");
+  });
+
+  it("computes visible rows fast when nothing is collapsed and skips collapsed subtrees", () => {
+    const idx = buildIndexById(rows);
+    const allOpen = computeVisibleRows(rows, new Set(), idx);
+    expect(allOpen.rowIndexes).toBeNull();
+    expect(allOpen.count).toBe(rows.length);
+    expect(allOpen.visibleIndex).toBe(idx);
+
+    const collapsedB = computeVisibleRows(rows, new Set(["b"]), idx);
+    expect(collapsedB.rowIndexes).toEqual([0, 1, 3, 4, 5]);
+    expect(collapsedB.count).toBe(5);
+    expect(collapsedB.visibleIndex.get("d")).toBe(2);
+    expect(collapsedB.visibleIndex.has("c")).toBe(false);
+
+    const collapsedA = computeVisibleRows(rows, new Set(["a"]), idx);
+    expect(collapsedA.rowIndexes).toEqual([0, 4, 5]);
+    expect(collapsedA.visibleIndex.get("e")).toBe(1);
   });
 
   it("sameStrings compares by value", () => {

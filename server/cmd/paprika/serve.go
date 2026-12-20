@@ -185,11 +185,6 @@ func (r *serverRun) startUI() error {
 const shutdownGrace = 5 * time.Second
 
 func (r *serverRun) shutdown() {
-	r.stopExplore()
-	if r.federationStop != nil {
-		r.federationStop()
-	}
-	r.stopFederationListener()
 	if r.http != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 		if err := r.http.Shutdown(ctx); err != nil {
@@ -197,6 +192,11 @@ func (r *serverRun) shutdown() {
 		}
 		cancel()
 	}
+	r.stopExplore()
+	if r.federationStop != nil {
+		r.federationStop()
+	}
+	r.stopFederationListener()
 	if r.login != nil {
 		removeServeInfo(r.dbPath)
 	}
@@ -333,26 +333,45 @@ func runServe(o serveOptions) error {
 		r.shutdown()
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	ctx, cancel := context.WithCancel(sigCtx)
+	defer cancel()
+	var backupDone chan struct{}
 	if r.backup != nil {
-		go r.backup.Run(ctx)
+		backupDone = make(chan struct{})
+		go func() {
+			defer close(backupDone)
+			r.backup.Run(ctx)
+		}()
+	}
+	waitBackup := func() {
+		cancel()
+		if backupDone == nil {
+			return
+		}
+		select {
+		case <-backupDone:
+		case <-time.After(shutdownGrace):
+		}
 	}
 	if o.ExitOnStdin {
 		signal.Ignore(syscall.SIGPIPE)
 		if shell != nil {
-			go shell.replies(stdin, stop)
+			go shell.replies(stdin, cancel)
 		} else {
-			go stopOnEOF(stdin, stop)
+			go stopOnEOF(stdin, cancel)
 		}
 	} else if shell != nil {
 		go shell.replies(stdin, func() {})
 	}
 	go server.WatchMemory(ctx, server.ApplyMemoryLimit(logf), logf)
 	if err := r.startUI(); err != nil {
+		waitBackup()
 		return err
 	}
 	if err := r.startFollowWorker(); err != nil {
+		waitBackup()
 		r.shutdown()
 		return err
 	}
@@ -361,6 +380,7 @@ func runServe(o serveOptions) error {
 	<-ctx.Done()
 	stop()
 	logf("encerrando…")
+	waitBackup()
 	r.shutdown()
 	logf("encerrado")
 	return nil

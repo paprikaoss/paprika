@@ -29,6 +29,8 @@ pub enum Kind {
 #[derive(Clone, Debug)]
 pub struct PathData {
     pub path: BezPath,
+    pub raw: Option<BezPath>,
+    pub vb_transform: Option<Affine>,
     pub scale: f64,
     pub even_odd: bool,
     pub cap: vello::kurbo::Cap,
@@ -797,16 +799,33 @@ pub fn parse_paths(table: &str, items: &[Item]) -> Vec<PathData> {
                 .or_insert_with(|| BezPath::from_svg(d).unwrap_or_default())
                 .clone();
             let (vw, vh) = (num(2), num(3));
+            let non_uniform = f.get(7) == Some(&"none");
             let mut scale = 1.0;
+            let mut raw = None;
+            let mut vb_transform = None;
             if let (true, Some((w, h))) = (vw > 0.0 && vh > 0.0, boxes[i]) {
-                let s = (w / vw).min(h / vh);
-                scale = s;
-                let tx = (w - vw * s) / 2.0 - num(0) * s;
-                let ty = (h - vh * s) / 2.0 - num(1) * s;
-                path.apply_affine(Affine::new([s, 0.0, 0.0, s, tx, ty]));
+                if non_uniform {
+                    let sx = w / vw;
+                    let sy = h / vh;
+                    scale = sx.max(sy);
+                    let tx = -num(0) * sx;
+                    let ty = -num(1) * sy;
+                    let af = Affine::new([sx, 0.0, 0.0, sy, tx, ty]);
+                    raw = Some(path.clone());
+                    vb_transform = Some(af);
+                    path.apply_affine(af);
+                } else {
+                    let s = (w / vw).min(h / vh);
+                    scale = s;
+                    let tx = (w - vw * s) / 2.0 - num(0) * s;
+                    let ty = (h - vh * s) / 2.0 - num(1) * s;
+                    path.apply_affine(Affine::new([s, 0.0, 0.0, s, tx, ty]));
+                }
             }
             PathData {
                 path,
+                raw,
+                vb_transform,
                 scale,
                 even_odd: f.get(4) == Some(&"evenodd"),
                 cap: match f.get(5) {
@@ -994,11 +1013,19 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
                     );
                 }
                 if it.stroke_width > 0.0 && it.stroke[3] > 0.0 {
-                    let st = Stroke::new(it.stroke_width * p.scale)
-                        .with_caps(p.cap)
-                        .with_join(p.join);
-                    let line = it.dashed(p.path.clone(), p.scale);
-                    scene.stroke(&st, t, Color::new(it.stroke), None, &line);
+                    if let (Some(raw), Some(vbt)) = (&p.raw, p.vb_transform) {
+                        let st = Stroke::new(it.stroke_width)
+                            .with_caps(p.cap)
+                            .with_join(p.join);
+                        let line = it.dashed(raw.clone(), 1.0);
+                        scene.stroke(&st, t * vbt, Color::new(it.stroke), None, &line);
+                    } else {
+                        let st = Stroke::new(it.stroke_width * p.scale)
+                            .with_caps(p.cap)
+                            .with_join(p.join);
+                        let line = it.dashed(p.path.clone(), p.scale);
+                        scene.stroke(&st, t, Color::new(it.stroke), None, &line);
+                    }
                 }
             }
             Kind::Text => {

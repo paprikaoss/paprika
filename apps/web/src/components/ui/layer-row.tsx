@@ -2,7 +2,7 @@ import { Input } from "@ui-sdk/react/input";
 import { Toggle } from "@ui-sdk/react/toggle";
 import { Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel, type TreeItemProps, type TreeMode, type TreeProps } from "@ui-sdk/react/tree";
 import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen } from "lucide-react";
-import { memo, useLayoutEffect, useRef, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { cn, focusRing } from "@/lib/utils";
 
 export type LayerTreeProps<Mode extends TreeMode = "single"> = TreeProps<Mode>;
@@ -41,13 +41,20 @@ export type LayerRowProps = Omit<ComponentProps<"div">, "children" | "onSelect">
   children?: ReactNode;
 };
 
+const chevronDownIcon = <ChevronDown aria-hidden="true" />;
+const chevronRightIcon = <ChevronRight aria-hidden="true" />;
+const eyeIcon = <Eye aria-hidden="true" />;
+const eyeOffIcon = <EyeOff aria-hidden="true" />;
+const lockOpenIcon = <LockOpen aria-hidden="true" />;
+const lockIcon = <Lock aria-hidden="true" />;
+
 /** The label of a row. A memo: the tree hands every row a new `state` when only one row's selection changed, and the rows that did not change skip this subtree. */
 const LayerLabel = memo(function LayerLabel({ branch, expanded, selected, visible, icon, name }: { branch: boolean; expanded: boolean; selected: boolean; visible: boolean; icon: ReactNode; name: string }) {
   return (
     <>
       {branch ? (
         <TreeItemIndicator className="-mx-[5px] inline-flex size-6 shrink-0 items-center justify-center rounded-xs text-muted [&_svg]:size-3.5 [&_svg]:stroke-[1.75]">
-          {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+          {expanded ? chevronDownIcon : chevronRightIcon}
         </TreeItemIndicator>
       ) : (
         <span aria-hidden="true" className="size-3.5 shrink-0" />
@@ -97,6 +104,8 @@ export function LayerRow({
     if (event.key === "Escape") finish(null);
   };
   const isBranch = branch ?? Boolean(children);
+  const handleVisiblePressed = useCallback((next: boolean) => onVisibleChange?.(!next), [onVisibleChange]);
+  const handleLockedPressed = useCallback((next: boolean) => onLockedChange?.(next), [onLockedChange]);
   const shortcut = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.target instanceof Element && event.target.closest('[role="treeitem"]') !== event.currentTarget) return;
     if (!(event.ctrlKey || event.metaKey) || !event.shiftKey) return;
@@ -148,12 +157,11 @@ export function LayerRow({
           aria-keyshortcuts="Control+Shift+H Meta+Shift+H"
           tabIndex={-1}
           pressed={!visible}
-          onPressedChange={(next) => onVisibleChange?.(!next)}
+          onPressedChange={handleVisiblePressed}
           className={toggleBase}
           {...stopBubbling}
         >
-          <Eye aria-hidden="true" className="group-data-pressed/toggle:hidden" />
-          <EyeOff aria-hidden="true" className="hidden group-data-pressed/toggle:block" />
+          {visible ? eyeIcon : eyeOffIcon}
         </Toggle>
         {onLockedChange ? (
           <Toggle
@@ -161,12 +169,11 @@ export function LayerRow({
             aria-keyshortcuts="Control+Shift+L Meta+Shift+L"
             tabIndex={-1}
             pressed={locked}
-            onPressedChange={(next) => onLockedChange?.(next)}
+            onPressedChange={handleLockedPressed}
             className={cn(toggleBase, "data-pressed:text-red-ink")}
             {...stopBubbling}
           >
-            <LockOpen aria-hidden="true" className="group-data-pressed/toggle:hidden" />
-            <Lock aria-hidden="true" className="hidden group-data-pressed/toggle:block" />
+            {locked ? lockIcon : lockOpenIcon}
           </Toggle>
         ) : (
           <span aria-hidden="true" className="hidden size-6 shrink-0 group-focus-within/layer:block group-hover/layer:block pointer-coarse:block" />

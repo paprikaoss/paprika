@@ -1,9 +1,8 @@
 import { createMenuController } from "@ui-sdk/react/menu";
 import { useVirtualizer, defaultRangeExtractor, type Range } from "@tanstack/react-virtual";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { visibleTreeRows } from "@ui-sdk/react/tree";
 import { Ellipsis } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { DragOverlay } from "@/components/ui/drag-overlay";
 import { IconButton } from "@/components/ui/icon-button";
@@ -17,7 +16,18 @@ import { cn } from "@/lib/utils";
 import { usePersistedState } from "@/lib/use-persisted-state";
 import { LAYER_ROW_PITCH, LayerItem } from "./layer-item";
 import { initialLayersPanelState, LayersPanelRegion } from "./store";
-import { buildItems, keyboardMove, sameStrings, sameStructure, type LayerMoveKey } from "./tree-data";
+import {
+  buildIndexById,
+  buildItems,
+  computeVisibleRows,
+  indexTreeItems,
+  keyboardMove,
+  sameStrings,
+  sameStructure,
+  syncTreeLabels,
+  type LayerMoveKey,
+  type VisibleRows,
+} from "./tree-data";
 import type { LayerContextItem, LayerRowData, LayerSelectMode, LayersPanelProps } from "./types";
 import { useLayerDrag } from "./use-layer-drag";
 
@@ -30,6 +40,14 @@ export function LayersPanel(props: LayersPanelProps) {
 }
 
 const noItems: readonly LayerContextItem[] = [];
+const emptyStringSet: ReadonlySet<string> = new Set();
+
+function sameStringSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const id of a) if (!b.has(id)) return false;
+  return true;
+}
 
 function selectMode(event: Event | undefined): LayerSelectMode {
   const modifiers = event as Partial<globalThis.MouseEvent> | undefined;
@@ -44,6 +62,95 @@ function enterTarget(event: Event | undefined): string | null {
   const target = key.target instanceof Element ? key.target.closest<HTMLElement>("[data-layer-id]") : null;
   return target?.dataset.layerId ?? null;
 }
+
+type LayerTreeRowsProps = {
+  rows: readonly LayerRowData[];
+  visible: VisibleRows;
+  viewport: HTMLDivElement | null;
+  virtualizeAfter: number;
+  lastSelectedId: string | undefined;
+  pickedHere: RefObject<string | undefined>;
+  scrollToIndexRef: RefObject<((index: number) => void) | null>;
+  onToggleVisible: (ids: readonly string[], visible: boolean) => void;
+  onToggleLocked: (ids: readonly string[], locked: boolean) => void;
+  onRename: (id: string, name: string) => void;
+};
+
+/**
+ * Isolated virtualized row list inside `LayerTree`. Keeping `useVirtualizer` here means scroll ticks re-render only
+ * this list (never `LayersPanelView`, `SectionHeader`, `Menu`, or `LayerTree` itself), and `memo(LayerItem)` skips
+ * every row that remained in the viewport.
+ */
+const LayerTreeRows = memo(function LayerTreeRows({
+  rows,
+  visible,
+  viewport,
+  virtualizeAfter,
+  lastSelectedId,
+  pickedHere,
+  scrollToIndexRef,
+  onToggleVisible,
+  onToggleLocked,
+  onRename,
+}: LayerTreeRowsProps) {
+  const store = LayersPanelRegion.useRegionStore();
+  const latest = useRef({ visibleIndex: visible.visibleIndex });
+  latest.current = { visibleIndex: visible.visibleIndex };
+
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const base = defaultRangeExtractor(range);
+      const active = document.activeElement?.closest<HTMLElement>("[data-layer-id]")?.dataset.layerId;
+      const { renamingId, dragging } = store.get();
+      const keep = [active, renamingId, ...(dragging ?? [])];
+      const extra = [...new Set(keep.map((id) => (id ? (latest.current.visibleIndex.get(id) ?? -1) : -1)))].filter((index) => index >= 0 && !base.includes(index));
+      return extra.length > 0 ? [...base, ...extra].sort((a, b) => a - b) : base;
+    },
+    [store],
+  );
+
+  const virtual = useVirtualizer({
+    count: visible.count,
+    getScrollElement: () => viewport,
+    estimateSize: () => LAYER_ROW_PITCH,
+    overscan: 3,
+    rangeExtractor,
+    initialRect: { width: 0, height: LAYER_ROW_PITCH * 20 },
+  });
+
+  scrollToIndexRef.current = (index: number) => virtual.scrollToIndex(index, { align: "auto" });
+
+  // A selection made elsewhere (the canvas, an agent) brings its last row into view; a row already in view, or a pick made in this tree, does not move the list.
+  useEffect(() => {
+    const own = pickedHere.current === lastSelectedId;
+    pickedHere.current = undefined;
+    const index = lastSelectedId === undefined ? undefined : latest.current.visibleIndex.get(lastSelectedId);
+    if (own || !viewport || index === undefined) return;
+    const top = index * LAYER_ROW_PITCH;
+    if (top >= viewport.scrollTop && top + LAYER_ROW_PITCH <= viewport.scrollTop + viewport.clientHeight) return;
+    virtual.scrollToIndex(index, { align: "auto" });
+  }, [lastSelectedId, viewport]);
+
+  const rowIndexes = visible.rowIndexes;
+  if (visible.count > virtualizeAfter) {
+    return (
+      <>
+        {virtual.getVirtualItems().map((item) => {
+          const row = rows[rowIndexes ? (rowIndexes[item.index] as number) : item.index] as LayerRowData;
+          return <LayerItem key={row.id} row={row} index={item.index} onToggleVisible={onToggleVisible} onToggleLocked={onToggleLocked} onRename={onRename} />;
+        })}
+      </>
+    );
+  }
+  return (
+    <>
+      {Array.from({ length: visible.count }, (_, index) => {
+        const row = rows[rowIndexes ? (rowIndexes[index] as number) : index] as LayerRowData;
+        return <LayerItem key={row.id} row={row} index={index} onToggleVisible={onToggleVisible} onToggleLocked={onToggleLocked} onRename={onRename} />;
+      })}
+    </>
+  );
+});
 
 function LayersPanelView({
   rows,
@@ -75,6 +182,7 @@ function LayersPanelView({
   const root = useRef<HTMLDivElement>(null);
   const wrapper = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
+  const scrollToIndexRef = useRef<((index: number) => void) | null>(null);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [storedOpen, setStoredOpen] = usePersistedState(storageKey, defaultOpen, booleanCodec);
   const isOpen = open ?? storedOpen;
@@ -92,13 +200,23 @@ function LayersPanelView({
     onOpenChange?.(next);
   };
 
-  // The tree's data depends on ids, names and levels only: a new `rows` that changed just the selection, visibility or lock
-  // (every click on a layer) keeps the same `items`, `branches`, `expanded` and `visible`, so the tree does not rebuild its collection.
-  // The same structure is what makes `indexById` valid for the new `rows`, so a lookup by id is `rows[index]`, not a map of the rows rebuilt per change.
-  const built = useRef<{ rows: readonly LayerRowData[]; items: ReturnType<typeof buildItems>; indexById: ReadonlyMap<string, number> } | null>(null);
+  // The tree's structure depends on ids and levels only: a new `rows` that changed only names, selection, visibility or lock
+  // keeps the same `items`, `branches`, `expanded` and `visible`, updating only the changed `TreeItemData.label` in place so
+  // `@ui-sdk/core` keeps its cached tree collection and unchanged visible rows skip re-rendering.
+  const built = useRef<{
+    rows: readonly LayerRowData[];
+    items: ReturnType<typeof buildItems>;
+    itemById: ReadonlyMap<string, ReturnType<typeof buildItems>[number]>;
+    indexById: ReadonlyMap<string, number>;
+  } | null>(null);
   const structure = useMemo(() => {
-    if (built.current && sameStructure(built.current.rows, rows)) return built.current;
-    built.current = { rows, items: buildItems(rows), indexById: new Map(rows.map((row, index) => [row.id, index])) };
+    if (built.current && sameStructure(built.current.rows, rows)) {
+      syncTreeLabels(built.current.rows, rows, built.current.itemById);
+      built.current.rows = rows;
+      return built.current;
+    }
+    const items = buildItems(rows);
+    built.current = { rows, items, itemById: indexTreeItems(items), indexById: buildIndexById(rows) };
     return built.current;
   }, [rows]);
   const { items, indexById } = structure;
@@ -124,54 +242,31 @@ function LayersPanelView({
   const lastBranches = useRef(branchList);
   const branches = sameStrings(lastBranches.current, branchList) ? lastBranches.current : branchList;
   lastBranches.current = branches;
-  const expanded = useMemo(() => {
+
+  const rawClosed = useMemo(() => {
     if (filterExpanding) {
-      const closed = new Set(filterCollapsed);
+      const out = new Set(filterCollapsed);
       const forced = new Set(forceExpandedIds);
-      const savedClosed = new Set(collapsed);
-      return branches.filter((id) => !closed.has(id) && (forced.has(id) || !savedClosed.has(id)));
+      for (const id of collapsed) {
+        if (!forced.has(id)) out.add(id);
+      }
+      return out.size === 0 ? emptyStringSet : out;
     }
-    const closed = new Set(collapsed);
-    return branches.filter((id) => !closed.has(id));
-  }, [branches, collapsed, filterExpanding, filterCollapsed, forceExpandedIds]);
-  const visible = useMemo(() => visibleTreeRows(items, expanded), [items, expanded]);
-  const visibleIndex = useMemo(() => new Map(visible.map((row, index) => [row.item.value, index])), [visible]);
+    return collapsed.length === 0 ? emptyStringSet : new Set(collapsed);
+  }, [collapsed, filterExpanding, filterCollapsed, forceExpandedIds]);
+  const lastClosed = useRef<ReadonlySet<string>>(rawClosed);
+  const effectiveClosed = sameStringSet(lastClosed.current, rawClosed) ? lastClosed.current : rawClosed;
+  lastClosed.current = effectiveClosed;
+
+  const expanded = useMemo(() => {
+    if (effectiveClosed.size === 0) return branches;
+    return branches.filter((id) => !effectiveClosed.has(id));
+  }, [branches, effectiveClosed]);
+  const visible = useMemo(() => computeVisibleRows(structure.rows, effectiveClosed, structure.indexById), [structure, effectiveClosed]);
   const { hidden: hiddenCount, locked: lockedCount } = summary;
 
-  const latest = useRef({ visibleIndex });
-  latest.current = { visibleIndex };
-  const rangeExtractor = useCallback((range: Range) => {
-    const base = defaultRangeExtractor(range);
-    const active = document.activeElement?.closest<HTMLElement>("[data-layer-id]")?.dataset.layerId;
-    const { renamingId, dragging } = store.get();
-    const keep = [active, renamingId, ...(dragging ?? [])];
-    const extra = [...new Set(keep.map((id) => (id ? (latest.current.visibleIndex.get(id) ?? -1) : -1)))].filter((index) => index >= 0 && !base.includes(index));
-    return extra.length > 0 ? [...base, ...extra].sort((a, b) => a - b) : base;
-  }, [store]);
-
-  const virtual = useVirtualizer({
-    count: visible.length,
-    getScrollElement: () => viewport,
-    estimateSize: () => LAYER_ROW_PITCH,
-    overscan: 3,
-    rangeExtractor,
-    initialRect: { width: 0, height: LAYER_ROW_PITCH * 20 },
-  });
-  const virtualized = visible.length > virtualizeAfter;
-  const indexes = virtualized ? virtual.getVirtualItems().map((item) => item.index) : visible.map((_, index) => index);
-
-  // A selection made elsewhere (the canvas, an agent) brings its last row into view; a row already in view, or a pick made in this tree, does not move the list.
   const lastSelectedId = selectedIds[selectedIds.length - 1];
   const pickedHere = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    const own = pickedHere.current === lastSelectedId;
-    pickedHere.current = undefined;
-    const index = lastSelectedId === undefined ? undefined : latest.current.visibleIndex.get(lastSelectedId);
-    if (own || !viewport || index === undefined) return;
-    const top = index * LAYER_ROW_PITCH;
-    if (top >= viewport.scrollTop && top + LAYER_ROW_PITCH <= viewport.scrollTop + viewport.clientHeight) return;
-    virtual.scrollToIndex(index, { align: "auto" });
-  }, [lastSelectedId, viewport]);
 
   useLayoutEffect(() => {
     const renamingId = store.get().renamingId;
@@ -231,21 +326,47 @@ function LayersPanelView({
       );
   };
 
+  const handlersRef = useRef({
+    rows,
+    byId,
+    selectedIds,
+    branches,
+    onSelect,
+    onMove,
+    changeCollapsed,
+    openContext,
+    toggleVisible,
+    toggleLocked,
+  });
+  handlersRef.current = {
+    rows,
+    byId,
+    selectedIds,
+    branches,
+    onSelect,
+    onMove,
+    changeCollapsed,
+    openContext,
+    toggleVisible,
+    toggleLocked,
+  };
+
   // Runs in the capture phase so the tree's own arrow handling and the row's single-row shortcut never see these keys.
-  const onKeyDownCapture = (event: KeyboardEvent<HTMLElement>) => {
+  const onKeyDownCapture = useCallback((event: KeyboardEvent<HTMLElement>) => {
     const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[role='treeitem']") : null;
     const id = target?.dataset.layerId;
     if (!target || !id || event.target !== target || event.nativeEvent.isComposing) return;
-    const focused = byId.get(id);
+    const cur = handlersRef.current;
+    const focused = cur.byId.get(id);
     if (!focused) return;
-    const ids = focused.selected ? selectedIds : [id];
+    const ids = focused.selected ? cur.selectedIds : [id];
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey) {
       const key = event.key.toLowerCase();
       if (key !== "h" && key !== "l") return;
       event.preventDefault();
       event.stopPropagation();
-      if (key === "h") toggleVisible(ids);
-      else toggleLocked(ids);
+      if (key === "h") cur.toggleVisible(ids);
+      else cur.toggleLocked(ids);
       return;
     }
     if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -260,17 +381,39 @@ function LayersPanelView({
     if (!step) return;
     event.preventDefault();
     event.stopPropagation();
-    const move = keyboardMove(rows, ids, step);
-    if (move) onMove(move);
-  };
+    const move = keyboardMove(cur.rows, ids, step);
+    if (move) cur.onMove(move);
+  }, []);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+  const onKeyDown = useCallback((event: KeyboardEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
     const id = target.dataset.layerId;
     if (!id || !((event.key === "F10" && event.shiftKey) || event.key === "ContextMenu")) return;
     event.preventDefault();
-    openContext(id, target);
-  };
+    handlersRef.current.openContext(id, target);
+  }, []);
+
+  const handleTreeValueChange = useCallback((next: string[], details: { event?: Event; cancel: () => void }) => {
+    const pressed = enterTarget(details.event);
+    pickedHere.current = pressed ?? next[next.length - 1];
+    const taken = pressed ? handlersRef.current.onSelect([pressed], "replace") : handlersRef.current.onSelect(next, selectMode(details.event));
+    // The owner kept the selection (a click on the only selected layer asks for none): say so, or the tree warns that its value stayed.
+    if (taken === false) details.cancel();
+  }, []);
+
+  const handleTreeExpandedChange = useCallback((next: string[]) => {
+    const openSet = new Set(next);
+    handlersRef.current.changeCollapsed(handlersRef.current.branches.filter((id) => !openSet.has(id)));
+  }, []);
+
+  const handleTreeHighlight = useCallback((_value: string, { index }: { index: number }) => {
+    scrollToIndexRef.current?.(index);
+  }, []);
+
+  const treeStyle = useMemo(
+    () => ({ position: "relative" as const, height: visible.count * LAYER_ROW_PITCH, contain: "layout style" as const }),
+    [visible.count],
+  );
 
   const rename = (ids: readonly string[]) => {
     const id = ids[0];
@@ -317,24 +460,26 @@ function LayersPanelView({
                 items={items}
                 value={selectedIds}
                 expanded={expanded}
-                onValueChange={(next, details) => {
-                  const pressed = enterTarget(details.event);
-                  pickedHere.current = pressed ?? next[next.length - 1];
-                  const taken = pressed ? onSelect([pressed], "replace") : onSelect(next, selectMode(details.event));
-                  // The owner kept the selection (a click on the only selected layer asks for none): say so, or the tree warns that its value stayed.
-                  if (taken === false) details.cancel();
-                }}
-                onExpandedChange={(next) => changeCollapsed(branches.filter((id) => !next.includes(id)))}
-                onHighlight={(_value, { index }) => virtual.scrollToIndex(index, { align: "auto" })}
+                onValueChange={handleTreeValueChange}
+                onExpandedChange={handleTreeExpandedChange}
+                onHighlight={handleTreeHighlight}
                 onPointerDown={onPointerDown}
                 onKeyDown={onKeyDown}
                 onKeyDownCapture={onKeyDownCapture}
-                style={{ position: "relative", height: visible.length * LAYER_ROW_PITCH }}
+                style={treeStyle}
               >
-                {indexes.map((index) => {
-                  const row = byId.get(visible[index]?.item.value as string) as LayerRowData;
-                  return <LayerItem key={row.id} row={row} index={index} onToggleVisible={onToggleVisible} onToggleLocked={onToggleLocked} onRename={onRename} />;
-                })}
+                <LayerTreeRows
+                  rows={rows}
+                  visible={visible}
+                  viewport={viewport}
+                  virtualizeAfter={virtualizeAfter}
+                  lastSelectedId={lastSelectedId}
+                  pickedHere={pickedHere}
+                  scrollToIndexRef={scrollToIndexRef}
+                  onToggleVisible={onToggleVisible}
+                  onToggleLocked={onToggleLocked}
+                  onRename={onRename}
+                />
               </LayerTree>
               <DragOverlay ref={overlay} />
             </div>

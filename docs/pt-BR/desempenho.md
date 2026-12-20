@@ -47,6 +47,11 @@ Todos os limites ficam em `packages/e2e/test/perf/budgets.ts`.
 | `spriteRaster` de um frame, sprite 256×256, 8 camadas (p95 de 24 frames) | 33 ms | 46 ms no Node (só relatório; o canvas vai guardar os frames compostos) | PAP-A-112 |
 | Tempo do servidor para um traço `paint` de 200 pixels nesse sprite (8 camadas × 24 frames) | 50 ms | 20–21 ms (exigido; era ~30 ms localmente / ~95 ms na CI antes do PAP-A-124) | PAP-A-124 |
 | Bytes no WS por traço de 200 pixels (o cel pintado tem 98 KB) | 128 KB | 96 KB (eram 18,9 MB antes do PAP-A-123) | PAP-A-123 |
+| `GET /api/document` cacheado no pior caso de 15k nós (cache por versão, mediana de 8 hits) | 25 ms | 7–8 ms (exigido; era 58 ms antes do PAP-A-074) | PAP-A-074 |
+| Tempo de script ao montar a árvore de camadas de 5.000 nós (sem long task >50 ms) | 50 ms | 13 ms, 0 long tasks (exigido) | PAP-A-085 |
+| Tempo de script por alternância de colapso/expansão na árvore de 5.000 nós | 30 ms | 9–12 ms/toggle (exigido; era 13 ms/toggle) | PAP-A-085 |
+| Tempo de script por renomeação de 1 camada na árvore de 5.000 nós | 30 ms | 8–9 ms/rename (exigido; era 11 ms/rename, 0 reconstruções da árvore) | PAP-A-085 |
+| Quadro p95 no scroll com roda na árvore de camadas de 5.000 nós | 24 ms | 17 ms p95 (exigido; 0 re-renderizações de linhas visíveis inalteradas) | PAP-A-085 |
 
 ### Notas das medições
 
@@ -56,6 +61,8 @@ Todos os limites ficam em `packages/e2e/test/perf/budgets.ts`.
 - Frame de 200 nós criado pelo agente na página pesada (PAP-A-068): 11 execuções na `main` 3502274 levaram de 106 a 146 ms, abaixo dos 0,7 a 0,97 s no app antigo e dos 25 s antes disso.
 - Tempo do servidor num traço `paint` no sprite (PAP-A-124): os cels de `sprite_layer` agora ficam em uma linha por cel na tabela `sprite_cels` (migração 18), mantendo `nodes.data` enxuto com `cels: {}` e preservando exatamente o mesmo modelo em memória e nos exports. Um traço grava apenas a única linha do cel alterado (~98 KB em vez de regravar a linha inteira de 2,4 MB da camada + WAL), reduzindo o tempo ponta a ponta de 29,8 ms para 20,6 ms (exigido, orçamento `<= 50 ms`) e o `undo` de 13,9 ms para 6,8 ms.
 - Bytes no WS por traço `paint` (PAP-A-123): envia o cel pintado como patch por chave em vez do documento inteiro (18,9 MB antes do PAP-A-123).
+- Cache de serialização do snapshot por versão (PAP-A-074): `server/internal/server/snapshot_cache.go` guarda o JSON serializado do documento por `(workspace, version)` (compartilhado entre `GET /api/document` e mensagens `doc` completas do WebSocket) e guarda fechamentos parciais de página + JSON parcial por `(workspace, version, sortedPages)`. No benchmark Go de 5.000 nós, `docMessage` caiu de `8,79 ms/op` (259.961 alocações) para `0,070 ms/op` (37 alocações) e `partialDocMessage` de `10,79 ms/op` para `0,080 ms/op`; ponta a ponta, `GET /api/document` no pior caso de 15k nós caiu de `58,4 ms` para `7–8 ms` de mediana (exigido, orçamento `<= 25 ms`).
+- Árvore de camadas de 5.000 nós (PAP-A-085): `sameStructure` em `apps/web/src/components/frontends/layers-panel/tree-data.ts` ignora nomes de camadas e atualiza `TreeItemData.label` in-place (`syncTreeLabels`), preservando a referência de `items` e a coleção do `@ui-sdk/core` em renomeações; `computeVisibleRows` substitui as alocações por nó de `visibleTreeRows` por índices planos (O(1) quando nada está recolhido); `LayerTreeRows` isola `useVirtualizer` dentro de `LayerTree` para o scroll não re-renderizar `LayersPanelView`, `SectionHeader`, `Menu` nem `LayerTree`; e `LayerItem` / `LayerRow` estabilizam os elementos de ícone e renderizam apenas o ícone ativo de cada toggle. Numa página de 5.000 nós no Chromium em produção, o mount isolado da árvore leva `13 ms` (`0` long tasks), o colapso cai para `9–12 ms/toggle`, a renomeação para `8–9 ms/rename` (re-renderizando apenas a 1 linha alterada) e o scroll mantém `17 ms` p95 (orçamentos `layers-5k` exigidos).
 
 ### Como os orçamentos funcionam
 
@@ -76,8 +83,9 @@ O bloco `browser` de `packages/e2e/test/perf/perf.test.ts` abre `/w/<doc>` a par
 | `alt-measure` | Com um nó visível selecionado (`Ctrl`+clique) e `Alt` pressionado, o ponteiro passa por até 12 outros nós visíveis, com cada passo medido até o segundo quadro de animação | `altMeasureStepMs` (exigido) |
 | `tab-incoming-write` | Tempo de script na aba, pelas métricas do CDP, quando outro cliente escreve uma propriedade, junto com a tarefa mais longa e o número de tarefas longas; também confere se abrir a página recebe um snapshot | `tabWriteScriptMs` (exigido), `wsSnapshotsOnOpen` |
 | `agent-build` | Tempo desde um `create_nodes` MCP de um frame de 200 nós até os 200 elementos estarem no DOM e pintados, no documento pequeno e na página pesada | `agentNodeVisibleSmallMs` (exigido), `agentNodeVisibleMs` (exigido) |
+| `layers-5k` | Árvore de camadas de página única com 5.000 nós: tempo de script do mount isolado, 6 alternâncias de colapso/expansão, 6 renomeações de 1 camada e 40 passos de scroll | `layers5kMountMs`, `layers5kCollapseMs`, `layers5kRenameMs`, `layers5kScrollP95Ms` (todos exigidos) |
 
-Os outros cenários em `perf.test.ts` (`ws-bytes`, `ws-open`, `server-write`, `slow-tab`) testam o servidor e o protocolo de rede.
+Os outros cenários em `perf.test.ts` (`ws-bytes`, `ws-open`, `server-snapshot`, `server-write`, `slow-tab`) testam o servidor e o protocolo de rede.
 
 ### Diagnósticos locais
 
@@ -91,7 +99,6 @@ Abrir um build de desenvolvimento (`vite dev`) com `?perf=1` liga o `RegionProfi
 
 Estes caminhos quentes ainda não têm cenário nem orçamento em `packages/e2e/test/perf` (regra 7(b) do [AGENTS.md](../../AGENTS.md)):
 
-- Selecionar um nó e rolar o painel de camadas numa página com milhares de nós (hoje medido só no jsdom)
 - Arrastar, redimensionar ou girar uma seleção na página pesada
 - Editar texto
 - Desfazer e refazer

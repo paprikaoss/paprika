@@ -1,4 +1,5 @@
 export { PixelBar } from "./pixel-bar";
+export { PixelMeta } from "./pixel-meta";
 export { PixelPalette } from "./pixel-palette";
 export { PixelPreview, type PixelPreviewProps } from "./pixel-preview";
 export { PixelRig } from "./pixel-rig";
@@ -15,6 +16,7 @@ export type {
   PixelBarProps,
   PixelCel,
   PixelDitherPattern,
+  PixelMetaProps,
   PixelOnionOptions,
   PixelPaletteProps,
   PixelPreviewScale,
@@ -23,7 +25,10 @@ export type {
   PixelRigLayer,
   PixelRigPosePatch,
   PixelRigProps,
+  PixelSliceItem,
   PixelSwatch,
+  PixelTilesetSummary,
+  PixelTimelineGroup,
   PixelTimelineLayer,
   PixelTimelineProps,
   PixelTimelineTag,

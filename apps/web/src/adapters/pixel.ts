@@ -12,7 +12,10 @@ import type {
   PixelCel,
   PixelRigBone,
   PixelRigLayer,
+  PixelSliceItem,
   PixelSwatch,
+  PixelTilesetSummary,
+  PixelTimelineGroup,
   PixelTimelineLayer,
   PixelTimelineTag,
   PixelTokenRamp,
@@ -109,6 +112,7 @@ export function samePixelSprite(
 
 export type PixelTimelineData = {
   layers: readonly PixelTimelineLayer[];
+  groups: readonly PixelTimelineGroup[];
   durations: readonly number[];
   tags: readonly PixelTimelineTag[];
   posedFrames: readonly boolean[];
@@ -138,10 +142,19 @@ export function pixelTimeline(
       visible: layer.visible !== false,
       locked: layer.locked === true,
       blendMode: (layer.blendMode ?? "normal") as BlendMode,
+      groupId: layer.groupId ?? null,
+      isTilemap: Boolean(layer.tilemap),
       cels,
       links,
     });
   }
+  const groups: PixelTimelineGroup[] = (sprite.layerGroups ?? []).map((g) => ({
+    id: g.id,
+    name: g.name,
+    parentId: g.parentId ?? null,
+    visible: g.visible !== false,
+    ...(g.collapsed !== undefined ? { collapsed: g.collapsed } : {}),
+  }));
   const poses = sprite.rig?.poses;
   const posedFrames = Array.from({ length: count }, (_, f) => {
     const fp = poses?.[String(f)];
@@ -149,6 +162,7 @@ export function pixelTimeline(
   });
   return {
     layers,
+    groups,
     durations: sprite.frames.map((f) => f.duration ?? 100),
     tags: sprite.tags.map((t) => ({
       name: t.name,
@@ -182,6 +196,17 @@ export function samePixelTimeline(
         t.direction === b.tags[i]!.direction &&
         t.repeat === b.tags[i]!.repeat,
     ) &&
+    a.groups.length === b.groups.length &&
+    a.groups.every((g, i) => {
+      const o = b.groups[i]!;
+      return (
+        g.id === o.id &&
+        g.name === o.name &&
+        g.parentId === o.parentId &&
+        g.visible === o.visible &&
+        g.collapsed === o.collapsed
+      );
+    }) &&
     a.layers.length === b.layers.length &&
     a.layers.every((l, i) => {
       const o = b.layers[i]!;
@@ -191,6 +216,8 @@ export function samePixelTimeline(
         l.visible === o.visible &&
         l.locked === o.locked &&
         l.blendMode === o.blendMode &&
+        l.groupId === o.groupId &&
+        l.isTilemap === o.isTilemap &&
         sameList(l.cels, o.cels) &&
         sameList(l.links, o.links)
       );
@@ -338,6 +365,91 @@ export function samePixelRig(
         x.poseRotation === y.poseRotation &&
         x.hasPose === y.hasPose &&
         x.parentChoices.length === y.parentChoices.length
+      );
+    })
+  );
+}
+
+export type PixelMetaData = {
+  gridWidth: number;
+  gridHeight: number;
+  layerName: string;
+  isTilemapLayer: boolean;
+  slices: readonly PixelSliceItem[];
+  tilesets: readonly PixelTilesetSummary[];
+};
+
+export function pixelMeta(
+  doc: Document | null,
+  spriteId: string | null,
+  layerId: string | null,
+): PixelMetaData | null {
+  const sprite = doc && spriteId ? doc.nodes[spriteId] : undefined;
+  if (!doc || sprite?.type !== "sprite") return null;
+  const layer = layerId ? doc.nodes[layerId] : undefined;
+  const activeLayer = layer?.type === "sprite_layer" ? layer : null;
+  const slices: PixelSliceItem[] = (sprite.slices ?? []).map((sl) => ({
+    id: sl.id,
+    name: sl.name,
+    x: sl.x,
+    y: sl.y,
+    w: sl.w,
+    h: sl.h,
+    kind: sl.kind ?? "slice",
+    ...(sl.pivot ? { pivot: { x: sl.pivot.x, y: sl.pivot.y } } : {}),
+  }));
+  const tilesets: PixelTilesetSummary[] = (sprite.tilesets ?? []).map((ts) => ({
+    id: ts.id,
+    name: ts.name,
+    tileWidth: ts.tileWidth,
+    tileHeight: ts.tileHeight,
+    tileCount: Math.max(0, ts.tiles.length - 1),
+  }));
+  return {
+    gridWidth: sprite.gridWidth,
+    gridHeight: sprite.gridHeight,
+    layerName: activeLayer?.name || activeLayer?.id || "",
+    isTilemapLayer: Boolean(activeLayer?.tilemap),
+    slices,
+    tilesets,
+  };
+}
+
+export function samePixelMeta(
+  a: PixelMetaData | null,
+  b: PixelMetaData | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.gridWidth === b.gridWidth &&
+    a.gridHeight === b.gridHeight &&
+    a.layerName === b.layerName &&
+    a.isTilemapLayer === b.isTilemapLayer &&
+    a.slices.length === b.slices.length &&
+    a.slices.every((x, i) => {
+      const y = b.slices[i]!;
+      return (
+        x.id === y.id &&
+        x.name === y.name &&
+        x.x === y.x &&
+        x.y === y.y &&
+        x.w === y.w &&
+        x.h === y.h &&
+        x.kind === y.kind &&
+        x.pivot?.x === y.pivot?.x &&
+        x.pivot?.y === y.pivot?.y
+      );
+    }) &&
+    a.tilesets.length === b.tilesets.length &&
+    a.tilesets.every((x, i) => {
+      const y = b.tilesets[i]!;
+      return (
+        x.id === y.id &&
+        x.name === y.name &&
+        x.tileWidth === y.tileWidth &&
+        x.tileHeight === y.tileHeight &&
+        x.tileCount === y.tileCount
       );
     })
   );

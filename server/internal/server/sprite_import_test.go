@@ -68,7 +68,7 @@ func TestImportSpriteAseprite(t *testing.T) {
 		t.Fatalf("result %v", sc)
 	}
 	warnings := strings.Join(sc.Strings("warnings"), "\n")
-	for _, w := range []string{"groups flattened (gear)", "tilemap layers skipped (map)", "blend modes imported as normal (addfx)", "1 cel with opacity below 100%", "1 cel with a z-index", "1 cel cut to the canvas", "1 slice skipped"} {
+	for _, w := range []string{"tilemap layers skipped (map)", "blend modes imported as normal (addfx)", "1 cel with opacity below 100%", "1 cel with a z-index", "1 cel cut to the canvas", "1 slice skipped"} {
 		if !strings.Contains(warnings, w) {
 			t.Errorf("missing warning %q in\n%s", w, warnings)
 		}
@@ -83,8 +83,12 @@ func TestImportSpriteAseprite(t *testing.T) {
 	}
 	layers := sc.Strings("layerIds")
 	hat := nodes.Obj(layers[1])
-	if len(layers) != 3 || hat.Str("name") != "hat" || hat.Bool("visible") || hat.Num("opacity") != 0.2 || hat.Str("blendMode") != "multiply" {
+	if len(layers) != 3 || hat.Str("name") != "hat" || !hat.Bool("visible") || hat.Str("groupId") != "g_1" || hat.Num("opacity") != 0.2 || hat.Str("blendMode") != "multiply" {
 		t.Fatalf("layers %v hat %v", layers, hat)
+	}
+	groups := sprite.Arr("layerGroups")
+	if len(groups) != 1 || groups[0].(*jsonv.Object).Str("name") != "gear" || groups[0].(*jsonv.Object).Bool("visible") {
+		t.Fatalf("layerGroups %v", groups)
 	}
 	for f := range 2 {
 		if rows := pixelRows(t, m, layers[0], "frame", float64(f)); !slices.Equal(rows, []string{"....", "12..", "21.."}) {
@@ -295,8 +299,11 @@ func TestImportSpriteBatchGrid(t *testing.T) {
 		}
 	}
 	sprites := sc.Arr("sprites")
-	if sprites[0].(*jsonv.Object).Arr("tags")[0] != "walk" || !strings.Contains(strings.Join(sprites[2].(*jsonv.Object).Strings("warnings"), "\n"), "groups flattened") {
+	if sprites[0].(*jsonv.Object).Arr("tags")[0] != "walk" || !strings.Contains(strings.Join(sprites[2].(*jsonv.Object).Strings("warnings"), "\n"), "tilemap layers skipped (map)") {
 		t.Fatalf("sprites %v", sprites)
+	}
+	if groups := nodes.Obj(ids[2]).Arr("layerGroups"); len(groups) != 1 || groups[0].(*jsonv.Object).Str("name") != "gear" {
+		t.Fatalf("knight layerGroups %v", groups)
 	}
 	if !s.CanUndo() {
 		t.Fatal("nothing to undo")

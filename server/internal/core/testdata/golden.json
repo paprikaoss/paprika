@@ -8432,6 +8432,97 @@
     "hex": "#e0e7ff",
     "luminance": 0.906842
    }
+  ],
+  "tileExtract": {
+   "uniqueTiles": 2,
+   "tileset": {
+    "id": "ts_hero-base",
+    "name": "base tiles",
+    "tileWidth": 2,
+    "tileHeight": 2,
+    "tiles": [
+     "",
+     "AwABAgA=",
+     "gAEBAAM="
+    ]
+   },
+   "tilemap": {
+    "tilesetId": "ts_hero-base",
+    "cols": 2,
+    "rows": 1,
+    "cells": [
+     1,
+     2
+    ]
+   },
+   "raster": [
+    0,
+    0,
+    255,
+    128,
+    255,
+    0,
+    0,
+    255,
+    255,
+    0,
+    0,
+    255,
+    255,
+    0,
+    0,
+    255,
+    0,
+    255,
+    0,
+    128,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    255,
+    255
+   ]
+  },
+  "groupedHiddenRaster": [
+   0,
+   0,
+   0,
+   0,
+   255,
+   0,
+   0,
+   255,
+   255,
+   0,
+   0,
+   255,
+   255,
+   0,
+   0,
+   255,
+   0,
+   255,
+   0,
+   128,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   255,
+   255
   ]
  },
  "strokeCases": [

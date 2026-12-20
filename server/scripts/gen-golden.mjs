@@ -14,7 +14,7 @@ const {
   diagramOps, shapeOutline, tailwindClassesFor, layout, displayList, measureText, FONT_AVG, normalizePath, pathOrigin,
   pathToSubpaths, subpathsToPath, moveAnchor, moveHandle, pathEditProps, anchorByFlatIndex, roundPathCorners, shapePath, repeatOps, outlineStrokeOps,
   encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster, spriteFrameDoc, rigWorldBones, bakeRigOps, interpolateRigOps, spritePlaySequence, spriteOnionRaster, spriteOnionFrameDoc, spriteAuditAnimation, reframeSpriteOps,
-  BLEND_MODES, transformSpritePixels, paletteRampFromTokens,
+  BLEND_MODES, transformSpritePixels, paletteRampFromTokens, extractTilesetFromLayer,
 } = core;
 
 const json = (v) => JSON.stringify(v, null, 2);
@@ -2258,7 +2258,21 @@ const spriteTransformCases = (() => {
     { op: "set_tokens", tokens: { "brand.900": "#1e1b4b", "brand.500": "#4f46e5", "brand.100": "#e0e7ff", "space.md": 16 } },
   ]).doc;
   const ramp = paletteRampFromTokens(tokenDoc, { prefix: "brand" });
-  return { blends, transforms, ramp };
+  const tileExtract = extractTilesetFromLayer(docs.sprites, "hero", "hero-base", 0, 2, 2);
+  const tiledDoc = applyOps(docs.sprites, tileExtract.ops).doc;
+  const tiledRaster = spriteRaster(tiledDoc, "hero", 0);
+  const groupedDoc = applyOps(docs.sprites, [
+    { op: "update", id: "hero", props: { layerGroups: [{ id: "g1", name: "InkGroup", parentId: null, visible: false }] } },
+    { op: "update", id: "hero-ink", props: { groupId: "g1" } },
+  ]).doc;
+  const groupedHiddenRaster = spriteRaster(groupedDoc, "hero", 0);
+  return {
+    blends,
+    transforms,
+    ramp,
+    tileExtract: { uniqueTiles: tileExtract.uniqueTiles, tileset: tileExtract.tileset, tilemap: tileExtract.tilemap, raster: [...tiledRaster.data] },
+    groupedHiddenRaster: [...groupedHiddenRaster.data],
+  };
 })();
 
 const out = { spriteCodec, spriteRasters, spriteFrames, riggedFrames, spriteRigCases, spriteAnimCases, spriteTransformCases, strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };

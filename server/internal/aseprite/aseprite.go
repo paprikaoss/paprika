@@ -64,6 +64,15 @@ type Tag struct {
 	Repeat    int
 }
 
+type Slice struct {
+	Name                               string
+	X, Y, W, H                         int
+	HasNineSlice                       bool
+	CenterX, CenterY, CenterW, CenterH int
+	HasPivot                           bool
+	PivotX, PivotY                     int
+}
+
 type File struct {
 	Width, Height    int
 	Depth            int
@@ -73,6 +82,7 @@ type File struct {
 	Frames           []Frame
 	Tags             []Tag
 	Slices           int
+	SliceList        []Slice
 	Tilesets         int
 }
 
@@ -237,6 +247,9 @@ func Decode(data []byte) (*File, error) {
 				f.Tags = append(f.Tags, readTags(cr)...)
 			case 0x2022:
 				f.Slices++
+				if sl, ok := readSlice(cr); ok {
+					f.SliceList = append(f.SliceList, sl)
+				}
 			case 0x2023:
 				f.Tilesets++
 			}
@@ -401,4 +414,46 @@ func readTags(r *reader) []Tag {
 		tags = append(tags, t)
 	}
 	return tags
+}
+
+func (r *reader) i32() int {
+	return int(int32(r.u32()))
+}
+
+func readSlice(r *reader) (Slice, bool) {
+	if len(r.b)-r.off < 14 {
+		return Slice{}, false
+	}
+	count := r.u32()
+	flags := r.u32()
+	r.skip(4) // reserved
+	name := r.str()
+	if r.err != nil || count == 0 || name == "" {
+		r.err = nil
+		return Slice{}, false
+	}
+	sl := Slice{Name: name}
+	// Read the first key (frame 0 / initial geometry)
+	_ = r.u32() // frame number
+	sl.X = r.i32()
+	sl.Y = r.i32()
+	sl.W = r.u32()
+	sl.H = r.u32()
+	if flags&1 != 0 {
+		sl.HasNineSlice = true
+		sl.CenterX = r.i32()
+		sl.CenterY = r.i32()
+		sl.CenterW = r.u32()
+		sl.CenterH = r.u32()
+	}
+	if flags&2 != 0 {
+		sl.HasPivot = true
+		sl.PivotX = r.i32()
+		sl.PivotY = r.i32()
+	}
+	if r.err != nil || sl.W < 1 || sl.H < 1 {
+		r.err = nil
+		return Slice{}, false
+	}
+	return sl, true
 }

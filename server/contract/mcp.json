@@ -15729,9 +15729,412 @@
       }
     },
     {
+      "name": "edit_sprite_meta",
+      "title": "Edit sprite groups, slices, and tilesets",
+      "description": "Edits a sprite's layerGroups, layer group assignments (assignLayers), slices (with pivot, 9-slice, and hitbox/hurtbox/anchor kinds), tileset extraction from a layer (extractTileset), and tilemap cell stamping (stampTiles) in a single undo step.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Id of the sprite (or one of its layers).",
+            "type": "string",
+            "minLength": 1
+          },
+          "layerGroups": {
+            "description": "Replaces the sprite's layer group hierarchy (id, name, parentId?, visible?, collapsed?).",
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "description": "Unique layer group id ([A-Za-z0-9_-]{1,64}).",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "name": {
+                  "description": "Display name of the layer group.",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "parentId": {
+                  "description": "Optional parent group id, or null for a top-level group.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "visible": {
+                  "description": "When false, hides every layer inside this group.",
+                  "type": "boolean"
+                },
+                "collapsed": {
+                  "description": "UI collapsed state in the timeline.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            }
+          },
+          "assignLayers": {
+            "description": "Assigns sprite layers to layer groups (groupId: null ungroups a layer).",
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "layerId": {
+                  "description": "Id of the sprite_layer to assign.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "groupId": {
+                  "description": "Target group id in layerGroups, or null to ungroup.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "layerId",
+                "groupId"
+              ]
+            }
+          },
+          "slices": {
+            "description": "Replaces the sprite's slice list (bounds x/y/w/h, optional pivot, optional nineSlice, optional kind: slice|hitbox|hurtbox|anchor, optional color).",
+            "type": "array",
+            "maxItems": 128,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "description": "Unique slice id ([A-Za-z0-9_-]{1,64}).",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "name": {
+                  "description": "Slice label (exported to sheet JSON and .aseprite).",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "x": {
+                  "description": "Left grid pixel coordinate of the slice.",
+                  "type": "integer",
+                  "minimum": -1024,
+                  "maximum": 1024
+                },
+                "y": {
+                  "description": "Top grid pixel coordinate of the slice.",
+                  "type": "integer",
+                  "minimum": -1024,
+                  "maximum": 1024
+                },
+                "w": {
+                  "description": "Slice width in grid pixels.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1024
+                },
+                "h": {
+                  "description": "Slice height in grid pixels.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1024
+                },
+                "pivot": {
+                  "description": "Optional pivot point {x, y} in grid pixels.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "x": {
+                      "description": "Pivot X coordinate in grid pixels.",
+                      "type": "integer",
+                      "minimum": -1024,
+                      "maximum": 1024
+                    },
+                    "y": {
+                      "description": "Pivot Y coordinate in grid pixels.",
+                      "type": "integer",
+                      "minimum": -1024,
+                      "maximum": 1024
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y"
+                  ]
+                },
+                "nineSlice": {
+                  "description": "Optional 9-slice center rectangle {x, y, w, h} relative to the slice.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "x": {
+                      "description": "Center rectangle X offset.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1024
+                    },
+                    "y": {
+                      "description": "Center rectangle Y offset.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1024
+                    },
+                    "w": {
+                      "description": "Center rectangle width.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1024
+                    },
+                    "h": {
+                      "description": "Center rectangle height.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1024
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "w",
+                    "h"
+                  ]
+                },
+                "kind": {
+                  "description": "Semantic slice role: slice (default), hitbox, hurtbox, or anchor.",
+                  "type": "string",
+                  "enum": [
+                    "slice",
+                    "hitbox",
+                    "hurtbox",
+                    "anchor"
+                  ]
+                },
+                "color": {
+                  "description": "Optional display color (#rrggbb or $token).",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "x",
+                "y",
+                "w",
+                "h"
+              ]
+            }
+          },
+          "extractTileset": {
+            "description": "Slices a layer into a deduplicated tileset (tile 0 = empty) and binds a tilemap to that layer.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "layerId": {
+                "description": "Source sprite_layer id to slice into tiles.",
+                "type": "string",
+                "minLength": 1
+              },
+              "frame": {
+                "description": "Frame index to read (default 0).",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 511,
+                "default": 0
+              },
+              "tileWidth": {
+                "description": "Width of each tile in pixels (1..256).",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256
+              },
+              "tileHeight": {
+                "description": "Height of each tile in pixels (1..256).",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256
+              },
+              "name": {
+                "description": "Optional tileset name.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "keepCels": {
+                "description": "Keep source pixel cels instead of clearing them after binding the tilemap (default false).",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "layerId",
+              "tileWidth",
+              "tileHeight"
+            ]
+          },
+          "stampTiles": {
+            "description": "Paints tile indices onto a tilemap layer.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "layerId": {
+                "description": "Target sprite_layer id that owns a tilemap.",
+                "type": "string",
+                "minLength": 1
+              },
+              "stamps": {
+                "description": "List of {col, row, tile} assignments (tile 0 clears a cell).",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4096,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "col": {
+                      "description": "Zero-based tile column.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "row": {
+                      "description": "Zero-based tile row.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "tile": {
+                      "description": "Tile index in the layer's tileset (0 = empty).",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 511
+                    }
+                  },
+                  "required": [
+                    "col",
+                    "row",
+                    "tile"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "layerId",
+              "stamps"
+            ]
+          },
+          "historyLabel": {
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch": {
+            "description": "Batch key to group consecutive writes into one undo step.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "workspaceId": {
+            "description": "Target workspace ID (defaults to active workspace; does not switch canvas).",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "spriteId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "layerGroups": {
+            "type": "array"
+          },
+          "slices": {
+            "type": "array"
+          },
+          "tilesetCount": {
+            "type": "integer"
+          },
+          "tilesetId": {
+            "type": "string"
+          },
+          "uniqueTiles": {
+            "type": "integer"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "tokens": {
+                "type": "string"
+              },
+              "nodes": {
+                "type": "string"
+              },
+              "pages": {
+                "type": "string"
+              },
+              "assets": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tokens",
+              "nodes",
+              "pages",
+              "assets"
+            ],
+            "additionalProperties": false
+          },
+          "openPins": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "spriteId"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "export_sprite",
       "title": "Export or preview sprite",
-      "description": "Exports a sprite (or the sprite owning a layer) as a sprite sheet + metadata (format: \"sheet\" [default] with json paprika|aseprite|godot), animated \"gif\" or \"webp\", \"frames\" PNG zip, or labeled \"filmstrip\" contact sheet (with checkerboard, optional playOrder, onion skin, showRig bone overlay).\n\nSet audit: true to include playback timing (totalDurationMs, fps, loop, repeat, tags, rig) and deterministic temporal audit diagnostics (staticTransitions, clippedEdges, pivotDrift, areaStability, paletteFlicker, loopSeam); defaults format to \"filmstrip\", playOrder: true, auto scale, and showRig: true when rigged.\n\nWithout dir or path, returns inline content blocks (viewer tokens allowed). With dir (multi-file folder) or path (single filmstrip PNG), writes/overwrites files under the server screenshot directory (mutually exclusive; viewer tokens must omit both).",
+      "description": "Exports a sprite (or the sprite owning a layer) as a sprite sheet + metadata (format: \"sheet\" [default] with json paprika|aseprite|godot), Aseprite binary (\"ase\" — round-trippable .aseprite preserving layers, groups, blend modes, linked cels, tags, palette names & slices), animated \"gif\" or \"webp\", \"frames\" PNG zip, or labeled \"filmstrip\" contact sheet (with checkerboard, optional playOrder, onion skin, showRig bone overlay).\n\nSet audit: true to include playback timing (totalDurationMs, fps, loop, repeat, tags, rig) and deterministic temporal audit diagnostics (staticTransitions, clippedEdges, pivotDrift, areaStability, paletteFlicker, loopSeam); defaults format to \"filmstrip\", playOrder: true, auto scale, and showRig: true when rigged.\n\nWithout dir or path, returns inline content blocks (viewer tokens allowed). With dir (multi-file folder) or path (single filmstrip PNG), writes/overwrites files under the server screenshot directory (mutually exclusive; viewer tokens must omit both).",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -15742,10 +16145,11 @@
             "minLength": 1
           },
           "format": {
-            "description": "sheet (default, PNG plus JSON/.tres), gif, webp, frames (a .zip with one PNG per frame) or filmstrip (labeled contact-sheet PNG).",
+            "description": "sheet (default, PNG plus JSON/.tres), ase (.aseprite round-trip file), gif, webp, frames (a .zip with one PNG per frame) or filmstrip (labeled contact-sheet PNG).",
             "type": "string",
             "enum": [
               "sheet",
+              "ase",
               "gif",
               "webp",
               "frames",

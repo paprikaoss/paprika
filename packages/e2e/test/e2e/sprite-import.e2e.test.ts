@@ -18,6 +18,7 @@ type SpriteNode = {
   name: string;
   gridWidth: number;
   frames: unknown[];
+  layerGroups?: { id: string; name: string }[];
   x: number;
   y: number;
 };
@@ -85,12 +86,8 @@ describe.skipIf(!existsSync(webDist))(
         .boundingBox())!;
       expect(Math.abs(drawn.x - at.x)).toBeLessThanOrEqual(2);
       expect(Math.abs(drawn.y - at.y)).toBeLessThanOrEqual(2);
-      await expect
-        .poll(
-          () => page.getByText(/Grupos de camadas achatados \(gear\)/).count(),
-          POLL,
-        )
-        .toBeGreaterThan(0);
+      expect(made.layerGroups).toHaveLength(1);
+      expect(made.layerGroups?.[0]?.name).toBe("gear");
       await expect
         .poll(() => page.getByText(/Slices ignorados: 1/).count(), POLL)
         .toBeGreaterThan(0);

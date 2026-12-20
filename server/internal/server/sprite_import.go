@@ -22,17 +22,19 @@ import (
 )
 
 type importedSprite struct {
-	name     string
-	w, h     int
-	mode     string
-	bpp      int
-	palette  []any
-	transp   any
-	frames   []any
-	tags     []any
-	layers   []any
-	warnings []string
-	pixelate *vision.PixelateResult
+	name        string
+	w, h        int
+	mode        string
+	bpp         int
+	palette     []any
+	transp      any
+	frames      []any
+	tags        []any
+	layers      []any
+	layerGroups []any
+	slices      []any
+	warnings    []string
+	pixelate    *vision.PixelateResult
 }
 
 func spriteHex(r, g, b, a uint8) string {
@@ -125,23 +127,35 @@ func spriteFromAseprite(f *aseprite.File) (*importedSprite, error) {
 	if f.Depth == 16 {
 		warn = append(warn, "grayscale sprite imported as RGBA")
 	}
-	var groups, tilemaps, blends []string
-	var stack []aseprite.Layer
+	var tilemaps, blends []string
+	type groupFrame struct {
+		id    string
+		layer aseprite.Layer
+	}
+	var stack []groupFrame
 	mapped := make([]int, len(f.Layers))
 	var kept []aseprite.Layer
+	var keptGroups []string
 	for i, l := range f.Layers {
 		if l.ChildLevel < len(stack) {
 			stack = stack[:l.ChildLevel]
 		}
-		visible := l.Visible
-		for _, g := range stack {
-			visible = visible && g.Visible
-		}
 		mapped[i] = -1
 		switch l.Type {
 		case aseprite.LayerGroup:
-			groups = append(groups, l.Name)
-			stack = append(stack, l)
+			if len(s.layerGroups) < core.SpriteMaxGroups {
+				gid := fmt.Sprintf("g_%d", len(s.layerGroups)+1)
+				var parentID any
+				if len(stack) > 0 {
+					parentID = stack[len(stack)-1].id
+				}
+				gname := l.Name
+				if gname == "" {
+					gname = fmt.Sprintf("Group %d", len(s.layerGroups)+1)
+				}
+				s.layerGroups = append(s.layerGroups, jsonv.NewObject("id", gid, "name", gname, "parentId", parentID, "visible", l.Visible))
+				stack = append(stack, groupFrame{id: gid, layer: l})
+			}
 			continue
 		case aseprite.LayerTilemap:
 			tilemaps = append(tilemaps, l.Name)
@@ -150,18 +164,19 @@ func spriteFromAseprite(f *aseprite.File) (*importedSprite, error) {
 		if _, ok := mapAsepriteBlendMode(l.BlendMode); !ok {
 			blends = append(blends, l.Name)
 		}
-		l.Visible = visible
 		mapped[i] = len(kept)
 		kept = append(kept, l)
+		gid := ""
+		if len(stack) > 0 {
+			gid = stack[len(stack)-1].id
+		}
+		keptGroups = append(keptGroups, gid)
 		if f.Depth == 8 && l.Background {
 			warn = append(warn, fmt.Sprintf("background layer %q: index %d is transparent in Paprika (Aseprite paints it opaque on the background)", l.Name, f.TransparentIndex))
 		}
 	}
 	if err := checkSpriteSize(f.Width, f.Height, len(f.Frames), len(kept)); err != nil {
 		return nil, err
-	}
-	if len(groups) > 0 {
-		warn = append(warn, fmt.Sprintf("layer groups flattened (%s): their layers are kept in order, hidden groups hide their layers", strings.Join(groups, ", ")))
 	}
 	if len(tilemaps) > 0 {
 		warn = append(warn, fmt.Sprintf("tilemap layers skipped (%s)", strings.Join(tilemaps, ", ")))
@@ -243,8 +258,28 @@ func spriteFromAseprite(f *aseprite.File) (*importedSprite, error) {
 	if clipped > 0 {
 		warn = append(warn, countWarning(clipped, "cel")+" cut to the canvas")
 	}
-	if f.Slices > 0 {
-		warn = append(warn, countWarning(f.Slices, "slice")+" skipped")
+	for i, sl := range f.SliceList {
+		if i >= core.SpriteMaxSlices {
+			break
+		}
+		so := jsonv.NewObject(
+			"id", fmt.Sprintf("sl_%d", i+1),
+			"name", sl.Name,
+			"x", float64(sl.X),
+			"y", float64(sl.Y),
+			"w", float64(sl.W),
+			"h", float64(sl.H),
+		)
+		if sl.HasNineSlice {
+			so.Set("nineSlice", jsonv.NewObject("x", float64(sl.CenterX), "y", float64(sl.CenterY), "w", float64(sl.CenterW), "h", float64(sl.CenterH)))
+		}
+		if sl.HasPivot {
+			so.Set("pivot", jsonv.NewObject("x", float64(sl.PivotX), "y", float64(sl.PivotY)))
+		}
+		s.slices = append(s.slices, so)
+	}
+	if skippedSlices := f.Slices - len(s.slices); skippedSlices > 0 {
+		warn = append(warn, countWarning(skippedSlices, "slice")+" skipped")
 	}
 	if f.Tilesets > 0 {
 		warn = append(warn, countWarning(f.Tilesets, "tileset")+" skipped")
@@ -259,6 +294,9 @@ func spriteFromAseprite(f *aseprite.File) (*importedSprite, error) {
 		}
 		if bm, ok := mapAsepriteBlendMode(l.BlendMode); ok && bm != "normal" {
 			node.Set("blendMode", bm)
+		}
+		if keptGroups[i] != "" {
+			node.Set("groupId", keptGroups[i])
 		}
 		if l.Reference {
 			node.Set("reference", true)
@@ -614,6 +652,12 @@ func (s *importedSprite) node(scale int) *jsonv.Object {
 	}
 	if len(s.tags) > 0 {
 		node.Set("tags", s.tags)
+	}
+	if len(s.layerGroups) > 0 {
+		node.Set("layerGroups", s.layerGroups)
+	}
+	if len(s.slices) > 0 {
+		node.Set("slices", s.slices)
 	}
 	return node
 }

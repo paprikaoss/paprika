@@ -15,6 +15,10 @@ const (
 	SpriteMaxPalette   = 256
 	SpriteMaxLayerData = 4_000_000
 	SpriteMaxBones     = 64
+	SpriteMaxGroups    = 32
+	SpriteMaxSlices    = 128
+	SpriteMaxTilesets  = 16
+	SpriteMaxTiles     = 512
 	celShapeMsg        = "a cel is {x, y, w, h, data} or {link: frame}"
 )
 
@@ -100,6 +104,68 @@ func spriteCelSchema() z.Schema {
 	})
 }
 
+func spriteLayerGroupSchema() z.Schema {
+	return z.Object(
+		z.Field{Name: "id", Schema: BoneIDSchema},
+		z.Field{Name: "name", Schema: z.String().Min(1).Max(100)},
+		z.Field{Name: "parentId", Schema: z.Default(z.Nullable(BoneIDSchema), nil)},
+		z.Field{Name: "visible", Schema: z.Default(z.Bool(), true)},
+		z.Field{Name: "collapsed", Schema: z.Optional(z.Bool())},
+	)
+}
+
+func spriteSliceSchema() z.Schema {
+	return z.Object(
+		z.Field{Name: "id", Schema: BoneIDSchema},
+		z.Field{Name: "name", Schema: z.String().Min(1).Max(100)},
+		z.Field{Name: "x", Schema: spriteInt(-SpriteMaxGrid, SpriteMaxGrid)},
+		z.Field{Name: "y", Schema: spriteInt(-SpriteMaxGrid, SpriteMaxGrid)},
+		z.Field{Name: "w", Schema: spriteInt(1, SpriteMaxGrid)},
+		z.Field{Name: "h", Schema: spriteInt(1, SpriteMaxGrid)},
+		z.Field{Name: "pivot", Schema: z.Optional(z.Object(
+			z.Field{Name: "x", Schema: spriteInt(-SpriteMaxGrid, SpriteMaxGrid)},
+			z.Field{Name: "y", Schema: spriteInt(-SpriteMaxGrid, SpriteMaxGrid)},
+		))},
+		z.Field{Name: "nineSlice", Schema: z.Optional(z.Object(
+			z.Field{Name: "x", Schema: spriteInt(0, SpriteMaxGrid)},
+			z.Field{Name: "y", Schema: spriteInt(0, SpriteMaxGrid)},
+			z.Field{Name: "w", Schema: spriteInt(1, SpriteMaxGrid)},
+			z.Field{Name: "h", Schema: spriteInt(1, SpriteMaxGrid)},
+		))},
+		z.Field{Name: "kind", Schema: z.Optional(z.Enum("slice", "hitbox", "hurtbox", "anchor"))},
+		z.Field{Name: "color", Schema: z.Optional(colorValue())},
+	)
+}
+
+func spriteTilesetSchema() z.Schema {
+	return z.Object(
+		z.Field{Name: "id", Schema: BoneIDSchema},
+		z.Field{Name: "name", Schema: z.String().Min(1).Max(100)},
+		z.Field{Name: "tileWidth", Schema: spriteInt(1, 256)},
+		z.Field{Name: "tileHeight", Schema: spriteInt(1, 256)},
+		z.Field{Name: "tiles", Schema: z.Default(z.Array(z.String().Max(SpriteMaxLayerData)).Max(SpriteMaxTiles), []any{})},
+	)
+}
+
+func spriteTilemapSchema() z.Schema {
+	return z.Object(
+		z.Field{Name: "tilesetId", Schema: BoneIDSchema},
+		z.Field{Name: "cols", Schema: spriteInt(1, 256)},
+		z.Field{Name: "rows", Schema: spriteInt(1, 256)},
+		z.Field{Name: "cells", Schema: z.Array(spriteInt(0, SpriteMaxTiles-1)).Max(256 * 256)},
+	).Issues(func(v *jsonv.Object) []z.ObjectIssue {
+		cols, rows := int(v.Num("cols")), int(v.Num("rows"))
+		cells := len(v.Arr("cells"))
+		if cells != cols*rows {
+			return []z.ObjectIssue{{
+				Path:    []any{"cells"},
+				Message: fmt.Sprintf("tilemap cells has %d entries; expected %d (%d×%d)", cells, cols*rows, cols, rows),
+			}}
+		}
+		return nil
+	})
+}
+
 func spriteSchema() *z.ObjectSchema {
 	return nodeSchema("sprite",
 		z.Field{Name: "children", Schema: z.Default(z.Array(z.String()).Max(SpriteMaxLayers), []any{})},
@@ -111,6 +177,9 @@ func spriteSchema() *z.ObjectSchema {
 		z.Field{Name: "frames", Schema: z.Default(z.Array(spriteFrameSchema()).Min(1).Max(SpriteMaxFrames), []any{jsonv.NewObject("duration", 100.0)})},
 		z.Field{Name: "tags", Schema: z.Default(z.Array(spriteTagSchema()).Max(256), []any{})},
 		z.Field{Name: "rig", Schema: z.Optional(spriteRigSchema())},
+		z.Field{Name: "layerGroups", Schema: z.Optional(z.Array(spriteLayerGroupSchema()).Max(SpriteMaxGroups))},
+		z.Field{Name: "slices", Schema: z.Optional(z.Array(spriteSliceSchema()).Max(SpriteMaxSlices))},
+		z.Field{Name: "tilesets", Schema: z.Optional(z.Array(spriteTilesetSchema()).Max(SpriteMaxTilesets))},
 	).Extend(z.Field{Name: "radius", Schema: cornerRadiusSchema()}).Issues(checkSprite)
 }
 
@@ -195,6 +264,86 @@ func checkSprite(v *jsonv.Object) []z.ObjectIssue {
 			}
 		}
 	}
+	if groups := v.Arr("layerGroups"); len(groups) > 0 {
+		byID := map[string]*jsonv.Object{}
+		for k, item := range groups {
+			g, ok := item.(*jsonv.Object)
+			if !ok {
+				continue
+			}
+			gid := g.Str("id")
+			if _, dup := byID[gid]; dup {
+				issues = append(issues, z.ObjectIssue{Path: []any{"layerGroups", k, "id"}, Message: fmt.Sprintf("duplicate layer group id %q", gid)})
+			} else {
+				byID[gid] = g
+			}
+		}
+		for k, item := range groups {
+			g, ok := item.(*jsonv.Object)
+			if !ok {
+				continue
+			}
+			gid := g.Str("id")
+			pv, _ := g.Get("parentId")
+			pid, hasParent := pv.(string)
+			if !hasParent || pid == "" {
+				continue
+			}
+			if _, exists := byID[pid]; !exists {
+				issues = append(issues, z.ObjectIssue{Path: []any{"layerGroups", k, "parentId"}, Message: fmt.Sprintf("layer group %q references missing parent group %q", gid, pid)})
+				continue
+			}
+			seen := map[string]bool{gid: true}
+			cur := pid
+			for cur != "" {
+				if cur == gid {
+					issues = append(issues, z.ObjectIssue{Path: []any{"layerGroups", k, "parentId"}, Message: fmt.Sprintf("layer group %q is part of a cycle", gid)})
+					break
+				}
+				if seen[cur] {
+					break
+				}
+				seen[cur] = true
+				parent := byID[cur]
+				if parent == nil {
+					break
+				}
+				nv, _ := parent.Get("parentId")
+				ns, _ := nv.(string)
+				cur = ns
+			}
+		}
+	}
+	if slices := v.Arr("slices"); len(slices) > 0 {
+		seen := map[string]bool{}
+		for k, item := range slices {
+			sl, ok := item.(*jsonv.Object)
+			if !ok {
+				continue
+			}
+			sid := sl.Str("id")
+			if seen[sid] {
+				issues = append(issues, z.ObjectIssue{Path: []any{"slices", k, "id"}, Message: fmt.Sprintf("duplicate slice id %q", sid)})
+			} else {
+				seen[sid] = true
+			}
+		}
+	}
+	if tilesets := v.Arr("tilesets"); len(tilesets) > 0 {
+		seen := map[string]bool{}
+		for k, item := range tilesets {
+			ts, ok := item.(*jsonv.Object)
+			if !ok {
+				continue
+			}
+			tid := ts.Str("id")
+			if seen[tid] {
+				issues = append(issues, z.ObjectIssue{Path: []any{"tilesets", k, "id"}, Message: fmt.Sprintf("duplicate tileset id %q", tid)})
+			} else {
+				seen[tid] = true
+			}
+		}
+	}
 	return issues
 }
 
@@ -205,6 +354,8 @@ func spriteLayerSchema() *z.ObjectSchema {
 		baseField("opacity"), baseField("blendMode"), baseField("visible"), baseField("locked"),
 		z.Field{Name: "reference", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "boneId", Schema: z.Optional(BoneIDSchema)},
+		z.Field{Name: "groupId", Schema: z.Optional(BoneIDSchema)},
+		z.Field{Name: "tilemap", Schema: z.Optional(spriteTilemapSchema())},
 		z.Field{Name: "cels", Schema: z.Default(z.Record(spriteFrameKeySchema, spriteCelSchema()), jsonv.NewObject())},
 	)
 }

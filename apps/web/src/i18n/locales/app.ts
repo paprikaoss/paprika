@@ -196,7 +196,7 @@ export const appEn = {
   },
   shell: {
     rightTabs: { label: "Right panel", properties: "Properties", team: "Team" },
-    pixelTabs: { label: "Pixel right panel", palette: "Palette", rig: "Rig" },
+    pixelTabs: { label: "Pixel right panel", palette: "Palette", rig: "Rig", meta: "Slices" },
     mcpOn: "MCP at /mcp",
     resizeSection: "Resize",
     renderers: {
@@ -244,6 +244,9 @@ export const appEn = {
       pixelRecolor: "recolor pixels",
       clearPixels: "clear selected pixels",
       layerBlendMode: "change layer blend mode",
+      layerGroup: "edit layer group",
+      pixelSlice: "edit sprite slices",
+      extractTileset: "extract tileset",
       frameDuration: "change frame duration",
       rigAddBone: "add bone",
       rigDeleteBone: "delete bone",
@@ -650,7 +653,7 @@ export const appPtBR: typeof appEn = {
   },
   shell: {
     rightTabs: { label: "Painel direito", properties: "Propriedades", team: "Time" },
-    pixelTabs: { label: "Painel direito de pixel", palette: "Paleta", rig: "Rig" },
+    pixelTabs: { label: "Painel direito de pixel", palette: "Paleta", rig: "Rig", meta: "Slices" },
     mcpOn: "MCP em /mcp",
     resizeSection: "Redimensionar",
     renderers: {
@@ -698,6 +701,9 @@ export const appPtBR: typeof appEn = {
       pixelRecolor: "recolorir pixels",
       clearPixels: "limpar pixels selecionados",
       layerBlendMode: "mudar mesclagem da camada",
+      layerGroup: "editar grupo de camadas",
+      pixelSlice: "editar slices do sprite",
+      extractTileset: "extrair tileset",
       frameDuration: "mudar duração do frame",
       rigAddBone: "adicionar bone",
       rigDeleteBone: "excluir bone",

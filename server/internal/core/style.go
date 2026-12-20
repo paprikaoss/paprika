@@ -1025,7 +1025,11 @@ func PathAttrsVars(doc *Document, node *Node, vars bool) (svg, path []Attr, inne
 		for i, v := range vb {
 			parts[i] = jsonv.FormatNumber(round2(v.(float64)))
 		}
-		svg = append(svg, Attr{"viewBox", strings.Join(parts, " ")}, Attr{"preserveAspectRatio", "xMidYMid meet"})
+		par := node.Str("preserveAspectRatio")
+		if par == "" {
+			par = "xMidYMid meet"
+		}
+		svg = append(svg, Attr{"viewBox", strings.Join(parts, " ")}, Attr{"preserveAspectRatio", par})
 	}
 	fill := "none"
 	w, h := 1.0, 1.0

@@ -442,6 +442,9 @@ func displayPathScale(n *Node, w, h float64) float64 {
 	if !(vw > 0 && vh > 0) {
 		return 1
 	}
+	if n.Str("preserveAspectRatio") == "none" {
+		return math.Max(w/vw, h/vh)
+	}
 	return math.Min(w/vw, h/vh)
 }
 
@@ -984,7 +987,11 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 						vb[i], _ = v.(float64)
 					}
 				}
-				paths = append(paths, numList(vb)+" "+n.Str("fillRule")+" "+n.Str("strokeCap")+" "+n.Str("strokeJoin")+"|"+spaceRunRe.ReplaceAllString(n.Str("d"), " "))
+				par := ""
+				if n.Str("preserveAspectRatio") == "none" {
+					par = " none"
+				}
+				paths = append(paths, numList(vb)+" "+n.Str("fillRule")+" "+n.Str("strokeCap")+" "+n.Str("strokeJoin")+par+"|"+spaceRunRe.ReplaceAllString(n.Str("d"), " "))
 				pathBox := b
 				pathBox.X, pathBox.Y = math.Floor(b.X*scale+0.5)/scale, math.Floor(b.Y*scale+0.5)/scale
 				emit(kindPath, n, pathBox, o, true, "all")

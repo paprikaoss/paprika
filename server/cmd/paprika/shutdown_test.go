@@ -2,11 +2,17 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/json"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -82,5 +88,135 @@ func TestServeExitsCleanlyWhenParentPipesClose(t *testing.T) {
 	}
 	if _, err := os.Stat(db + "-wal"); err == nil {
 		t.Error("WAL file left behind: the database was not closed")
+	}
+}
+
+func TestServeCheckpointsWALWhenStoppedDuringBackup(t *testing.T) {
+	if os.Getenv("PAPRIKA_HELPER_SERVE_BACKUP") == "1" {
+		os.Exit(execute([]string{
+			"serve",
+			"--port", "0",
+			"--db", os.Getenv("PAPRIKA_HELPER_DB"),
+			"--backup-to", os.Getenv("PAPRIKA_HELPER_BACKUP_DIR"),
+			"--backup-every", "1h",
+		}, os.Stdout, os.Stderr))
+	}
+	dir := t.TempDir()
+	db := filepath.Join(dir, "p.db")
+	backupDir := filepath.Join(dir, "backups")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestServeCheckpointsWALWhenStoppedDuringBackup$")
+	cmd.Env = append(os.Environ(),
+		"PAPRIKA_HELPER_SERVE_BACKUP=1",
+		"PAPRIKA_HELPER_DB="+db,
+		"PAPRIKA_HELPER_BACKUP_DIR="+backupDir,
+	)
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	urlRe := regexp.MustCompile(`canvas: (http://[^\s]+)`)
+	var baseURL string
+	lines := bufio.NewScanner(stderr)
+	for lines.Scan() {
+		if m := urlRe.FindStringSubmatch(lines.Text()); len(m) == 2 {
+			baseURL = m[1]
+			break
+		}
+	}
+	if baseURL == "" {
+		_ = cmd.Process.Kill()
+		t.Fatal("server did not print canvas URL")
+	}
+	var logMu sync.Mutex
+	var serverLog bytes.Buffer
+	logDone := make(chan struct{})
+	go func() {
+		defer close(logDone)
+		for lines.Scan() {
+			logMu.Lock()
+			serverLog.WriteString(lines.Text())
+			serverLog.WriteByte('\n')
+			logMu.Unlock()
+		}
+	}()
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	home, err := client.Get(baseURL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var setupCookie string
+	for _, c := range home.Cookies() {
+		if c.Name == "paprika_setup" {
+			setupCookie = c.Name + "=" + c.Value
+		}
+	}
+	_ = home.Body.Close()
+	if setupCookie == "" {
+		t.Fatal("missing paprika_setup cookie")
+	}
+	post := func(path, cookie, body string) *http.Response {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, baseURL+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if cookie != "" {
+			req.Header.Set("Cookie", cookie)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode >= 300 {
+			raw, _ := io.ReadAll(res.Body)
+			_ = res.Body.Close()
+			t.Fatalf("POST %s -> %d: %s", path, res.StatusCode, string(raw))
+		}
+		return res
+	}
+	setupRes := post("/api/auth/setup", setupCookie, `{"name":"Owner","password":"test-password-1234"}`)
+	var setupBody struct {
+		Codes []string `json:"codes"`
+	}
+	if err := json.NewDecoder(setupRes.Body).Decode(&setupBody); err != nil {
+		t.Fatal(err)
+	}
+	_ = setupRes.Body.Close()
+	confirmRes := post("/api/auth/setup/confirm", setupCookie, `{"code":"`+setupBody.Codes[0]+`"}`)
+	var sessionCookie string
+	for _, c := range confirmRes.Cookies() {
+		if c.Name == "paprika_session" {
+			sessionCookie = c.Name + "=" + c.Value
+		}
+	}
+	_ = confirmRes.Body.Close()
+	agentRes := post("/api/auth/agents", sessionCookie, `{"name":"ci","scope":"editor"}`)
+	_ = agentRes.Body.Close()
+
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("server did not exit cleanly: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		_ = cmd.Process.Kill()
+		t.Fatal("server did not stop within 10s after SIGTERM")
+	}
+	<-logDone
+	if _, err := os.Stat(db + "-wal"); err == nil {
+		logMu.Lock()
+		out := serverLog.String()
+		logMu.Unlock()
+		t.Errorf("WAL file left behind after shutdown while backup schedule was active\nserver stderr:\n%s", out)
 	}
 }

@@ -2349,6 +2349,7 @@ func (s *Store) Close() error {
 	defer s.mu.Unlock()
 	clear(s.key)
 	s.key = nil
+	_, _ = s.db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
 	return s.db.Close()
 }
 

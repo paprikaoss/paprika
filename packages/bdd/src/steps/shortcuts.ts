@@ -140,3 +140,53 @@ Then("a operação conta como um único passo de undo", async function (this: Pa
   const index = (parent.children ?? []).indexOf(id);
   assert.equal(index, this.data.zBefore, "um único Ctrl+Z deveria desfazer a reordenação Z");
 });
+
+// ---------------------------------------------------------------- G4: modo foco e nudge configurável
+// Modo foco: shortcuts.ts:175 registra Mod+\\ (escopo "app"); stage.tsx:238-263
+// desmonta o StageToolbar e mostra o pill "Modo foco" + botão "Sair" sem
+// desmontar o canvas. Nudge: NudgeStepPopover (zoom-bar.tsx, testid
+// nudge-step-trigger) grava o passo no editor-store (paprika.nudge) e as setas
+// leem o passo configurado (selection-ops.ts nudgePlan). O passo é definido no
+// spinbutton "Pequeno (setas)" do popover (mesmo role usado em
+// zoom-bar.test.tsx:166).
+
+Then(
+  "o pill {string} aparece com o botão {string}",
+  async function (this: PaprikaWorld, label: string, exitLabel: string) {
+    await this.page
+      .getByText(label, { exact: true })
+      .first()
+      .waitFor({ state: "visible", timeout: 5_000 });
+    await this.page
+      .getByRole("button", { name: exitLabel, exact: true })
+      .first()
+      .waitFor({ state: "visible", timeout: 5_000 });
+  },
+);
+
+Then("o pill {string} desaparece", async function (this: PaprikaWorld, label: string) {
+  await this.page
+    .getByText(label, { exact: true })
+    .first()
+    .waitFor({ state: "hidden", timeout: 5_000 });
+});
+
+Then("o canvas continua montado", async function (this: PaprikaWorld) {
+  await this.page
+    .locator('[data-testid="viewport"]')
+    .waitFor({ state: "visible", timeout: 5_000 });
+});
+
+When(
+  "eu defino o passo pequeno de nudge como {int}",
+  async function (this: PaprikaWorld, small: number) {
+    await this.page.getByTestId("nudge-step-trigger").click();
+    // PR #695 trocou o TextField(type=number) por NumberField do SDK (textbox +
+    // inputmode=numeric, sem role spinbutton). Alinhar ao teste do produto
+    // (zoom-bar.test.tsx usa getByRole("textbox", { name: "Small (Arrows)" })).
+    const field = this.page.getByRole("dialog").getByRole("textbox", { name: /Pequeno/ });
+    await field.waitFor({ state: "visible", timeout: 5_000 });
+    await field.fill(String(small));
+    await field.press("Enter");
+  },
+);

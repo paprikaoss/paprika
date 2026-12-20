@@ -171,6 +171,23 @@ describe("perf: worst-case document", () => {
     assertWithinBudgets([record("wsOpenWireRatio", Math.round((100 * deflated.read) / deflated.docBytes))]);
   }, 120_000);
 
+  it.skipIf(browserOnly)("server-snapshot: repeated GET /api/document reuses the cached snapshot for the current version", async () => {
+    const times: number[] = [];
+    let firstBody = "";
+    for (let i = 0; i < 9; i++) {
+      const t0 = performance.now();
+      const res = await heavy.fetch("/api/document");
+      expect(res.ok).toBe(true);
+      const text = await res.text();
+      times.push(performance.now() - t0);
+      if (i === 0) firstBody = text;
+      else expect(text.length).toBe(firstBody.length);
+    }
+    const cachedMedian = median(times.slice(1));
+    notes.serverSnapshot = { coldMs: Math.round(times[0]! * 10) / 10, cachedMedianMs: Math.round(cachedMedian * 10) / 10, bytes: firstBody.length };
+    assertWithinBudgets([record("serverSnapshotCachedMs", Math.round(cachedMedian * 10) / 10)]);
+  }, 60_000);
+
   it.skipIf(browserOnly)("server-write: a one-prop update costs the same as on a small document", async () => {
     const time = async (srv: ExternalServer, id: string) => {
       const ms: number[] = [];
@@ -670,5 +687,127 @@ describe("perf: worst-case document", () => {
       const reportOnly = isWebKit();
       assertWithinBudgets([record("agentNodeVisibleSmallMs", smallMs, undefined, { reportOnly }), record("agentNodeVisibleMs", heavyMs, undefined, { reportOnly })]);
     }, 240_000);
+
+    it("layers-5k: 5,000-node layer tree mounts fast and handles collapse, rename and scroll within budget", async () => {
+      const dir = await mkdtemp(join(tmpdir(), "paprika-perf-layers5k-"));
+      let doc = createDocument("Layers5k", "perflayers5k");
+      const children: Record<string, unknown>[] = [];
+      for (let f = 0; f < 250; f++) {
+        const kids = [];
+        for (let c = 0; c < 19; c++) {
+          kids.push({
+            type: "rect",
+            id: `f${f}_r${c}`,
+            name: `Rect ${f}-${c}`,
+            x: (c % 5) * 24,
+            y: Math.floor(c / 5) * 24,
+            width: 20,
+            height: 20,
+            fill: "#3b82f6",
+          });
+        }
+        children.push({
+          type: "frame",
+          id: `f${f}`,
+          name: `Frame ${f}`,
+          x: (f % 10) * 160,
+          y: Math.floor(f / 10) * 140,
+          width: 140,
+          height: 120,
+          fill: "#ffffff",
+          children: kids,
+        });
+      }
+      doc = applyOps(doc, [{ op: "create", node: { type: "page", id: "p1", name: "Page 1", children } as never }]).doc;
+      const file = join(dir, "layers5k.paprika.json");
+      await writeFile(file, JSON.stringify(doc));
+      const srv = await startServer({ seed: file, webRoot: webDist });
+      const page = await browser!.newPage({ viewport: { width: 1600, height: 1000 } });
+      try {
+        await instrument(page);
+        await pinLocale(page, "pt-BR");
+        await authenticatePage(page, srv.url);
+        await page.goto(`${srv.url}/w/${doc.id}`);
+        await page.waitForSelector('[role="tree"] [data-layer-id="f0"]', { timeout: 60_000 });
+        await page.waitForTimeout(500);
+
+        // Unmount and remount the 5,000-node LayerTree in isolation (no canvas paint mixed in) to verify mount stays below the 50 ms long-task budget.
+        const sectionToggle = page.getByRole("button", { name: "Camadas", exact: true });
+        await sectionToggle.click();
+        await page.waitForFunction(() => !document.querySelector('[role="tree"]'));
+        await page.waitForTimeout(100);
+        let mountCdp: Awaited<ReturnType<typeof cdpDelta>> | undefined;
+        const mountLT = await longTasks(page, async () => {
+          mountCdp = await cdpDelta(page, async () => {
+            await sectionToggle.click();
+            await page.waitForSelector('[role="tree"] [data-layer-id="f0"]', { timeout: 30_000 });
+          });
+        });
+        const mountScriptMs = mountCdp!.scriptMs;
+
+        const row0 = page.locator('[data-layer-id="f0"]');
+        await row0.click();
+        const collapseCdp = await cdpDelta(page, async () => {
+          for (let i = 0; i < 6; i++) {
+            await page.keyboard.press(i % 2 === 0 ? "ArrowLeft" : "ArrowRight");
+            await page.waitForTimeout(40);
+          }
+        });
+        const collapsePerToggleMs = Math.round((collapseCdp.scriptMs / 6) * 10) / 10;
+
+        const renameCdp = await cdpDelta(page, async () => {
+          for (let i = 0; i < 6; i++) {
+            await srv.fetch("/api/ops", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ ops: [{ op: "update", id: "f0", props: { name: `Frame 0 v${i}` } }] }),
+            });
+            await page.waitForFunction((n) => document.querySelector('[data-layer-id="f0"]')?.textContent?.includes(n), `Frame 0 v${i}`);
+          }
+        });
+        const renamePerOpMs = Math.round((renameCdp.scriptMs / 6) * 10) / 10;
+
+        // Let the debounced IndexedDB cache save finish before measuring wheel scroll frames.
+        await page.waitForTimeout(1200);
+        const treeBox = (await page.locator('[role="tree"]').boundingBox())!;
+        await page.mouse.move(treeBox.x + 80, treeBox.y + 120);
+        let scrollCdp: Awaited<ReturnType<typeof cdpDelta>> | undefined;
+        const scrollFrames = await measureFrames(page, async () => {
+          scrollCdp = await cdpDelta(page, async () => {
+            for (let i = 0; i < 40; i++) {
+              await page.mouse.wheel(0, i < 20 ? 180 : -180);
+              await page.waitForTimeout(16);
+            }
+          });
+        });
+
+        notes.layers5k = {
+          mountScriptMs,
+          mountLongTaskMaxMs: Math.round(mountLT.maxMs),
+          mountLongTaskCount: mountLT.count,
+          collapsePerToggleMs,
+          renamePerOpMs,
+          scrollP95Ms: Math.round(scrollFrames.p95),
+          scrollMaxMs: Math.round(scrollFrames.max),
+          scrollScriptMs: scrollCdp!.scriptMs,
+        };
+        const reportOnly = isWebKit();
+        const rs = [
+          record("layers5kScrollP95Ms", Math.round(scrollFrames.p95), undefined, { reportOnly }),
+        ];
+        if (supportsCDP()) {
+          rs.push(
+            record("layers5kMountMs", mountScriptMs, undefined, { reportOnly }),
+            record("layers5kCollapseMs", collapsePerToggleMs, undefined, { reportOnly }),
+            record("layers5kRenameMs", renamePerOpMs, undefined, { reportOnly }),
+          );
+        }
+        assertWithinBudgets(rs);
+      } finally {
+        await page.close();
+        await srv.stop();
+        await rm(dir, { recursive: true, force: true });
+      }
+    }, 180_000);
   });
 });

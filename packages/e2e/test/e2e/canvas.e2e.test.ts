@@ -189,6 +189,7 @@ describe("E2E: canvas + agente via MCP", () => {
       if (shots) await page.screenshot({ path: join(shots, "02b-agentes-presentes.png") });
       await page.keyboard.press("Escape");
     } finally {
+      await other.callTool({ name: "release_nodes", arguments: {} }).catch(() => undefined);
       await other.close();
     }
   });
@@ -214,6 +215,8 @@ describe("E2E: canvas + agente via MCP", () => {
       expect(leitor).not.toBe(first);
     } finally {
       await page.keyboard.press("Escape");
+      await twin.callTool({ name: "release_nodes", arguments: {} }).catch(() => undefined);
+      await stranger.callTool({ name: "release_nodes", arguments: {} }).catch(() => undefined);
       await twin.close();
       await stranger.close();
     }
@@ -727,6 +730,7 @@ describe("E2E: canvas + agente via MCP", () => {
 
     await page.keyboard.press("Control+Shift+g");
     await expect.poll(async () => (await doc()).nodes[g]).toBeUndefined();
+    await expect.poll(() => page.locator(`[data-layer-id="${g}"]`).count()).toBe(0);
     const after = await doc();
     expect(after.nodes.plano?.parentId).toBeNull();
     expect((after.nodes.plano as { x: number }).x).toBeGreaterThan((before.nodes.plano as { x: number }).x + gx + 20);
@@ -736,6 +740,7 @@ describe("E2E: canvas + agente via MCP", () => {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Selecionar" }).click();
+    await expect.poll(() => page.locator('[data-paprika-id="r0980ga944"]').boundingBox()).not.toBeNull();
     const marca = (await page.locator('[data-paprika-id="r0980ga944"]').boundingBox())!;
     await page.mouse.click(marca.x + 8, marca.y + 8);
     await expect.poll(selectedIds).toEqual(["r0980ga944"]);
@@ -784,6 +789,7 @@ describe("E2E: canvas + agente via MCP", () => {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+Shift+g");
     await expect.poll(async () => (await doc()).nodes[g]).toBeUndefined();
+    await expect.poll(() => page.locator(`[data-layer-id="${g}"]`).count()).toBe(0);
   });
 
   it("páginas: o + leva o conteúdo para a Página 1, cria a 2 e o agente desenha nela", async () => {
@@ -1015,13 +1021,18 @@ describe("E2E: canvas + agente via MCP", () => {
     await expect.poll(async () => (await pathD())?.split("L").length).toBe(4);
     await expect(page.locator("[data-path-anchor][data-selected]").getAttribute("data-path-anchor")).resolves.toBe("0:1");
     await expect.poll(() => page.locator("[data-path-anchor]").count()).toBe(4);
+    // Let the WS delta for the insert flush before deleting so the delete preview cannot reconcile prematurely against the pre-insert doc.
+    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
     await page.keyboard.press("Delete");
     await expect.poll(async () => (await pathD())?.split("L").length).toBe(3);
     await expect.poll(async () => !!(await doc()).nodes.pontos).toBe(true);
-    // The server answers before the delta reaches the page: wait for the editor to show three anchors before aiming at one.
+    // The server answers before the delta reaches the page: wait for the editor to settle back to 3 anchors with 0:1 at b1 before aiming at it.
+    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
     await expect.poll(() => page.locator("[data-path-anchor]").count()).toBe(3);
+    await expect.poll(async () => Math.abs((await center('[data-path-anchor="0:1"]')).x - b1.x)).toBeLessThan(2);
 
-    await page.mouse.dblclick(...Object.values(await center('[data-path-anchor="0:1"]')) as [number, number]);
+    const p1 = await center('[data-path-anchor="0:1"]');
+    await page.mouse.dblclick(p1.x, p1.y);
     await expect.poll(pathD).toContain("C");
     if (shots) await page.screenshot({ path: join(shots, "10-pontos-do-vetor.png") });
 

@@ -666,7 +666,7 @@ func opaqueFrame(doc *Document, n *Node) bool {
 	if op, ok := numField(n, "opacity"); ok && op < 0.99 {
 		return false
 	}
-	if nodeGradient(n) != nil {
+	if nodeGradient(n) != nil || hasExplicitFills(n) || nodeBlendMode(n) != "" {
 		return false
 	}
 	fill, ok := n.Get("fill")

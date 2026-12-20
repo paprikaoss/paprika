@@ -645,6 +645,67 @@ describe.skipIf(!wasmBuilt)("E2E: canvas com renderizador WASM", () => {
     await agent.callTool({ name: "delete_nodes", arguments: { ids: ["wb"] } });
     expect(errors).toEqual([]);
   }, 60_000);
+
+  it("blendMode e múltiplos preenchimentos (PAP-A-102) mantêm paridade DOM×WASM inclusive em sobreposição", async () => {
+    await agent.callTool({
+      name: "create_nodes",
+      arguments: {
+        nodes: [
+          {
+            type: "frame",
+            id: "bm-stage",
+            name: "BM Stage",
+            x: 0,
+            y: 400,
+            width: 360,
+            height: 160,
+            fill: "#f8fafc",
+            children: [
+              { type: "rect", id: "bm-under", name: "Under", x: 16, y: 20, width: 120, height: 120, fill: "#fbbf24", radius: 8 },
+              { type: "rect", id: "bm-mult", name: "Multiply", x: 76, y: 40, width: 100, height: 100, fill: "#38bdf8", blendMode: "multiply", radius: 8 },
+              {
+                type: "rect",
+                id: "bm-multi",
+                name: "MultiFill",
+                x: 200,
+                y: 20,
+                width: 140,
+                height: 120,
+                radius: 12,
+                fills: [
+                  { kind: "solid", color: "#1e293b" },
+                  {
+                    kind: "gradient",
+                    gradient: { type: "linear", angle: 135, stops: [{ color: "#38bdf8", offset: 0 }, { color: "#f43f5e", offset: 1 }] },
+                    opacity: 0.7,
+                    blendMode: "screen",
+                  },
+                ],
+              },
+              // Plain rect overlapping bm-mult must cascade back to DOM so paint order is preserved.
+              { type: "rect", id: "bm-over", name: "Over", x: 120, y: 70, width: 70, height: 50, fill: "#ef4444", radius: 6 },
+            ],
+          },
+        ],
+      },
+    });
+    try {
+      await open("dom");
+      await page.waitForSelector('[data-paprika-id="bm-multi"]');
+      const dom = await shot();
+      await open("cpu");
+      await page.waitForSelector('[data-paprika-id="bm-multi"]');
+      // bm-mult and bm-multi fall back to DOM; bm-over overlaps bm-mult so it cascades to DOM too.
+      expect(await page.locator('[data-paprika-id="bm-mult"]').evaluate((el) => getComputedStyle(el).mixBlendMode)).toBe("multiply");
+      expect(await page.locator('[data-paprika-id="bm-multi"]').evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("linear-gradient");
+      expect(await page.locator('[data-paprika-id="bm-over"]').evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+      const wasm = await shot();
+      expect(await diffRatio(page, dom, wasm)).toBeLessThan(0.005);
+    } finally {
+      await agent.callTool({ name: "delete_nodes", arguments: { ids: ["bm-stage"] } });
+    }
+    expect(errors).toEqual([]);
+  }, 60_000);
 });
 
 function useFixtureServer(example: string, opts: { consoleErrors?: boolean } = {}) {

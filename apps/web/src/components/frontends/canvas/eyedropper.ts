@@ -1,4 +1,4 @@
-import { isScene, modeOf, resolveValue, type Document, type Node } from "@paprika/core";
+import { hasExplicitFills, isScene, modeOf, resolveValue, type Document, type Node } from "@paprika/core";
 
 /** The colour a node paints with: text its colour, a connector its line, a shape its fill, else its stroke; nothing for a page, a group or a picture. */
 export function paintOf(doc: Document, node: Node): string | null {
@@ -11,6 +11,20 @@ export function paintOf(doc: Document, node: Node): string | null {
   };
   if (node.type === "text") return color(node.color);
   if (node.type === "connector") return color(node.stroke.color);
+  if ("fills" in node && hasExplicitFills(node) && node.fills) {
+    const fills = node.fills;
+    for (let i = fills.length - 1; i >= 0; i--) {
+      const layer = fills[i]!;
+      if (layer.visible === false || (layer.opacity !== undefined && layer.opacity <= 0)) continue;
+      if (layer.kind === "solid") {
+        const c = color(layer.color);
+        if (c) return c;
+      } else if (layer.kind === "gradient") {
+        const c = color(layer.gradient.stops[0]?.color);
+        if (c) return c;
+      }
+    }
+  }
   if ("fill" in node && typeof node.fill === "string") {
     const fill = color(node.fill);
     if (fill) return fill;

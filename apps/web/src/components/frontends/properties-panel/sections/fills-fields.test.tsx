@@ -1,0 +1,120 @@
+import { applyOps, createDocument, type Document, type Op, type PaintLayer } from "@paprika/core";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { PropertiesPanel } from "../index";
+
+function makeDoc(extraOps: Op[] = []): Document {
+  const base = createDocument("Blend", "doc1");
+  return applyOps(base, [
+    { op: "create", node: { type: "page", id: "p1", name: "Page 1" } },
+    {
+      op: "create",
+      parentId: "p1",
+      node: { type: "rect", id: "r1", name: "Card", x: 10, y: 10, width: 200, height: 120, fill: "rgb(20, 24, 38)" },
+    },
+    ...extraOps,
+  ]).doc;
+}
+
+function renderPanel(doc: Document, id = "r1") {
+  const onApply = vi.fn();
+  const node = doc.nodes[id] ?? null;
+  render(<PropertiesPanel doc={doc} node={node} selected={[id]} onApply={onApply} onSelect={vi.fn()} />);
+  return { onApply };
+}
+
+describe("Blend mode and multiple fills in PropertiesPanel", () => {
+  it("changes node blend mode and clears it back to normal", async () => {
+    const user = userEvent.setup();
+    const doc = makeDoc();
+    const { onApply } = renderPanel(doc);
+
+    await user.click(screen.getByRole("combobox", { name: "Blend mode" }));
+    await user.click(await screen.findByRole("option", { name: "Multiply" }));
+
+    expect(onApply).toHaveBeenCalledWith(
+      [{ op: "update", id: "r1", props: { blendMode: "multiply" } }],
+      "blend mode",
+    );
+
+    const blended = applyOps(doc, [{ op: "update", id: "r1", props: { blendMode: "multiply" } }]).doc;
+    onApply.mockClear();
+    const { unmount } = render(
+      <PropertiesPanel doc={blended} node={blended.nodes.r1 ?? null} selected={["r1"]} onApply={onApply} onSelect={vi.fn()} />,
+    );
+    const combos = screen.getAllByRole("combobox", { name: "Blend mode" });
+    await user.click(combos[combos.length - 1]!);
+    await user.click(await screen.findByRole("option", { name: "Normal" }));
+
+    expect(onApply).toHaveBeenCalledWith(
+      [{ op: "update", id: "r1", props: { blendMode: null } }],
+      "blend mode",
+    );
+    unmount();
+  });
+
+  it("upgrades a single-fill node into a fills stack on Add fill", async () => {
+    const user = userEvent.setup();
+    const doc = makeDoc();
+    const { onApply } = renderPanel(doc);
+
+    await user.click(screen.getByRole("button", { name: "Add fill" }));
+
+    expect(onApply).toHaveBeenCalledTimes(1);
+    const [ops, label] = onApply.mock.calls[0]!;
+    expect(label).toBe("fill");
+    expect(ops).toHaveLength(1);
+    expect(ops[0].op).toBe("update");
+    expect(ops[0].props.fill).toBeNull();
+    expect(ops[0].props.gradient).toBeNull();
+    expect(ops[0].props.fills).toHaveLength(2);
+    expect(ops[0].props.fills[0]).toMatchObject({ kind: "solid", color: "rgb(20, 24, 38)" });
+  });
+
+  it("renders fills top-to-bottom and supports reorder, visibility toggle, blend mode, and removal", async () => {
+    const user = userEvent.setup();
+    const fills: PaintLayer[] = [
+      { kind: "solid", color: "rgb(20, 24, 38)", opacity: 1, blendMode: "normal", visible: true },
+      { kind: "solid", color: "rgb(232, 85, 61)", opacity: 0.6, blendMode: "screen", visible: true },
+    ];
+    const doc = makeDoc([{ op: "update", id: "r1", props: { fill: null, fills } }]);
+    const { onApply } = renderPanel(doc);
+
+    const stack = screen.getByTestId("fills-stack");
+    const groups = within(stack).getAllByRole("group");
+    expect(groups).toHaveLength(2);
+    // Topmost layer (Fill 2) is shown first.
+    expect(groups[0]).toHaveAccessibleName("Fill 2");
+    expect(groups[1]).toHaveAccessibleName("Fill 1");
+
+    // Reorder: move Fill 2 down -> swaps the two layers.
+    await user.click(screen.getByRole("button", { name: "Move fill 2 down" }));
+    expect(onApply).toHaveBeenLastCalledWith(
+      [{ op: "update", id: "r1", props: { fills: [fills[1], fills[0]], fill: null, gradient: null } }],
+      "fill",
+    );
+
+    // Toggle visibility on Fill 2.
+    await user.click(screen.getByRole("button", { name: "Hide fill 2" }));
+    expect(onApply).toHaveBeenLastCalledWith(
+      [{ op: "update", id: "r1", props: { fills: [fills[0], { ...fills[1], visible: false }], fill: null, gradient: null } }],
+      "fill",
+    );
+
+    // Change blend mode on Fill 2.
+    await user.click(screen.getByRole("combobox", { name: "Fill 2 blend mode" }));
+    await user.click(await screen.findByRole("option", { name: "Overlay" }));
+    expect(onApply).toHaveBeenLastCalledWith(
+      [{ op: "update", id: "r1", props: { fills: [fills[0], { ...fills[1], blendMode: "overlay" }], fill: null, gradient: null } }],
+      "fill",
+    );
+
+    // Remove Fill 2 -> simplifies back to single plain solid fill.
+    await user.click(screen.getByRole("button", { name: "Remove fill 2" }));
+    expect(onApply).toHaveBeenLastCalledWith(
+      [{ op: "update", id: "r1", props: { fills: null, fill: "rgb(20, 24, 38)", gradient: null } }],
+      "fill",
+    );
+  });
+});

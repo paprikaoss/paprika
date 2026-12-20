@@ -11,7 +11,7 @@ import (
 
 var CopyOverrides = []string{"fill", "color", "text", "src", "alt", "visible", "opacity", "runs"}
 
-var RootDerived = []string{"fill", "stroke", "radius", "shadow", "outline", "filter", "backdropFilter", "layout", "clip", "width", "height"}
+var RootDerived = []string{"fill", "fills", "blendMode", "stroke", "radius", "shadow", "outline", "filter", "backdropFilter", "layout", "clip", "width", "height"}
 
 func inList(list []string, k string) bool {
 	return slices.Contains(list, k)

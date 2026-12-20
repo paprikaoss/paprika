@@ -622,6 +622,8 @@ function styleFrom(n: Extract<NodeT, { type: "rect" | "ellipse" | "path" | "shap
   const props: Record<string, unknown> = {};
   if (n.fill !== undefined) props.fill = n.fill;
   if (n.gradient !== undefined) props.gradient = n.gradient;
+  if (n.fills !== undefined) props.fills = n.fills;
+  if (n.blendMode !== undefined) props.blendMode = n.blendMode;
   if (n.stroke !== undefined) props.stroke = n.stroke;
   if (n.opacity !== 1) props.opacity = n.opacity;
   if (n.shadow !== undefined) props.shadow = n.shadow;
@@ -680,6 +682,8 @@ export interface CombineStyleSpec {
   from?: string;
   fill?: unknown;
   gradient?: unknown;
+  fills?: unknown;
+  blendMode?: unknown;
   stroke?: unknown;
   opacity?: number;
   shadow?: unknown;
@@ -704,7 +708,7 @@ export interface CombineSpec {
 }
 
 const STYLE_CHOICES = ["first", "last", "bottom", "top"];
-const STYLE_OVERRIDES = ["fill", "gradient", "stroke", "opacity", "shadow", "outline", "filter", "backdropFilter"] as const;
+const STYLE_OVERRIDES = ["fill", "gradient", "fills", "blendMode", "stroke", "opacity", "shadow", "outline", "filter", "backdropFilter"] as const;
 
 type Combinable = Extract<NodeT, { type: "rect" | "ellipse" | "path" | "shape" }>;
 
@@ -791,6 +795,7 @@ export function combinePathsOps(doc: Document, spec: CombineSpec): CombinePathsP
   const style = styleFrom(base);
   for (const k of STYLE_OVERRIDES) if (overrides[k] !== undefined) style[k] = overrides[k];
   if (overrides.fill !== undefined && overrides.gradient === undefined) delete style.gradient;
+  if ((overrides.fill !== undefined || overrides.gradient !== undefined) && overrides.fills === undefined) delete style.fills;
   if (spec.name !== undefined) style.name = spec.name;
   if (result.some((p) => p.holes.length > 0)) {
     style.fillRule = base.type === "path" ? (base as PathNode).fillRule : "evenodd";

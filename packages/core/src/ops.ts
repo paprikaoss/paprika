@@ -1,11 +1,13 @@
 import { z } from "zod";
 import {
+  BlendMode,
   ColorValue,
   Document,
   FilterEffects,
   Gradient,
   IMMUTABLE_KEYS,
   Outline,
+  PaintLayers,
   ShadowValue,
   Stroke,
   type FrameNode,
@@ -54,7 +56,7 @@ import { PlaceSpecSchema, resolvePlace } from "./placement.js";
 import { ConnectorError, connectorsAttachedTo, routeConnectors, shapeDefaults } from "./diagram.js";
 import { parseColor } from "./lint.js";
 import { parseShadowToken } from "./shadowToken.js";
-import { lengthTokenError, modeOf, nodeGradient, resolveValue, shadowsOf } from "./style.js";
+import { hasExplicitFills, lengthTokenError, modeOf, nodeGradient, resolveValue, shadowsOf } from "./style.js";
 import { applyConstraints } from "./constraints.js";
 import {
   COPY_OVERRIDES,
@@ -202,6 +204,8 @@ const CombineStyleSchema = z.union([
     from: z.string().optional(),
     fill: ColorValue.optional(),
     gradient: Gradient.optional(),
+    fills: PaintLayers.optional(),
+    blendMode: BlendMode.optional(),
     stroke: Stroke.optional(),
     opacity: z.number().min(0).max(1).optional(),
     shadow: ShadowValue.optional(),
@@ -1033,6 +1037,7 @@ function tokenAssignProblem(doc: DocumentT, name: string, value: string | number
 
 const TOKEN_FIELDS = new Set([
   "fill",
+  "fills",
   "radius",
   "stroke",
   "stroke.color",
@@ -1172,6 +1177,28 @@ function detachTokenProps(doc: DocumentT, node: NodeT, fields: readonly string[]
       const got = detachScalar(doc, node.id, "radius", radius, mode, "number", opIndex);
       if (got.changed) props.radius = got.value;
     }
+  }
+  if ("fills" in node && node.fills && on("fills")) {
+    let changed = false;
+    const next = node.fills.map((layer, idx) => {
+      if (layer.kind === "solid") {
+        const got = detachScalar(doc, node.id, `fills.${idx}.color`, layer.color, mode, "string", opIndex);
+        if (!got.changed) return layer;
+        changed = true;
+        return { ...layer, color: String(got.value) };
+      }
+      let gChanged = false;
+      const stops = layer.gradient.stops.map((stop, j) => {
+        const got = detachScalar(doc, node.id, `fills.${idx}.gradient.stops.${j}.color`, stop.color, mode, "string", opIndex);
+        if (!got.changed) return stop;
+        gChanged = true;
+        return { ...stop, color: String(got.value) };
+      });
+      if (!gChanged) return layer;
+      changed = true;
+      return { ...layer, gradient: { ...layer.gradient, stops } };
+    });
+    if (changed) props.fills = next;
   }
   if ("stroke" in node && node.stroke && (on("stroke") || on("stroke.color") || on("stroke.width"))) {
     const stroke = { ...node.stroke };
@@ -1422,7 +1449,8 @@ function contourError(n: NodeT): string | null {
     if (!n.contourPath) return `frame "${n.id}" has contour "path" but no contourPath {d, viewBox}`;
     if (typeof n.shadow === "string" || listShadows(n.shadow).length)
       return `frame "${n.id}" has contour "path": shadow is not supported on it yet; put a path with the same d behind the frame and give it the shadow`;
-    if (nodeGradient(n)?.type === "conic") return `frame "${n.id}" has contour "path": use a linear or radial gradient, a conic gradient is not supported on it yet`;
+    if (nodeGradient(n)?.type === "conic" || (hasExplicitFills(n) && n.fills!.some((l) => l.kind === "gradient" && l.gradient.type === "conic")))
+      return `frame "${n.id}" has contour "path": use a linear or radial gradient, a conic gradient is not supported on it yet`;
   }
   return null;
 }

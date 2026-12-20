@@ -306,7 +306,7 @@ func OutlineStrokeOps(doc *Document, id string, keepStroke bool) (*OutlineStroke
 	if !(sw > 0) {
 		return nil, fmt.Errorf(`"%s" has a stroke of width 0: nothing to outline`, id)
 	}
-	if n.Has("fill") || n.Has("gradient") {
+	if n.Has("fill") || n.Has("gradient") || hasExplicitFills(n) {
 		return nil, fmt.Errorf(`"%s" has a fill besides the stroke; the outline is one paint. Remove the fill first (update_nodes {fill: null}) or outline a copy`, id)
 	}
 	if st := StrokeStyleOf(stroke); st != "solid" {

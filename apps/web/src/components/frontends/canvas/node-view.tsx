@@ -146,8 +146,14 @@ export const NodeView = memo(function NodeViewOf({ id }: { id: string }) {
     if (patch.opacity !== undefined) css.opacity = patch.opacity;
     if (patch.rotation !== undefined || patch.scale !== undefined) {
       const rot = patch.rotation !== undefined ? patch.rotation : "rotation" in node && typeof node.rotation === "number" ? node.rotation : 0;
+      const rx = "rotateX" in node && typeof node.rotateX === "number" ? node.rotateX : 0;
+      const ry = "rotateY" in node && typeof node.rotateY === "number" ? node.rotateY : 0;
+      const tz = "translateZ" in node && typeof node.translateZ === "number" ? node.translateZ : 0;
       const sc = patch.scale ?? 1;
       const parts: string[] = [];
+      if (tz) parts.push(`translateZ(${tz}px)`);
+      if (rx) parts.push(`rotateX(${rx}deg)`);
+      if (ry) parts.push(`rotateY(${ry}deg)`);
       if (rot) parts.push(`rotate(${rot}deg)`);
       if (sc !== 1) parts.push(`scale(${sc})`);
       css.transform = parts.length > 0 ? parts.join(" ") : "none";

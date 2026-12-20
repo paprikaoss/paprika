@@ -119,6 +119,78 @@ export function PositionSection({ doc, node, set, resizable = true, extra }: Pos
         )}
         <OpacityField label={t("frontends.propertiesPanel.position.opacity")} value={node.opacity} onCommit={(v) => set({ opacity: v }, t("frontends.propertiesPanel.ops.opacity"))} />
       </PropertyRow>
+      {"rotation" in node ? (
+        <div className="flex flex-col gap-2 border-t border-line pt-2.5" data-testid="transform-3d-controls">
+          <span className="text-xs font-semibold text-label">{t("frontends.propertiesPanel.position.transform3d")}</span>
+          <PropertyRow title={t("frontends.propertiesPanel.position.transform3d")} hideTitle>
+            <NumericField
+              label={t("frontends.propertiesPanel.position.rotateX")}
+              prefix="RX"
+              unit="°"
+              min={-3600}
+              max={3600}
+              value={node.rotateX ?? 0}
+              onCommit={(v) => {
+                if (typeof v === "number") set({ rotateX: v === 0 ? null : v }, t("frontends.propertiesPanel.ops.transform3d"));
+              }}
+            />
+            <NumericField
+              label={t("frontends.propertiesPanel.position.rotateY")}
+              prefix="RY"
+              unit="°"
+              min={-3600}
+              max={3600}
+              value={node.rotateY ?? 0}
+              onCommit={(v) => {
+                if (typeof v === "number") set({ rotateY: v === 0 ? null : v }, t("frontends.propertiesPanel.ops.transform3d"));
+              }}
+            />
+          </PropertyRow>
+          <PropertyRow title={t("frontends.propertiesPanel.position.translateZ")} hideTitle>
+            <NumericField
+              label={t("frontends.propertiesPanel.position.translateZ")}
+              prefix="Z"
+              unit="px"
+              min={-10000}
+              max={10000}
+              value={node.translateZ ?? 0}
+              onCommit={(v) => {
+                if (typeof v === "number") set({ translateZ: v === 0 ? null : v }, t("frontends.propertiesPanel.ops.transform3d"));
+              }}
+            />
+            {node.type === "frame" ? (
+              <NumericField
+                label={t("frontends.propertiesPanel.position.perspective")}
+                prefix="P"
+                unit="px"
+                min={1}
+                max={100000}
+                value={node.perspective}
+                onCommit={(v) => {
+                  if (typeof v === "number") set({ perspective: v }, t("frontends.propertiesPanel.ops.transform3d"));
+                }}
+                onClear={() => set({ perspective: null }, t("frontends.propertiesPanel.ops.transform3d"))}
+              />
+            ) : (
+              <span />
+            )}
+          </PropertyRow>
+          {node.type === "frame" ? (
+            <Switch
+              label={t("frontends.propertiesPanel.position.preserve3d")}
+              description={t("frontends.propertiesPanel.position.preserve3dHint")}
+              checked={node.transformStyle === "preserve-3d"}
+              onCheckedChange={(next) => set({ transformStyle: next ? "preserve-3d" : null }, t("frontends.propertiesPanel.ops.transform3d"))}
+            />
+          ) : null}
+          <Switch
+            label={t("frontends.propertiesPanel.position.hideBackface")}
+            description={t("frontends.propertiesPanel.position.hideBackfaceHint")}
+            checked={node.backfaceVisible === false}
+            onCheckedChange={(next) => set({ backfaceVisible: next ? false : null }, t("frontends.propertiesPanel.ops.transform3d"))}
+          />
+        </div>
+      ) : null}
       <BlendModeField value={node.blendMode} onValueChange={(blendMode) => set({ blendMode: blendMode === "normal" ? null : blendMode }, t("frontends.propertiesPanel.ops.blendMode"))} />
       {extra}
       {flow ? (

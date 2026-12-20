@@ -3,7 +3,7 @@ import { parseColor } from "./lint.js";
 import { contourPathOf, isOval, pageRoots, resolveAsset, type Document, type Node, type SceneNode, type ShadowSpec } from "./schema.js";
 import { textGlyphRun } from "./layout.js";
 import { textFace } from "./textMetrics.js";
-import { hasExplicitFills, modeOf, nodeBlendMode, nodeGradient, outlineBleed, resolvedFontFamily, nodeShadows, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner, visibleFills } from "./style.js";
+import { has3DSpace, has3DTransform, hasExplicitFills, modeOf, nodeBlendMode, nodeGradient, outlineBleed, resolvedFontFamily, nodeShadows, resolveCorners, resolveLength, resolveValue, strokePositionOf, strokeStyleOf, uniformCorner, visibleFills } from "./style.js";
 
 export const DISPLAY_STRIDE = 33;
 const STROKE_POSITION = { inside: 0, center: 1, outside: 2 } as const;
@@ -141,6 +141,15 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
   { id: "path-contour-frame", reason: "a frame with a path contour paints and clips that path; the Rust renderer draws frames as rounded rectangles", blocks: (_doc, n) => pathFrame(n) },
   { id: "under-path-contour-frame", reason: "an ancestor frame has a path contour and clips its content with a mask the WASM layer cannot draw", blocks: underPathFrame },
   { id: "under-rotated-ancestor", reason: "an ancestor is rotated: the display list rotates a box about its own centre only, so a descendant would be drawn unrotated", blocks: underRotated },
+  {
+    id: "transform-3d",
+    reason: "3D transforms (rotateX, rotateY, translateZ, perspective, preserve-3d, hidden backface) and their descendants are drawn by the browser DOM",
+    blocks: (doc, n) =>
+      has3DTransform(n) ||
+      has3DSpace(n) ||
+      ("backfaceVisible" in n && n.backfaceVisible === false) ||
+      underAncestor(doc, n, (p) => has3DTransform(p) || has3DSpace(p)),
+  },
   {
     id: "gradient",
     reason: "the Rust renderer fills frames, rectangles and ellipses with gradients of colors the core resolves to sRGB; other nodes and other colors stay on the DOM",

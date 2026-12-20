@@ -295,6 +295,59 @@ const absflow = () =>
 const TINY_FILL_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAADklEQVR4nGP4z8DAwMAAABcAAwF+Q5q7AAAAAElFTkSuQmCC";
 
+const spatial3d = () =>
+  applyOps(base(), [
+    {
+      op: "create",
+      node: {
+        type: "frame",
+        id: "stage3d",
+        name: "Spatial Stage",
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 300,
+        clip: false,
+        perspective: 800,
+        transformStyle: "preserve-3d",
+        fill: "#0f172a",
+        children: [
+          {
+            type: "rect",
+            id: "back3d",
+            name: "Back Layer",
+            x: 60,
+            y: 40,
+            width: 180,
+            height: 140,
+            translateZ: -40,
+            rotateY: 16,
+            fill: "#334155",
+          },
+          {
+            type: "frame",
+            id: "card3d",
+            name: "Hero Card",
+            x: 110,
+            y: 70,
+            width: 200,
+            height: 160,
+            radius: 12,
+            rotateX: 12,
+            rotateY: -18,
+            rotation: 4,
+            translateZ: 32,
+            backfaceVisible: false,
+            fill: "#ffffff",
+            children: [
+              { type: "text", id: "lbl3d", x: 16, y: 16, text: "Spatial UI", fontSize: 18, fontWeight: 700, color: "#0f172a" },
+            ],
+          },
+        ],
+      },
+    },
+  ]).doc;
+
 const imageNoiseFills = () =>
   applyOps(base(), [
     { op: "set_assets", assets: { tex: TINY_FILL_PNG } },
@@ -688,6 +741,7 @@ const docs = {
   grad: grad(),
   blendFills: blendFills(),
   imageNoiseFills: imageNoiseFills(),
+  spatial3d: spatial3d(),
   wrapped: wrapped(),
   oval: oval(),
   contourPath: contourPath(),

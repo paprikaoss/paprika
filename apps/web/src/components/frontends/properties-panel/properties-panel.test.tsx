@@ -364,6 +364,26 @@ describe("Position and size", () => {
     await user.click(within(screen.getByRole("radiogroup", { name: "Horizontal constraint" })).getByRole("radio", { name: "Right" }));
     expect(onApply).toHaveBeenCalledWith([{ op: "update", id: "r2", props: { constraints: { horizontal: "right", vertical: "top" } } }], "constraints");
   });
+
+  it("edits 3D transforms and frame perspective (PAP-A-104)", async () => {
+    const user = userEvent.setup();
+    const { onApply } = setup({ id: "f1" });
+    await user.clear(box("Rotate X"));
+    await user.type(box("Rotate X"), "12{Enter}");
+    expect(onApply).toHaveBeenLastCalledWith([{ op: "update", id: "f1", props: { rotateX: 12 } }], "3D transform");
+    await user.clear(box("Rotate Y"));
+    await user.type(box("Rotate Y"), "-18{Enter}");
+    expect(onApply).toHaveBeenLastCalledWith([{ op: "update", id: "f1", props: { rotateY: -18 } }], "3D transform");
+    await user.clear(box("Depth Z"));
+    await user.type(box("Depth Z"), "32{Enter}");
+    expect(onApply).toHaveBeenLastCalledWith([{ op: "update", id: "f1", props: { translateZ: 32 } }], "3D transform");
+    await user.type(box("Perspective"), "900{Enter}");
+    expect(onApply).toHaveBeenLastCalledWith([{ op: "update", id: "f1", props: { perspective: 900 } }], "3D transform");
+    await user.click(screen.getByRole("switch", { name: /Preserve 3D children/ }));
+    expect(onApply).toHaveBeenLastCalledWith([{ op: "update", id: "f1", props: { transformStyle: "preserve-3d" } }], "3D transform");
+    await user.click(screen.getByRole("switch", { name: /Hide backface/ }));
+    expect(onApply).toHaveBeenLastCalledWith([{ op: "update", id: "f1", props: { backfaceVisible: false } }], "3D transform");
+  });
 });
 
 describe("Section state", () => {

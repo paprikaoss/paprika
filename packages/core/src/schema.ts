@@ -394,6 +394,9 @@ export const FlowStart = z.object({
 });
 export type FlowStart = z.infer<typeof FlowStart>;
 
+export const TransformStyle = z.enum(["flat", "preserve-3d"]);
+export type TransformStyle = z.infer<typeof TransformStyle>;
+
 const Base = {
   id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "id must be [A-Za-z0-9_-]{1,64}"),
   name: z.string().max(200).default(""),
@@ -403,6 +406,10 @@ const Base = {
   width: Size.default(100),
   height: Size.default(100),
   rotation: z.number().default(0),
+  rotateX: z.number().min(-3600).max(3600).optional(),
+  rotateY: z.number().min(-3600).max(3600).optional(),
+  translateZ: z.number().min(-10_000).max(10_000).optional(),
+  backfaceVisible: z.boolean().optional(),
   opacity: z.number().min(0).max(1).default(1),
   blendMode: BlendMode.optional(),
   visible: z.boolean().default(true),
@@ -531,6 +538,8 @@ export const FrameNode = z.object({
   type: z.literal("frame"),
   children: z.array(z.string()).default([]),
   clip: z.boolean().default(true),
+  perspective: z.number().min(1).max(100_000).optional(),
+  transformStyle: TransformStyle.optional(),
   contour: z.enum(["rect", "ellipse", "path"]).optional(),
   contourPath: ContourPath.optional(),
   deviceFrame: DeviceFrame.optional(),

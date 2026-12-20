@@ -192,13 +192,68 @@ function cornersOf(x: number, y: number, w: number, h: number, rotation: number)
   }) as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }];
 }
 
-function boxAt(x: number, y: number, w: number, h: number, rotation: number): LayoutBox {
+export interface PerspectiveOrigin {
+  d: number;
+  cx: number;
+  cy: number;
+}
+
+export function project3DCorners(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  rotateX: number,
+  rotateY: number,
+  rotation: number,
+  translateZ: number,
+  persp?: PerspectiveOrigin,
+): [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }] {
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const rx = (rotateX * Math.PI) / 180;
+  const ry = (rotateY * Math.PI) / 180;
+  const rz = (rotation * Math.PI) / 180;
+  const cosX = Math.cos(rx);
+  const sinX = Math.sin(rx);
+  const cosY = Math.cos(ry);
+  const sinY = Math.sin(ry);
+  const cosZ = Math.cos(rz);
+  const sinZ = Math.sin(rz);
+  const local: [number, number][] = [
+    [-w / 2, -h / 2],
+    [w / 2, -h / 2],
+    [w / 2, h / 2],
+    [-w / 2, h / 2],
+  ];
+  return local.map(([lx, ly]) => {
+    const x1 = lx * cosZ - ly * sinZ;
+    const y1 = lx * sinZ + ly * cosZ;
+    const x2 = x1 * cosY;
+    const y2 = y1;
+    const z2 = -x1 * sinY;
+    const x3 = x2;
+    const y3 = y2 * cosX - z2 * sinX;
+    const z3 = y2 * sinX + z2 * cosX;
+    const wx = cx + x3;
+    const wy = cy + y3;
+    const wz = z3 + translateZ;
+    if (persp && persp.d > 0) {
+      const s = persp.d / Math.max(1e-3, persp.d - wz);
+      return { x: round4(persp.cx + (wx - persp.cx) * s), y: round4(persp.cy + (wy - persp.cy) * s) };
+    }
+    return { x: round4(wx), y: round4(wy) };
+  }) as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }];
+}
+
+function boxAt(x: number, y: number, w: number, h: number, rotation: number, rx = 0, ry = 0, tz = 0, persp?: PerspectiveOrigin): LayoutBox {
   const ox = round4(x);
   const oy = round4(y);
   const ow = round4(Math.max(0, w));
   const oh = round4(Math.max(0, h));
   const origin = { x: round4(ox + ow / 2), y: round4(oy + oh / 2) };
-  return { x: ox, y: oy, width: ow, height: oh, origin, corners: cornersOf(ox, oy, ow, oh, rotation) };
+  const corners = rx || ry || tz ? project3DCorners(ox, oy, ow, oh, rx, ry, rotation, tz, persp) : cornersOf(ox, oy, ow, oh, rotation);
+  return { x: ox, y: oy, width: ow, height: oh, origin, corners };
 }
 
 type WH = { w: number; h: number };
@@ -1033,5 +1088,29 @@ export function layout(doc: Document, opts: LayoutOptions = {}): Record<string, 
   }
 
   const shown = keep ? placed.filter((p) => keep.has(p.id)) : placed;
-  return Object.fromEntries(shown.map((p): [string, LayoutBox] => [p.id, boxAt(p.x, p.y, p.w, p.h, p.rotation)]));
+  let byId: Map<string, Place> | undefined;
+  const perspOf = (id: string): PerspectiveOrigin | undefined => {
+    let cur = doc.nodes[id]?.parentId ?? null;
+    while (cur) {
+      const anc = doc.nodes[cur];
+      if (!anc) break;
+      if (anc.type === "frame" && anc.perspective && anc.perspective > 0) {
+        if (!byId) byId = new Map(placed.map((p) => [p.id, p]));
+        const ap = byId.get(anc.id);
+        if (ap) return { d: anc.perspective, cx: round4(ap.x + ap.w / 2), cy: round4(ap.y + ap.h / 2) };
+        return undefined;
+      }
+      cur = anc.parentId;
+    }
+    return undefined;
+  };
+  return Object.fromEntries(
+    shown.map((p): [string, LayoutBox] => {
+      const n = doc.nodes[p.id];
+      const rx = n && "rotateX" in n ? (n.rotateX ?? 0) : 0;
+      const ry = n && "rotateY" in n ? (n.rotateY ?? 0) : 0;
+      const tz = n && "translateZ" in n ? (n.translateZ ?? 0) : 0;
+      return [p.id, boxAt(p.x, p.y, p.w, p.h, p.rotation, rx, ry, tz, rx || ry || tz ? perspOf(p.id) : undefined)];
+    }),
+  );
 }

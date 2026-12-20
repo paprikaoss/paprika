@@ -47,6 +47,11 @@ All budget limits live in `packages/e2e/test/perf/budgets.ts`.
 | `spriteRaster` of one frame, 256×256 sprite, 8 layers (p95 of 24 frames) | 33 ms | 46 ms in Node (report-only; the canvas will cache composed frames) | PAP-A-112 |
 | Server time for one 200-pixel `paint` stroke on that sprite (8 layers × 24 frames) | 50 ms | 20–21 ms (enforced; was ~30 ms locally / ~95 ms on CI before PAP-A-124) | PAP-A-124 |
 | WS bytes per 200-pixel stroke (the painted cel is 98 KB) | 128 KB | 96 KB (was 18.9 MB before PAP-A-123) | PAP-A-123 |
+| Cached `GET /api/document` on the 15k-node worst case (per-version cache, median of 8 hits) | 25 ms | 7–8 ms (enforced; was 58 ms before PAP-A-074) | PAP-A-074 |
+| 5,000-node layer tree mount script time (no >50 ms long task) | 50 ms | 13 ms, 0 long tasks (enforced) | PAP-A-085 |
+| 5,000-node layer tree script time per branch collapse/expand toggle | 30 ms | 9–12 ms/toggle (enforced; was 13 ms/toggle) | PAP-A-085 |
+| 5,000-node layer tree script time per single-layer rename | 30 ms | 8–9 ms/rename (enforced; was 11 ms/rename, 0 tree rebuilds) | PAP-A-085 |
+| 5,000-node layer tree p95 frame time on wheel scroll | 24 ms | 17 ms p95 (enforced; 0 unchanged visible row re-renders) | PAP-A-085 |
 
 ### Measurement notes
 
@@ -56,6 +61,8 @@ All budget limits live in `packages/e2e/test/perf/budgets.ts`.
 - Agent-created 200-node frame on the heavy page (PAP-A-068): 11 runs on `main` 3502274 finished in 106 to 146 ms, down from 0.7 to 0.97 s on the old app and 25 s before that.
 - Sprite `paint` stroke server time (PAP-A-124): `sprite_layer` cels are now stored one row per cel in `sprite_cels` (migration 18) while keeping `nodes.data` stripped to `cels: {}` and preserving the exact in-memory/exported document model. A paint stroke writes only the single modified cel row (~98 KB instead of rewriting the 2.4 MB layer row + WAL), cutting end-to-end stroke time from 29.8 ms to 20.6 ms (enforced, `<= 50 ms` budget) and `undo` from 13.9 ms to 6.8 ms.
 - Sprite `paint` stroke wire size (PAP-A-123): sends the painted cel as a key patch instead of the whole document (18.9 MB before PAP-A-123).
+- Per-version snapshot serialization cache (PAP-A-074): `server/internal/server/snapshot_cache.go` caches the serialized document JSON per `(workspace, version)` (shared across `GET /api/document` and full WebSocket `doc` messages) and caches partial page closures + serialized partial documents per `(workspace, version, sortedPages)`. On a 5,000-node Go benchmark, `docMessage` dropped from `8.79 ms/op` (259,961 allocs) to `0.070 ms/op` (37 allocs) and `partialDocMessage` from `10.79 ms/op` to `0.080 ms/op`; end-to-end `GET /api/document` on the 15k-node worst case dropped from `58.4 ms` to `7–8 ms` median (enforced, `<= 25 ms` budget).
+- 5,000-node layer tree (PAP-A-085): `sameStructure` in `apps/web/src/components/frontends/layers-panel/tree-data.ts` now ignores layer names and updates cached `TreeItemData.label` entries in place (`syncTreeLabels`), keeping the `items` reference and `@ui-sdk/core` tree collection intact across renames; `computeVisibleRows` replaces per-row `visibleTreeRows` object allocations with flat index scans (O(1) when nothing is collapsed); `LayerTreeRows` isolates `useVirtualizer` inside `LayerTree` so wheel scrolling skips re-rendering `LayersPanelView`, `SectionHeader`, `Menu`, and `LayerTree`; and `LayerItem` / `LayerRow` stabilize icon elements and render only the active hide/lock icon per toggle. On a 5,000-node page in production Chromium, isolated tree mount takes `13 ms` (`0` long tasks), collapse drops to `9–12 ms/toggle`, rename to `8–9 ms/rename` (with only the 1 renamed row re-rendering), and wheel scroll holds `17 ms` p95 (`layers-5k` budgets enforced).
 
 ### How budgets are checked
 
@@ -76,8 +83,9 @@ The `browser` block in `packages/e2e/test/perf/perf.test.ts` opens `/w/<doc>` fr
 | `alt-measure` | With a visible node selected (`Ctrl`-click) and `Alt` held, stepping the pointer onto up to 12 other visible nodes, each step measured to the second animation frame | `altMeasureStepMs` (enforced) |
 | `tab-incoming-write` | Script time in the tab from CDP metrics when another client writes one property, together with the longest task and long-task count; also checks that opening the page receives one snapshot | `tabWriteScriptMs` (enforced), `wsSnapshotsOnOpen` |
 | `agent-build` | Time from an MCP `create_nodes` call for a 200-node frame until all 200 elements are in the DOM and painted, on the small document and on the heavy page | `agentNodeVisibleSmallMs` (enforced), `agentNodeVisibleMs` (enforced) |
+| `layers-5k` | 5,000-node single-page layer tree: isolated tree mount script time, 6 branch collapse/expand toggles, 6 single-layer renames, and 40 wheel-scroll steps | `layers5kMountMs`, `layers5kCollapseMs`, `layers5kRenameMs`, `layers5kScrollP95Ms` (all enforced) |
 
-The remaining scenarios in `perf.test.ts` (`ws-bytes`, `ws-open`, `server-write`, `slow-tab`) test the server and the wire protocol.
+The remaining scenarios in `perf.test.ts` (`ws-bytes`, `ws-open`, `server-snapshot`, `server-write`, `slow-tab`) test the server and the wire protocol.
 
 ### Local diagnostics
 
@@ -91,7 +99,6 @@ Opening a development build (`vite dev`) with `?perf=1` turns on `RegionProfiler
 
 These hot paths still have no scenario and no budget in `packages/e2e/test/perf` (rule 7(b) of [AGENTS.md](../../AGENTS.md)):
 
-- Selecting a node and scrolling the layers panel on a page with thousands of nodes (only measured in jsdom today)
 - Dragging, resizing, or rotating a selection on the heavy page
 - Editing text
 - Undo and redo

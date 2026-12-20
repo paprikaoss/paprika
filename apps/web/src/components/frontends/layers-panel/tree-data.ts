@@ -16,14 +16,88 @@ export function buildItems(rows: readonly LayerRowData[]): TreeItemData[] {
   return roots;
 }
 
-/** Whether two row lists draw the same tree: same ids, names and levels in the same order (selection, visibility and lock do not count). */
+export function buildIndexById(rows: readonly LayerRowData[]): Map<string, number> {
+  const indexById = new Map<string, number>();
+  for (let i = 0; i < rows.length; i += 1) {
+    indexById.set((rows[i] as LayerRowData).id, i);
+  }
+  return indexById;
+}
+
+export function indexTreeItems(items: readonly TreeItemData[]): Map<string, TreeItemData> {
+  const byId = new Map<string, TreeItemData>();
+  const walk = (list: readonly TreeItemData[]) => {
+    for (let i = 0; i < list.length; i += 1) {
+      const item = list[i] as TreeItemData;
+      byId.set(item.value, item);
+      if (item.children) walk(item.children);
+    }
+  };
+  walk(items);
+  return byId;
+}
+
+/** Updates cached `TreeItemData.label` values in place after a rename so the tree keeps the same `items` reference and collection. */
+export function syncTreeLabels(
+  prev: readonly LayerRowData[],
+  next: readonly LayerRowData[],
+  itemById: ReadonlyMap<string, TreeItemData>,
+): void {
+  if (prev === next) return;
+  for (let i = 0; i < next.length; i += 1) {
+    const after = next[i] as LayerRowData;
+    const before = prev[i] as LayerRowData;
+    if (after !== before && after.name !== before.name) {
+      const item = itemById.get(after.id);
+      if (item) item.label = after.name;
+    }
+  }
+}
+
+export type VisibleRows = {
+  /** When `null`, every row in `rows` is visible at its own index (`count === rows.length`, `visibleIndex === indexById`). */
+  rowIndexes: readonly number[] | null;
+  count: number;
+  visibleIndex: ReadonlyMap<string, number>;
+};
+
+/** Computes the visible row indexes and id→visible-index map directly from flat pre-order rows without allocating per-row wrapper objects. */
+export function computeVisibleRows(
+  rows: readonly LayerRowData[],
+  closedIds: ReadonlySet<string>,
+  indexById: ReadonlyMap<string, number>,
+): VisibleRows {
+  if (closedIds.size === 0) {
+    return { rowIndexes: null, count: rows.length, visibleIndex: indexById };
+  }
+  const rowIndexes: number[] = [];
+  const visibleIndex = new Map<string, number>();
+  let skipLevel = Infinity;
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i] as LayerRowData;
+    if (row.level > skipLevel) continue;
+    skipLevel = Infinity;
+    visibleIndex.set(row.id, rowIndexes.length);
+    rowIndexes.push(i);
+    const next = rows[i + 1];
+    if (next !== undefined && next.level > row.level && closedIds.has(row.id)) {
+      skipLevel = row.level;
+    }
+  }
+  if (rowIndexes.length === rows.length) {
+    return { rowIndexes: null, count: rows.length, visibleIndex: indexById };
+  }
+  return { rowIndexes, count: rowIndexes.length, visibleIndex };
+}
+
+/** Whether two row lists draw the same tree shape: same ids and levels in the same order (names, selection, visibility and lock do not count). */
 export function sameStructure(a: readonly LayerRowData[], b: readonly LayerRowData[]): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
     const x = a[i] as LayerRowData;
     const y = b[i] as LayerRowData;
-    if (x !== y && (x.id !== y.id || x.name !== y.name || x.level !== y.level)) return false;
+    if (x !== y && (x.id !== y.id || x.level !== y.level)) return false;
   }
   return true;
 }

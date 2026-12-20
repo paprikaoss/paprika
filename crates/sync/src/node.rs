@@ -193,6 +193,7 @@ const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
 const JOIN_WINDOW: Duration = Duration::from_secs(60);
 const JOIN_MAX_PER_WINDOW: usize = 10;
 const JOIN_TRACK_CAP: usize = 4096;
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(250);
 
 struct Peer {
     name: String,
@@ -587,10 +588,23 @@ impl Node {
     }
 
     pub async fn shutdown(&self) {
-        let _ = self.0.router.shutdown().await;
+        let conns: Vec<Connection> = {
+            let st = self.0.state.lock().unwrap();
+            st.peers.values().map(|p| p.conn.clone()).collect()
+        };
+        for conn in conns {
+            conn.close(0u32.into(), b"shutdown");
+        }
+        // iroh's Endpoint::close waits up to the QUIC probe timeout (~3 s) for every open or
+        // in-progress connection (including redials to offline peers) to acknowledge
+        // CONNECTION_CLOSE. Bound that drain wait once close frames have been queued.
+        let _ = tokio::time::timeout(SHUTDOWN_TIMEOUT, self.0.router.shutdown()).await;
     }
 
     pub async fn connect(&self, id: EndpointId) -> Result<()> {
+        if self.0.router.is_shutdown() {
+            return Ok(());
+        }
         if id == self.id() || self.0.state.lock().unwrap().peers.contains_key(&id) {
             return Ok(());
         }
@@ -1171,6 +1185,9 @@ impl Node {
             loop {
                 tick.tick().await;
                 let Some(inner) = weak.upgrade() else { return };
+                if inner.router.is_shutdown() {
+                    return;
+                }
                 let node = Node(inner);
                 let missing: Vec<EndpointId> = {
                     let st = node.0.state.lock().unwrap();
@@ -1198,6 +1215,9 @@ impl Node {
             loop {
                 tick.tick().await;
                 let Some(inner) = weak.upgrade() else { return };
+                if inner.router.is_shutdown() {
+                    return;
+                }
                 let node = Node(inner);
                 let status = node.status();
                 if status != last {

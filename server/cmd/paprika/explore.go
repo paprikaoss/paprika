@@ -462,7 +462,7 @@ func (r *serverRun) reconfigureExplore() error {
 		svc := r.explore
 		r.keyMu.Unlock()
 		if svc != nil {
-			go svc.Tick(context.Background())
+			svc.Nudge()
 		}
 		return nil
 	}

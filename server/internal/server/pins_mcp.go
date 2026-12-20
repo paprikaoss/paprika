@@ -34,6 +34,14 @@ func pinMCPError(id string, err error) error {
 func appendPinRefImages(res ToolResult, store *Store, pins []Pin) ToolResult {
 	content := res.Arr("content")
 	for _, p := range pins {
+		if p.Snapshot != nil {
+			if data, mime, err := store.GetPinSnapshot(p.ID); err == nil && len(data) > 0 {
+				content = append(content,
+					jsonv.NewObject("type", "text", "text", fmt.Sprintf("Creation snapshot for pin #%d (%s): %dx%d", p.N, p.ID, p.Snapshot.Width, p.Snapshot.Height)),
+					jsonv.NewObject("type", "image", "data", base64.StdEncoding.EncodeToString(data), "mimeType", mime),
+				)
+			}
+		}
 		for _, ref := range p.References {
 			if ref.Kind != "image" || ref.ID == "" {
 				continue

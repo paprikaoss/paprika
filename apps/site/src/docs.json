@@ -903,6 +903,20 @@
           "research/paper-mcp-0.5.19.html"
         ],
         "index": false
+      },
+      {
+        "title": [
+          "Research: QUIC, HTTP/3 and WebTransport",
+          "Pesquisa: QUIC, HTTP/3 e WebTransport"
+        ],
+        "src": [
+          "docs/en-US/research/quic-http3-webtransport.md",
+          "docs/pt-BR/research/quic-http3-webtransport.md"
+        ],
+        "out": [
+          "research/quic-http3-webtransport.html",
+          "research/quic-http3-webtransport.html"
+        ]
       }
     ]
   }

@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSy
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { request } from "node:http";
 import { deflateSync, inflateSync } from "node:zlib";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -5442,6 +5443,146 @@ describe("API: HTTP + WebSocket", () => {
     // Clean up imported workspaces so shared server state stays tidy.
     for (const id of [createdSvg.id, createdHtml.id, createdDoc.id]) {
       await fetch(`${srv.url}/api/workspaces/${id}`, { method: "DELETE" });
+    }
+  });
+
+  it("related pins with region snapshot (PAP-A-044) and canonical wordmark component helper (PAP-A-038)", async () => {
+    const wsRes = await fetch(`${srv.url}/api/workspaces`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "p3-slice3-test" }),
+    });
+    expect(wsRes.status).toBe(201);
+    const ws = ((await wsRes.json()) as { workspace: { id: string } }).workspace;
+
+    try {
+      // Seed a frame + badge node on the new workspace.
+      const seeded = await call(client, "create_nodes", {
+        workspaceId: ws.id,
+        nodes: [
+          {
+            type: "frame",
+            id: "hero-card",
+            name: "Hero Card",
+            x: 0,
+            y: 0,
+            width: 420,
+            height: 220,
+            fill: "#141827",
+            children: [
+              { type: "rect", id: "hero-badge", name: "Badge", x: 32, y: 24, width: 120, height: 36, fill: "#e23b2e", radius: 8 },
+            ],
+          },
+        ],
+      });
+      expect(seeded.isError).toBeFalsy();
+
+      // PAP-A-044: create first pin -> server captures automatic compact region snapshot.
+      const p1Res = await fetch(`${srv.url}/api/pins`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          workspaceId: ws.id,
+          nodeId: "hero-badge",
+          region: { x: 32, y: 24, width: 120, height: 36 },
+          text: "Badge needs more contrast",
+        }),
+      });
+      expect(p1Res.status).toBe(201);
+      const p1 = ((await p1Res.json()) as { pin: { id: string; n: number; snapshot?: { url: string; width: number; height: number; size: number } } }).pin;
+      expect(p1.snapshot).toBeDefined();
+      expect(p1.snapshot!.url).toBe(`/api/pins/${p1.id}/snapshot`);
+      expect(p1.snapshot!.width).toBeGreaterThan(0);
+      expect(p1.snapshot!.width).toBeLessThanOrEqual(480);
+
+      const snapRes = await fetch(`${srv.url}${p1.snapshot!.url}`);
+      expect(snapRes.status).toBe(200);
+      expect(snapRes.headers.get("content-type")).toBe("image/png");
+      expect((await snapRes.arrayBuffer()).byteLength).toBe(p1.snapshot!.size);
+
+      // Create second pin linked to first pin via relatedPinId.
+      const p2Res = await fetch(`${srv.url}/api/pins`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          workspaceId: ws.id,
+          nodeId: "hero-card",
+          relatedPinId: p1.id,
+          region: { x: 10, y: 10, width: 200, height: 90 },
+          text: "Here too",
+        }),
+      });
+      expect(p2Res.status).toBe(201);
+      const p2 = ((await p2Res.json()) as { pin: { id: string; relatedPinId?: string; relatedPin?: { id: string; n: number; status: string; text: string }; snapshot?: { url: string } } }).pin;
+      expect(p2.relatedPinId).toBe(p1.id);
+      expect(p2.relatedPin).toEqual({ id: p1.id, n: p1.n, status: "open", text: "Badge needs more contrast" });
+      expect(p2.snapshot?.url).toBe(`/api/pins/${p2.id}/snapshot`);
+
+      // Reject bogus relatedPinId.
+      const badRel = await fetch(`${srv.url}/api/pins`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ workspaceId: ws.id, relatedPinId: "no-such-pin", region: { x: 0, y: 0, width: 10, height: 10 }, text: "bad" }),
+      });
+      expect(badRel.status).toBe(400);
+
+      // MCP list_pins (includeImages: true), wait_for_pins, and act_on_pin (claim) match outputSchema & inline snapshots.
+      const listed = (await client.callTool({ name: "list_pins", arguments: { workspaceId: ws.id, includeImages: true } })) as ToolResult & { structuredContent?: any };
+      expect(listed.isError).toBeFalsy();
+      expect(schemaErrors(outputSchema("list_pins"), listed.structuredContent)).toEqual([]);
+      expect(listed.content.filter((c) => c.type === "image").length).toBeGreaterThanOrEqual(2);
+
+      const waited = (await client.callTool({ name: "wait_for_pins", arguments: { workspaceId: ws.id, since: 0, timeoutMs: 0 } })) as ToolResult & { structuredContent?: any };
+      expect(waited.isError).toBeFalsy();
+      expect(schemaErrors(outputSchema("wait_for_pins"), waited.structuredContent)).toEqual([]);
+
+      const claimed = (await client.callTool({ name: "act_on_pin", arguments: { action: "claim", id: p2.id } })) as ToolResult & { structuredContent?: any };
+      expect(claimed.isError).toBeFalsy();
+      expect(schemaErrors(outputSchema("act_on_pin"), claimed.structuredContent)).toEqual([]);
+      expect(claimed.structuredContent.pin.relatedPinId).toBe(p1.id);
+      expect(claimed.structuredContent.pin.relatedPin.text).toBe("Badge needs more contrast");
+      expect(claimed.content.some((c) => c.type === "image")).toBe(true);
+
+      // PAP-A-038: canonical wordmark component helper creates one reusable component + instances with exact official viewBox.
+      const trioSpec = pathToFileURL(join(repoRoot, "scripts/brand/trio-pixel.mjs")).href;
+      const trio = (await import(/* @vite-ignore */ trioSpec)) as {
+        WORDMARK_COMPONENT_IDS: { dark: string; light: string };
+        wordmark: () => { viewBox: number[]; stroke: string; dot: string; sw: number };
+        ensureWordmarkComponent: (
+          callFn: (name: string, args: Record<string, unknown>) => Promise<any>,
+          opts?: Record<string, unknown>,
+        ) => Promise<{ id: string; width: number; height: number; viewBox: number[] }>;
+        wordmarkInstance: (componentId: string, opts?: Record<string, unknown>) => Record<string, unknown>;
+      };
+      const mcpCall = async (name: string, args: Record<string, unknown>) => {
+        const res = (await client.callTool({ name, arguments: args })) as ToolResult & { structuredContent?: any };
+        if (res.isError) throw new Error(`${name}: ${textOf(res)}`);
+        return res.structuredContent ?? JSON.parse(textOf(res));
+      };
+      const comp = await trio.ensureWordmarkComponent(mcpCall, { workspaceId: ws.id, theme: "dark", height: 96, visible: false });
+      expect(comp.id).toBe(trio.WORDMARK_COMPONENT_IDS.dark);
+      expect(comp.viewBox).toEqual(trio.wordmark().viewBox);
+
+      const placed = await mcpCall("create_nodes", {
+        workspaceId: ws.id,
+        nodes: [
+          trio.wordmarkInstance(comp.id, { id: "wm-inst-1", name: "Board 1 · wordmark", x: 10, y: 260, height: 96 }),
+          trio.wordmarkInstance(comp.id, { id: "wm-inst-2", name: "Board 2 · wordmark", x: 420, y: 260, height: 48 }),
+        ],
+        place: "none",
+      });
+      expect(placed.ids).toContain("wm-inst-1");
+      expect(placed.ids).toContain("wm-inst-2");
+      const readBack = await mcpCall("get_nodes", { workspaceId: ws.id, ids: [comp.id, "wm-inst-1", "wm-inst-2"] });
+      const byId = new Map<string, any>(readBack.nodes.map((n: any) => [n.id, n]));
+      expect(byId.get(comp.id)?.component).toBe(true);
+      expect(byId.get("wm-inst-1")?.instanceOf).toBe(comp.id);
+      expect(byId.get("wm-inst-2")?.instanceOf).toBe(comp.id);
+      expect(byId.get("wm-inst-2")?.scale).toBeCloseTo(0.5, 3);
+      expect(byId.get("wm-inst-2")?.width).toBeCloseTo(comp.width / 2, 1);
+      expect(byId.get("wm-inst-2")?.height).toBeCloseTo(48, 1);
+    } finally {
+      await fetch(`${srv.url}/api/workspaces/${ws.id}`, { method: "DELETE" });
     }
   });
 });

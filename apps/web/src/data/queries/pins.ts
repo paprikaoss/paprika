@@ -24,6 +24,20 @@ export type NewServerPinReference =
   | { kind: "link"; url: string; label?: string }
   | { kind: "image"; id: string; name?: string };
 
+export type ServerPinSnapshot = {
+  url: string;
+  width: number;
+  height: number;
+  size: number;
+};
+
+export type ServerRelatedPin = {
+  id: string;
+  n: number;
+  status: ServerPinStatus | "deleted";
+  text: string;
+};
+
 /** `Pin` of `server/internal/server/pins.go` (`GET /api/pins`). `author` and `claimedBy` are `"user"` or `"agent:<name>"`. */
 export type ServerPin = {
   id: string;
@@ -33,6 +47,9 @@ export type ServerPin = {
   nodeId?: string;
   nodeName?: string;
   nodeMissing?: boolean;
+  relatedPinId?: string;
+  relatedPin?: ServerRelatedPin;
+  snapshot?: ServerPinSnapshot;
   region: PinRegion;
   text: string;
   author: string;
@@ -52,6 +69,7 @@ export type NewServerPin = {
   workspaceId: string;
   pageId?: string | null;
   nodeId?: string | null;
+  relatedPinId?: string | null;
   region: PinRegion;
   text: string;
   to?: string;

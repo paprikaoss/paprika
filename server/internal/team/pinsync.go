@@ -118,27 +118,28 @@ func (s *syncer) pullPins(doc string, raw json.RawMessage) {
 	}
 	for id, rawPin := range st.Pins {
 		var h struct {
-			N          int                       `json:"n"`
-			PageID     string                    `json:"pageId"`
-			NodeID     string                    `json:"nodeId"`
-			Region     server.PinRegion          `json:"region"`
-			Text       string                    `json:"text"`
-			Author     string                    `json:"author"`
-			To         string                    `json:"to"`
-			Status     string                    `json:"status"`
-			ClaimedBy  string                    `json:"claimedBy"`
-			Reply      string                    `json:"reply"`
-			ResolvedBy string                    `json:"resolvedBy"`
-			References []server.PinSyncReference `json:"references"`
-			CreatedAt  int64                     `json:"createdAt"`
-			UpdatedAt  int64                     `json:"updatedAt"`
+			N            int                       `json:"n"`
+			PageID       string                    `json:"pageId"`
+			NodeID       string                    `json:"nodeId"`
+			RelatedPinID string                    `json:"relatedPinId"`
+			Region       server.PinRegion          `json:"region"`
+			Text         string                    `json:"text"`
+			Author       string                    `json:"author"`
+			To           string                    `json:"to"`
+			Status       string                    `json:"status"`
+			ClaimedBy    string                    `json:"claimedBy"`
+			Reply        string                    `json:"reply"`
+			ResolvedBy   string                    `json:"resolvedBy"`
+			References   []server.PinSyncReference `json:"references"`
+			CreatedAt    int64                     `json:"createdAt"`
+			UpdatedAt    int64                     `json:"updatedAt"`
 		}
 		if json.Unmarshal(rawPin, &h) != nil || id == "" {
 			continue
 		}
 		refs := s.t.store.ApplySyncedPinRefs(doc, h.References)
 		remote := server.Pin{
-			ID: id, N: h.N, WorkspaceID: doc, PageID: h.PageID, NodeID: h.NodeID, Region: h.Region,
+			ID: id, N: h.N, WorkspaceID: doc, PageID: h.PageID, NodeID: h.NodeID, RelatedPinID: h.RelatedPinID, Region: h.Region,
 			Text: h.Text, Author: h.Author, To: h.To, Status: h.Status, ClaimedBy: h.ClaimedBy, Reply: h.Reply,
 			ResolvedBy: h.ResolvedBy, References: refs, CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt,
 			Replies: repliesOf[id],

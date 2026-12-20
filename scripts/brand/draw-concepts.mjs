@@ -1,5 +1,5 @@
 import { connectBoard, saveShots, textOf } from "../design-board.mjs";
-import { circle, gridSymbol, rrect, symbolLayers, wordmarkPath } from "./trio-pixel.mjs";
+import { circle, ensureWordmarkComponent, gridSymbol, rrect, symbolLayers, wordmarkInstance, wordmarkPath } from "./trio-pixel.mjs";
 
 const WS_NAME = process.env.WS_NAME ?? "Marca · conceitos (nov/2026)";
 const shotsIdx = process.argv.indexOf("--shots");
@@ -261,7 +261,7 @@ function patternNodes(dir, w, h) {
   return out;
 }
 
-function board(dir, x, y) {
+function board(dir, x, y, wordmarkCompIds = {}) {
   const c = dir.c;
   const wmCfg = { ...dir.wm, color: c[dir.wm.colorKey], bg: c.bg, dot: { ...dir.wm.dot, color: c[dir.wm.dot.colorKey] } };
   const children = [];
@@ -282,8 +282,13 @@ function board(dir, x, y) {
   const lx = 760;
   children.push(text("Rótulo letreiro", "Letreiro + símbolo", lx, P, 14, c.muted, 600, { letterSpacing: 0.5 }));
   children.push(symbolNodes(dir.key, c, lx - 6, P + 34, 128, "lockup · símbolo"));
-  const wm = wordmarkNodes(c, wmCfg, lx + 132, P + 56, 96, "lockup · letreiro");
-  children.push(wm.node);
+  const compId = dir.key === "trixel" ? wordmarkCompIds[dir.num === "F" ? "dark" : "light"] : null;
+  if (compId) {
+    children.push(wordmarkInstance(compId, { name: "lockup · letreiro", x: lx + 132, y: P + 56, height: 96 }));
+  } else {
+    const wm = wordmarkNodes(c, wmCfg, lx + 132, P + 56, 96, "lockup · letreiro");
+    children.push(wm.node);
+  }
   children.push(text("Por quê", dir.why, lx, P + 196, 16, c.muted, 400, { width: 600, lineHeight: 1.45 }));
 
   const py = iy + 34;
@@ -320,10 +325,16 @@ const only = process.env.ONLY ? process.env.ONLY.split(",") : null;
 if (!wsId) throw new Error(`create_workspace sem id: ${JSON.stringify(ws)}`);
 console.log("workspace", wsId, "ativo antes:", activeBefore);
 
+const wordmarkCompIds = {};
+for (const theme of ["light", "dark"]) {
+  const comp = await ensureWordmarkComponent(call, { workspaceId: wsId, theme, height: 96, visible: false, batch: "marca-conceitos" });
+  wordmarkCompIds[theme] = comp.id;
+}
+
 const ids = [];
 for (const [i, dir] of DIRECTIONS.entries()) {
   if (only && !only.includes(dir.num)) continue;
-  const node = clean(board(dir, (i % 2) * (W + 120), Math.floor(i / 2) * (H + 120)));
+  const node = clean(board(dir, (i % 2) * (W + 120), Math.floor(i / 2) * (H + 120), wordmarkCompIds));
   const r = await call("create_nodes", { workspaceId: wsId, nodes: [node], place: "none", label: `Marca · direção ${dir.num}`, batch: "marca-conceitos" });
   const id = r.roots?.[0]?.id ?? r.ids?.[0];
   ids.push([dir, id]);

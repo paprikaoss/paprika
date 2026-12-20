@@ -891,7 +891,7 @@ export function pathAttrs(doc: Document, node: PathNode, opts: { vars?: boolean 
   const svg: { viewBox?: string; preserveAspectRatio?: string } = {};
   if (node.viewBox) {
     svg.viewBox = node.viewBox.map(round).join(" ");
-    svg.preserveAspectRatio = "xMidYMid meet";
+    svg.preserveAspectRatio = node.preserveAspectRatio ?? "xMidYMid meet";
   }
   const painted = svgGradientInner(doc, node, typeof node.width === "number" ? node.width : 1, typeof node.height === "number" ? node.height : 1, opts.vars);
   const path: ReturnType<typeof pathAttrs>["path"] = {

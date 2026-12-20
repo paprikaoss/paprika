@@ -37,20 +37,28 @@ func localInk(doc *Document, n *Node, w, h float64) (inkRect, bool) {
 		return inkRect{}, false
 	}
 	b := PathBounds(segs)
-	scale, tx, ty := 1.0, 0.0, 0.0
+	sx, sy, tx, ty := 1.0, 1.0, 0.0, 0.0
 	if vb := n.Arr("viewBox"); len(vb) == 4 {
 		vx, _ := vb[0].(float64)
 		vy, _ := vb[1].(float64)
 		vw, _ := vb[2].(float64)
 		vh, _ := vb[3].(float64)
 		if vw > 0 && vh > 0 {
-			scale = math.Min(w/vw, h/vh)
-			tx = (w-vw*scale)/2 - vx*scale
-			ty = (h-vh*scale)/2 - vy*scale
+			if n.Str("preserveAspectRatio") == "none" {
+				sx = w / vw
+				sy = h / vh
+				tx = -vx * sx
+				ty = -vy * sy
+			} else {
+				s := math.Min(w/vw, h/vh)
+				sx, sy = s, s
+				tx = (w-vw*s)/2 - vx*s
+				ty = (h-vh*s)/2 - vy*s
+			}
 		}
 	}
-	p := pad * scale
-	return inkRect{b.X*scale + tx - p, b.Y*scale + ty - p, (b.X+b.Width)*scale + tx + p, (b.Y+b.Height)*scale + ty + p}, true
+	px, py := pad*sx, pad*sy
+	return inkRect{b.X*sx + tx - px, b.Y*sy + ty - py, (b.X+b.Width)*sx + tx + px, (b.Y+b.Height)*sy + ty + py}, true
 }
 
 func toCanvas(n *Node, box LayoutBox, r inkRect) inkRect {

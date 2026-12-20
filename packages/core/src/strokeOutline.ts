@@ -205,9 +205,10 @@ export function outlineStrokeD(segs: Segment[], params: StrokeOutlineParams): st
   return serializePath(out);
 }
 
-function mapViewBox(segs: Segment[], vb: [number, number, number, number], w: number, h: number): Segment[] {
-  const map = (p: Pt) => applyViewBox(p, vb, w, h);
-  const k = Math.min(w / vb[2], h / vb[3]);
+function mapViewBox(segs: Segment[], vb: [number, number, number, number], w: number, h: number, nonUniform = false): Segment[] {
+  const map = (p: Pt) => applyViewBox(p, vb, w, h, nonUniform);
+  const sx = nonUniform ? w / vb[2] : Math.min(w / vb[2], h / vb[3]);
+  const sy = nonUniform ? h / vb[3] : sx;
   return segs.map((s): Segment => {
     switch (s.cmd) {
       case "M":
@@ -218,7 +219,7 @@ function mapViewBox(segs: Segment[], vb: [number, number, number, number], w: nu
       case "Q":
         return { ...s, c: map(s.c), to: map(s.to) };
       case "A":
-        return { ...s, rx: s.rx * k, ry: s.ry * k, to: map(s.to) };
+        return { ...s, rx: s.rx * sx, ry: s.ry * sy, to: map(s.to) };
       default:
         return s;
     }
@@ -250,7 +251,7 @@ export function outlineStrokeOps(doc: Document, id: string, opts: { keepStroke?:
   let width = sw;
   if (node.viewBox) {
     const vb = node.viewBox as [number, number, number, number];
-    segs = mapViewBox(segs, vb, w, h);
+    segs = mapViewBox(segs, vb, w, h, node.preserveAspectRatio === "none");
     width = sw * Math.min(w / vb[2], h / vb[3]);
   }
   const rings = outlineStrokeRings(segs, { width, cap: node.strokeCap, join: node.strokeJoin });
@@ -285,6 +286,7 @@ export function outlineStrokeOps(doc: Document, id: string, opts: { keepStroke?:
     fillRule: "nonzero",
     viewBox: null,
   };
+  if (node.preserveAspectRatio !== undefined) props.preserveAspectRatio = null;
   if (node.rotation) props.rotation = 0;
   if (!opts.keepStroke) props.stroke = null;
   return { ops: [{ op: "update", id, props } as Op], id, d, bounds };

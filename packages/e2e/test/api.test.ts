@@ -505,7 +505,7 @@ describe("API: MCP", () => {
       ],
     });
     const g = await call(c, "group_nodes", { ids: ["b", "a"], id: "g", name: "Par" });
-    expect(textBody(g)).toBe('{\n  "group": "g",\n  "created": [\n    "g"\n  ],\n  "version": 2\n}');
+    expect(textBody(g)).toBe('{\n  "group": "g",\n  "parents": [\n    {\n      "parentId": "f",\n      "children": [\n        "g"\n      ]\n    },\n    {\n      "parentId": "g",\n      "children": [\n        "a",\n        "b"\n      ]\n    }\n  ],\n  "created": [\n    "g"\n  ],\n  "version": 2\n}');
     const nodes = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["g", "a", "b"] }))).nodes;
     expect(nodes).toMatchInlineSnapshot(`
       [
@@ -3205,7 +3205,15 @@ describe("API: MCP", () => {
     expect(textOf(r)).toContain("rect#b1 100×100 @0,0");
     await call(c, "set_tokens", { tokens: { ink: "#111111" }, batch: "draw 3" });
     const g = (await c.callTool({ name: "group_nodes", arguments: { ids: ["b1"], id: "gb", batch: "draw 3" } })) as ToolResult & { structuredContent?: unknown };
-    expect(g.structuredContent).toEqual(await withWorkspace({ group: "gb", created: ["gb"], version: 3 }));
+    expect(g.structuredContent).toEqual(await withWorkspace({
+      group: "gb",
+      parents: [
+        { parentId: null, children: ["gb"] },
+        { parentId: "gb", children: ["b1"] },
+      ],
+      created: ["gb"],
+      version: 3,
+    }));
     const nodes = (await c.callTool({ name: "get_nodes", arguments: { ids: ["gb"] } })) as ToolResult & { structuredContent?: { nodes: unknown[] } };
     expect(JSON.parse(textOf(nodes))).toEqual(nodes.structuredContent);
     const hist = (await c.callTool({ name: "get_history", arguments: {} })) as ToolResult & { structuredContent?: { entries: { actor: string; label: string; ops: number }[] } };
@@ -5443,6 +5451,109 @@ describe("API: HTTP + WebSocket", () => {
     for (const id of [createdSvg.id, createdHtml.id, createdDoc.id]) {
       await fetch(`${srv.url}/api/workspaces/${id}`, { method: "DELETE" });
     }
+  });
+
+  it("MCP ergonomics (PAP-A-028, 030, 043, 045, 046, 048, 050): token guide, parent child order, lintIgnore hints, cover contain, stretched paths, and grid/SVG export", async () => {
+    const guideEn = textOf(await call(client, "get_design_guide", { language: "en" }));
+    const guidePt = textOf(await call(client, "get_design_guide", { language: "pt-BR" }));
+    expect(guideEn).toContain("semantic tokens first");
+    expect(guidePt).toContain("tokens semânticos primeiro");
+
+    await call(client, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "erA",
+          name: "Frame A",
+          x: 0,
+          y: 0,
+          width: 200,
+          height: 120,
+          fill: "#ffffff",
+          children: [
+            { type: "rect", id: "er1", x: 10, y: 10, width: 30, height: 30, fill: "#111111" },
+            { type: "rect", id: "er2", x: 50, y: 10, width: 30, height: 30, fill: "#222222" },
+          ],
+        },
+        {
+          type: "frame",
+          id: "erB",
+          name: "Frame B",
+          x: 240,
+          y: 0,
+          width: 200,
+          height: 120,
+          fill: "#ffffff",
+          children: [{ type: "text", id: "erLow", x: 10, y: 10, text: "Low contrast", color: "#dddddd", fontSize: 14 }],
+        },
+        {
+          type: "path",
+          id: "erPath",
+          name: "Stretched",
+          x: 0,
+          y: 160,
+          width: 180,
+          height: 60,
+          viewBox: [0, 0, 100, 100],
+          preserveAspectRatio: "none",
+          d: "M0 0H100V100H0Z",
+          fill: "#2563eb",
+        },
+      ],
+    });
+
+    // PAP-A-030: move_nodes and group_nodes return updated parent child order matching outputSchema.
+    const mv = (await call(client, "move_nodes", { moves: [{ id: "er1", parentId: "erB", index: 0 }] })) as ToolResult & { structuredContent?: any };
+    expect(schemaErrors(outputSchema("move_nodes"), mv.structuredContent)).toEqual([]);
+    expect(mv.structuredContent.parents).toEqual([
+      { parentId: "erA", children: ["er2"] },
+      { parentId: "erB", children: ["er1", "erLow"] },
+    ]);
+
+    const grp = (await call(client, "group_nodes", { action: "group", ids: ["er1", "erLow"], id: "erGrp" })) as ToolResult & { structuredContent?: any };
+    expect(schemaErrors(outputSchema("group_nodes"), grp.structuredContent)).toEqual([]);
+    expect(grp.structuredContent.parents).toEqual([
+      { parentId: "erB", children: ["erGrp"] },
+      { parentId: "erGrp", children: ["er1", "erLow"] },
+    ]);
+
+    const ungrp = (await call(client, "group_nodes", { action: "ungroup", ids: ["erGrp"] })) as ToolResult & { structuredContent?: any };
+    expect(schemaErrors(outputSchema("group_nodes"), ungrp.structuredContent)).toEqual([]);
+    expect(ungrp.structuredContent.parents).toEqual([{ parentId: "erB", children: ["er1", "erLow"] }]);
+
+    // PAP-A-050: lint_design includes lintIgnore hint per fired rule.
+    const lint = (await call(client, "lint_design", { rootId: "erB" })) as ToolResult & { structuredContent?: any };
+    expect(schemaErrors(outputSchema("lint_design"), lint.structuredContent)).toEqual([]);
+    const contrastGroup = lint.structuredContent.groups.find((g: { rule: string }) => g.rule === "contrast");
+    expect(contrastGroup?.ignoreHint).toContain('lintIgnore: ["contrast"]');
+
+    // PAP-A-045 + PAP-A-048: path preserveAspectRatio="none" in SVG + structuredContent.svg populated.
+    const svgExp = (await call(client, "export_image", { rootId: "erPath", format: "svg" })) as ToolResult & { structuredContent?: any };
+    expect(schemaErrors(outputSchema("export_image"), svgExp.structuredContent)).toEqual([]);
+    expect(svgExp.structuredContent.svg).toBe(svgExp.content[0]?.text);
+    expect(svgExp.structuredContent.svg).toContain('preserveAspectRatio="none"');
+
+    // PAP-A-046: export_image grid contact sheet (PNG and SVG).
+    const gridPng = (await call(client, "export_image", { rootIds: ["erA", "erB"], layout: "grid", columns: 2, gap: 16, format: "png" })) as ToolResult & { structuredContent?: any };
+    expect(schemaErrors(outputSchema("export_image"), gridPng.structuredContent)).toEqual([]);
+    expect(gridPng.structuredContent.items).toHaveLength(2);
+    expect(gridPng.structuredContent.width).toBeGreaterThanOrEqual(400);
+
+    const gridSvg = (await call(client, "export_image", { rootIds: ["erA", "erB"], layout: "grid", columns: 2, gap: 16, format: "svg" })) as ToolResult & { structuredContent?: any };
+    expect(schemaErrors(outputSchema("export_image"), gridSvg.structuredContent)).toEqual([]);
+    expect(gridSvg.structuredContent.svg).toContain("<svg ");
+    expect(gridSvg.structuredContent.items).toHaveLength(2);
+
+    // PAP-A-043: set_workspace_cover fit:"contain" stores a 2:1 cover without cropping.
+    const doc = await srv.doc();
+    const cov = await call(client, "set_workspace_cover", { id: doc.id, rootId: "erA", fit: "contain", background: "#f4f4f5" });
+    expect(cov.isError).not.toBe(true);
+    const covResp = await fetch(`${srv.url}/api/workspaces/${doc.id}/cover`);
+    expect(covResp.status).toBe(200);
+    const pngBytes = Buffer.from(await covResp.arrayBuffer());
+    const w = pngBytes.readUInt32BE(16);
+    const h = pngBytes.readUInt32BE(20);
+    expect(w).toBe(h * 2);
   });
 });
 

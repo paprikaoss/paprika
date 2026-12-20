@@ -48,11 +48,15 @@ export const toolHotkeys: Record<string, EditorTool> = {
 
 export const pixelHotkeys: Record<string, PixelTool> = {
   B: "pencil",
+  D: "dither",
+  S: "shade",
   E: "eraser",
   G: "bucket",
   I: "eyedropper",
   L: "line",
   U: "rect",
+  M: "marquee",
+  W: "lasso",
 };
 
 /** The documentation of the table (the report prints it): key, what it does. */
@@ -87,7 +91,7 @@ export const shortcutTable = [
   ["PageUp, PageDown, Mod+PageUp, Mod+PageDown", "forward, backward, to front, to back"],
   ["V F R O T P S D G C B U A N I", "tools"],
   ["Enter, double click", "edit the pixels of the selected sprite"],
-  ["B E G I L U", "pixel tools: pencil, eraser, bucket, eyedropper, line, rectangle (pixel edit mode)"],
+  ["B D S E G I L U M W", "pixel tools: pencil, dither, shade, eraser, bucket, eyedropper, line, rectangle, marquee, lasso (pixel edit mode)"],
   ["X", "swap the primary and secondary colors (pixel edit mode)"],
   ["Enter", "play or pause the animation (pixel edit mode)"],
   [", .", "previous, next frame (pixel edit mode)"],
@@ -190,8 +194,32 @@ export function useEditorShortcuts() {
       { hotkey: "Mod+Alt+ArrowDown", callback: act(() => void selection.stepFontWeight(-100), "edit") },
       { hotkey: "Alt+C", callback: act(() => void selection.center(), "edit") },
       { hotkey: "Alt+L", callback: act(() => void link.selectionOrPage(), "edit") },
-      { hotkey: "Delete", callback: act(() => void selection.remove(), "edit") },
-      { hotkey: "Backspace", callback: act(() => void selection.remove(), "edit") },
+      {
+        hotkey: "Delete",
+        callback: (event) => {
+          if (editor.state.pixel?.selection) {
+            if (standsAside(event, "edit")) return;
+            event.preventDefault();
+            pixels.clearSelectionPixels();
+            return;
+          }
+          if (editor.state.pixel !== null) return;
+          act(() => void selection.remove(), "edit")(event);
+        },
+      },
+      {
+        hotkey: "Backspace",
+        callback: (event) => {
+          if (editor.state.pixel?.selection) {
+            if (standsAside(event, "edit")) return;
+            event.preventDefault();
+            pixels.clearSelectionPixels();
+            return;
+          }
+          if (editor.state.pixel !== null) return;
+          act(() => void selection.remove(), "edit")(event);
+        },
+      },
       {
         hotkey: "Escape",
         callback: (event) => {
@@ -206,7 +234,8 @@ export function useEditorShortcuts() {
           else if (editor.state.buildCodeFrameId !== null) actions.setBuildCodeFrame(null);
           else if (editor.state.pixel !== null) {
             event.preventDefault();
-            pixels.exit();
+            if (editor.state.pixel.selection) actions.setPixel({ selection: null });
+            else pixels.exit();
           }
           else if (!standsAside(event, "edit")) selection.escape();
         },
@@ -235,7 +264,7 @@ export function useEditorShortcuts() {
       { hotkey: "Mod+PageUp", callback: act(() => void selection.stack(stackStep("PageUp", true)), "arrows") },
       { hotkey: "Mod+PageDown", callback: act(() => void selection.stack(stackStep("PageDown", true)), "arrows") },
     ];
-    const always = new Set(["Mod+Z", "Mod+Shift+Z", "Mod+Y", "Mod+H", "Mod+O", "Mod+E", "Mod+K", "Mod+F", "Mod+\\", "Escape", "Shift+I", "Shift+C", "Shift+P", "Shift+A", "Enter", "X", ",", "."]);
+    const always = new Set(["Mod+Z", "Mod+Shift+Z", "Mod+Y", "Mod+H", "Mod+O", "Mod+E", "Mod+K", "Mod+F", "Mod+\\", "Delete", "Backspace", "Escape", "Shift+I", "Shift+C", "Shift+P", "Shift+A", "Enter", "X", ",", "."]);
     return list.map((item) => (always.has(item.hotkey) ? item : { ...item, callback: design(item.callback) }));
   }, [editor, selection, history, pixels, link]);
 

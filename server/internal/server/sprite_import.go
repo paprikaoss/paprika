@@ -103,6 +103,19 @@ func countWarning(n int, what string) string {
 	return strconv.Itoa(n) + " " + what + "s"
 }
 
+var asepriteBlendModes = []string{
+	"normal", "multiply", "screen", "overlay", "darken", "lighten",
+	"color-dodge", "color-burn", "hard-light", "soft-light",
+	"difference", "exclusion", "hue", "saturation", "color", "luminosity",
+}
+
+func mapAsepriteBlendMode(mode int) (string, bool) {
+	if mode >= 0 && mode < len(asepriteBlendModes) {
+		return asepriteBlendModes[mode], true
+	}
+	return "normal", false
+}
+
 func spriteFromAseprite(f *aseprite.File) (*importedSprite, error) {
 	s := &importedSprite{w: f.Width, h: f.Height, mode: "rgba", bpp: 4, transp: nil}
 	var warn []string
@@ -134,7 +147,7 @@ func spriteFromAseprite(f *aseprite.File) (*importedSprite, error) {
 			tilemaps = append(tilemaps, l.Name)
 			continue
 		}
-		if l.BlendMode != 0 {
+		if _, ok := mapAsepriteBlendMode(l.BlendMode); !ok {
 			blends = append(blends, l.Name)
 		}
 		l.Visible = visible
@@ -243,6 +256,9 @@ func spriteFromAseprite(f *aseprite.File) (*importedSprite, error) {
 		}
 		if l.Opacity < 255 {
 			node.Set("opacity", float64(l.Opacity)/255)
+		}
+		if bm, ok := mapAsepriteBlendMode(l.BlendMode); ok && bm != "normal" {
+			node.Set("blendMode", bm)
 		}
 		if l.Reference {
 			node.Set("reference", true)

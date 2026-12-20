@@ -304,3 +304,59 @@ func TestDefaultPixelScale(t *testing.T) {
 		}
 	}
 }
+
+func TestTransformPixelsAndTokenRamp(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+
+	// Define tokens and build a palette ramp with set_palette fromTokens.
+	callTool(t, m, "set_tokens", obj("tokens", obj(
+		"hero.light", "#dbeafe",
+		"hero.dark", "#1e3a8a",
+		"hero.mid", "#3b82f6",
+		"space.md", 16.0,
+	)))
+
+	sc := newSprite(t, m, "gridWidth", 6.0, "gridHeight", 6.0, "palette", []any{"#111111", "#e06040"})
+	spriteID := sc.Str("spriteId")
+	layerID := sc.Strings("layerIds")[0]
+
+	palRes, text := callTool(t, m, "set_palette", obj("id", spriteID, "fromTokens", obj("prefix", "hero")))
+	if palRes == nil {
+		t.Fatalf("set_palette fromTokens: %s", text)
+	}
+	pal := palRes.Obj("structuredContent").Arr("palette")
+	if len(pal) != 6 {
+		t.Fatalf("expected 6 palette entries (transparent + 2 + 3 ramp), got %d", len(pal))
+	}
+	if pal[3].(*jsonv.Object).Str("color") != "$hero.dark" || pal[5].(*jsonv.Object).Str("color") != "$hero.light" {
+		t.Fatalf("unexpected token ramp order: %v", pal)
+	}
+
+	// Paint a single pixel and outline it (4-dir), then shift with wrap, then recolor swap.
+	callTool(t, m, "paint_pixels", obj("id", layerID, "points", []any{[]any{2.0, 2.0, 2.0}}))
+
+	outRes, text := callTool(t, m, "transform_pixels", obj("id", layerID, "action", "outline", "color", 1.0, "connectivity", 4.0))
+	if outRes == nil {
+		t.Fatalf("outline: %s", text)
+	}
+	if outRes.Obj("structuredContent").Num("changed") != 4 {
+		t.Fatalf("expected 4 outline pixels, got %v", outRes.Obj("structuredContent"))
+	}
+
+	shRes, text := callTool(t, m, "transform_pixels", obj("id", layerID, "action", "shift", "dx", 3.0, "dy", 0.0, "wrap", true))
+	if shRes == nil {
+		t.Fatalf("shift: %s", text)
+	}
+	if shRes.Obj("structuredContent").Num("changed") == 0 {
+		t.Fatalf("expected shift to change pixels")
+	}
+
+	recRes, text := callTool(t, m, "transform_pixels", obj("id", layerID, "action", "recolor", "map", []any{[]any{1.0, 2.0}, []any{2.0, 1.0}}))
+	if recRes == nil {
+		t.Fatalf("recolor: %s", text)
+	}
+	if recRes.Obj("structuredContent").Num("changed") != 5 {
+		t.Fatalf("expected 5 swapped pixels, got %v", recRes.Obj("structuredContent"))
+	}
+}

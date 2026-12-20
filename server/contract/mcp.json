@@ -14978,7 +14978,7 @@
     {
       "name": "set_palette",
       "title": "Set sprite palette",
-      "description": "Changes a sprite's palette in one undo step. id is the sprite (or one of its layers). colors replaces the whole palette; set [{index, color, name?}] edits entries in place (index = length appends); add appends colors and returns their indexes in added. Colors are \"#rrggbb\", \"#rrggbbaa\" or \"$token\", or {color, name}. remap [[from, to], …] rewrites the pixels of every layer and frame (indexed sprites only), so a reorder is colors in the new order plus the matching remap, and a recolor variant swaps indexes. Changing an entry's color recolors every pixel that uses it. A palette shorter than an index the pixels still use is refused, naming the indexes. Returns the palette with indexes and remappedLayers.",
+      "description": "Changes a sprite's palette in one undo step. id is the sprite (or one of its layers). colors replaces the whole palette; set [{index, color, name?}] edits entries in place (index = length appends); add appends colors and returns their indexes in added; fromTokens builds a luminance-sorted palette ramp from document color tokens (filtered by prefix or explicit tokens, appended by default or replacing when replace: true). Colors are \"#rrggbb\", \"#rrggbbaa\" or \"$token\", or {color, name}. remap [[from, to], …] rewrites the pixels of every layer and frame (indexed sprites only), so a reorder is colors in the new order plus the matching remap, and a recolor variant swaps indexes. Changing an entry's color recolors every pixel that uses it. A palette shorter than an index the pixels still use is refused, naming the indexes. Returns the palette with indexes and remappedLayers.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -15103,6 +15103,37 @@
               ]
             }
           },
+          "fromTokens": {
+            "description": "Generates a palette ramp from the document's color tokens, sorted dark-to-light by luminance by default.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "prefix": {
+                "description": "Optional token name prefix filter (e.g. \"brand\" or \"color.brand\").",
+                "type": "string",
+                "maxLength": 100
+              },
+              "tokens": {
+                "description": "Optional explicit list of color token names (with or without leading \"$\").",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 256,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 101
+                }
+              },
+              "replace": {
+                "description": "When true, replaces the palette (keeping transparent index 0 on indexed sprites); default false appends.",
+                "type": "boolean"
+              },
+              "sortByLuminance": {
+                "description": "Sort matched color tokens dark-to-light by Rec. 709 luminance (default true).",
+                "type": "boolean"
+              }
+            }
+          },
           "historyLabel": {
             "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
@@ -15201,6 +15232,279 @@
         "required": [
           "spriteId",
           "palette"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "transform_pixels",
+      "title": "Transform sprite pixels",
+      "description": "Transforms pixels of one sprite layer at one frame in a single undo step (one paint op): action \"shift\" translates pixels by dx/dy (optionally wrapping toroidally with wrap: true); action \"outline\" strokes a 4-connected (default) or 8-connected outline around opaque pixels (or inside: true for an inner outline) with color; action \"recolor\" simultaneously swaps colors according to map [[from, to], …] without cascading. Optional region {x, y, w, h} scopes the transform. Set unlink: true when targeting a linked cel.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Id of the sprite_layer (or the sprite, targeting its top layer).",
+            "type": "string",
+            "minLength": 1
+          },
+          "frame": {
+            "description": "Zero-based frame index to transform (default 0).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 511,
+            "default": 0
+          },
+          "action": {
+            "description": "Transform operation: \"shift\", \"outline\", or \"recolor\".",
+            "type": "string",
+            "enum": [
+              "shift",
+              "outline",
+              "recolor"
+            ]
+          },
+          "dx": {
+            "description": "Horizontal pixel offset for action \"shift\".",
+            "type": "integer",
+            "minimum": -1024,
+            "maximum": 1024
+          },
+          "dy": {
+            "description": "Vertical pixel offset for action \"shift\".",
+            "type": "integer",
+            "minimum": -1024,
+            "maximum": 1024
+          },
+          "wrap": {
+            "description": "When true, wraps shifted pixels around the layer (or region) boundaries.",
+            "type": "boolean"
+          },
+          "color": {
+            "description": "Outline color (palette index, \"#rrggbb\"/\"#rrggbbaa\", or \".\") for action \"outline\".",
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            ]
+          },
+          "connectivity": {
+            "description": "Neighbor connectivity for action \"outline\": 4 (cardinal, default) or 8 (includes diagonals).",
+            "type": "integer",
+            "enum": [
+              4,
+              8
+            ]
+          },
+          "inside": {
+            "description": "When true, paints the outline on opaque boundary pixels instead of transparent outer neighbors.",
+            "type": "boolean"
+          },
+          "map": {
+            "description": "Simultaneous color replacement pairs [[from, to], …] for action \"recolor\".",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  ]
+                },
+                {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "region": {
+            "description": "Optional pixel rectangle {x, y, w, h} restricting the transform.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "description": "Left pixel coordinate of the region.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1023
+              },
+              "y": {
+                "description": "Top pixel coordinate of the region.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1023
+              },
+              "w": {
+                "description": "Width of the region in pixels.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024
+              },
+              "h": {
+                "description": "Height of the region in pixels.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "w",
+              "h"
+            ]
+          },
+          "unlink": {
+            "description": "Unlink a linked cel before writing the transformed pixels.",
+            "type": "boolean"
+          },
+          "historyLabel": {
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch": {
+            "description": "Batch key to group consecutive writes into one undo step.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "workspaceId": {
+            "description": "Target workspace ID (defaults to active workspace; does not switch canvas).",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "required": [
+          "id",
+          "action"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "spriteId": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer"
+          },
+          "action": {
+            "type": "string"
+          },
+          "changed": {
+            "type": "integer"
+          },
+          "box": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "integer"
+              },
+              "y": {
+                "type": "integer"
+              },
+              "w": {
+                "type": "integer"
+              },
+              "h": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "w",
+              "h"
+            ],
+            "additionalProperties": false
+          },
+          "version": {
+            "type": "integer"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
+          "workspaceName": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "object",
+            "properties": {
+              "tokens": {
+                "type": "string"
+              },
+              "nodes": {
+                "type": "string"
+              },
+              "pages": {
+                "type": "string"
+              },
+              "assets": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tokens",
+              "nodes",
+              "pages",
+              "assets"
+            ],
+            "additionalProperties": false
+          },
+          "openPins": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "spriteId",
+          "frame",
+          "action",
+          "changed"
         ]
       },
       "annotations": {

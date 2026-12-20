@@ -537,6 +537,12 @@ func registerSpriteEditTools(k spriteToolKit) {
 			z.Field{Name: "name", Schema: z.Optional(z.String().Max(100))},
 		)).Max(core.SpriteMaxPalette))},
 		z.Field{Name: "add", Schema: z.Optional(z.Array(paletteItem).Max(core.SpriteMaxPalette))},
+		z.Field{Name: "fromTokens", Schema: z.Optional(z.Object(
+			z.Field{Name: "prefix", Schema: z.Optional(z.String().Max(100))},
+			z.Field{Name: "tokens", Schema: z.Optional(z.Array(z.String().Min(1).Max(101)).Min(1).Max(core.SpriteMaxPalette))},
+			z.Field{Name: "replace", Schema: z.Optional(z.Bool())},
+			z.Field{Name: "sortByLuminance", Schema: z.Optional(z.Bool())},
+		))},
 		z.Field{Name: "remap", Schema: z.Optional(z.Array(z.Tuple(z.Int().Min(0).Max(core.SpriteMaxPalette-1), z.Int().Min(0).Max(core.SpriteMaxPalette-1))).Max(core.SpriteMaxPalette))},
 		label(), batch(), workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
@@ -548,8 +554,8 @@ func registerSpriteEditTools(k spriteToolKit) {
 		if err != nil {
 			return nil, err
 		}
-		if !a.Has("colors") && !a.Has("set") && !a.Has("add") && !a.Has("remap") {
-			return nil, fmt.Errorf("nothing to change: pass colors, set, add or remap")
+		if !a.Has("colors") && !a.Has("set") && !a.Has("add") && !a.Has("remap") && !a.Has("fromTokens") {
+			return nil, fmt.Errorf("nothing to change: pass colors, set, add, fromTokens or remap")
 		}
 		indexed := sprite.Str("colorMode") == "indexed"
 		var pal []any
@@ -581,6 +587,33 @@ func registerSpriteEditTools(k spriteToolKit) {
 		firstAdded := len(pal)
 		for _, v := range a.Arr("add") {
 			pal = append(pal, paletteEntry(v))
+		}
+		if ft := a.Obj("fromTokens"); ft != nil {
+			opts := core.TokenRampOptions{
+				Prefix: ft.Str("prefix"),
+				Tokens: ft.Strings("tokens"),
+				Mode:   core.ModeOf(doc, sprite),
+			}
+			if ft.Has("sortByLuminance") {
+				b := ft.Bool("sortByLuminance")
+				opts.SortByLuminance = &b
+			}
+			ramp := core.PaletteRampFromTokens(doc, opts)
+			if len(ramp) == 0 {
+				return nil, fmt.Errorf("fromTokens matched no color tokens (prefix %q)", opts.Prefix)
+			}
+			if ft.Bool("replace") {
+				pal = nil
+				if indexed {
+					pal = append(pal, jsonv.NewObject("color", "#00000000", "name", "transparent"))
+				}
+				firstAdded = len(pal)
+			} else if !a.Has("add") {
+				firstAdded = len(pal)
+			}
+			for _, entry := range ramp {
+				pal = append(pal, jsonv.NewObject("color", entry.Color, "name", entry.Name))
+			}
 		}
 		if len(pal) > core.SpriteMaxPalette {
 			return nil, fmt.Errorf("the palette would have %d colors; the cap is %d", len(pal), core.SpriteMaxPalette)
@@ -638,12 +671,117 @@ func registerSpriteEditTools(k spriteToolKit) {
 			palOut = append(palOut, jsonv.NewObject("index", float64(i), "color", e.(*jsonv.Object).Str("color")))
 		}
 		out := jsonv.NewObject("version", float64(head.Version), "spriteId", sprite.Str("id"), "palette", palOut, "remappedLayers", float64(len(ops)-1))
-		if a.Has("add") {
+		if a.Has("add") || a.Has("fromTokens") {
 			added := []any{}
 			for i := firstAdded; i < len(pal); i++ {
 				added = append(added, float64(i))
 			}
 			out.Set("added", added)
+		}
+		k.stamp(out, head)
+		return jsonResult(out), nil
+	})
+
+	k.add("transform_pixels", z.Object(
+		z.Field{Name: "id", Schema: z.String().Min(1)},
+		z.Field{Name: "frame", Schema: z.Default(z.Int().Min(0).Max(core.SpriteMaxFrames-1), 0.0)},
+		z.Field{Name: "action", Schema: z.Enum("shift", "outline", "recolor")},
+		z.Field{Name: "dx", Schema: z.Optional(z.Int().Min(-core.SpriteMaxGrid).Max(core.SpriteMaxGrid))},
+		z.Field{Name: "dy", Schema: z.Optional(z.Int().Min(-core.SpriteMaxGrid).Max(core.SpriteMaxGrid))},
+		z.Field{Name: "wrap", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "color", Schema: z.Optional(spriteColorSchema())},
+		z.Field{Name: "connectivity", Schema: z.Optional(z.Int().Min(4).Max(8))},
+		z.Field{Name: "inside", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "map", Schema: z.Optional(z.Array(z.Tuple(spriteColorSchema(), spriteColorSchema())).Min(1).Max(core.SpriteMaxPalette))},
+		z.Field{Name: "region", Schema: z.Optional(z.Object(
+			z.Field{Name: "x", Schema: z.Int().Min(0).Max(core.SpriteMaxGrid - 1)},
+			z.Field{Name: "y", Schema: z.Int().Min(0).Max(core.SpriteMaxGrid - 1)},
+			z.Field{Name: "w", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
+			z.Field{Name: "h", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
+		))},
+		z.Field{Name: "unlink", Schema: z.Optional(z.Bool())},
+		label(), batch(), workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		doc, err := k.docOf(a)
+		if err != nil {
+			return nil, err
+		}
+		t, err := resolveSpriteTarget(doc, a.Str("id"), int(a.Num("frame")))
+		if err != nil {
+			return nil, err
+		}
+		action := a.Str("action")
+		tr := core.SpritePixelTransform{Kind: action}
+		switch action {
+		case "shift":
+			if !a.Has("dx") && !a.Has("dy") {
+				return nil, fmt.Errorf("shift requires dx and/or dy")
+			}
+			tr.DX = int(a.Num("dx"))
+			tr.DY = int(a.Num("dy"))
+			tr.Wrap = a.Bool("wrap")
+		case "outline":
+			v, ok := a.Get("color")
+			if !ok {
+				return nil, fmt.Errorf("outline requires color")
+			}
+			c, err := t.colorValue(doc, v)
+			if err != nil {
+				return nil, fmt.Errorf("outline color: %w", err)
+			}
+			conn := 4
+			if a.Has("connectivity") {
+				conn = int(a.Num("connectivity"))
+				if conn != 4 && conn != 8 {
+					return nil, fmt.Errorf("connectivity must be 4 or 8")
+				}
+			}
+			tr.Color = c
+			tr.Connectivity = conn
+			tr.Inside = a.Bool("inside")
+		case "recolor":
+			if !a.Has("map") {
+				return nil, fmt.Errorf("recolor requires map [[from, to], ...]")
+			}
+			for i, raw := range a.Arr("map") {
+				pair := raw.([]any)
+				from, err := t.colorValue(doc, pair[0])
+				if err != nil {
+					return nil, fmt.Errorf("map[%d][0]: %w", i, err)
+				}
+				to, err := t.colorValue(doc, pair[1])
+				if err != nil {
+					return nil, fmt.Errorf("map[%d][1]: %w", i, err)
+				}
+				tr.Map = append(tr.Map, core.RecolorPair{From: from, To: to})
+			}
+		}
+		opts := core.SpriteTransformOptions{Unlink: a.Bool("unlink")}
+		if r := a.Obj("region"); r != nil {
+			opts.Region = &core.PixelRegion{X: int(r.Num("x")), Y: int(r.Num("y")), W: int(r.Num("w")), H: int(r.Num("h"))}
+		}
+		res, err := core.TransformSpritePixels(doc, t.sprite.Str("id"), t.layer.Str("id"), t.frame, tr, opts)
+		if err != nil {
+			return nil, err
+		}
+		if res.Op == nil {
+			out := jsonv.NewObject(
+				"id", t.layer.Str("id"), "spriteId", t.sprite.Str("id"),
+				"frame", float64(t.frame), "action", action, "changed", 0.0,
+			)
+			return jsonv.NewObject("content", []any{jsonv.NewObject("type", "text", "text", "nothing changed")}, "structuredContent", out), nil
+		}
+		_, head, err := k.applyHere(a, []any{res.Op}, spriteArgLabel(a, "transform pixels: "+action))
+		if err != nil {
+			return nil, err
+		}
+		out := jsonv.NewObject(
+			"id", t.layer.Str("id"), "spriteId", t.sprite.Str("id"),
+			"frame", float64(t.frame), "action", action,
+			"changed", float64(res.Changed), "version", float64(head.Version),
+		)
+		if res.Box != nil {
+			out.Set("box", jsonv.NewObject("x", float64(res.Box.X), "y", float64(res.Box.Y), "w", float64(res.Box.W), "h", float64(res.Box.H)))
 		}
 		k.stamp(out, head)
 		return jsonResult(out), nil

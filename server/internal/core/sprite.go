@@ -399,6 +399,169 @@ func PaletteRGBA(doc *Document, sprite *Node) [][]int {
 
 func div255(x int) int { return (x + 127) / 255 }
 
+func blendLum(r, g, b float64) float64 {
+	return 0.3*r + 0.59*g + 0.11*b
+}
+
+func blendClipColor(r, g, b float64) (float64, float64, float64) {
+	l := blendLum(r, g, b)
+	n := min(r, min(g, b))
+	x := max(r, max(g, b))
+	if n < 0 {
+		d := l - n
+		r = l + ((r-l)*l)/d
+		g = l + ((g-l)*l)/d
+		b = l + ((b-l)*l)/d
+	}
+	if x > 1 {
+		d := x - l
+		r = l + ((r-l)*(1-l))/d
+		g = l + ((g-l)*(1-l))/d
+		b = l + ((b-l)*(1-l))/d
+	}
+	return clamp01(r), clamp01(g), clamp01(b)
+}
+
+func blendSetLum(r, g, b, l float64) (float64, float64, float64) {
+	d := l - blendLum(r, g, b)
+	return blendClipColor(r+d, g+d, b+d)
+}
+
+func blendSat(r, g, b float64) float64 {
+	return max(r, max(g, b)) - min(r, min(g, b))
+}
+
+func blendSetSat(r, g, b, s float64) (float64, float64, float64) {
+	c := [3]float64{r, g, b}
+	idx := [3]int{0, 1, 2}
+	if c[idx[0]] > c[idx[1]] {
+		idx[0], idx[1] = idx[1], idx[0]
+	}
+	if c[idx[1]] > c[idx[2]] {
+		idx[1], idx[2] = idx[2], idx[1]
+	}
+	if c[idx[0]] > c[idx[1]] {
+		idx[0], idx[1] = idx[1], idx[0]
+	}
+	iMin, iMid, iMax := idx[0], idx[1], idx[2]
+	if c[iMax] > c[iMin] {
+		c[iMid] = ((c[iMid] - c[iMin]) * s) / (c[iMax] - c[iMin])
+		c[iMax] = s
+	} else {
+		c[iMid] = 0
+		c[iMax] = 0
+	}
+	c[iMin] = 0
+	return c[0], c[1], c[2]
+}
+
+func blendChannel(mode string, cb, cs float64) float64 {
+	switch mode {
+	case "multiply":
+		return cb * cs
+	case "screen":
+		return cb + cs - cb*cs
+	case "overlay":
+		if cb <= 0.5 {
+			return 2 * cb * cs
+		}
+		return 1 - 2*(1-cb)*(1-cs)
+	case "darken":
+		if cb < cs {
+			return cb
+		}
+		return cs
+	case "lighten":
+		if cb > cs {
+			return cb
+		}
+		return cs
+	case "color-dodge":
+		if cb == 0 {
+			return 0
+		}
+		if cs == 1 {
+			return 1
+		}
+		return min(1, cb/(1-cs))
+	case "color-burn":
+		if cb == 1 {
+			return 1
+		}
+		if cs == 0 {
+			return 0
+		}
+		return 1 - min(1, (1-cb)/cs)
+	case "hard-light":
+		if cs <= 0.5 {
+			return 2 * cb * cs
+		}
+		return 1 - 2*(1-cb)*(1-cs)
+	case "soft-light":
+		if cs <= 0.5 {
+			return cb - (1-2*cs)*cb*(1-cb)
+		}
+		var d float64
+		if cb <= 0.25 {
+			d = ((16*cb-12)*cb + 4) * cb
+		} else {
+			d = math.Sqrt(cb)
+		}
+		return cb + (2*cs-1)*(d-cb)
+	case "difference":
+		return math.Abs(cb - cs)
+	case "exclusion":
+		return cb + cs - 2*cb*cs
+	default:
+		return cs
+	}
+}
+
+func blendRGB(mode string, br, bg, bb, sr, sg, sb float64) (float64, float64, float64) {
+	switch mode {
+	case "hue":
+		hr, hg, hb := blendSetSat(sr, sg, sb, blendSat(br, bg, bb))
+		return blendSetLum(hr, hg, hb, blendLum(br, bg, bb))
+	case "saturation":
+		hr, hg, hb := blendSetSat(br, bg, bb, blendSat(sr, sg, sb))
+		return blendSetLum(hr, hg, hb, blendLum(br, bg, bb))
+	case "color":
+		return blendSetLum(sr, sg, sb, blendLum(br, bg, bb))
+	case "luminosity":
+		return blendSetLum(br, bg, bb, blendLum(sr, sg, sb))
+	default:
+		return blendChannel(mode, br, sr), blendChannel(mode, bg, sg), blendChannel(mode, bb, sb)
+	}
+}
+
+func compositePixelBlend(out []byte, d, sr, sg, sb, a int, mode string) {
+	da := int(out[d+3])
+	if da == 0 {
+		out[d] = byte(sr)
+		out[d+1] = byte(sg)
+		out[d+2] = byte(sb)
+		out[d+3] = byte(a)
+		return
+	}
+	as := float64(a) / 255
+	ab := float64(da) / 255
+	br := float64(out[d]) / 255
+	bg := float64(out[d+1]) / 255
+	bb := float64(out[d+2]) / 255
+	csr := float64(sr) / 255
+	csg := float64(sg) / 255
+	csb := float64(sb) / 255
+	mr, mg, mb := blendRGB(mode, br, bg, bb, csr, csg, csb)
+	ao := as + ab*(1-as)
+	wSrc := (1 - ab) * as
+	wMix := ab * as
+	wDst := (1 - as) * ab
+	out[d] = byte(spriteByte(((wSrc*csr + wMix*mr + wDst*br) / ao) * 255))
+	out[d+1] = byte(spriteByte(((wSrc*csg + wMix*mg + wDst*bg) / ao) * 255))
+	out[d+2] = byte(spriteByte(((wSrc*csb + wMix*mb + wDst*bb) / ao) * 255))
+	out[d+3] = byte(spriteByte(ao * 255))
+}
+
 type SpriteRasterResult struct {
 	Width, Height int
 	Data          []byte
@@ -441,7 +604,7 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 		useRotSprite = rig.Str("rotationFilter") == "rotsprite"
 	}
 	var src [4]int
-	blendAt := func(x, y int, px []byte, p, op int) {
+	blendAt := func(x, y int, px []byte, p, op int, mode string) {
 		if bpp == 1 {
 			v := int(px[p])
 			if v == transparent || v >= len(palette) || palette[v] == nil {
@@ -456,6 +619,10 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 			return
 		}
 		d := (y*W + x) * 4
+		if mode != "" && mode != "normal" {
+			compositePixelBlend(out, d, src[0], src[1], src[2], a, mode)
+			return
+		}
 		t := div255(int(out[d+3]) * (255 - a))
 		oa := a + t
 		for k := range 3 {
@@ -477,6 +644,7 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 			continue
 		}
 		op := spriteByte(layer.Num("opacity") * 255)
+		mode := layer.Str("blendMode")
 		cx0, cy0, cw, ch := int(cel.Num("x")), int(cel.Num("y")), int(cel.Num("w")), int(cel.Num("h"))
 		if transforms != nil && layer.Has("boneId") {
 			if tr, ok := transforms[layer.Str("boneId")]; ok && !tr.Identity {
@@ -500,7 +668,7 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 							if ux < 0 || uy < 0 || ux >= uw || uy >= uh {
 								continue
 							}
-							blendAt(x, y, up, (uy*uw+ux)*bpp, op)
+							blendAt(x, y, up, (uy*uw+ux)*bpp, op, mode)
 						}
 					}
 					continue
@@ -516,7 +684,7 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 						if sx < cx0 || sy < cy0 || sx >= cx0+cw || sy >= cy0+ch {
 							continue
 						}
-						blendAt(x, y, px, ((sy-cy0)*cw+(sx-cx0))*bpp, op)
+						blendAt(x, y, px, ((sy-cy0)*cw+(sx-cx0))*bpp, op, mode)
 					}
 				}
 				continue
@@ -532,7 +700,7 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 				if x >= W {
 					break
 				}
-				blendAt(x, y, px, (cy*cw+cx)*bpp, op)
+				blendAt(x, y, px, (cy*cw+cx)*bpp, op, mode)
 			}
 		}
 	}

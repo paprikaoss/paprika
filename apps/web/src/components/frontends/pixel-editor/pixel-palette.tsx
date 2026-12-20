@@ -1,9 +1,11 @@
-import { ArrowLeftRight, Plus } from "lucide-react";
-import type { CSSProperties } from "react";
+import { ArrowLeftRight, Plus, Sparkles } from "lucide-react";
+import { useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { ColorField } from "@/components/ui/color-field";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { IconButton } from "@/components/ui/icon-button";
+import { Select } from "@/components/ui/select";
 import { colorPickerLabels } from "../_shared/color-labels";
 import { cn } from "@/lib/utils";
 import type { PixelPaletteProps, PixelSwatch } from "./types";
@@ -21,13 +23,20 @@ export function PixelPalette({
   swatches,
   primary,
   secondary,
+  tokenRamps,
   onPrimaryChange,
   onSecondaryChange,
   onSwap,
   onColorCommit,
   onAdd,
+  onApplyTokenRamp,
 }: PixelPaletteProps) {
   const { t } = useTranslation();
+  const [selectedRamp, setSelectedRamp] = useState<string>("");
+  const activeRamp =
+    tokenRamps && tokenRamps.length > 0
+      ? (tokenRamps.find((r) => r.prefix === selectedRamp) ?? tokenRamps[0]!)
+      : null;
   const name = (swatch: PixelSwatch) => {
     if (swatch.index === null)
       return t("frontends.pixelEditor.palette.transparent");
@@ -167,6 +176,75 @@ export function PixelPalette({
           <p className="text-xs text-muted">
             {t("frontends.pixelEditor.palette.entryHint")}
           </p>
+        </div>
+      ) : null}
+      {activeRamp && tokenRamps && onApplyTokenRamp ? (
+        <div
+          className="flex flex-col gap-2 border-t border-line pt-3"
+          data-testid="pixel-token-ramp"
+        >
+          <div className="flex items-center gap-1.5 text-xs font-bold tracking-[0.8px] text-label uppercase">
+            <Sparkles className="size-3.5" aria-hidden="true" />
+            <span>{t("frontends.pixelEditor.palette.tokenRampTitle")}</span>
+          </div>
+          {tokenRamps.length > 1 ? (
+            <Select
+              aria-label={t("frontends.pixelEditor.palette.tokenRampGroup")}
+              value={activeRamp.prefix}
+              onValueChange={(v) => {
+                if (v !== null) setSelectedRamp(v);
+              }}
+              options={tokenRamps.map((r) => ({
+                value: r.prefix,
+                label: r.prefix
+                  ? t("frontends.pixelEditor.palette.tokenRampNamed", {
+                      prefix: r.prefix,
+                      count: r.count,
+                    })
+                  : t("frontends.pixelEditor.palette.tokenRampAll", {
+                      count: r.count,
+                    }),
+              }))}
+              className="h-8 w-full"
+            />
+          ) : (
+            <p className="text-xs text-muted">
+              {activeRamp.prefix
+                ? t("frontends.pixelEditor.palette.tokenRampNamed", {
+                    prefix: activeRamp.prefix,
+                    count: activeRamp.count,
+                  })
+                : t("frontends.pixelEditor.palette.tokenRampAll", {
+                    count: activeRamp.count,
+                  })}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-1" aria-hidden="true">
+            {activeRamp.colors.slice(0, 12).map((hex, i) => (
+              <span
+                key={`${hex}-${i}`}
+                className="size-4 rounded-xs border border-swatch-line"
+                style={{ backgroundColor: hex }}
+              />
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="sm"
+              variant="secondary"
+              className="flex-1"
+              onClick={() => onApplyTokenRamp(activeRamp.prefix, false)}
+            >
+              {t("frontends.pixelEditor.palette.tokenRampAppend")}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => onApplyTokenRamp(activeRamp.prefix, true)}
+            >
+              {t("frontends.pixelEditor.palette.tokenRampReplace")}
+            </Button>
+          </div>
         </div>
       ) : null}
     </section>

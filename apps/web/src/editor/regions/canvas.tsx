@@ -2,7 +2,7 @@ import type { BooleanOp } from "@paprika/core";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Canvas, type CanvasPinPoint, type CanvasRendererStatus, type WasmMode } from "@/components/frontends/canvas";
+import { Canvas, type CanvasPinPoint, type CanvasRendererStatus, type PixelSelection, type WasmMode } from "@/components/frontends/canvas";
 import { isTeamWorkspaceShared } from "@/adapters/canvas-collab";
 import { resolvePageId } from "@/adapters/pages";
 import { useLiveClient } from "@/data/live";
@@ -170,6 +170,7 @@ export function CanvasRegion() {
   const pixels = usePixelEdit();
   const onEditSprite = useCallback((spriteId: string, layerId: string | null) => void pixels.enter(spriteId, layerId), [pixels]);
   const onPixelSample = useCallback((index: number | null, secondary: boolean) => editor.actions.setPixel(secondary ? { secondary: index } : { primary: index }), [editor]);
+  const onPixelSelectionChange = useCallback((selection: PixelSelection | null) => editor.actions.setPixel({ selection }), [editor]);
   const onPixelLocked = useCallback(
     (layerId: string, name: string) =>
       void showStatusToast({ status: "warning", id: `pixel-locked:${layerId}`, title: t("app.canvas.pixel.lockedTitle", { name }), description: t("app.canvas.pixel.lockedHint") }),
@@ -242,6 +243,7 @@ export function CanvasRegion() {
         onPick={onPick}
         onEditSprite={onEditSprite}
         onPixelSample={onPixelSample}
+        onPixelSelectionChange={onPixelSelectionChange}
         onPixelLocked={onPixelLocked}
         onPixelLinked={onPixelLinked}
         onStartPresent={onStartPresent}

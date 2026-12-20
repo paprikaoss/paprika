@@ -1,5 +1,6 @@
-import { spritePlayOrder } from "@paprika/core";
+import { BLEND_MODES, spritePlayOrder, type BlendMode } from "@paprika/core";
 import {
+  Blend,
   Copy,
   Eye,
   EyeOff,
@@ -75,6 +76,7 @@ export function PixelTimeline({
   onDurationCommit,
   onVisibleChange,
   onLockedChange,
+  onBlendModeChange,
   className,
 }: PixelTimelineProps) {
   const { t } = useTranslation();
@@ -96,7 +98,7 @@ export function PixelTimeline({
       : 0;
   const tagNames = tags.map((tg) => tg.name);
   const columns: CSSProperties = {
-    gridTemplateColumns: `minmax(9rem, 11rem) repeat(${count}, 1.75rem)`,
+    gridTemplateColumns: `${onBlendModeChange ? "minmax(10.5rem, 13.5rem)" : "minmax(9rem, 11rem)"} repeat(${count}, 1.75rem)`,
   };
   const row = Math.max(
     0,
@@ -561,6 +563,52 @@ export function PixelTimeline({
                 )}
               >
                 <span className="min-w-0 flex-1 truncate">{layer.name}</span>
+                {onBlendModeChange ? (
+                  <Popover
+                    side="top"
+                    align="start"
+                    title={t("frontends.pixelEditor.timeline.blendTitle", {
+                      layer: layer.name,
+                    })}
+                    trigger={
+                      <button
+                        type="button"
+                        aria-label={t("frontends.pixelEditor.timeline.blend", {
+                          layer: layer.name,
+                          mode: layer.blendMode ?? "normal",
+                        })}
+                        title={t("frontends.pixelEditor.timeline.blend", {
+                          layer: layer.name,
+                          mode: layer.blendMode ?? "normal",
+                        })}
+                        data-layer-blend={layer.id}
+                        className={cn(
+                          "inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-xs hover:bg-hover focus-visible:outline-2 focus-visible:outline-select",
+                          layer.blendMode && layer.blendMode !== "normal"
+                            ? "text-select-soft-ink"
+                            : "text-muted",
+                        )}
+                      >
+                        <Blend className="size-3.5" aria-hidden="true" />
+                      </button>
+                    }
+                  >
+                    <Select
+                      aria-label={t("frontends.pixelEditor.timeline.blendSelect", {
+                        layer: layer.name,
+                      })}
+                      value={layer.blendMode ?? "normal"}
+                      onValueChange={(v) =>
+                        onBlendModeChange(layer.id, v as BlendMode)
+                      }
+                      options={BLEND_MODES.map((m) => ({
+                        value: m,
+                        label: m,
+                      }))}
+                      className="h-8 w-40"
+                    />
+                  </Popover>
+                ) : null}
                 <IconToggle
                   aria-label={t("frontends.pixelEditor.timeline.hide", {
                     layer: layer.name,

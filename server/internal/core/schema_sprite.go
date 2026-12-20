@@ -202,7 +202,7 @@ func spriteLayerSchema() *z.ObjectSchema {
 	return z.Object(
 		baseField("id"), baseField("name"), baseField("parentId"),
 		z.Field{Name: "type", Schema: z.Literal("sprite_layer")},
-		baseField("opacity"), baseField("visible"), baseField("locked"),
+		baseField("opacity"), baseField("blendMode"), baseField("visible"), baseField("locked"),
 		z.Field{Name: "reference", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "boneId", Schema: z.Optional(BoneIDSchema)},
 		z.Field{Name: "cels", Schema: z.Default(z.Record(spriteFrameKeySchema, spriteCelSchema()), jsonv.NewObject())},

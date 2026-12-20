@@ -9,17 +9,26 @@ import { describe, expect, it } from "vitest";
 import {
   brushCells,
   cellAt,
+  clearSelectionOp,
   defaultLayer,
+  ditherPick,
   floodCells,
   layerGrid,
   layerPixel,
   lineCells,
+  mirrorCells,
+  moveSelectedStroke,
   paletteIndexOf,
+  paletteLuminanceRamp,
   pixelValue,
+  rasterizeLassoSelection,
+  rasterizeRectSelection,
   rectCells,
+  shadePixelValue,
   snapLine,
   snapSquare,
   Stroke,
+  translateSelection,
 } from "./stroke";
 
 const cel = (x: number, y: number, w: number, h: number, px: number[]) => ({
@@ -178,5 +187,85 @@ describe("pixel values", () => {
     const sprite = doc.nodes.s!;
     if (sprite.type !== "sprite") throw new Error("fixture");
     expect(defaultLayer(doc, sprite)).toBe("l0");
+  });
+});
+
+describe("post-MVP pixel helpers (PAP-A-116)", () => {
+  it("mirrors cells across X, Y, and both axes", () => {
+    expect(mirrorCells([{ x: 0, y: 1 }], 4, 4, true, false)).toEqual([
+      { x: 0, y: 1 },
+      { x: 3, y: 1 },
+    ]);
+    expect(mirrorCells([{ x: 0, y: 0 }], 4, 4, true, true)).toEqual([
+      { x: 0, y: 0 },
+      { x: 3, y: 0 },
+      { x: 0, y: 3 },
+      { x: 3, y: 3 },
+    ]);
+  });
+
+  it("alternates dither patterns deterministically", () => {
+    expect(ditherPick(0, 0, "checker")).toBe(true);
+    expect(ditherPick(1, 0, "checker")).toBe(false);
+    expect(ditherPick(0, 0, "bayer2")).toBe(true);
+    expect(ditherPick(1, 0, "bayer2")).toBe(false);
+    expect(ditherPick(0, 0, "bayer4")).toBe(true);
+    expect(ditherPick(1, 0, "bayer4")).toBe(false);
+  });
+
+  it("shades pixels lighter or darker along the palette ramp and in RGBA", () => {
+    const doc = spriteDoc();
+    const sprite = doc.nodes.s!;
+    if (sprite.type !== "sprite") throw new Error("fixture");
+    const ramp = paletteLuminanceRamp(doc, sprite);
+    // Blue (#0000ff, idx 2) has lower Rec. 709 luminance than Red (#ff0000, idx 1)
+    expect(ramp).toEqual([2, 1]);
+    expect(shadePixelValue(sprite, ramp, [2], true)).toEqual([1]);
+    expect(shadePixelValue(sprite, ramp, [1], false)).toEqual([2]);
+    expect(shadePixelValue(sprite, ramp, [0], true)).toBeNull();
+
+    const rgbaDoc = spriteDoc("rgba");
+    const rgbaSprite = rgbaDoc.nodes.s!;
+    if (rgbaSprite.type !== "sprite") throw new Error("fixture");
+    expect(shadePixelValue(rgbaSprite, [], [100, 100, 100, 255], true)).toEqual([
+      124, 124, 124, 255,
+    ]);
+    expect(shadePixelValue(rgbaSprite, [], [0, 0, 0, 0], true)).toBeNull();
+  });
+
+  it("rasterizes rect and lasso selections, moves them, and builds clear ops", () => {
+    const rect = rasterizeRectSelection({ x: 0, y: 0 }, { x: 1, y: 0 }, 4, 2);
+    expect(rect?.bounds).toEqual({ x: 0, y: 0, w: 2, h: 1 });
+
+    const lasso = rasterizeLassoSelection(
+      [
+        { x: 0, y: 0 },
+        { x: 2, y: 0 },
+        { x: 2, y: 2 },
+        { x: 0, y: 2 },
+      ],
+      4,
+      4,
+    );
+    expect(lasso?.mask[1 * 4 + 1]).toBe(1);
+
+    const moved = translateSelection(rect!, 2, 1);
+    expect(moved?.bounds).toEqual({ x: 2, y: 1, w: 2, h: 1 });
+
+    const before = Uint8Array.from([1, 2, 0, 0, 0, 0, 0, 0]);
+    const stroke = moveSelectedStroke(before, rect!, 2, 1, 1, [0], 0);
+    expect(stroke.runs()).toEqual([
+      { x: 0, y: 0, values: [0, 0] },
+      { x: 2, y: 1, values: [1, 2] },
+    ]);
+
+    const doc = spriteDoc();
+    const clear = clearSelectionOp(doc, "s", "l0", 0, rect!);
+    expect(clear).toMatchObject({
+      op: "paint",
+      id: "l0",
+      frame: 0,
+      runs: [{ x: 0, y: 0, values: [0, 0] }],
+    });
   });
 });

@@ -12,8 +12,29 @@ export type CanvasTool = "select" | "frame" | "rect" | "ellipse" | "text" | "pen
 
 export type CanvasRenderer = "dom" | "cpu" | "gpu" | "native-gpu";
 
-export const pixelTools = ["pencil", "eraser", "bucket", "eyedropper", "line", "rect"] as const;
+export const pixelTools = [
+  "pencil",
+  "dither",
+  "shade",
+  "eraser",
+  "bucket",
+  "eyedropper",
+  "line",
+  "rect",
+  "marquee",
+  "lasso",
+] as const;
 export type PixelTool = (typeof pixelTools)[number];
+
+export const pixelDitherPatterns = ["checker", "bayer2", "bayer4"] as const;
+export type PixelDitherPattern = (typeof pixelDitherPatterns)[number];
+
+export type PixelSelection = {
+  width: number;
+  height: number;
+  mask: Uint8Array;
+  bounds: { x: number; y: number; w: number; h: number };
+};
 
 export type PixelOnionSettings = {
   before: number;
@@ -44,6 +65,10 @@ export type CanvasPixelEdit = {
   rig?: boolean;
   boneId?: string | null;
   onionSettings?: PixelOnionSettings;
+  symmetryX?: boolean;
+  symmetryY?: boolean;
+  ditherPattern?: PixelDitherPattern;
+  selection?: PixelSelection | null;
 };
 
 export type Pt = { x: number; y: number };
@@ -136,6 +161,7 @@ export type CanvasProps = {
   onPick?: (id: string | null) => void;
   onEditSprite?: (spriteId: string, layerId: string | null) => void;
   onPixelSample?: (index: number | null, secondary: boolean) => void;
+  onPixelSelectionChange?: (selection: PixelSelection | null) => void;
   onPixelLocked?: (layerId: string, name: string) => void;
   onPixelLinked?: (frame: number, link: number) => Promise<boolean>;
   /** Launches Present / Demo mode starting at the given root frame. */

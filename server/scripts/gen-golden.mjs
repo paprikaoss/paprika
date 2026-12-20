@@ -14,6 +14,7 @@ const {
   diagramOps, shapeOutline, tailwindClassesFor, layout, displayList, measureText, FONT_AVG, normalizePath, pathOrigin,
   pathToSubpaths, subpathsToPath, moveAnchor, moveHandle, pathEditProps, anchorByFlatIndex, roundPathCorners, shapePath, repeatOps, outlineStrokeOps,
   encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster, spriteFrameDoc, rigWorldBones, bakeRigOps, interpolateRigOps, spritePlaySequence, spriteOnionRaster, spriteOnionFrameDoc, spriteAuditAnimation, reframeSpriteOps,
+  BLEND_MODES, transformSpritePixels, paletteRampFromTokens,
 } = core;
 
 const json = (v) => JSON.stringify(v, null, 2);
@@ -2235,7 +2236,32 @@ const spriteAnimCases = {
   }),
 };
 
-const out = { spriteCodec, spriteRasters, spriteFrames, riggedFrames, spriteRigCases, spriteAnimCases, strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };
+const spriteTransformCases = (() => {
+  const blends = BLEND_MODES.map((mode) => {
+    const d = applyOps(docs.sprites, [
+      { op: "update", id: "hero-ink", props: { blendMode: mode, opacity: 0.75 } },
+    ]).doc;
+    const r = spriteRaster(d, "hero", 0);
+    return { mode, width: r.width, height: r.height, data: [...r.data] };
+  });
+  const transforms = [
+    { doc: "sprites", spriteId: "hero", layerId: "hero-base", frame: 0, action: { kind: "shift", dx: 1, dy: -1, wrap: true } },
+    { doc: "sprites", spriteId: "hero", layerId: "hero-base", frame: 0, action: { kind: "shift", dx: 2, dy: 0, wrap: false }, region: { x: 0, y: 0, w: 4, h: 4 } },
+    { doc: "sprites", spriteId: "hero", layerId: "hero-base", frame: 0, action: { kind: "outline", color: [2], connectivity: 4 } },
+    { doc: "sprites", spriteId: "hero", layerId: "hero-base", frame: 0, action: { kind: "outline", color: [2], connectivity: 8, inside: true } },
+    { doc: "sprites", spriteId: "hero", layerId: "hero-base", frame: 0, action: { kind: "recolor", map: [{ from: [1], to: [2] }, { from: [2], to: [1] }] } },
+  ].map((c) => {
+    const res = transformSpritePixels(docs[c.doc], c.spriteId, c.layerId, c.frame, c.action, c.region ? { region: c.region } : {});
+    return { ...c, result: { changed: res.changed, box: res.box, runs: res.runs } };
+  });
+  const tokenDoc = applyOps(base(), [
+    { op: "set_tokens", tokens: { "brand.900": "#1e1b4b", "brand.500": "#4f46e5", "brand.100": "#e0e7ff", "space.md": 16 } },
+  ]).doc;
+  const ramp = paletteRampFromTokens(tokenDoc, { prefix: "brand" });
+  return { blends, transforms, ramp };
+})();
+
+const out = { spriteCodec, spriteRasters, spriteFrames, riggedFrames, spriteRigCases, spriteAnimCases, spriteTransformCases, strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };
 const dest = join(here, "../internal/core/testdata/golden.json");
 mkdirSync(dirname(dest), { recursive: true });
 writeFileSync(dest, JSON.stringify(out, null, 1) + "\n");

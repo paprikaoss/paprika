@@ -1,5 +1,5 @@
 import { variantHidden } from "./component.js";
-import { modeOf, resolvedFontFamily, resolveLength, resolveValue, strokePositionOf } from "./style.js";
+import { AUTO_LINE_HEIGHT, modeOf, resolvedFontFamily, resolveLength, resolveValue, strokePositionOf } from "./style.js";
 import { contourPathOf, firstPage, ignoresLayout, isContainer, isScene, pageRoots, type Document, type Layout, type Node, type SceneNode, type Size } from "./schema.js";
 import { round4 } from "./num.js";
 import {
@@ -108,7 +108,7 @@ export function textGlyphRun(doc: Document, n: Extract<Node, { type: "text" }>, 
   const fontWeight = typeof w === "number" ? w : 400;
   const face = textFace(resolvedFontFamily(doc, n.fontFamily, mode), fontWeight);
   if (face.kind !== "inter") return null;
-  const lineHeight = lengthOr(doc, n.lineHeight, mode, 1.4);
+  const lineHeight = n.lineHeight === "auto" ? AUTO_LINE_HEIGHT : lengthOr(doc, n.lineHeight, mode, 1.4);
   const letterSpacing = lengthOr(doc, n.letterSpacing, mode, 0);
   const style: TextStyleAt = { face, fontSize };
   const m = breakLines(n.text, () => style, letterSpacing, n.width === "hug" ? undefined : boxWidth, fontSize, true);
@@ -217,7 +217,7 @@ export function measureTextNode(doc: Document, n: Extract<Node, { type: "text" }
   const measureOpts: TextMeasureOptions = {
     fontFamily: resolvedFontFamily(doc, n.fontFamily, mode),
     fontWeight,
-    lineHeight: lengthOr(doc, n.lineHeight, mode, 1.4),
+    lineHeight: n.lineHeight === "auto" ? AUTO_LINE_HEIGHT : lengthOr(doc, n.lineHeight, mode, 1.4),
     letterSpacing: lengthOr(doc, n.letterSpacing, mode, 0),
     maxWidth: maxW,
     measureWidth,

@@ -157,6 +157,32 @@ function lengthValue(min?: number, max?: number, rangeMsg?: string) {
 const LINE_HEIGHT_MSG =
   "lineHeight is a unitless multiplier of fontSize between 0 and 10 (e.g. 1.4), not pixels; for a 22px line on 16px text use 1.375";
 
+const lineHeightValue = (() => {
+  const base = lengthValue(0, 10, LINE_HEIGHT_MSG);
+  return z.unknown().transform((v, ctx): number | string => {
+    if (v === "auto") return "auto";
+    const parsed = base.safeParse(v);
+    if (parsed.success) return parsed.data;
+    forward(ctx, parsed.error.issues);
+    return z.NEVER;
+  });
+})();
+
+export const FontStyle = z.enum(["normal", "italic"]);
+export type FontStyle = z.infer<typeof FontStyle>;
+
+export const OpenTypeTag = z.string().regex(/^[A-Za-z0-9_ +-]{4}$/, "OpenType tag must be 4 characters in [A-Za-z0-9_ +-]");
+
+export const FontAxes = z
+  .record(OpenTypeTag, z.number().min(-10_000).max(10_000))
+  .refine((o) => Object.keys(o).length <= 16, "at most 16 variable font axes");
+export type FontAxes = z.infer<typeof FontAxes>;
+
+export const FontFeatures = z
+  .record(OpenTypeTag, z.union([z.boolean(), z.number().int().min(0).max(99)]))
+  .refine((o) => Object.keys(o).length <= 24, "at most 24 OpenType features");
+export type FontFeatures = z.infer<typeof FontFeatures>;
+
 const padLength = lengthValue(0);
 
 const PADDING_MSG =
@@ -607,8 +633,11 @@ export const TextNode = z
     fontFamily: TextFontFamily,
     fontSize: z.union([z.number().min(1).max(1000), lengthToken]).default(16),
     fontWeight: fontWeightValue.default(400),
-    lineHeight: lengthValue(0, 10, LINE_HEIGHT_MSG).default(1.4),
+    fontStyle: FontStyle.optional(),
+    lineHeight: lineHeightValue.default(1.4),
     letterSpacing: lengthValue().default(0),
+    fontAxes: FontAxes.optional(),
+    fontFeatures: FontFeatures.optional(),
     textAlign: z.enum(["left", "center", "right"]).default("left"),
     href: Href.optional(),
     runs: z.array(TextRun).max(200).optional(),
@@ -654,7 +683,10 @@ export const ShapeNode = z.object({
   fontFamily: TextFontFamily,
   fontSize: z.union([z.number().min(1).max(1000), lengthToken]).default(16),
   fontWeight: fontWeightValue.default(500),
-  lineHeight: lengthValue(0, 10, LINE_HEIGHT_MSG).default(1.3),
+  fontStyle: FontStyle.optional(),
+  lineHeight: lineHeightValue.default(1.3),
+  fontAxes: FontAxes.optional(),
+  fontFeatures: FontFeatures.optional(),
   textAlign: z.enum(["left", "center", "right"]).default("center"),
 });
 

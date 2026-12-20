@@ -5,11 +5,71 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
+
+const AutoLineHeight = 1.2
+
+func FontAxesCSS(axes *jsonv.Object) string {
+	if axes == nil {
+		return ""
+	}
+	keys := axes.Keys()
+	if len(keys) == 0 {
+		return ""
+	}
+	sorted := make([]string, len(keys))
+	copy(sorted, keys)
+	sort.Strings(sorted)
+	parts := make([]string, 0, len(sorted))
+	for _, k := range sorted {
+		v, ok := axes.Get(k)
+		if !ok {
+			continue
+		}
+		if f, isNum := v.(float64); isNum {
+			parts = append(parts, `"`+k+`" `+jsonv.FormatNumber(f))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+func FontFeaturesCSS(features *jsonv.Object) string {
+	if features == nil {
+		return ""
+	}
+	keys := features.Keys()
+	if len(keys) == 0 {
+		return ""
+	}
+	sorted := make([]string, len(keys))
+	copy(sorted, keys)
+	sort.Strings(sorted)
+	parts := make([]string, 0, len(sorted))
+	for _, k := range sorted {
+		v, ok := features.Get(k)
+		if !ok {
+			continue
+		}
+		switch tv := v.(type) {
+		case bool:
+			if tv {
+				parts = append(parts, `"`+k+`" 1`)
+			} else {
+				parts = append(parts, `"`+k+`" 0`)
+			}
+		case float64:
+			parts = append(parts, `"`+k+`" `+jsonv.FormatNumber(tv))
+		case int:
+			parts = append(parts, `"`+k+`" `+strconv.Itoa(tv))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
 
 type CSS = jsonv.Object
 
@@ -845,12 +905,25 @@ func textCSS(css *CSS, doc *Document, node *Node, mode string, vars bool, paint 
 	css.Set("fontSize", cssLen(doc, fsv, mode, vars))
 	fw, _ := node.Get("fontWeight")
 	css.Set("fontWeight", fontWeightCSS(doc, fw, mode, vars))
+	if node.Str("fontStyle") == "italic" {
+		css.Set("fontStyle", "italic")
+	}
 	lh, _ := node.Get("lineHeight")
-	css.Set("lineHeight", cssNum(doc, lh, mode, vars))
+	if lh == "auto" {
+		css.Set("lineHeight", "normal")
+	} else {
+		css.Set("lineHeight", cssNum(doc, lh, mode, vars))
+	}
 	if ls, ok := node.Get("letterSpacing"); ok {
 		if f, isNum := ls.(float64); !isNum || f != 0 {
 			css.Set("letterSpacing", cssLen(doc, ls, mode, vars))
 		}
+	}
+	if axes := FontAxesCSS(node.Obj("fontAxes")); axes != "" {
+		css.Set("fontVariationSettings", axes)
+	}
+	if feats := FontFeaturesCSS(node.Obj("fontFeatures")); feats != "" {
+		css.Set("fontFeatureSettings", feats)
 	}
 	css.Set("textAlign", node.Str("textAlign"))
 	css.Set("whiteSpace", "pre-wrap")
@@ -1561,7 +1634,9 @@ func lengthOwnProblem(doc *Document, n *Node) string {
 			msg = check("fontSize", fs, new(float64(1)), new(float64(1000)), "fontSize")
 			if msg == "" {
 				lh, _ := n.Get("lineHeight")
-				msg = check("lineHeight", lh, new(float64(0)), new(float64(10)), "lineHeight")
+				if lh != "auto" {
+					msg = check("lineHeight", lh, new(float64(0)), new(float64(10)), "lineHeight")
+				}
 			}
 			if msg == "" {
 				color, _ := n.Get("color")

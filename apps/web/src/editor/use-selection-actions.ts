@@ -14,6 +14,10 @@ import {
   rememberNudges,
   type PendingNudges,
   selectAllIds,
+  stepFontSizePlan,
+  stepFontWeightPlan,
+  toggleBoldPlan,
+  toggleItalicPlan,
   ungroupPlan,
   wrapPlan,
   type SelectionPlan,
@@ -71,6 +75,16 @@ export function useSelectionActions() {
       center: on((d, ids) => centerPlan(d, ids).plan),
       convert: on(convertToPathPlan),
       toFrame: on(convertToFramePlan),
+      toggleBold: on(toggleBoldPlan),
+      toggleItalic: on(toggleItalicPlan),
+      stepFontSize: (delta: number, ids?: readonly string[]) => {
+        const d = doc();
+        return d ? run(stepFontSizePlan(d, ids ?? selection(), delta)) : Promise.resolve(false);
+      },
+      stepFontWeight: (delta: number, ids?: readonly string[]) => {
+        const d = doc();
+        return d ? run(stepFontWeightPlan(d, ids ?? selection(), delta)) : Promise.resolve(false);
+      },
       combine: (operation: BooleanOp, ids?: readonly string[]) => {
         const d = doc();
         return d ? run(combinePathsPlan(d, ids ?? selection(), operation)) : Promise.resolve();

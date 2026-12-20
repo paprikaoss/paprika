@@ -189,7 +189,7 @@ export function exportFontPlan(
       const fam = primaryExternalFamily(resolvedFontFamily(doc, node.fontFamily, m));
       if (!fam) continue;
       const baseWeight = resolveWeightValue(doc, node.fontWeight, m);
-      record(fam, false, baseWeight);
+      record(fam, node.fontStyle === "italic", baseWeight);
       if (node.runs?.length) {
         for (const run of node.runs) {
           const rw = run.fontWeight !== undefined ? resolveWeightValue(doc, run.fontWeight, m) : baseWeight;
@@ -200,7 +200,7 @@ export function exportFontPlan(
       const m = modeOf(doc, node);
       const fam = primaryExternalFamily(resolvedFontFamily(doc, node.fontFamily, m));
       if (!fam) continue;
-      record(fam, false, resolveWeightValue(doc, node.fontWeight, m));
+      record(fam, node.fontStyle === "italic", resolveWeightValue(doc, node.fontWeight, m));
     } else if (node.type === "connector" && node.label && node.label.length > 0) {
       record("Inter", false, 400);
     }

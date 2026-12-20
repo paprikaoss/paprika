@@ -209,7 +209,7 @@ export function inputFootprint(node: LooseNode): { w: number; h: number } {
     const text = typeof node.text === "string" ? node.text : "";
     const fontSize = typeof node.fontSize === "number" ? node.fontSize : 16;
     const fontWeight = typeof node.fontWeight === "number" ? node.fontWeight : 400;
-    const lineHeight = typeof node.lineHeight === "number" ? node.lineHeight : 1.4;
+    const lineHeight = node.lineHeight === "auto" ? 1.2 : typeof node.lineHeight === "number" ? node.lineHeight : 1.4;
     const letterSpacing = typeof node.letterSpacing === "number" ? node.letterSpacing : 0;
     const maxWidth = typeof node.width === "number" ? node.width : undefined;
     const fontFamily = typeof node.fontFamily === "string" && !node.fontFamily.startsWith("$") ? node.fontFamily : undefined;

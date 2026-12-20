@@ -5823,6 +5823,82 @@ describe("API: HTTP + WebSocket", () => {
       expect(shot.structuredContent?.warnings ?? []).toEqual([]);
     }
   });
+
+  it("supports variable fontAxes, OpenType fontFeatures, italic fontStyle, and auto lineHeight", async () => {
+    const created = await call(client, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "typeCard",
+          name: "Advanced Typography",
+          x: 0,
+          y: 660,
+          width: 360,
+          height: 180,
+          fill: "#ffffff",
+          children: [
+            {
+              type: "text",
+              id: "typeHeading",
+              name: "Heading",
+              x: 20,
+              y: 20,
+              width: 320,
+              height: "hug",
+              text: "Optical 0123456789 fi fl",
+              fontFamily: "Fraunces, serif",
+              fontSize: 28,
+              fontWeight: 600,
+              fontStyle: "italic",
+              lineHeight: "auto",
+              fontAxes: { opsz: 32, GRAD: 50 },
+              fontFeatures: { liga: true, tnum: 1, ss01: 2, kern: false },
+            },
+          ],
+        },
+      ],
+    });
+    expect(created.isError, textOf(created)).toBeFalsy();
+
+    // HTML export includes italic, line-height: normal, font-variation-settings, font-feature-settings, and Google Fonts italic face.
+    const html = textOf(await call(client, "export_code", { rootId: "typeCard", format: "html", fonts: "link" }));
+    expect(html).toContain("font-style:italic");
+    expect(html).toContain("line-height:normal");
+    expect(html).toContain("font-variation-settings:&quot;GRAD&quot; 50, &quot;opsz&quot; 32");
+    expect(html).toContain("font-feature-settings:&quot;kern&quot; 0, &quot;liga&quot; 1, &quot;ss01&quot; 2, &quot;tnum&quot; 1");
+    expect(html).toContain("family=Fraunces:ital,wght@1,600");
+
+    // Tailwind export emits italic and leading-normal classes alongside OpenType inline styles.
+    const tw = textOf(await call(client, "export_code", { rootId: "typeCard", format: "tailwind" }));
+    expect(tw).toContain("italic");
+    expect(tw).toContain("leading-normal");
+    expect(tw).toContain("fontVariationSettings");
+    expect(tw).toContain("fontFeatureSettings");
+
+    // SVG export includes font-style="italic" and OpenType variation/feature CSS styles.
+    const svg = textOf(await call(client, "export_code", { rootId: "typeCard", format: "svg" }));
+    expect(svg).toContain('font-style="italic"');
+    expect(svg).toContain("font-variation-settings:");
+    expect(svg).toContain("font-feature-settings:");
+
+    // Clearing via null removes optional advanced typography fields cleanly.
+    const cleared = await call(client, "update_nodes", {
+      updates: [{ id: "typeHeading", props: { fontStyle: null, fontAxes: null, fontFeatures: null, lineHeight: 1.4 } }],
+    });
+    expect(cleared.isError, textOf(cleared)).toBeFalsy();
+    const afterDoc = await srv.doc();
+    const heading = afterDoc.nodes.typeHeading as Record<string, unknown>;
+    expect(heading.fontStyle).toBeUndefined();
+    expect(heading.fontAxes).toBeUndefined();
+    expect(heading.fontFeatures).toBeUndefined();
+    expect(heading.lineHeight).toBe(1.4);
+
+    // Invalid OpenType tag is rejected.
+    const invalid = await call(client, "update_nodes", {
+      updates: [{ id: "typeHeading", props: { fontAxes: { bad: 10 } } }],
+    });
+    expect(invalid.isError).toBe(true);
+  });
 });
 
 function status(port: number, headers: Record<string, string>): Promise<number> {

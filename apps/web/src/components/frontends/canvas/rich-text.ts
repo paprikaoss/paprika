@@ -196,6 +196,11 @@ export const marks = {
     return runStyled(next) ? next : null;
   },
   size: (fontSize: number) => (run: TextRun | undefined): TextRun => ({ start: 0, end: 0, ...(run ?? {}), fontSize }),
+  stepSize: (delta: number, baseSize: number) => (run: TextRun | undefined): TextRun => {
+    const cur = typeof run?.fontSize === "number" ? run.fontSize : baseSize;
+    const fontSize = Math.min(1000, Math.max(1, cur + delta));
+    return { start: 0, end: 0, ...(run ?? {}), fontSize };
+  },
   color: (color: string) => (run: TextRun | undefined): TextRun => ({ start: 0, end: 0, ...(run ?? {}), color }),
   unlink: (run: TextRun | undefined): TextRun | null => {
     const { href: _href, ...rest } = { start: 0, end: 0, ...(run ?? {}) };

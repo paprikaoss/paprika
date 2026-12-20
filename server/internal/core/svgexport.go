@@ -52,6 +52,30 @@ func svgLen(doc *Document, n *Node, v any) float64 {
 	return 0
 }
 
+func svgLineHeight(doc *Document, n *Node, v any) float64 {
+	if v == "auto" {
+		return AutoLineHeight
+	}
+	return svgLen(doc, n, v)
+}
+
+func svgTextStyleAttrs(n *Node) (fsAttr, stAttr string) {
+	if n.Str("fontStyle") == "italic" {
+		fsAttr = ` font-style="italic"`
+	}
+	var parts []string
+	if axes := FontAxesCSS(n.Obj("fontAxes")); axes != "" {
+		parts = append(parts, "font-variation-settings:"+axes)
+	}
+	if feats := FontFeaturesCSS(n.Obj("fontFeatures")); feats != "" {
+		parts = append(parts, "font-feature-settings:"+feats)
+	}
+	if len(parts) > 0 {
+		stAttr = ` style="` + EscapeHTML(strings.Join(parts, ";")) + `"`
+	}
+	return fsAttr, stAttr
+}
+
 func roundedRectD(x, y, w, h float64, radii [4]float64, f func(float64) string) string {
 	tl, tr, br, bl := radii[0], radii[1], radii[2], radii[3]
 	parts := []string{
@@ -503,7 +527,7 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 		} else if n.Str("text") != "" {
 			pv, ph := ShapePadding(n)
 			lhv, _ := n.Get("lineHeight")
-			lh := svgLen(doc, n, lhv) * size
+			lh := svgLineHeight(doc, n, lhv) * size
 			split := strings.Split(n.Str("text"), "\n")
 			top := (h - float64(len(split))*lh) / 2
 			if n.Str("shape") == "note" {
@@ -540,9 +564,10 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 			fillCol := EscapeHTML(jsString(ResolveValue(doc, colorV, mode)))
 			outlined := false
 			if opts.OutlineLine != nil && len(plainLines) > 0 {
+				isItalic := n.Str("fontStyle") == "italic"
 				var paths strings.Builder
 				for _, pl := range plainLines {
-					adv, pathAt, ok := opts.OutlineLine(pl.t, resolvedFam, int(resolvedW), false, size, 0)
+					adv, pathAt, ok := opts.OutlineLine(pl.t, resolvedFam, int(resolvedW), isItalic, size, 0)
 					if !ok {
 						outlined = false
 						break
@@ -566,8 +591,9 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 				}
 			}
 			if !outlined {
-				fmt.Fprintf(&body, `<text xml:space="preserve" font-family="%s" font-size="%s" font-weight="%s" fill="%s"%s>%s</text>`,
-					EscapeHTML(resolvedFam), f(size), jsString(resolvedW), fillCol, anchor, tspans.String())
+				fsAttr, stAttr := svgTextStyleAttrs(n)
+				fmt.Fprintf(&body, `<text xml:space="preserve" font-family="%s" font-size="%s" font-weight="%s"%s fill="%s"%s%s>%s</text>`,
+					EscapeHTML(resolvedFam), f(size), jsString(resolvedW), fsAttr, fillCol, anchor, stAttr, tspans.String())
 			}
 		}
 		if defs != "" {
@@ -1018,7 +1044,7 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 					}
 				} else if n.Str("text") != "" {
 					lhv, _ := n.Get("lineHeight")
-					mult := svgLen(doc, n, lhv)
+					mult := svgLineHeight(doc, n, lhv)
 					align := n.Str("textAlign")
 					ax := 0.0
 					if align == "center" {
@@ -1034,7 +1060,7 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 							if t == "" {
 								continue
 							}
-							adv, pathAt, ok := opts.OutlineLine(t, resolvedFam, int(resolvedW), false, size, lsVal)
+							adv, pathAt, ok := opts.OutlineLine(t, resolvedFam, int(resolvedW), n.Str("fontStyle") == "italic", size, lsVal)
 							if !ok {
 								outlined = false
 								break
@@ -1137,7 +1163,7 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 					}
 				} else {
 					lhv, _ := n.Get("lineHeight")
-					mult := svgLen(doc, n, lhv)
+					mult := svgLineHeight(doc, n, lhv)
 					align := n.Str("textAlign")
 					ax := 0.0
 					if align == "center" {
@@ -1175,8 +1201,9 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 						}
 					}
 				}
-				fmt.Fprintf(&body, `<text xml:space="preserve" font-family="%s" font-size="%s" font-weight="%s" fill="%s"%s%s>%s</text>`,
-					EscapeHTML(resolvedFam), f(size), jsString(resolvedW), color, ls, anchor, tspans.String())
+				fsAttr, stAttr := svgTextStyleAttrs(n)
+				fmt.Fprintf(&body, `<text xml:space="preserve" font-family="%s" font-size="%s" font-weight="%s"%s fill="%s"%s%s%s>%s</text>`,
+					EscapeHTML(resolvedFam), f(size), jsString(resolvedW), fsAttr, color, ls, anchor, stAttr, tspans.String())
 			}
 		}
 		if typ == "image" || typ == "sprite" {

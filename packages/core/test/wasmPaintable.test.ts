@@ -15,6 +15,7 @@ const fallbacks: Array<[string, string, Spec, Spec?]> = [
   ["non-shape", "connector", { type: "connector", from: { x: 0, y: 0 }, to: { x: 20, y: 20 } }],
   ["text-font", "text in a serif family", { type: "text", text: "hi", fontFamily: "Georgia" }],
   ["text-runs", "rich text", { type: "text", text: "hi there", runs: [{ start: 0, end: 2, fontWeight: 700 }] }],
+  ["text-opentype", "italic variable/OpenType text", { type: "text", text: "hi", fontStyle: "italic", fontFeatures: { tnum: true } }],
   ["text-link", "linked text", { type: "text", text: "hi", href: "https://example.com" }],
   ["text-color", "text in hsl", { type: "text", text: "hi", color: "hsl(200 50% 40%)" }],
   ["image-source", "remote image", { type: "image", src: "https://example.com/a.png", width: 20, height: 20 }],

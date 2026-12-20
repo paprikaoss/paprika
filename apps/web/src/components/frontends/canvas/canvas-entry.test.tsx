@@ -421,7 +421,14 @@ describe("agents on the canvas", () => {
     const { collab, overlays } = mount();
     act(() => collab.set({ working: "working", agents: [agent()] }));
     const frame = overlays.querySelector<HTMLElement>("[data-testid='agent-working']") as HTMLElement;
-    expect(frame.style).toMatchObject({ left: "100px", top: "80px", width: "400px", height: "300px" });
+    expect(frame.style).toMatchObject({
+      left: "100px",
+      top: "80px",
+      width: "calc(400px * var(--view-zoom, 1))",
+      height: "calc(300px * var(--view-zoom, 1))",
+      transform: "scale(calc(1 / var(--view-zoom, 1)))",
+    });
+    expect((frame.firstElementChild as HTMLElement).style.boxShadow).toBe("inset 0 0 0 2px var(--color-agent-1)");
     expect(frame).toHaveTextContent("working");
     act(() => collab.set({ agents: [agent({ activity: "reading", tool: "get_nodes" })] }));
     expect(overlays.querySelector("[data-testid='agent-working']")).toBeNull();
@@ -429,6 +436,22 @@ describe("agents on the canvas", () => {
     expect(overlays.querySelector("[data-testid='agent-working']")).toBeNull();
     expect(overlays.querySelector("[data-testid='agent-frame-state']")).toBeNull();
     expect(overlays.querySelector("[data-testid='agent-cursor']")).toHaveAttribute("data-idle");
+  });
+
+  it("counter-scales agent selection boxes to real screen pixels so high zoom does not clip or thicken rings in WebKit", () => {
+    const { collab, overlays } = mount();
+    act(() => collab.set({ agents: [agent({ nodes: ["home"] })] }));
+    const agentBox = overlays.querySelector<HTMLElement>("[data-agent-box='home']") as HTMLElement;
+    expect(agentBox.style).toMatchObject({
+      display: "block",
+      left: "100px",
+      top: "80px",
+      width: "calc(400px * var(--view-zoom, 1))",
+      height: "calc(300px * var(--view-zoom, 1))",
+      transform: "scale(calc(1 / var(--view-zoom, 1)))",
+    });
+    expect(agentBox.style.boxShadow).toBe("inset 0 0 0 1.5px var(--color-agent-1)");
+    expect(agentBox.className).not.toContain("width,height");
   });
 
   it("an agent on another page draws nothing, and two on one spot stack their cursors", () => {
@@ -462,18 +485,23 @@ describe("agents on the canvas", () => {
     ] as Op[]).doc;
     const { collab, overlays } = mount({}, {}, doc);
     act(() => collab.set({ agents: [agent({ activity: "reading", tool: "get_nodes", nodes: ["glow"] })], build: [{ id: "glow", tone: "agent-1" }] }));
+    const screenPx = (value: string) => {
+      const m = /^calc\(([-\d.e]+)px \* var\(--view-zoom, 1\)\)$/.exec(value);
+      expect(m, value).not.toBeNull();
+      return Number.parseFloat(m![1]!);
+    };
     const agentBox = overlays.querySelector<HTMLElement>("[data-agent-box='glow']")!;
     expect(agentBox.style.display).toBe("block");
     expect(Number.parseFloat(agentBox.style.left)).toBeCloseTo(0, 3);
     expect(Number.parseFloat(agentBox.style.top)).toBeCloseTo(74, 3);
-    expect(Number.parseFloat(agentBox.style.width)).toBeCloseTo(440, 3);
-    expect(Number.parseFloat(agentBox.style.height)).toBeCloseTo(300, 3);
+    expect(screenPx(agentBox.style.width)).toBeCloseTo(440, 3);
+    expect(screenPx(agentBox.style.height)).toBeCloseTo(300, 3);
     const buildOutline = overlays.querySelector<HTMLElement>("[data-build-outline='glow']")!;
     expect(buildOutline.style.display).toBe("block");
     expect(Number.parseFloat(buildOutline.style.left)).toBeCloseTo(0, 3);
     expect(Number.parseFloat(buildOutline.style.top)).toBeCloseTo(74, 3);
-    expect(Number.parseFloat(buildOutline.style.width)).toBeCloseTo(440, 3);
-    expect(Number.parseFloat(buildOutline.style.height)).toBeCloseTo(300, 3);
+    expect(screenPx(buildOutline.style.width)).toBeCloseTo(440, 3);
+    expect(screenPx(buildOutline.style.height)).toBeCloseTo(300, 3);
   });
 
   it("measures pre-existing agents at initial mount, follows live preview, and hides boxes for hidden nodes", () => {
@@ -503,15 +531,22 @@ describe("the build replay", () => {
     expect(node(world, "plain")).not.toHaveAttribute("data-build");
   });
 
-  it("draws the outline in the layer of the overlays, in the colour of the agent's token, over the node and holding its width at any zoom", () => {
+  it("draws the outline in the layer of the overlays, in the colour of the agent's token, counter-scaled to screen pixels over the node", () => {
     const { collab, overlays, world } = mount();
     act(() => collab.set({ build: [{ id: "box", tone: "agent-2" }] }));
     const outline = overlays.querySelector<HTMLElement>("[data-build-outline='box']") as HTMLElement;
     expect(outline).not.toBeNull();
-    expect(outline.style.display).toBe("block");
-    expect(outline.style.left).toBe("600px");
-    expect(outline.style.boxShadow).toContain("var(--color-agent-2)");
-    expect(outline.style.boxShadow).toContain("calc(1.5px / var(--view-zoom, 1))");
+    expect(outline.style).toMatchObject({
+      display: "block",
+      left: "600px",
+      top: "80px",
+      transform: "scale(calc(1 / var(--view-zoom, 1)))",
+    });
+    expect(outline.style.width).toMatch(/^calc\(\d+px \* var\(--view-zoom, 1\)\)$/);
+    expect(outline.style.height).toMatch(/^calc\(\d+px \* var\(--view-zoom, 1\)\)$/);
+    const inner = outline.firstElementChild as HTMLElement;
+    expect(inner.style.boxShadow).toBe("inset 0 0 0 1.5px var(--color-agent-2)");
+    expect(inner.style.inset).toBe("-2.5px");
     // not on the node: the world is a light scheme and would give a dark app the light colour
     expect(node(world, "box").style.outline).toBe("");
     expect(world.className).not.toContain("data-build");

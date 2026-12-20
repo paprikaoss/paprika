@@ -8,7 +8,8 @@ import { useCollab, type CanvasAgent } from "../collab";
 import { useCanvasState } from "../region";
 import { useCanvasRuntime } from "../runtime";
 import type { Box } from "../types";
-import { ring } from "./stroke";
+import { placeScreenBox } from "./place";
+import { screenRing } from "./stroke";
 import { useDocVersion } from "./use-doc-version";
 import { useFontsLoaded, visibleBox } from "./visible-box";
 
@@ -99,10 +100,10 @@ const AgentMark = memo(function AgentMark({
     <div data-testid="agent-cursor" data-agent={agent.id} data-activity={agent.activity} data-idle={agent.idle ? "" : undefined} className={`transition-opacity duration-600 ease-[ease] ${agent.idle ? "opacity-45" : ""}`}>
       {writing ? (
         <div data-testid="agent-working" ref={(el) => void (mine.frame = el)} className="absolute hidden">
-          <div aria-hidden="true" className="absolute inset-0 rounded-xs" style={ring(2, toneVar[agent.tone])} />
+          <div aria-hidden="true" className="absolute inset-0 rounded-xs" style={screenRing(2, toneVar[agent.tone])} />
           <div
             className="absolute top-0 left-1/2 flex items-center gap-1.5"
-            style={{ transformOrigin: "50% 100%", transform: "translate(-50%, calc(-100% - 4px)) scale(calc(1 / var(--view-zoom)))" }}
+            style={{ transform: "translate(-50%, calc(-100% - 4px))" }}
           >
             <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap ${toneSurface[agent.tone]}`}>
               {working}
@@ -133,8 +134,8 @@ const AgentMark = memo(function AgentMark({
           }}
           aria-hidden="true"
           data-agent-box={id}
-          className="absolute box-border hidden rounded-xs transition-[left,top,width,height] duration-450 ease-out motion-reduce:transition-none"
-          style={ring(1.5, toneVar[agent.tone])}
+          className="absolute box-border hidden rounded-xs transition-[left,top] duration-450 ease-out motion-reduce:transition-none"
+          style={screenRing(1.5, toneVar[agent.tone])}
         />
       ))}
       {!agent.idle ? (
@@ -233,14 +234,12 @@ function AgentCursorsActive({ agents }: { agents: readonly CanvasAgent[] }) {
             const el = mine.outlines[i];
             if (!el) return;
             const ok = !Number.isNaN(b.x);
-            show(el, ok);
-            if (ok) Object.assign(el.style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.width}px`, height: `${b.height}px` });
+            placeScreenBox(el, ok ? { ...b, rotation: 0 } : null);
           });
           show(mine.cursor, present.length > 0);
           show(mine.tag, present.length > 0);
           if (mine.frame) {
-            show(mine.frame, !!m.frame);
-            if (m.frame) Object.assign(mine.frame.style, { left: `${m.frame.x}px`, top: `${m.frame.y}px`, width: `${m.frame.width}px`, height: `${m.frame.height}px` });
+            placeScreenBox(mine.frame, m.frame ? { ...m.frame, rotation: 0 } : null);
           }
         }
         if (present.length === 0) continue;

@@ -189,3 +189,24 @@ async fn a_blocked_publisher_is_dropped_and_not_heard_again() {
     a.shutdown().await;
     b.shutdown().await;
 }
+
+#[tokio::test]
+async fn shutdown_is_bounded_with_unreachable_bootstrap_peer() {
+    let blackhole = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let silent_addr = blackhole.local_addr().unwrap();
+    let offline = iroh::EndpointAddr::new(SecretKey::from_bytes(&[11; 32]).public())
+        .with_ip_addr(silent_addr);
+    let bootstrap = serde_json::to_string(&offline).unwrap();
+
+    let dir = tempfile::tempdir().unwrap();
+    let (n, _ev) = node(dir.path(), vec![bootstrap]).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    let started = std::time::Instant::now();
+    n.shutdown().await;
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_secs(1),
+        "explore shutdown stalled with unreachable bootstrap peer: {elapsed:?}"
+    );
+}

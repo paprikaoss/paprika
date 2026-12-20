@@ -153,3 +153,28 @@ async fn a_peer_without_team_roles_is_refused() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn shutdown_is_bounded_while_dialing_unreachable_peer() {
+    let blackhole = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let silent_addr = blackhole.local_addr().unwrap();
+    let offline_id = iroh::SecretKey::from_bytes(&[7; 32]).public();
+    let offline = iroh::EndpointAddr::new(offline_id).with_ip_addr(silent_addr);
+
+    let dir = tempfile::tempdir().unwrap();
+    let (node, _ev) = start(dir.path(), "ana").await;
+    node.allow(offline);
+    let dialer = node.clone();
+    tokio::spawn(async move {
+        let _ = dialer.connect(offline_id).await;
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    let started = std::time::Instant::now();
+    node.shutdown().await;
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_secs(1),
+        "shutdown stalled while dialing unreachable peer: {elapsed:?}"
+    );
+}

@@ -192,11 +192,6 @@ func (r *serverRun) shutdown() {
 		}
 		cancel()
 	}
-	r.stopExplore()
-	if r.federationStop != nil {
-		r.federationStop()
-	}
-	r.stopFederationListener()
 	if r.login != nil {
 		removeServeInfo(r.dbPath)
 	}
@@ -209,10 +204,19 @@ func (r *serverRun) shutdown() {
 	r.dbKey = nil
 	r.vault = nil
 	r.keyMu.Unlock()
-	if teamSvc != nil {
-		teamSvc.Close()
+	var wg sync.WaitGroup
+	wg.Go(r.stopExplore)
+	if r.federationStop != nil {
+		wg.Go(r.federationStop)
 	}
-	r.shot.Close()
+	wg.Go(r.stopFederationListener)
+	if teamSvc != nil {
+		wg.Go(teamSvc.Close)
+	}
+	if r.shot != nil {
+		wg.Go(r.shot.Close)
+	}
+	wg.Wait()
 	if store != nil {
 		store.Close()
 	}

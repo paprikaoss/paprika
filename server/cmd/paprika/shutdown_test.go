@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -128,7 +130,18 @@ func TestServeCheckpointsWALWhenStoppedDuringBackup(t *testing.T) {
 		_ = cmd.Process.Kill()
 		t.Fatal("server did not print canvas URL")
 	}
-	go func() { _, _ = io.Copy(io.Discard, stderr) }()
+	var logMu sync.Mutex
+	var serverLog bytes.Buffer
+	logDone := make(chan struct{})
+	go func() {
+		defer close(logDone)
+		for lines.Scan() {
+			logMu.Lock()
+			serverLog.WriteString(lines.Text())
+			serverLog.WriteByte('\n')
+			logMu.Unlock()
+		}
+	}()
 
 	client := &http.Client{Timeout: 5 * time.Second}
 	home, err := client.Get(baseURL + "/")
@@ -199,7 +212,11 @@ func TestServeCheckpointsWALWhenStoppedDuringBackup(t *testing.T) {
 		_ = cmd.Process.Kill()
 		t.Fatal("server did not stop within 10s after SIGTERM")
 	}
+	<-logDone
 	if _, err := os.Stat(db + "-wal"); err == nil {
-		t.Error("WAL file left behind after shutdown while backup schedule was active")
+		logMu.Lock()
+		out := serverLog.String()
+		logMu.Unlock()
+		t.Errorf("WAL file left behind after shutdown while backup schedule was active\nserver stderr:\n%s", out)
 	}
 }

@@ -28,6 +28,28 @@ export type MenuRenderer = "dom" | "auto";
  */
 export async function openCanvas(page: Page, base: string, renderer: Renderer) {
   await authenticatePage(page, base);
+  // Drop any cached snapshot from a prior test so the initial `camera.fit()` always measures the live server document.
+  if (page.url().startsWith(base)) {
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const req = indexedDB.open("paprika-doc-cache", 1);
+          req.onupgradeneeded = () => {
+            if (!req.result.objectStoreNames.contains("docs")) req.result.createObjectStore("docs", { keyPath: "id" });
+          };
+          req.onsuccess = () => {
+            const db = req.result;
+            const tx = db.transaction("docs", "readwrite");
+            tx.objectStore("docs").clear();
+            tx.oncomplete = tx.onerror = tx.onabort = () => {
+              db.close();
+              resolve();
+            };
+          };
+          req.onerror = () => resolve();
+        }),
+    );
+  }
   await page.goto(`${await workspaceCanvasUrl(base)}?renderer=${renderer}`);
   await page.waitForSelector('[data-paprika-id="board"]');
   if (renderer !== "dom") {

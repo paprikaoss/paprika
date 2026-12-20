@@ -480,6 +480,49 @@ const blendFills = () =>
     },
   ]).doc;
 
+const advancedType = () =>
+  applyOps(base(), [
+    {
+      op: "create",
+      node: {
+        type: "text",
+        id: "t_var",
+        x: 20,
+        y: 20,
+        width: 320,
+        height: "hug",
+        text: "Variable 0123456789 fi fl",
+        fontFamily: "Inter, sans-serif",
+        fontSize: 28,
+        fontWeight: 600,
+        fontStyle: "italic",
+        lineHeight: "auto",
+        fontAxes: { opsz: 32, GRAD: 50 },
+        fontFeatures: { liga: true, tnum: 1, ss01: 2, kern: false },
+      },
+    },
+    {
+      op: "create",
+      node: {
+        type: "shape",
+        id: "sh_type",
+        shape: "rect",
+        x: 20,
+        y: 120,
+        width: 220,
+        height: 80,
+        text: "Italic Shape 42",
+        fontFamily: "Fraunces, serif",
+        fontSize: 18,
+        fontWeight: 500,
+        fontStyle: "italic",
+        lineHeight: "auto",
+        fontAxes: { SOFT: 80 },
+        fontFeatures: { onum: true },
+      },
+    },
+  ]).doc;
+
 const grad = () =>
   applyOps(base(), [
     { op: "set_tokens", tokens: { brand: "#4cc7d8" } },
@@ -741,6 +784,7 @@ const docs = {
   grad: grad(),
   blendFills: blendFills(),
   imageNoiseFills: imageNoiseFills(),
+  advancedType: advancedType(),
   spatial3d: spatial3d(),
   wrapped: wrapped(),
   oval: oval(),

@@ -604,6 +604,17 @@ Um nó `text` pode definir `runs`: até 200 trechos `{ start, end }` em índices
 
 `create_nodes` e `update_nodes` aceitam `runs`, e `null` no update os limpa. Exportações em HTML, React, SVG, PNG e PDF preservam os trechos. Cópias dentro de instâncias podem sobrescrever `runs` junto com `fill`, `color`, `text`, `src`, `alt`, `visible` e `opacity`.
 
+### Tipografia avançada (eixos de fontes variáveis, recursos OpenType, itálico e altura de linha automática)
+
+Nós `text` e `shape` também aceitam:
+
+- `fontStyle`: `"normal"` ou `"italic"` (omitido vale `"normal"`; `null` no update remove). Emite CSS `font-style: italic`, Tailwind `italic`, SVG `font-style="italic"` e solicita variantes itálicas na exportação do Google Fonts.
+- `lineHeight`: aceita `"auto"` além de um multiplicador sem unidade (`0..10`) ou `$token`. Emite CSS `line-height: normal` e Tailwind `leading-normal` (com fallback `1.2` no cálculo de layout intrínseco e linhas SVG).
+- `fontAxes`: mapa opcional de até 16 tags OpenType de eixo variável de 4 caracteres (`[A-Za-z0-9_ +-]{4}`, p. ex. `opsz`, `wght`, `wdth`, `slnt`, `GRAD`) para números (`-10000..10000`). Emite CSS `font-variation-settings` nos exports HTML/React/Tailwind/SVG; `null` no update remove.
+- `fontFeatures`: mapa opcional de até 24 tags OpenType de recurso de 4 caracteres (p. ex. `liga`, `tnum`, `onum`, `smcp`, `zero`, `ss01`, `kern`) para booleano (`true` → `1`, `false` → `0`) ou inteiro (`0..99`). Emite CSS `font-feature-settings` nos exports HTML/React/Tailwind/SVG; `null` no update remove.
+
+Nós `text` com `fontStyle: "italic"`, `lineHeight: "auto"`, `fontAxes` ou `fontFeatures` delegam a pintura ao DOM do navegador (regra `text-opentype` do `wasmPaintable`) para que o shaping nativo bata com os exports.
+
 ### Traços, degradês e raio de canto
 
 - `stroke`: `{ color, width, style?, position? }`, onde `style` é `solid`, `dashed` ou `dotted` (padrão de traço derivado da espessura; omitido vale `solid`) e `position` é `inside`, `center` ou `outside` (omitido vale `inside` em caixas/formas e `center` em paths).
@@ -620,7 +631,7 @@ Um nó `text` pode definir `runs`: até 200 trechos `{ start, end }` em índices
 
 - `width` e `height` aceitam número, `"hug"` (ajustar ao conteúdo) ou `"fill"` (ocupar o espaço do pai). Não aceitam `$token` (tokens valem para padding, gap, radius, espessura do traço e campos similares).
 - `layout.padding` aceita um valor, `[vertical, horizontal]` ou `[topo, direita, baixo, esquerda]` (ordem do CSS; dois valores são gravados como quatro). Outros comprimentos de array são recusados com os formatos aceitos.
-- `lineHeight` é um multiplicador de `fontSize` (como `1.4`), e não pixels: para uma linha de 22px em texto de 16px, use `1.375`. Valores acima de `10` são recusados com essa dica.
+- `lineHeight` é um multiplicador de `fontSize` (como `1.4`), um `$token` ou `"auto"` (`normal` do CSS), e não pixels: para uma linha de 22px em texto de 16px, use `1.375`. Valores numéricos acima de `10` são recusados com essa dica.
 - `layoutPositioning`: um filho de um frame em linha/coluna pode definir `"absolute"` (omitir ou `"auto"` mantém no fluxo) para conservar `x`/`y` relativos ao pai e ficar fora do fluxo, do gap e do cálculo de hug.
 - `layoutGrow`: um filho no fluxo pode definir um número >= 0 (padrão `0`), funcionando como o `flex-grow` do CSS. Ele mantém seu tamanho no eixo principal e recebe parte do espaço livre daquele eixo, dividida por peso (pesos cuja soma fica abaixo de 1 consomem apenas essa fração; um filho `"fill"` nesse eixo ignora o campo; um pai `hug` não tem espaço livre). Um filho com `layoutGrow: 1` (mesmo um espaçador de largura 0) empurra os irmãos seguintes para o fim. Aceito em `create_nodes` e `update_nodes`; `null` no update remove.
 - `constraints`: um filho fora do fluxo pode definir `{ horizontal: left|right|center|scale, vertical: top|bottom|center|scale }` (padrão `left` e `top`). Quando a largura ou altura do frame pai muda (seja um tamanho numérico ou o tamanho calculado de um frame `fill`/`hug`, propagando até frames `fill` aninhados), esses filhos mantêm a borda left/top, a margem right/bottom, o centro ou escalam com o pai. Filhos no fluxo ignoram o campo; `null` no update remove.

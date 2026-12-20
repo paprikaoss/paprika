@@ -271,8 +271,49 @@ func paddingValue() z.Schema {
 
 const lineHeightMsg = "lineHeight is a unitless multiplier of fontSize between 0 and 10 (e.g. 1.4), not pixels; for a 22px line on 16px text use 1.375"
 
+var (
+	fontStyleSchema   = z.Enum("normal", "italic")
+	openTypeTagSchema = z.String().Regex(`^[A-Za-z0-9_ +-]{4}$`, `/^[A-Za-z0-9_ +-]{4}$/`, "OpenType tag must be 4 characters in [A-Za-z0-9_ +-]")
+)
+
+func fontAxesSchema() z.Schema {
+	rec := z.Record(openTypeTagSchema, z.Number().Min(-10_000).Max(10_000))
+	return z.Custom(func(v any, present bool, x *z.Cx) (any, bool) {
+		parsed, ok := x.Sub(rec, v, nil)
+		if !ok {
+			return nil, false
+		}
+		if o, isObj := parsed.(*jsonv.Object); isObj && len(o.Keys()) > 16 {
+			x.Fail("at most 16 font axes")
+			return nil, false
+		}
+		return parsed, true
+	})
+}
+
+func fontFeaturesSchema() z.Schema {
+	rec := z.Record(openTypeTagSchema, z.Union(z.Bool(), z.Int().Min(0).Max(99)))
+	return z.Custom(func(v any, present bool, x *z.Cx) (any, bool) {
+		parsed, ok := x.Sub(rec, v, nil)
+		if !ok {
+			return nil, false
+		}
+		if o, isObj := parsed.(*jsonv.Object); isObj && len(o.Keys()) > 24 {
+			x.Fail("at most 24 font features")
+			return nil, false
+		}
+		return parsed, true
+	})
+}
+
 func lineHeightSchema() z.Schema {
-	return z.NumberOrToken(z.Number().Min(0).Max(10).RangeMsg(lineHeightMsg), lengthTokenRe)
+	num := z.NumberOrToken(z.Number().Min(0).Max(10).RangeMsg(lineHeightMsg), lengthTokenRe)
+	return z.Custom(func(v any, present bool, x *z.Cx) (any, bool) {
+		if s, ok := v.(string); ok && s == "auto" {
+			return "auto", true
+		}
+		return x.Sub(num, v, nil)
+	})
 }
 
 func baseFields() []z.Field {
@@ -575,7 +616,10 @@ func shapeSchema() *z.ObjectSchema {
 		z.Field{Name: "fontFamily", Schema: fontFamilySchema()},
 		z.Field{Name: "fontSize", Schema: fontSizeSchema()},
 		z.Field{Name: "fontWeight", Schema: fontWeightSchema(500)},
+		z.Field{Name: "fontStyle", Schema: z.Optional(fontStyleSchema)},
 		z.Field{Name: "lineHeight", Schema: z.Default(lineHeightSchema(), 1.3)},
+		z.Field{Name: "fontAxes", Schema: z.Optional(fontAxesSchema())},
+		z.Field{Name: "fontFeatures", Schema: z.Optional(fontFeaturesSchema())},
 		z.Field{Name: "textAlign", Schema: z.Default(z.Enum("left", "center", "right"), "center")},
 	)
 	return z.Object(fields...)
@@ -784,8 +828,11 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		}), "Inter, system-ui, sans-serif")},
 		z.Field{Name: "fontSize", Schema: fontSizeSchema()},
 		z.Field{Name: "fontWeight", Schema: fontWeightSchema(400)},
+		z.Field{Name: "fontStyle", Schema: z.Optional(fontStyleSchema)},
 		z.Field{Name: "lineHeight", Schema: z.Default(lineHeightSchema(), 1.4)},
 		z.Field{Name: "letterSpacing", Schema: z.Default(lengthAny(), 0.0)},
+		z.Field{Name: "fontAxes", Schema: z.Optional(fontAxesSchema())},
+		z.Field{Name: "fontFeatures", Schema: z.Optional(fontFeaturesSchema())},
 		z.Field{Name: "textAlign", Schema: z.Default(z.Enum("left", "center", "right"), "left")},
 		z.Field{Name: "href", Schema: hrefSchema()},
 		z.Field{Name: "runs", Schema: z.Optional(z.Array(textRunSchema()).Max(200))},

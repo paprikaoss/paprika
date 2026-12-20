@@ -604,6 +604,17 @@ A `text` node can define `runs`: up to 200 sorted, non-overlapping `{ start, end
 
 `create_nodes` and `update_nodes` accept `runs`, and `null` on update clears them. HTML, React, SVG, PNG, and PDF exports preserve runs. Copies inside an instance can override `runs` alongside `fill`, `color`, `text`, `src`, `alt`, `visible`, and `opacity`.
 
+### Advanced typography (variable font axes, OpenType features, italic, auto line height)
+
+`text` and `shape` nodes also support:
+
+- `fontStyle`: `"normal"` or `"italic"` (omitted defaults to `"normal"`; `null` on update clears it). Emits CSS `font-style: italic`, Tailwind `italic`, SVG `font-style="italic"`, and requests italic faces in Google Fonts exports.
+- `lineHeight`: accepts `"auto"` in addition to a unitless multiplier (`0..10`) or `$token`. Emits CSS `line-height: normal` and Tailwind `leading-normal` (and falls back to `1.2` in intrinsic layout and SVG line calculation).
+- `fontAxes`: optional map of up to 16 4-character OpenType variation axis tags (`[A-Za-z0-9_ +-]{4}`, e.g. `opsz`, `wght`, `wdth`, `slnt`, `GRAD`) to numeric values (`-10000..10000`). Emits CSS `font-variation-settings` in HTML/React/Tailwind/SVG exports; `null` on update clears it.
+- `fontFeatures`: optional map of up to 24 4-character OpenType feature tags (e.g. `liga`, `tnum`, `onum`, `smcp`, `zero`, `ss01`, `kern`) to boolean (`true` → `1`, `false` → `0`) or integer (`0..99`). Emits CSS `font-feature-settings` in HTML/React/Tailwind/SVG exports; `null` on update clears it.
+
+Text nodes using `fontStyle: "italic"`, `lineHeight: "auto"`, `fontAxes`, or `fontFeatures` delegate painting to the browser DOM (`wasmPaintable` rule `text-opentype`) so native font shaping matches exports.
+
 ### Strokes, gradients, and corner radius
 
 - `stroke`: `{ color, width, style?, position? }`, where `style` is `solid`, `dashed`, or `dotted` (dash pattern derived from width; omitted defaults to `solid`) and `position` is `inside`, `center`, or `outside` (omitted defaults to `inside` for boxes/shapes and `center` for paths).
@@ -620,7 +631,7 @@ A `text` node can define `runs`: up to 200 sorted, non-overlapping `{ start, end
 
 - `width` and `height` take a number, `"hug"` (fit content), or `"fill"` (fill parent space). They do not accept `$token`s (tokens work on padding, gap, radius, stroke width, and similar fields).
 - `layout.padding` takes a single value, `[vertical, horizontal]`, or `[top, right, bottom, left]` (CSS order; two values are stored as four). Any other array length is refused with the accepted shapes.
-- `lineHeight` is a multiplier of `fontSize` (such as `1.4`), not pixels: for a 22px line on 16px text, use `1.375`. Values above `10` are refused with this hint.
+- `lineHeight` is a multiplier of `fontSize` (such as `1.4`), a `$token`, or `"auto"` (CSS `normal`), not pixels: for a 22px line on 16px text, use `1.375`. Numeric values above `10` are refused with this hint.
 - `layoutPositioning`: a child inside a row/column frame can set `"absolute"` (omitted or `"auto"` keeps it in flow) so it keeps `x`/`y` relative to its parent and is skipped by flow, gap, and hug sizing.
 - `layoutGrow`: an in-flow child can set a number >= 0 (default `0`), behaving like CSS `flex-grow`. It keeps its main-axis size and claims a weighted share of leftover free space (weights summing below 1 consume only that fraction; `"fill"` children on that axis ignore it; `hug` parents have no free space). A child with `layoutGrow: 1` (including a 0-wide spacer) pushes later siblings to the end. Accepted by `create_nodes` and `update_nodes`; `null` on update removes it.
 - `constraints`: an out-of-flow child can set `{ horizontal: left|right|center|scale, vertical: top|bottom|center|scale }` (default `left` and `top`). When the parent frame resizes (either numerically or via the computed size of a `fill`/`hug` frame, propagating down to nested `fill` frames), constrained children hold their left/top edge, right/bottom margin, center, or scale proportionally. In-flow children ignore this field; `null` on update removes it.

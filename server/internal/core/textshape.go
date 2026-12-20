@@ -70,7 +70,9 @@ func shapeStyleOf(doc *Document, n *Node) ShapeStyle {
 	ffRaw, _ := n.Get("fontFamily")
 	st.family = ResolvedFontFamily(doc, ffRaw, mode)
 	lhRaw, _ := n.Get("lineHeight")
-	if lh, ok := ResolveLength(doc, lhRaw, mode); ok && lh > 0 {
+	if lhRaw == "auto" {
+		st.lineHeight = AutoLineHeight
+	} else if lh, ok := ResolveLength(doc, lhRaw, mode); ok && lh > 0 {
 		st.lineHeight = lh
 	}
 	lsRaw, _ := n.Get("letterSpacing")

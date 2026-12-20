@@ -245,6 +245,24 @@ var WASMFallbackRules = []WASMRule{
 	{"text-runs", "rich text runs (per-range size, weight, color, style) are drawn by the browser", func(_ *Document, n *Node) bool {
 		return n.Str("type") == "text" && len(n.Arr("runs")) > 0
 	}},
+	{"text-opentype", "italic fontStyle, auto lineHeight, variable fontAxes, and OpenType fontFeatures are drawn by the browser", func(_ *Document, n *Node) bool {
+		if n.Str("type") != "text" {
+			return false
+		}
+		if n.Str("fontStyle") == "italic" {
+			return true
+		}
+		if lh, _ := n.Get("lineHeight"); lh == "auto" {
+			return true
+		}
+		if axes := n.Obj("fontAxes"); axes != nil && len(axes.Keys()) > 0 {
+			return true
+		}
+		if feats := n.Obj("fontFeatures"); feats != nil && len(feats.Keys()) > 0 {
+			return true
+		}
+		return false
+	}},
 	{"text-link", "a link is underlined by the browser", func(_ *Document, n *Node) bool {
 		return n.Str("type") == "text" && n.Str("href") != ""
 	}},
@@ -1418,9 +1436,15 @@ func textGlyphRunOf(doc *Document, n *Node, boxWidth, scale float64, geometric b
 		return nil
 	}
 	lhRaw, _ := n.Get("lineHeight")
-	lineHeight, ok := ResolveLength(doc, lhRaw, mode)
-	if !ok {
-		lineHeight = 1.4
+	var lineHeight float64
+	if lhRaw == "auto" {
+		lineHeight = AutoLineHeight
+	} else {
+		var ok bool
+		lineHeight, ok = ResolveLength(doc, lhRaw, mode)
+		if !ok {
+			lineHeight = 1.4
+		}
 	}
 	lsRaw, _ := n.Get("letterSpacing")
 	letterSpacing, _ := ResolveLength(doc, lsRaw, mode)

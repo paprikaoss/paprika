@@ -317,9 +317,15 @@ func measureTextNode(doc *Document, n *Node, maxW float64, hasMax bool) TextMetr
 		}
 	}
 	lhRaw, _ := n.Get("lineHeight")
-	lh, lhOK := ResolveLength(doc, lhRaw, mode)
-	if !lhOK {
-		lh = n.Num("lineHeight")
+	var lh float64
+	if lhRaw == "auto" {
+		lh = AutoLineHeight
+	} else {
+		var lhOK bool
+		lh, lhOK = ResolveLength(doc, lhRaw, mode)
+		if !lhOK {
+			lh = n.Num("lineHeight")
+		}
 	}
 	lsRaw, _ := n.Get("letterSpacing")
 	ls, lsOK := ResolveLength(doc, lsRaw, mode)

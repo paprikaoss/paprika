@@ -927,9 +927,30 @@ function applyShapeEffects(css: CSS, doc: Document, node: Extract<Node, { type: 
   applyBackdrop(css, doc, node, mode, vars);
 }
 
+export const AUTO_LINE_HEIGHT = 1.2;
+
+export function fontAxesCSS(axes: Record<string, number> | undefined): string | undefined {
+  if (!axes) return undefined;
+  const keys = Object.keys(axes).sort();
+  if (keys.length === 0) return undefined;
+  return keys.map((k) => `"${k}" ${round(axes[k]!)}`).join(", ");
+}
+
+export function fontFeaturesCSS(features: Record<string, boolean | number> | undefined): string | undefined {
+  if (!features) return undefined;
+  const keys = Object.keys(features).sort();
+  if (keys.length === 0) return undefined;
+  return keys
+    .map((k) => {
+      const v = features[k]!;
+      return `"${k}" ${typeof v === "boolean" ? (v ? 1 : 0) : v}`;
+    })
+    .join(", ");
+}
+
 function textCss(
   doc: Document,
-  node: Pick<ShapeNode, "color" | "fontFamily" | "fontSize" | "fontWeight" | "lineHeight" | "textAlign"> & { letterSpacing?: number | string },
+  node: Pick<ShapeNode, "color" | "fontFamily" | "fontSize" | "fontWeight" | "fontStyle" | "lineHeight" | "fontAxes" | "fontFeatures" | "textAlign"> & { letterSpacing?: number | string },
   mode: string | undefined,
   vars: boolean | undefined,
   paint: (v: string | number) => string | number,
@@ -939,8 +960,13 @@ function textCss(
   css.fontFamily = fontFamilyCSS(doc, node.fontFamily, mode, vars);
   css.fontSize = lengthCSS(doc, node.fontSize, mode, vars, "px");
   css.fontWeight = fontWeightCSS(doc, node.fontWeight, mode, vars);
-  css.lineHeight = lengthCSS(doc, node.lineHeight, mode, vars, "num");
+  if (node.fontStyle === "italic") css.fontStyle = "italic";
+  css.lineHeight = node.lineHeight === "auto" ? "normal" : lengthCSS(doc, node.lineHeight, mode, vars, "num");
   if (node.letterSpacing) css.letterSpacing = lengthCSS(doc, node.letterSpacing, mode, vars, "px");
+  const axes = fontAxesCSS(node.fontAxes);
+  if (axes) css.fontVariationSettings = axes;
+  const features = fontFeaturesCSS(node.fontFeatures);
+  if (features) css.fontFeatureSettings = features;
   css.textAlign = node.textAlign;
   css.whiteSpace = "pre-wrap";
   css.overflowWrap = "anywhere";
@@ -1357,7 +1383,7 @@ export function lengthTokenError(doc: Document): string | undefined {
       }
       if (n.type === "text" || n.type === "shape") {
         msg = msg ?? check("fontSize", n.fontSize, { min: 1, max: 1000 }, "fontSize");
-        msg = msg ?? check("lineHeight", n.lineHeight, { min: 0, max: 10 }, "lineHeight");
+        if (n.lineHeight !== "auto") msg = msg ?? check("lineHeight", n.lineHeight, { min: 0, max: 10 }, "lineHeight");
         msg = msg ?? colorTokenProblem(doc, n.id, "color", n.color, mode);
         msg = msg ?? fontFamilyProblem(doc, n.id, n.fontFamily, mode);
         msg = msg ?? fontWeightProblem(doc, n.id, n.fontWeight, mode);

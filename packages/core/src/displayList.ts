@@ -133,6 +133,16 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
     },
   },
   { id: "text-runs", reason: "rich text runs (per-range size, weight, color, style) are drawn by the browser", blocks: (_doc, n) => n.type === "text" && !!n.runs?.length },
+  {
+    id: "text-opentype",
+    reason: "italic fontStyle, auto lineHeight, variable fontAxes, and OpenType fontFeatures are drawn by the browser",
+    blocks: (_doc, n) =>
+      n.type === "text" &&
+      (n.fontStyle === "italic" ||
+        n.lineHeight === "auto" ||
+        (!!n.fontAxes && Object.keys(n.fontAxes).length > 0) ||
+        (!!n.fontFeatures && Object.keys(n.fontFeatures).length > 0)),
+  },
   { id: "text-link", reason: "a link is underlined by the browser", blocks: (_doc, n) => n.type === "text" && !!n.href },
   { id: "text-color", reason: "text color is not a color the core can resolve to sRGB", blocks: (doc, n) => n.type === "text" && !solidColor(doc, n.color, modeOf(doc, n)) },
   { id: "uneven-corner-shadow", reason: "a shadow under per-corner radii: the Rust renderer blurs a box with one radius", blocks: (doc, n) => unevenCorners(doc, n) && "shadow" in n && nodeShadows(doc, n).length > 0 },

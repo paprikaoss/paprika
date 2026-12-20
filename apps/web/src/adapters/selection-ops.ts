@@ -7,7 +7,10 @@ import {
   groupOps,
   isContainer,
   isScene,
+  modeOf,
   newId,
+  resolveLength,
+  resolvedFontWeight,
   ungroupOps,
   wrapOps,
   type BooleanOp,
@@ -34,7 +37,11 @@ export type SelectionLabel =
   | "combineUnion"
   | "combineSubtract"
   | "combineIntersect"
-  | "combineExclude";
+  | "combineExclude"
+  | "toggleBold"
+  | "toggleItalic"
+  | "stepFontSize"
+  | "stepFontWeight";
 
 export type SelectionPlan = { ops: Op[]; label: SelectionLabel; select?: string[] };
 
@@ -255,4 +262,60 @@ export function selectAllIds(doc: Document, selection: readonly string[], pageId
 export function escapeSelection(doc: Document, selection: readonly string[]): string[] {
   const parent = sceneNodes(doc, selection)[0]?.parentId;
   return parent && doc.nodes[parent]?.type !== "page" ? [parent] : [];
+}
+
+type TypographicNode = Extract<Node, { type: "text" | "shape" }>;
+
+function typographicNodes(doc: Document, ids: readonly string[]): TypographicNode[] {
+  return sceneNodes(doc, ids).filter((n): n is TypographicNode => !n.locked && (n.type === "text" || n.type === "shape"));
+}
+
+/** Mod+B: toggles bold (700 vs 400) across selected text/shape layers. */
+export function toggleBoldPlan(doc: Document, ids: readonly string[]): SelectionPlan | null {
+  const nodes = typographicNodes(doc, ids);
+  if (!nodes.length) return null;
+  const allBold = nodes.every((n) => resolvedFontWeight(doc, n.fontWeight, modeOf(doc, n)) >= 600);
+  const nextWeight = allBold ? 400 : 700;
+  return {
+    ops: nodes.map((n): Op => ({ op: "update", id: n.id, props: { fontWeight: nextWeight } })),
+    label: "toggleBold",
+  };
+}
+
+/** Mod+I: toggles italic fontStyle across selected text/shape layers. */
+export function toggleItalicPlan(doc: Document, ids: readonly string[]): SelectionPlan | null {
+  const nodes = typographicNodes(doc, ids);
+  if (!nodes.length) return null;
+  const allItalic = nodes.every((n) => n.fontStyle === "italic");
+  const nextStyle = allItalic ? null : "italic";
+  return {
+    ops: nodes.map((n): Op => ({ op: "update", id: n.id, props: { fontStyle: nextStyle } })),
+    label: "toggleItalic",
+  };
+}
+
+/** Mod+Shift+. / Mod+Shift+,: steps fontSize by delta (clamped 1..1000) across selected text/shape layers. */
+export function stepFontSizePlan(doc: Document, ids: readonly string[], delta: number): SelectionPlan | null {
+  const nodes = typographicNodes(doc, ids);
+  if (!nodes.length) return null;
+  const ops: Op[] = [];
+  for (const n of nodes) {
+    const cur = resolveLength(doc, n.fontSize, modeOf(doc, n)) ?? 16;
+    const next = Math.min(1000, Math.max(1, Math.round((cur + delta) * 100) / 100));
+    if (next !== cur) ops.push({ op: "update", id: n.id, props: { fontSize: next } });
+  }
+  return ops.length ? { ops, label: "stepFontSize" } : null;
+}
+
+/** Mod+Alt+Up / Mod+Alt+Down: steps fontWeight by delta (clamped 100..900) across selected text/shape layers. */
+export function stepFontWeightPlan(doc: Document, ids: readonly string[], delta: number): SelectionPlan | null {
+  const nodes = typographicNodes(doc, ids);
+  if (!nodes.length) return null;
+  const ops: Op[] = [];
+  for (const n of nodes) {
+    const cur = resolvedFontWeight(doc, n.fontWeight, modeOf(doc, n));
+    const next = Math.min(900, Math.max(100, Math.round((cur + delta) / 100) * 100));
+    if (next !== cur) ops.push({ op: "update", id: n.id, props: { fontWeight: next } });
+  }
+  return ops.length ? { ops, label: "stepFontWeight" } : null;
 }

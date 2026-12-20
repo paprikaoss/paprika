@@ -2,8 +2,11 @@ import { variantHidden } from "./component.js";
 import { contourPathOf, firstPage, pageRoots, paintRootId, resolveAsset, isContainer, isOval, type Document, type Node, type ShadowSpec, type TextNode } from "./schema.js";
 import { canvasBounds, escapeHtml, svgAttrs } from "./render.js";
 import {
+  AUTO_LINE_HEIGHT,
   connectorAttrs,
   connectorLabelAttrs,
+  fontAxesCSS,
+  fontFeaturesCSS,
   hasExplicitFills,
   modeOf,
   nodeBlendMode,
@@ -205,7 +208,7 @@ export function exportSVG(
     if (measuredLines) tspans = measuredLines.map((l) => `<tspan x="${f(l.x)}" y="${f(l.y)}">${escapeHtml(l.t)}</tspan>`).join("");
     else if (n.text) {
       const [pv, ph] = shapePadding(n);
-      const lh = len(doc, n, n.lineHeight) * size;
+      const lh = (n.lineHeight === "auto" ? AUTO_LINE_HEIGHT : len(doc, n, n.lineHeight)) * size;
       const lines = n.text.split("\n");
       const top = n.shape === "note" ? pv : (h - lines.length * lh) / 2;
       const ax = n.textAlign === "center" ? w / 2 : n.textAlign === "right" ? w - ph : ph;
@@ -214,7 +217,14 @@ export function exportSVG(
     }
     if (tspans) {
       const color = escapeHtml(String(resolveValue(doc, n.color, mode)));
-      body += `<text xml:space="preserve" font-family="${escapeHtml(resolvedFontFamily(doc, n.fontFamily, mode))}" font-size="${f(size)}" font-weight="${resolvedFontWeight(doc, n.fontWeight, mode)}" fill="${color}"${anchor}>${tspans}</text>`;
+      const fsAttr = n.fontStyle === "italic" ? ` font-style="italic"` : "";
+      const stParts: string[] = [];
+      const axes = fontAxesCSS(n.fontAxes);
+      if (axes) stParts.push(`font-variation-settings:${axes}`);
+      const feats = fontFeaturesCSS(n.fontFeatures);
+      if (feats) stParts.push(`font-feature-settings:${feats}`);
+      const stAttr = stParts.length ? ` style="${escapeHtml(stParts.join(";"))}"` : "";
+      body += `<text xml:space="preserve" font-family="${escapeHtml(resolvedFontFamily(doc, n.fontFamily, mode))}" font-size="${f(size)}" font-weight="${resolvedFontWeight(doc, n.fontWeight, mode)}"${fsAttr} fill="${color}"${anchor}${stAttr}>${tspans}</text>`;
     }
     return `${defs ? `<defs>${defs}</defs>` : ""}${body}`;
   };
@@ -498,7 +508,7 @@ export function exportSVG(
       if (measuredLines) {
         tspans = measuredLines.map((l) => `<tspan x="${f(l.x)}" y="${f(l.y)}">${escapeHtml(l.t)}</tspan>`).join("");
       } else {
-        const mult = len(doc, n, n.lineHeight);
+        const mult = n.lineHeight === "auto" ? AUTO_LINE_HEIGHT : len(doc, n, n.lineHeight);
         const ax = n.textAlign === "center" ? w / 2 : n.textAlign === "right" ? w : 0;
         if (n.textAlign !== "left") anchor = ` text-anchor="${n.textAlign === "center" ? "middle" : "end"}"`;
         if (!n.runs?.length) {
@@ -525,7 +535,14 @@ export function exportSVG(
         }
       }
       const ls = n.letterSpacing ? ` letter-spacing="${f(len(doc, n, n.letterSpacing))}"` : "";
-      body += `<text xml:space="preserve" font-family="${escapeHtml(resolvedFontFamily(doc, n.fontFamily, mode))}" font-size="${f(size)}" font-weight="${resolvedFontWeight(doc, n.fontWeight, mode)}" fill="${color}"${ls}${anchor}>${tspans}</text>`;
+      const fsAttr = n.fontStyle === "italic" ? ` font-style="italic"` : "";
+      const stParts: string[] = [];
+      const axes = fontAxesCSS(n.fontAxes);
+      if (axes) stParts.push(`font-variation-settings:${axes}`);
+      const feats = fontFeaturesCSS(n.fontFeatures);
+      if (feats) stParts.push(`font-feature-settings:${feats}`);
+      const stAttr = stParts.length ? ` style="${escapeHtml(stParts.join(";"))}"` : "";
+      body += `<text xml:space="preserve" font-family="${escapeHtml(resolvedFontFamily(doc, n.fontFamily, mode))}" font-size="${f(size)}" font-weight="${resolvedFontWeight(doc, n.fontWeight, mode)}"${fsAttr} fill="${color}"${ls}${anchor}${stAttr}>${tspans}</text>`;
     }
     if (n.type === "image" || n.type === "sprite") {
       const sprite = n.type === "sprite";

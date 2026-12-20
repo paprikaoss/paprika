@@ -268,7 +268,7 @@ func BuildExportFontPlan(doc *Document, rootID string, mode ExportFontsMode) Exp
 			}
 			fwRaw, _ := n.Get("fontWeight")
 			baseWeight := resolveExportWeight(doc, fwRaw, m)
-			record(fam, false, baseWeight)
+			record(fam, n.Str("fontStyle") == "italic", baseWeight)
 			for _, rawRun := range n.Arr("runs") {
 				run, ok := rawRun.(*jsonv.Object)
 				if !ok {
@@ -292,7 +292,7 @@ func BuildExportFontPlan(doc *Document, rootID string, mode ExportFontsMode) Exp
 				continue
 			}
 			fwRaw, _ := n.Get("fontWeight")
-			record(fam, false, resolveExportWeight(doc, fwRaw, m))
+			record(fam, n.Str("fontStyle") == "italic", resolveExportWeight(doc, fwRaw, m))
 		case "connector":
 			if n.Str("label") != "" {
 				record("Inter", false, 400)

@@ -1,6 +1,6 @@
 import type { Document } from "@paprika/core";
 import { describe, expect, it } from "vitest";
-import { centerPlan, combinableSelection, combinePathsPlan, convertToFramePlan, convertToFrameTarget, convertToPathPlan, deletePlan, duplicatePlan, escapeSelection, groupPlan, nudgePlan, rememberNudges, selectAllIds, ungroupPlan, wrapPlan } from "./selection-ops";
+import { centerPlan, combinableSelection, combinePathsPlan, convertToFramePlan, convertToFrameTarget, convertToPathPlan, deletePlan, duplicatePlan, escapeSelection, groupPlan, nudgePlan, rememberNudges, selectAllIds, stepFontSizePlan, stepFontWeightPlan, toggleBoldPlan, toggleItalicPlan, ungroupPlan, wrapPlan } from "./selection-ops";
 
 const n = (id: string, type: string, parentId: string, extra: Record<string, unknown> = {}) => ({ id, name: id, type, parentId, visible: true, locked: false, x: 5, y: 6, width: 10, height: 10, rotation: 0, opacity: 1, ...extra });
 const doc = {
@@ -132,6 +132,60 @@ describe("selection ops", () => {
     });
     expect(combinePathsPlan(shapes, ["r1", "far"], "intersect", () => "i1")).toMatchObject({
       error: expect.stringMatching(/empty path/i),
+    });
+  });
+
+  it("plans text shortcuts (bold, italic, size and weight steps) on unlocked text and shape nodes", () => {
+    const typed = {
+      ...doc,
+      nodes: {
+        ...doc.nodes,
+        f: { ...doc.nodes.f, children: ["t1", "t2", "sh", "lockedText", "r1"] },
+        t1: n("t1", "text", "f", { text: "Hello", fontSize: 16, fontWeight: 400 }),
+        t2: n("t2", "text", "f", { text: "Bold", fontSize: 20, fontWeight: 700, fontStyle: "italic" }),
+        sh: n("sh", "shape", "f", { shape: "rect", text: "Box", fontSize: 14, fontWeight: 500 }),
+        lockedText: n("lockedText", "text", "f", { text: "Locked", locked: true, fontSize: 16, fontWeight: 400 }),
+      },
+    } as unknown as Document;
+
+    expect(toggleBoldPlan(typed, ["r1"])).toBeNull();
+    expect(toggleBoldPlan(typed, ["lockedText"])).toBeNull();
+    expect(toggleBoldPlan(typed, ["t1", "sh"])).toEqual({
+      ops: [
+        { op: "update", id: "t1", props: { fontWeight: 700 } },
+        { op: "update", id: "sh", props: { fontWeight: 700 } },
+      ],
+      label: "toggleBold",
+    });
+    expect(toggleBoldPlan(typed, ["t2"])).toEqual({
+      ops: [{ op: "update", id: "t2", props: { fontWeight: 400 } }],
+      label: "toggleBold",
+    });
+    expect(toggleItalicPlan(typed, ["t1"])).toEqual({
+      ops: [{ op: "update", id: "t1", props: { fontStyle: "italic" } }],
+      label: "toggleItalic",
+    });
+    expect(toggleItalicPlan(typed, ["t2"])).toEqual({
+      ops: [{ op: "update", id: "t2", props: { fontStyle: null } }],
+      label: "toggleItalic",
+    });
+    expect(stepFontSizePlan(typed, ["t1", "sh"], 2)).toEqual({
+      ops: [
+        { op: "update", id: "t1", props: { fontSize: 18 } },
+        { op: "update", id: "sh", props: { fontSize: 16 } },
+      ],
+      label: "stepFontSize",
+    });
+    expect(stepFontWeightPlan(typed, ["t1", "t2"], 100)).toEqual({
+      ops: [
+        { op: "update", id: "t1", props: { fontWeight: 500 } },
+        { op: "update", id: "t2", props: { fontWeight: 800 } },
+      ],
+      label: "stepFontWeight",
+    });
+    expect(stepFontWeightPlan(typed, ["t2"], 300)).toEqual({
+      ops: [{ op: "update", id: "t2", props: { fontWeight: 900 } }],
+      label: "stepFontWeight",
     });
   });
 });

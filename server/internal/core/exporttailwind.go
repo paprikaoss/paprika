@@ -262,7 +262,18 @@ func tailwindClassesFor(key string, value any) ([]string, bool) {
 			return []string{"font-bold"}, true
 		}
 		return []string{"font-[" + v + "]"}, true
+	case "fontStyle":
+		switch v {
+		case "italic":
+			return []string{"italic"}, true
+		case "normal":
+			return []string{"not-italic"}, true
+		}
+		return nil, false
 	case "lineHeight":
+		if v == "normal" {
+			return []string{"leading-normal"}, true
+		}
 		return []string{"leading-[" + v + "]"}, true
 	case "letterSpacing":
 		return []string{"tracking-[" + twArb(v) + "]"}, true

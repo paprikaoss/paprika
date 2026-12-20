@@ -241,8 +241,10 @@ export function tailwindClassesFor(key: string, value: string | number): string[
       return [`text-[length:${arb(v)}]`];
     case "fontWeight":
       return v === "normal" ? ["font-normal"] : v === "bold" ? ["font-bold"] : [`font-[${v}]`];
+    case "fontStyle":
+      return v === "italic" ? ["italic"] : v === "normal" ? ["not-italic"] : undefined;
     case "lineHeight":
-      return [`leading-[${v}]`];
+      return v === "normal" ? ["leading-normal"] : [`leading-[${v}]`];
     case "letterSpacing":
       return [`tracking-[${arb(v)}]`];
     case "textAlign":

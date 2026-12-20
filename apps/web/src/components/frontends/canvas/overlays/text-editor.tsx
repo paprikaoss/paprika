@@ -317,6 +317,31 @@ function TextSurface({ node }: { node: TextNode }) {
             finish(true);
             return;
           }
+          if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+            const k = e.key.toLowerCase();
+            if (!e.shiftKey && k === "b") {
+              e.preventDefault();
+              change(marks.bold);
+              return;
+            }
+            if (!e.shiftKey && k === "i") {
+              e.preventDefault();
+              change(marks.italic);
+              return;
+            }
+            if (e.shiftKey && (e.key === ">" || e.key === ".")) {
+              e.preventDefault();
+              const baseSize = typeof initial.fontSize === "number" ? initial.fontSize : 16;
+              change(marks.stepSize(2, baseSize));
+              return;
+            }
+            if (e.shiftKey && (e.key === "<" || e.key === ",")) {
+              e.preventDefault();
+              const baseSize = typeof initial.fontSize === "number" ? initial.fontSize : 16;
+              change(marks.stepSize(-2, baseSize));
+              return;
+            }
+          }
           if (e.key !== "Enter") return;
           e.preventDefault();
           const sel = window.getSelection();

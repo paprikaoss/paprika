@@ -707,6 +707,52 @@ describe("Typography", () => {
     await user.type(box("Link"), "/home{Enter}");
     expect(onApply).toHaveBeenCalledWith([{ op: "update", id: "t1", props: { href: "/home" } }], "link");
   });
+
+  it("toggles bold, italic, and auto line height (and accepts typing auto)", async () => {
+    const user = userEvent.setup();
+    const { onApply } = setup({ id: "t1" });
+    await user.click(screen.getByRole("button", { name: "Bold" }));
+    expect(onApply).toHaveBeenLastCalledWith([{ op: "update", id: "t1", props: { fontWeight: 400 } }], "typography");
+    await user.click(screen.getByRole("button", { name: "Italic" }));
+    expect(onApply).toHaveBeenLastCalledWith([{ op: "update", id: "t1", props: { fontStyle: "italic" } }], "typography");
+    await user.click(screen.getByRole("button", { name: "Auto line height" }));
+    expect(onApply).toHaveBeenLastCalledWith([{ op: "update", id: "t1", props: { lineHeight: "auto" } }], "typography");
+    await user.clear(box("Line height"));
+    await user.type(box("Line height"), "auto{Enter}");
+    expect(onApply).toHaveBeenLastCalledWith([{ op: "update", id: "t1", props: { lineHeight: "auto" } }], "typography");
+  });
+
+  it("toggles OpenType features and adds, edits, and removes variable font axes", async () => {
+    const user = userEvent.setup();
+    const doc = buildDocument();
+    const first = setup({ id: "t1", doc });
+    await user.click(screen.getByRole("button", { name: "Ligatures (liga)" }));
+    expect(first.onApply).toHaveBeenLastCalledWith([{ op: "update", id: "t1", props: { fontFeatures: { liga: true } } }], "typography");
+
+    await user.click(screen.getByRole("button", { name: "Add variable axis" }));
+    await user.click(screen.getByRole("button", { name: "Optical size (opsz)" }));
+    expect(first.onApply).toHaveBeenLastCalledWith([{ op: "update", id: "t1", props: { fontAxes: { opsz: 16 } } }], "typography");
+    first.unmount();
+
+    const withOpenType: Document = {
+      ...doc,
+      nodes: {
+        ...doc.nodes,
+        t1: { ...(doc.nodes.t1 as object), fontFeatures: { liga: true }, fontAxes: { opsz: 16 } } as never,
+      },
+    };
+    const second = setup({ id: "t1", doc: withOpenType });
+    await user.click(screen.getByRole("button", { name: "Ligatures (liga)" }));
+    expect(second.onApply).toHaveBeenLastCalledWith([{ op: "update", id: "t1", props: { fontFeatures: null } }], "typography");
+
+    const axisField = box("Axis value (opsz)");
+    await user.clear(axisField);
+    await user.type(axisField, "32{Enter}");
+    expect(second.onApply).toHaveBeenLastCalledWith([{ op: "update", id: "t1", props: { fontAxes: { opsz: 32 } } }], "typography");
+
+    await user.click(screen.getByRole("button", { name: "Remove axis opsz" }));
+    expect(second.onApply).toHaveBeenLastCalledWith([{ op: "update", id: "t1", props: { fontAxes: null } }], "typography");
+  });
 });
 
 describe("Effects", () => {

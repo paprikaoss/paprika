@@ -279,6 +279,10 @@ export const appEn = {
       combineSubtract: "subtract paths",
       combineIntersect: "intersect paths",
       combineExclude: "exclude paths",
+      toggleBold: "toggle bold",
+      toggleItalic: "toggle italic",
+      stepFontSize: "change font size",
+      stepFontWeight: "change font weight",
     },
     layerMenu: {
       group: "Group",
@@ -719,6 +723,10 @@ export const appPtBR: typeof appEn = {
       combineSubtract: "subtrair caminhos",
       combineIntersect: "interseção de caminhos",
       combineExclude: "excluir caminhos",
+      toggleBold: "alternar negrito",
+      toggleItalic: "alternar itálico",
+      stepFontSize: "alterar tamanho da fonte",
+      stepFontWeight: "alterar peso da fonte",
     },
     layerMenu: {
       group: "Agrupar",

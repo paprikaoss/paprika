@@ -315,8 +315,12 @@ func inputFootprint(node *jsonv.Object) (float64, float64) {
 		if !ok {
 			fontWeight = 400
 		}
-		lineHeight, ok := numField(node, "lineHeight")
-		if !ok {
+		var lineHeight float64
+		if lhRaw, _ := node.Get("lineHeight"); lhRaw == "auto" {
+			lineHeight = AutoLineHeight
+		} else if lhNum, ok := numField(node, "lineHeight"); ok {
+			lineHeight = lhNum
+		} else {
 			lineHeight = 1.4
 		}
 		letterSpacing, _ := numField(node, "letterSpacing")

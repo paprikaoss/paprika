@@ -348,7 +348,10 @@ export async function createNativeGpuRenderer(canvas: HTMLCanvasElement, transpo
     inflight = (async () => {
       try {
         while (!freed && !deviceError && (pendingOps.length > 0 || pendingScene !== null || pendingView !== null)) {
-          if (pendingOps.length > 0) {
+          // Drain every queued resource mutation (fonts, images) before uploading the scene, including
+          // mutations queued while earlier IPC calls (such as boot-time `addFont`) were in flight;
+          // otherwise `setScene` would compile with missing pictures and render a blank canvas.
+          while (pendingOps.length > 0) {
             const ops = pendingOps;
             pendingOps = [];
             for (const op of ops) {
@@ -362,6 +365,7 @@ export async function createNativeGpuRenderer(canvas: HTMLCanvasElement, transpo
             const tScene = performance.now();
             await transport.setScene(pkt);
             stats.lastSceneUploadMs = performance.now() - tScene;
+            if (pendingOps.length > 0 || pendingScene !== null) continue;
           }
           if (pendingView !== null) {
             const req = pendingView;

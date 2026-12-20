@@ -114,7 +114,6 @@ function ComponentGroupCard({ group, onOpen }: { group: DsComponentGroup; onOpen
                   <iframe
                     title={t("frontends.designSystem.components.preview", { name: c.name })}
                     sandbox=""
-                    loading="lazy"
                     srcDoc={c.preview.html}
                     tabIndex={-1}
                     className="pointer-events-none shrink-0 origin-center border-0"

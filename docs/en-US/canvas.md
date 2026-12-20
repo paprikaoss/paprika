@@ -12,8 +12,8 @@ Opening `http://127.0.0.1:4777` loads the workspace overview. Each workspace is 
 
 On the overview grid:
 
-- Click a card to select it, or double-click (or press `Enter`) to open its canvas at `/w/<id>`.
-- Double-click the workspace name (or press `F2`) to rename it.
+- Click a card (or focus it and press `Enter`) to open its canvas at `/w/<id>`. To select cards without opening them, use the card's **Select** button (it appears on hover or focus) or hold `Ctrl`/`Cmd`/`Shift` while clicking.
+- Focus a card and press `F2` to rename it in place; `Enter` commits and `Escape` cancels.
 - Click the picture button, or drop an image onto the card, to set its cover image. Cards without a cover show the first letter of the workspace name.
 - Click the trash button (or press `Delete`) to delete a workspace after confirming.
 

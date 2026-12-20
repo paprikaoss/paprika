@@ -603,10 +603,46 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 		x, y, w, h := b[0], b[1], b[2], b[3]
 		tr := fmt.Sprintf("translate(%s %s)", f(x-parent[0]), f(y-parent[1]))
 		rotation := 0.0
+		var rx, ry, tz float64
 		if typ != "group" && typ != "connector" {
 			rotation = n.Num("rotation")
+			rx = n.Num("rotateX")
+			ry = n.Num("rotateY")
+			tz = n.Num("translateZ")
 		}
-		if rotation != 0 && !math.IsNaN(rotation) {
+		if rx != 0 || ry != 0 || tz != 0 {
+			perspD := 0.0
+			for pid := n.Str("parentId"); pid != ""; {
+				anc := GetNode(doc, pid)
+				if anc == nil {
+					break
+				}
+				if anc.Str("type") == "frame" && anc.Num("perspective") > 0 {
+					perspD = anc.Num("perspective")
+					break
+				}
+				pid = anc.Str("parentId")
+			}
+			radX := rx * math.Pi / 180
+			radY := ry * math.Pi / 180
+			radZ := rotation * math.Pi / 180
+			cosX, sinX := math.Cos(radX), math.Sin(radX)
+			cosY, sinY := math.Cos(radY), math.Sin(radY)
+			cosZ, sinZ := math.Cos(radZ), math.Sin(radZ)
+			s := 1.0
+			if perspD > 0 {
+				s = perspD / math.Max(1e-3, perspD-tz)
+			}
+			a := cosY * cosZ * s
+			bm := (sinZ*cosX + cosZ*sinY*sinX) * s
+			cm := -cosY * sinZ * s
+			dm := (cosZ*cosX - sinZ*sinY*sinX) * s
+			ox, oy := w/2, h/2
+			em := ox - a*ox - cm*oy
+			fm := oy - bm*ox - dm*oy
+			tr += fmt.Sprintf(" matrix(%s %s %s %s %s %s)", f(a), f(bm), f(cm), f(dm), f(em), f(fm))
+			warn("3D transform (rotateX/rotateY/translateZ) on node is approximated as 2D affine in SVG")
+		} else if rotation != 0 && !math.IsNaN(rotation) {
 			tr += fmt.Sprintf(" rotate(%s %s %s)", f(rotation), f(w/2), f(h/2))
 		}
 		id := EscapeHTML(n.Str("id"))

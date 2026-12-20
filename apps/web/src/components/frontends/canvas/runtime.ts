@@ -1,4 +1,4 @@
-import type { Document, Op } from "@paprika/core";
+import { has3DSpace, has3DTransform, type Document, type Node, type Op } from "@paprika/core";
 import type { Store } from "@tanstack/react-store";
 import { createContext, useContext } from "react";
 import { elementOf, measureElement, nodeIdOf, toWorld } from "./geometry";
@@ -120,6 +120,16 @@ function isHidden(el: Element, stop: Element | null): boolean {
   return false;
 }
 
+function has3DContext(doc: Document, node: Node | undefined): boolean {
+  if (!node) return false;
+  if (has3DTransform(node)) return true;
+  for (let pid = node.parentId; pid; pid = doc.nodes[pid]?.parentId ?? null) {
+    const anc = doc.nodes[pid];
+    if (anc && (has3DTransform(anc) || has3DSpace(anc))) return true;
+  }
+  return false;
+}
+
 function viewportOrigin(vp: HTMLElement | null): { left: number; top: number } {
   if (!vp) return { left: 0, top: 0 };
   const rect = vp.getBoundingClientRect();
@@ -152,10 +162,13 @@ export function createRuntime(parts: RuntimeParts): CanvasRuntime {
       const vp = viewport();
       const el = index.element(id) ?? (vp ? elementOf(vp, id) : null);
       if (!vp || !el || isHidden(el, world())) return null;
-      const node = index.doc().nodes[id];
+      const doc = index.doc();
+      const node = doc.nodes[id];
       const turnable = node && node.type !== "group" && node.type !== "connector" && node.type !== "page" && node.type !== "sprite_layer" ? node : null;
+      // Under 3D transforms or an ancestor perspective, measureElement uses the browser-projected bounding box directly.
+      const projected = has3DContext(doc, node);
       // A gesture that turns the node publishes the angle in the preview before the document has it: the outline and the handles follow it.
-      const rotation = store.state.preview[id]?.rotation ?? turnable?.rotation ?? 0;
+      const rotation = projected ? 0 : (store.state.preview[id]?.rotation ?? turnable?.rotation ?? 0);
       return measureElement(el, viewportOrigin(vp), view.get(), rotation);
     },
     element: (id) => index.element(id) ?? (viewport() ? elementOf(viewport()!, id) : null),

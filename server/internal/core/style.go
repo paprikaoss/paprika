@@ -453,6 +453,46 @@ func NodeStyle(doc *Document, node *Node, asRoot bool) *CSS {
 	return NodeStyleVars(doc, node, asRoot, false)
 }
 
+func Has3DTransform(node *Node) bool {
+	if node == nil {
+		return false
+	}
+	return node.Num("rotateX") != 0 || node.Num("rotateY") != 0 || node.Num("translateZ") != 0
+}
+
+func Has3DSpace(node *Node) bool {
+	return node != nil && node.Str("type") == "frame" && (node.Num("perspective") > 0 || node.Str("transformStyle") == "preserve-3d")
+}
+
+func NodeTransformCSS(node *Node) string {
+	if node == nil {
+		return ""
+	}
+	var parts []string
+	if tz := node.Num("translateZ"); tz != 0 {
+		parts = append(parts, "translateZ("+jsonv.FormatNumber(round2(tz))+"px)")
+	}
+	if rx := node.Num("rotateX"); rx != 0 {
+		parts = append(parts, "rotateX("+jsonv.FormatNumber(round2(rx))+"deg)")
+	}
+	if ry := node.Num("rotateY"); ry != 0 {
+		parts = append(parts, "rotateY("+jsonv.FormatNumber(round2(ry))+"deg)")
+	}
+	if r := node.Num("rotation"); r != 0 {
+		parts = append(parts, "rotate("+jsonv.FormatNumber(round2(r))+"deg)")
+	}
+	return strings.Join(parts, " ")
+}
+
+func backfaceHidden(node *Node) bool {
+	v, ok := node.Get("backfaceVisible")
+	if !ok {
+		return false
+	}
+	b, isBool := v.(bool)
+	return isBool && !b
+}
+
 func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 	vis := node.Bool("visible") && !variantHidden(doc, node)
 	if t := node.Str("type"); t == "page" || t == "sprite_layer" {
@@ -541,8 +581,11 @@ func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 		}
 		return css
 	}
-	if r := node.Num("rotation"); r != 0 {
-		css.Set("transform", "rotate("+jsonv.FormatNumber(round2(r))+"deg)")
+	if tr := NodeTransformCSS(node); tr != "" {
+		css.Set("transform", tr)
+	}
+	if backfaceHidden(node) {
+		css.Set("backfaceVisibility", "hidden")
 	}
 	if o := node.Num("opacity"); o != 1 {
 		css.Set("opacity", o)
@@ -605,6 +648,12 @@ func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 
 	switch typ {
 	case "frame":
+		if p := node.Num("perspective"); p > 0 {
+			css.Set("perspective", px(round2(p)))
+		}
+		if node.Str("transformStyle") == "preserve-3d" {
+			css.Set("transformStyle", "preserve-3d")
+		}
 		if node.Bool("clip") {
 			if bleed := outlineBleed(doc, node, themeMode); bleed > 0 {
 				css.Set("overflow", "clip")

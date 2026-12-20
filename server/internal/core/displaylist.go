@@ -273,6 +273,12 @@ var WASMFallbackRules = []WASMRule{
 	{"under-rotated-ancestor", "an ancestor is rotated: the display list rotates a box about its own centre only, so a descendant would be drawn unrotated", func(doc *Document, n *Node) bool {
 		return underAncestor(doc, n, func(p *Node) bool { return p.Num("rotation") != 0 })
 	}},
+	{"transform-3d", "3D transforms (rotateX, rotateY, translateZ, perspective, preserve-3d, hidden backface) and their descendants are drawn by the browser DOM", func(doc *Document, n *Node) bool {
+		if Has3DTransform(n) || Has3DSpace(n) || backfaceHidden(n) {
+			return true
+		}
+		return underAncestor(doc, n, func(p *Node) bool { return Has3DTransform(p) || Has3DSpace(p) })
+	}},
 	{"gradient", "the Rust renderer fills frames, rectangles and ellipses with gradients of colors the core resolves to sRGB; other nodes and other colors stay on the DOM", func(doc *Document, n *Node) bool {
 		g := nodeGradient(n)
 		if g == nil {

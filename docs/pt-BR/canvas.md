@@ -12,8 +12,8 @@ Abrir `http://127.0.0.1:4777` carrega a página de workspaces. Cada workspace é
 
 Na grade de workspaces:
 
-- Clique num card para selecioná-lo, ou dê duplo clique (ou tecle `Enter`) para abrir o canvas em `/w/<id>`.
-- Dê duplo clique no nome do workspace (ou tecle `F2`) para renomear.
+- Clique num card (ou foque-o e tecle `Enter`) para abrir o canvas em `/w/<id>`. Para selecionar cards sem abri-los, use o botão **Selecionar** do card (ele aparece ao passar o mouse ou focar) ou segure `Ctrl`/`Cmd`/`Shift` ao clicar.
+- Foque um card e tecle `F2` para renomeá-lo no lugar; `Enter` confirma e `Escape` cancela.
 - Clique no botão de imagem, ou solte uma imagem no card, para definir a capa. Cards sem capa mostram a primeira letra do nome.
 - Clique na lixeira (ou tecle `Delete`) para excluir o workspace após a confirmação.
 

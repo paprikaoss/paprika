@@ -161,7 +161,7 @@ async function ensureEncryptedTemplate(): Promise<EncryptedTemplate> {
       const db = join(dir, "doc.db");
       const keys = `${db}.keys`;
       const keyFile = join(dir, "doc.key");
-      const { proc, url, getLog } = await spawnPaprika(["serve", "--db", db, "--port", "0"]);
+      const { proc, url, getLog } = await spawnPaprika(["serve", "--db", db, "--port", "0", "--backup-every", "0"]);
       try {
         const home = await fetch(`${url}/`);
         const setupVal = extractCookieValue(home, "paprika_setup");
@@ -193,6 +193,9 @@ async function ensureEncryptedTemplate(): Promise<EncryptedTemplate> {
         const wsRes = await fetch(`${url}/api/workspaces`, { headers: { Cookie: sessionCookie } });
         const { active: defaultDocId } = (await wsRes.json()) as { active: string };
         await stopProc(proc);
+        if (existsSync(`${db}-wal`)) {
+          throw new Error(`template database still has uncheckpointed WAL after shutdown:\n${getLog()}`);
+        }
         execFileSync(serverBin, ["key-file", "--db", db, "--out", keyFile], {
           input: `${E2E_OWNER_PASSWORD}\n`,
           stdio: ["pipe", "pipe", "pipe"],
@@ -217,8 +220,11 @@ export async function startServer(
   const keyFile = join(dir, "doc.key");
   const web = opts.webRoot;
 
+  const hasBackupFlag = (opts.args ?? []).some((a) => a === "--backup-every" || a.startsWith("--backup-every="));
+  const backupArgs = hasBackupFlag ? [] : ["--backup-every", "0"];
+
   if (opts.fresh) {
-    const args = ["serve", "--db", db, "--port", "0", ...(web ? ["--web", web] : []), ...(opts.args ?? [])];
+    const args = ["serve", "--db", db, "--port", "0", ...backupArgs, ...(web ? ["--web", web] : []), ...(opts.args ?? [])];
     const { proc, url, getLog } = await spawnPaprika(args, opts.env);
     return {
       url,
@@ -257,7 +263,7 @@ export async function startServer(
     });
   }
 
-  const args = ["serve", "--db", db, "--key-file", keyFile, "--port", "0", ...(web ? ["--web", web] : []), ...(opts.args ?? [])];
+  const args = ["serve", "--db", db, "--key-file", keyFile, "--port", "0", ...backupArgs, ...(web ? ["--web", web] : []), ...(opts.args ?? [])];
   const { proc, url, getLog } = await spawnPaprika(args, opts.env);
 
   const unlockRes = await fetch(`${url}/api/auth/unlock`, {

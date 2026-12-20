@@ -165,6 +165,7 @@ const KEY_MAP: Record<string, string> = {
   Enter: "Enter",
   "Page Up": "PageUp",
   "Page Down": "PageDown",
+  "Control+barra": "Control+\\",
 };
 
 When(

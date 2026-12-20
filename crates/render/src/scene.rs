@@ -230,6 +230,8 @@ pub struct Item {
     pub gradient: Option<usize>,
     pub fit: u8,
     pub pixelated: bool,
+    pub tile_size: f64,
+    pub clip_shape: usize,
     pub blur: f64,
     pub color_filter: Option<ColorFilter>,
     pub blend_mode: u8,
@@ -453,6 +455,17 @@ impl Item {
     pub fn image_placement(&self, iw: f64, ih: f64) -> Option<(Affine, Rect)> {
         if iw <= 0.0 || ih <= 0.0 || self.w <= 0.0 || self.h <= 0.0 {
             return None;
+        }
+        if self.fit == 3 {
+            let s = if self.tile_size > 0.0 {
+                self.tile_size / iw
+            } else {
+                1.0
+            };
+            return Some((
+                Affine::scale_non_uniform(s, s),
+                Rect::new(0.0, 0.0, self.w, self.h),
+            ));
         }
         let (sx, sy) = match self.fit {
             2 => (self.w / iw, self.h / ih),
@@ -782,6 +795,16 @@ pub fn parse(data: &[f32]) -> Vec<Item> {
                 gradient: (c[32] >= 1.0 && c[0] as u32 != 8).then(|| c[32] as usize - 1),
                 fit: if c[0] as u32 == 8 { c[8] as u8 } else { 0 },
                 pixelated: c[0] as u32 == 8 && c[9] > 0.0,
+                tile_size: if c[0] as u32 == 8 {
+                    c[10].max(0.0) as f64
+                } else {
+                    0.0
+                },
+                clip_shape: if c[0] as u32 == 8 {
+                    c[11].max(0.0) as usize
+                } else {
+                    0
+                },
                 blur: if matches!(c[0] as u32, 9 | 10) {
                     c[19] as f64
                 } else {
@@ -1140,14 +1163,39 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
                 else {
                     continue;
                 };
-                let rounded = it.rounded();
-                if rounded {
+                let clip = if it.clip_shape == 1 {
+                    let el = Item {
+                        kind: Kind::Ellipse,
+                        ..*it
+                    };
+                    scene.push_clip_layer(Fill::NonZero, t, &el.path());
+                    true
+                } else if it.clip_shape >= 2 {
+                    if let Some(p) = s.paths.get(it.clip_shape - 2) {
+                        let rule = if p.even_odd {
+                            Fill::EvenOdd
+                        } else {
+                            Fill::NonZero
+                        };
+                        scene.push_clip_layer(rule, t, &p.path);
+                        true
+                    } else {
+                        false
+                    }
+                } else if it.rounded() {
                     scene.push_clip_layer(Fill::NonZero, t, &it.path());
-                }
+                    true
+                } else {
+                    false
+                };
                 let brush = vello::peniko::ImageBrush {
                     image: pic.gpu().clone(),
                     sampler: vello::peniko::ImageSampler::new()
-                        .with_extend(vello::peniko::Extend::Pad)
+                        .with_extend(if it.fit == 3 {
+                            vello::peniko::Extend::Repeat
+                        } else {
+                            vello::peniko::Extend::Pad
+                        })
                         .with_quality(if it.pixelated {
                             vello::peniko::ImageQuality::Low
                         } else {
@@ -1156,7 +1204,7 @@ pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Font
                         .with_alpha(it.opacity),
                 };
                 scene.fill(Fill::NonZero, t, &brush, Some(pt), &dest);
-                if rounded {
+                if clip {
                     scene.pop_layer();
                 }
             }

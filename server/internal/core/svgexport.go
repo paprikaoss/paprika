@@ -317,10 +317,21 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 				if lbm != "normal" {
 					bmAttr = ` style="mix-blend-mode:` + lbm + `"`
 				}
-				if layer.Str("kind") == "solid" {
+				kind := layer.Str("kind")
+				if kind == "solid" {
 					cv, _ := layer.Get("color")
 					c := jsString(ResolveValue(doc, cv, page.Str("mode")))
 					fmt.Fprintf(&pLayers, `<rect width="%s" height="%s" fill="%s"%s%s/>`, f(cb.Width), f(cb.Height), EscapeHTML(c), opAttr, bmAttr)
+				} else if kind == "image" || kind == "noise" {
+					pid := EscapeHTML(fmt.Sprintf("paprika-pgp-%s-%d", page.Str("id"), idx))
+					if def, ok := svgImagePatternDef(doc, layer, pid, cb.Width, cb.Height); ok {
+						pDefs.WriteString(def)
+						oa := opAttr
+						if kind == "noise" {
+							oa = ""
+						}
+						fmt.Fprintf(&pLayers, `<rect width="%s" height="%s" fill="url(#%s)"%s%s/>`, f(cb.Width), f(cb.Height), pid, oa, bmAttr)
+					}
 				} else if g := layer.Obj("gradient"); g != nil {
 					if g.Str("type") == "linear" || g.Str("type") == "radial" {
 						gid := EscapeHTML(fmt.Sprintf("paprika-pg-%s-%d", page.Str("id"), idx))
@@ -790,20 +801,33 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 				if lbm != "normal" {
 					bmAttr = ` style="mix-blend-mode:` + lbm + `"`
 				}
-				geom := func(fillSpec string) string {
+				geom := func(fillSpec string, useOp bool) string {
+					oa := ""
+					if useOp {
+						oa = opAttr
+					}
 					switch shapeKind {
 					case "ellipse":
-						return fmt.Sprintf(`<ellipse cx="%s" cy="%s" rx="%s" ry="%s" fill="%s"%s%s/>`, f(w/2), f(h/2), f(math.Max(0, (w-insetBy*2)/2)), f(math.Max(0, (h-insetBy*2)/2)), fillSpec, opAttr, bmAttr)
+						return fmt.Sprintf(`<ellipse cx="%s" cy="%s" rx="%s" ry="%s" fill="%s"%s%s/>`, f(w/2), f(h/2), f(math.Max(0, (w-insetBy*2)/2)), f(math.Max(0, (h-insetBy*2)/2)), fillSpec, oa, bmAttr)
 					case "path":
-						return fmt.Sprintf(`<path d="%s" fill="%s"%s%s/>`, cornerPathD(), fillSpec, opAttr, bmAttr)
+						return fmt.Sprintf(`<path d="%s" fill="%s"%s%s/>`, cornerPathD(), fillSpec, oa, bmAttr)
 					default:
-						return fmt.Sprintf(`<rect %s%s fill="%s"%s%s/>`, inset, radius, fillSpec, opAttr, bmAttr)
+						return fmt.Sprintf(`<rect %s%s fill="%s"%s%s/>`, inset, radius, fillSpec, oa, bmAttr)
 					}
 				}
-				if layer.Str("kind") == "solid" {
+				kind := layer.Str("kind")
+				if kind == "solid" {
 					c, ok := svgColorVal(doc, layer, "color", nodeMode, warn)
 					if ok {
-						layers.WriteString(geom(EscapeHTML(c)))
+						layers.WriteString(geom(EscapeHTML(c), true))
+					}
+					continue
+				}
+				if kind == "image" || kind == "noise" {
+					pid := EscapeHTML(fmt.Sprintf("paprika-flp-%s-%d", id, idx))
+					if def, ok := svgImagePatternDef(doc, layer, pid, w, h); ok {
+						defs += def
+						layers.WriteString(geom("url(#"+pid+")", kind != "noise"))
 					}
 					continue
 				}
@@ -814,7 +838,7 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 				if g.Str("type") == "linear" || g.Str("type") == "radial" {
 					gid := EscapeHTML(fmt.Sprintf("paprika-fl-%s-%d", id, idx))
 					defs += svgGradientDef(doc, g, gid, w, h, nodeMode, false)
-					layers.WriteString(geom("url(#" + gid + ")"))
+					layers.WriteString(geom("url(#"+gid+")", true))
 					continue
 				}
 				maskID := EscapeHTML(fmt.Sprintf("paprika-flm-%s-%d", id, idx))

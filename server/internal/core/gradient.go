@@ -135,33 +135,141 @@ func gradientCSSOpacity(doc *Document, g *jsonv.Object, mode string, vars bool, 
 	}
 }
 
-func fillsCSS(doc *Document, node *Node, mode string, vars bool) (bgImage, bgBlend string, ok bool) {
+type fillsCSSResult struct {
+	backgroundImage    string
+	backgroundBlend    string
+	backgroundSize     string
+	backgroundRepeat   string
+	backgroundPosition string
+}
+
+func cssURL(src string) string {
+	s := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\r", "", "\n", "").Replace(src)
+	return `url("` + s + `")`
+}
+
+func layerNoiseParams(layer *jsonv.Object) (amount, scale float64, monochrome bool, seed int) {
+	amount = 0.25
+	if v, ok := layer.Get("amount"); ok {
+		if f, ok := v.(float64); ok {
+			amount = f
+		}
+	}
+	scale = 1.0
+	if v, ok := layer.Get("scale"); ok {
+		if f, ok := v.(float64); ok {
+			scale = f
+		}
+	}
+	monochrome = true
+	if v, ok := layer.Get("monochrome"); ok {
+		if b, ok := v.(bool); ok {
+			monochrome = b
+		}
+	}
+	seed = 1
+	if v, ok := layer.Get("seed"); ok {
+		if f, ok := v.(float64); ok {
+			seed = int(f)
+		}
+	}
+	return amount, scale, monochrome, seed
+}
+
+func fillsCSS(doc *Document, node *Node, mode string, vars bool) (fillsCSSResult, bool) {
 	vis := visibleFillLayers(node)
 	if len(vis) == 0 {
-		return "", "", false
+		return fillsCSSResult{}, false
 	}
 	images := make([]string, 0, len(vis))
 	modes := make([]string, 0, len(vis))
+	sizes := make([]string, 0, len(vis))
+	repeats := make([]string, 0, len(vis))
+	positions := make([]string, 0, len(vis))
 	hasBlend := false
+	hasImageOrNoise := false
 	for _, layer := range slices.Backward(vis) {
 		op := layerOpacity(layer)
 		bm := layerBlendMode(layer)
+		switch layer.Str("kind") {
+		case "solid":
+			color, _ := layer.Get("color")
+			c := colorWithOpacity(doc, color, op, mode, vars)
+			images = append(images, "linear-gradient("+c+", "+c+")")
+			sizes = append(sizes, "100% 100%")
+			repeats = append(repeats, "no-repeat")
+			positions = append(positions, "0 0")
+		case "gradient":
+			g := layer.Obj("gradient")
+			if g == nil {
+				continue
+			}
+			images = append(images, gradientCSSOpacity(doc, g, mode, vars, op))
+			sizes = append(sizes, "100% 100%")
+			repeats = append(repeats, "no-repeat")
+			positions = append(positions, "0 0")
+		case "image":
+			resolved := ResolveAsset(doc, layer.Str("src"))
+			if resolved == "" {
+				continue
+			}
+			hasImageOrNoise = true
+			images = append(images, cssURL(resolved))
+			fit := layer.Str("fit")
+			if fit == "tile" {
+				if v, ok := layer.Get("tileSize"); ok {
+					if ts, ok := v.(float64); ok {
+						sizes = append(sizes, jsonv.FormatNumber(round2(ts))+"px auto")
+					} else {
+						sizes = append(sizes, "auto")
+					}
+				} else {
+					sizes = append(sizes, "auto")
+				}
+				repeats = append(repeats, "repeat")
+				positions = append(positions, "0 0")
+			} else {
+				if fit == "contain" {
+					sizes = append(sizes, "contain")
+				} else {
+					sizes = append(sizes, "cover")
+				}
+				repeats = append(repeats, "no-repeat")
+				positions = append(positions, "center")
+			}
+		case "noise":
+			amount, scale, mono, seed := layerNoiseParams(layer)
+			uri := NoiseDataURI(amount, mono, seed, op)
+			if uri == "" {
+				continue
+			}
+			hasImageOrNoise = true
+			tile := jsonv.FormatNumber(round2(noiseTileSize * scale))
+			images = append(images, `url("`+uri+`")`)
+			sizes = append(sizes, tile+"px "+tile+"px")
+			repeats = append(repeats, "repeat")
+			positions = append(positions, "0 0")
+		default:
+			continue
+		}
 		if bm != "normal" {
 			hasBlend = true
 		}
 		modes = append(modes, bm)
-		if layer.Str("kind") == "solid" {
-			color, _ := layer.Get("color")
-			c := colorWithOpacity(doc, color, op, mode, vars)
-			images = append(images, "linear-gradient("+c+", "+c+")")
-		} else if g := layer.Obj("gradient"); g != nil {
-			images = append(images, gradientCSSOpacity(doc, g, mode, vars, op))
-		}
 	}
+	if len(images) == 0 {
+		return fillsCSSResult{}, false
+	}
+	res := fillsCSSResult{backgroundImage: strings.Join(images, ", ")}
 	if hasBlend {
-		bgBlend = strings.Join(modes, ", ")
+		res.backgroundBlend = strings.Join(modes, ", ")
 	}
-	return strings.Join(images, ", "), bgBlend, true
+	if hasImageOrNoise {
+		res.backgroundSize = strings.Join(sizes, ", ")
+		res.backgroundRepeat = strings.Join(repeats, ", ")
+		res.backgroundPosition = strings.Join(positions, ", ")
+	}
+	return res, true
 }
 
 func gradientLine(angle, w, h float64) (x1, y1, x2, y2 float64) {
@@ -208,6 +316,57 @@ func svgGradientDef(doc *Document, g *jsonv.Object, id string, w, h float64, mod
 	return `<radialGradient id="` + id + `" gradientUnits="objectBoundingBox" cx="` + jsonv.FormatNumber(round2(g.Num("cx"))) + `" cy="` + jsonv.FormatNumber(round2(g.Num("cy"))) + `" r="` + jsonv.FormatNumber(round2(g.Num("radius"))) + `">` + stops + `</radialGradient>`
 }
 
+func svgImagePatternDef(doc *Document, layer *jsonv.Object, id string, w, h float64) (string, bool) {
+	if layer.Str("kind") == "noise" {
+		amount, scale, mono, seed := layerNoiseParams(layer)
+		uri := NoiseDataURI(amount, mono, seed, layerOpacity(layer))
+		if uri == "" {
+			return "", false
+		}
+		tile := jsonv.FormatNumber(round2(noiseTileSize * scale))
+		return `<pattern id="` + id + `" width="` + tile + `" height="` + tile + `" patternUnits="userSpaceOnUse"><image href="` + uri + `" width="` + tile + `" height="` + tile + `" preserveAspectRatio="none"/></pattern>`, true
+	}
+	resolved := ResolveAsset(doc, layer.Str("src"))
+	if resolved == "" {
+		return "", false
+	}
+	href := xmlEscape(resolved)
+	if layer.Str("fit") == "tile" {
+		dw, dh, hasDims := dataURIDimensions(resolved)
+		tw, th := 64.0, 64.0
+		if hasDims {
+			tw, th = float64(dw), float64(dh)
+		}
+		if v, ok := layer.Get("tileSize"); ok {
+			if ts, ok := v.(float64); ok {
+				tw = ts
+				if hasDims {
+					th = ts * float64(dh) / float64(dw)
+				} else {
+					th = ts
+				}
+			}
+		}
+		tws := jsonv.FormatNumber(round2(tw))
+		ths := jsonv.FormatNumber(round2(th))
+		return `<pattern id="` + id + `" width="` + tws + `" height="` + ths + `" patternUnits="userSpaceOnUse"><image href="` + href + `" width="` + tws + `" height="` + ths + `" preserveAspectRatio="none"/></pattern>`, true
+	}
+	bw, bh := w, h
+	if bw <= 0 {
+		bw = 1
+	}
+	if bh <= 0 {
+		bh = 1
+	}
+	bws := jsonv.FormatNumber(round2(bw))
+	bhs := jsonv.FormatNumber(round2(bh))
+	par := "xMidYMid slice"
+	if layer.Str("fit") == "contain" {
+		par = "xMidYMid meet"
+	}
+	return `<pattern id="` + id + `" width="` + bws + `" height="` + bhs + `" patternUnits="userSpaceOnUse"><image href="` + href + `" width="` + bws + `" height="` + bhs + `" preserveAspectRatio="` + par + `"/></pattern>`, true
+}
+
 func svgFillsInner(doc *Document, node *Node, w, h float64, pathD, fillRule string, vars bool, prefix string) (fill, inner string, ok bool) {
 	if !hasExplicitFills(node) {
 		return "", "", false
@@ -242,10 +401,25 @@ func svgFillsInner(doc *Document, node *Node, w, h float64, pathD, fillRule stri
 		if bm != "normal" {
 			bmAttr = ` style="mix-blend-mode:` + bm + `"`
 		}
-		if layer.Str("kind") == "solid" {
+		kind := layer.Str("kind")
+		if kind == "solid" {
 			color, _ := layer.Get("color")
 			c := xmlEscape(jsString(paintValue(doc, color, mode, vars)))
 			body.WriteString(`<path d="` + dEsc + `" fill="` + c + `"` + frAttr + opAttr + bmAttr + `/>`)
+			continue
+		}
+		if kind == "image" || kind == "noise" {
+			pid := baseID + "-p-" + jsonv.FormatNumber(float64(idx))
+			def, ok := svgImagePatternDef(doc, layer, pid, w, h)
+			if !ok {
+				continue
+			}
+			defs.WriteString(def)
+			layerOp := opAttr
+			if kind == "noise" {
+				layerOp = ""
+			}
+			body.WriteString(`<path d="` + dEsc + `" fill="url(#` + pid + `)"` + frAttr + layerOp + bmAttr + `/>`)
 			continue
 		}
 		g := layer.Obj("gradient")

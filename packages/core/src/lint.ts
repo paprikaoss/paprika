@@ -153,7 +153,7 @@ function tokenRefs(node: Node): string[] {
   if ("fills" in node && node.fills) {
     for (const layer of node.fills) {
       if (layer.kind === "solid") check(layer.color);
-      else for (const stop of layer.gradient.stops) check(stop.color);
+      else if (layer.kind === "gradient") for (const stop of layer.gradient.stops) check(stop.color);
     }
   }
   if (node.type === "page") return refs;
@@ -304,7 +304,7 @@ export function lintDocument(doc: Document, opts: LintOptions = {}): LintIssue[]
         if (layer.kind === "solid") {
           if (!layer.color.startsWith("$") && layer.color !== "transparent")
             issues.push({ rule: "raw-color", severity: "info", nodeId: id, message: `literal fill "${layer.color}"; prefer a token` });
-        } else {
+        } else if (layer.kind === "gradient") {
           for (const stop of layer.gradient.stops) {
             if (!stop.color.startsWith("$"))
               issues.push({ rule: "raw-color", severity: "info", nodeId: id, message: `literal gradient stop "${stop.color}"; prefer a token` });

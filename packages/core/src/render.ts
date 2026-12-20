@@ -328,6 +328,9 @@ export interface ExportParts {
   bounds: Bounds;
   background: string;
   backgroundBlendMode?: string;
+  backgroundSize?: string;
+  backgroundRepeat?: string;
+  backgroundPosition?: string;
   bodyMode: string;
   vars: boolean;
   fluid: { min: number; max: number } | null;
@@ -367,9 +370,12 @@ export function exportParts(doc: Document, opts: RenderOptions, emit: StyleEmitt
           ? cssValue(String(resolveValue(doc, page.fill, page.mode)))
           : "#ffffff");
   const backgroundBlendMode = !opts.background ? pageFills?.backgroundBlendMode : undefined;
+  const backgroundSize = !opts.background ? pageFills?.backgroundSize : undefined;
+  const backgroundRepeat = !opts.background ? pageFills?.backgroundRepeat : undefined;
+  const backgroundPosition = !opts.background ? pageFills?.backgroundPosition : undefined;
   const inherited = node && node.type !== "page" && !modeAttr(node) ? modeOf(doc, node) : page?.mode;
   const bodyMode = vars && inherited ? ` data-paprika-mode="${escapeHtml(inherited)}"` : "";
-  return { body, bounds, background, backgroundBlendMode, bodyMode, vars, fluid, auto };
+  return { body, bounds, background, backgroundBlendMode, backgroundSize, backgroundRepeat, backgroundPosition, bodyMode, vars, fluid, auto };
 }
 
 const FONT_CSS_FORMAT: Record<string, string> = {
@@ -414,9 +420,12 @@ export function renderHTML(doc: Document, opts: RenderOptions = {}): { html: str
   }
   const tokensCSS = p.vars ? safeStyleCSS(tokenStylesheet(doc)) : "";
   const bgBlend = p.backgroundBlendMode ? `;background-blend-mode:${safeStyleCSS(escapeHtml(p.backgroundBlendMode))}` : "";
+  const bgSize = p.backgroundSize ? `;background-size:${safeStyleCSS(escapeHtml(p.backgroundSize))}` : "";
+  const bgRepeat = p.backgroundRepeat ? `;background-repeat:${safeStyleCSS(escapeHtml(p.backgroundRepeat))}` : "";
+  const bgPos = p.backgroundPosition ? `;background-position:${safeStyleCSS(escapeHtml(p.backgroundPosition))}` : "";
   const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>${escapeHtml(doc.name)}</title>
-${headLinks}<style>html,body{margin:0;padding:0}body{position:relative;${bodySizeCSS(p.bounds, p.fluid, p.auto)};background:${safeStyleCSS(escapeHtml(p.background))}${bgBlend};font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}${fontsCSS}${tokensCSS}</style>
+${headLinks}<style>html,body{margin:0;padding:0}body{position:relative;${bodySizeCSS(p.bounds, p.fluid, p.auto)};background:${safeStyleCSS(escapeHtml(p.background))}${bgBlend}${bgSize}${bgRepeat}${bgPos};font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}${fontsCSS}${tokensCSS}</style>
 </head><body${p.bodyMode}>${p.body}</body></html>`;
   return { html, bounds: p.bounds };
 }

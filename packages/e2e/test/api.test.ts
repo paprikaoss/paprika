@@ -5775,6 +5775,54 @@ describe("API: HTTP + WebSocket", () => {
       expect(shot.structuredContent?.warnings ?? []).toEqual([]);
     }
   });
+
+  it("preenchimento de imagem, padrão (tile) e ruído procedural (PAP-A-103): CSS, SVG, assets e render_screenshot", async () => {
+    const tinyPng =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAADklEQVR4nGP4z8DAwMAAABcAAwF+Q5q7AAAAAElFTkSuQmCC";
+    const assetRes = await call(client, "set_assets", { assets: { grainTex: tinyPng } });
+    expect(assetRes.isError, textOf(assetRes)).toBeFalsy();
+
+    const created = await call(client, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "matCard",
+          name: "Textured Card",
+          x: 0,
+          y: 460,
+          width: 240,
+          height: 160,
+          radius: 12,
+          fills: [
+            { kind: "solid", color: "#1e1b4b" },
+            { kind: "image", src: "$grainTex", fit: "tile", tileSize: 32, opacity: 0.85, blendMode: "soft-light" },
+            { kind: "noise", amount: 0.25, scale: 1.5, monochrome: true, seed: 7, blendMode: "overlay" },
+          ],
+        },
+      ],
+    });
+    expect(created.isError, textOf(created)).toBeFalsy();
+
+    const html = textOf(await call(client, "export_code", { rootId: "matCard", format: "html" }));
+    expect(html).toContain("background-size:96px 96px, 32px auto, 100% 100%");
+    expect(html).toContain("background-repeat:repeat, repeat, no-repeat");
+    expect(html).toContain("background-blend-mode:overlay, soft-light, normal");
+
+    const svg = textOf(await call(client, "export_code", { rootId: "matCard", format: "svg" }));
+    expect(svg).toContain('patternUnits="userSpaceOnUse"');
+    expect(svg).toContain('width="32" height="24"');
+    expect(svg).toContain('width="96" height="96"');
+    expect(svg).toContain("isolation:isolate");
+
+    const shot = (await client.callTool({ name: "render_screenshot", arguments: { rootId: "matCard" } })) as ToolResult & {
+      structuredContent?: { warnings?: string[] };
+    };
+    if (!shot.isError) {
+      const img = shot.content.find((c) => c.type === "image");
+      expect(img?.data).toBeTruthy();
+      expect(shot.structuredContent?.warnings ?? []).toEqual([]);
+    }
+  });
 });
 
 function status(port: number, headers: Record<string, string>): Promise<number> {

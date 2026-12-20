@@ -292,6 +292,48 @@ const absflow = () =>
     },
   ]).doc;
 
+const TINY_FILL_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAADklEQVR4nGP4z8DAwMAAABcAAwF+Q5q7AAAAAElFTkSuQmCC";
+
+const imageNoiseFills = () =>
+  applyOps(base(), [
+    { op: "set_assets", assets: { tex: TINY_FILL_PNG } },
+    {
+      op: "create",
+      node: {
+        type: "frame",
+        id: "mat",
+        name: "Material",
+        x: 0,
+        y: 0,
+        width: 240,
+        height: 160,
+        radius: 12,
+        fills: [
+          { kind: "solid", color: "#1e1b4b" },
+          { kind: "image", src: "$tex", fit: "tile", tileSize: 32, opacity: 0.85, blendMode: "soft-light" },
+          { kind: "noise", amount: 0.25, scale: 1.5, monochrome: true, seed: 7, blendMode: "overlay" },
+        ],
+      },
+    },
+    {
+      op: "create",
+      node: {
+        type: "rect",
+        id: "photo",
+        name: "Photo",
+        x: 260,
+        y: 0,
+        width: 120,
+        height: 80,
+        fills: [
+          { kind: "image", src: "$tex", fit: "cover" },
+          { kind: "noise", amount: 0.3, scale: 1, monochrome: false, seed: 3, blendMode: "screen" },
+        ],
+      },
+    },
+  ]).doc;
+
 const blendFills = () =>
   applyOps(base(), [
     { op: "set_tokens", tokens: { brand: "#4cc7d8", warm: "#f59e0b" }, tokenMeta: { brand: { type: "color" }, warm: { type: "color" } } },
@@ -645,6 +687,7 @@ const docs = {
   corners: corners(),
   grad: grad(),
   blendFills: blendFills(),
+  imageNoiseFills: imageNoiseFills(),
   wrapped: wrapped(),
   oval: oval(),
   contourPath: contourPath(),

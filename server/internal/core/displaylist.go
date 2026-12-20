@@ -378,20 +378,29 @@ func fillsStandalonePaintable(doc *Document, n *Node) bool {
 	}
 	mode := ModeOf(doc, n)
 	for _, layer := range visibleFillLayers(n) {
-		if layer.Str("kind") == "solid" {
+		switch layer.Str("kind") {
+		case "solid":
 			if _, ok := fieldColor(doc, layer, "color", mode); !ok {
 				return false
 			}
-			continue
-		}
-		g := layer.Obj("gradient")
-		if g == nil {
-			return false
-		}
-		for _, s := range gradientStops(g) {
-			if _, ok := fieldColor(doc, s, "color", mode); !ok {
+		case "gradient":
+			g := layer.Obj("gradient")
+			if g == nil {
 				return false
 			}
+			for _, s := range gradientStops(g) {
+				if _, ok := fieldColor(doc, s, "color", mode); !ok {
+					return false
+				}
+			}
+		case "image":
+			if ResolveAsset(doc, layer.Str("src")) == "" {
+				return false
+			}
+		case "noise":
+			// Deterministic PNG tile, always standalone paintable.
+		default:
+			return false
 		}
 	}
 	return true
@@ -808,28 +817,83 @@ func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []str
 		}
 		r := cornerRadius(n, mode)
 		extras := displayExtras(doc, n, 0, 0, mode, scale)
+		nodeRadii := func() [4]float64 {
+			if kind == kindEllipse || kind == kindPath {
+				return [4]float64{}
+			}
+			rv, _ := n.Get("radius")
+			if _, isArr := rv.([]any); isArr {
+				return ResolveCorners(doc, rv, mode)
+			}
+			v, _ := ResolveLength(doc, rv, mode)
+			return [4]float64{v, v, v, v}
+		}()
+		clipShape := 0.0
+		if kind == kindEllipse {
+			clipShape = 1.0
+		} else if kind == kindPath {
+			clipShape = float64(pathIdx + 2)
+		}
+		emitImageLayer := func(src string, fit float64, tileSize float64, layerOp float64) {
+			if src == "" {
+				return
+			}
+			index, exists := imageIndex[src]
+			if !exists {
+				index = len(images)
+				images = append(images, src)
+				imageIndex[src] = index
+			}
+			out = append(out, kindImage, b.X, b.Y, b.Width, b.Height, nodeRadii[0], n.Num("rotation"), layerOp, fit, 0, tileSize, clipShape)
+			out = append(out, make([]float64, 13)...)
+			out = append(out, nodeRadii[1], nodeRadii[2], nodeRadii[3], 0, 0, 0, 0, float64(index+1))
+		}
 		for _, layer := range vis {
-			op := opacity * layerOpacity(layer)
+			layerOp := layerOpacity(layer)
+			op := opacity * layerOp
 			bmCode := blendModeCode[layerBlendMode(layer)]
 			if bmCode != 0 {
 				pushBlend(bmCode)
 			}
-			var f rgba4
-			grad := 0.0
-			if layer.Str("kind") == "solid" {
-				f, _ = fieldColor(doc, layer, "color", mode)
-			} else if g := layer.Obj("gradient"); g != nil {
-				grad = encodeGradient(g, mode)
+			switch layer.Str("kind") {
+			case "image":
+				resolved := ResolveAsset(doc, layer.Str("src"))
+				fit := 0.0
+				tileSize := 0.0
+				switch layer.Str("fit") {
+				case "contain":
+					fit = 1.0
+				case "tile":
+					fit = 3.0
+					if v, ok := layer.Get("tileSize"); ok {
+						if ts, ok := v.(float64); ok {
+							tileSize = ts
+						}
+					}
+				}
+				emitImageLayer(resolved, fit, tileSize, op)
+			case "noise":
+				amount, nScale, mono, seed := layerNoiseParams(layer)
+				uri := NoiseDataURI(amount, mono, seed, layerOp)
+				emitImageLayer(uri, 3.0, noiseTileSize*nScale, opacity)
+			default:
+				var f rgba4
+				grad := 0.0
+				if layer.Str("kind") == "solid" {
+					f, _ = fieldColor(doc, layer, "color", mode)
+				} else if g := layer.Obj("gradient"); g != nil {
+					grad = encodeGradient(g, mode)
+				}
+				slot5 := r
+				if kind == kindPath {
+					slot5 = float64(pathIdx)
+				}
+				out = append(out, kind, b.X, b.Y, b.Width, b.Height, slot5, n.Num("rotation"), op, f[0], f[1], f[2], f[3],
+					0, 0, 0, 0, 0,
+					0, 0, 0, 0, 0, 0, 0, 0)
+				out = append(out, extras...)
+				out = append(out, grad)
 			}
-			slot5 := r
-			if kind == kindPath {
-				slot5 = float64(pathIdx)
-			}
-			out = append(out, kind, b.X, b.Y, b.Width, b.Height, slot5, n.Num("rotation"), op, f[0], f[1], f[2], f[3],
-				0, 0, 0, 0, 0,
-				0, 0, 0, 0, 0, 0, 0, 0)
-			out = append(out, extras...)
-			out = append(out, grad)
 			if bmCode != 0 {
 				popLayer()
 			}

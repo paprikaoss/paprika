@@ -1,6 +1,7 @@
 import {
   ignoresLayout,
   listShadows,
+  resolveAsset,
   type BlendMode,
   type ConnectorNode,
   type Document,
@@ -26,6 +27,7 @@ import {
 } from "./schema.js";
 import { variantHidden } from "./component.js";
 import { NOTE_FOLD_FILL, shapeOutline, shapePadding } from "./diagram.js";
+import { dataUriDimensions, NOISE_TILE_SIZE, noiseDataURI } from "./noise.js";
 import { parseShadowToken } from "./shadowToken.js";
 
 export type CSS = Record<string, string | number>;
@@ -226,27 +228,84 @@ export function gradientCSS(doc: Document, g: Gradient, mode: string | undefined
   return `linear-gradient(${angle}deg, ${stops})`;
 }
 
+function cssUrl(src: string): string {
+  return `url("${src.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]/g, "")}")`;
+}
+
+export interface FillsCSSResult {
+  backgroundImage: string;
+  backgroundBlendMode?: string;
+  backgroundSize?: string;
+  backgroundRepeat?: string;
+  backgroundPosition?: string;
+}
+
 export function fillsCSS(
   doc: Document,
   fills: readonly PaintLayer[],
   mode: string | undefined,
   vars?: boolean,
-): { backgroundImage: string; backgroundBlendMode?: string } | undefined {
+): FillsCSSResult | undefined {
   const vis = fills.filter((l) => l.visible !== false);
   if (vis.length === 0) return undefined;
   const rev = [...vis].reverse();
-  const images = rev.map((layer) => {
+  const images: string[] = [];
+  const modes: string[] = [];
+  const sizes: string[] = [];
+  const repeats: string[] = [];
+  const positions: string[] = [];
+  let hasImageOrNoise = false;
+  let hasBlend = false;
+  for (const layer of rev) {
     const op = layer.opacity ?? 1;
+    const bm = layer.blendMode ?? "normal";
     if (layer.kind === "solid") {
       const c = colorWithOpacity(doc, layer.color, op, mode, vars);
-      return `linear-gradient(${c}, ${c})`;
+      images.push(`linear-gradient(${c}, ${c})`);
+      sizes.push("100% 100%");
+      repeats.push("no-repeat");
+      positions.push("0 0");
+    } else if (layer.kind === "gradient") {
+      images.push(gradientCSS(doc, layer.gradient, mode, vars, op));
+      sizes.push("100% 100%");
+      repeats.push("no-repeat");
+      positions.push("0 0");
+    } else if (layer.kind === "image") {
+      const resolved = resolveAsset(doc, layer.src);
+      if (!resolved) continue;
+      hasImageOrNoise = true;
+      images.push(cssUrl(resolved));
+      if (layer.fit === "tile") {
+        sizes.push(layer.tileSize !== undefined ? `${round(layer.tileSize)}px auto` : "auto");
+        repeats.push("repeat");
+        positions.push("0 0");
+      } else {
+        sizes.push(layer.fit === "contain" ? "contain" : "cover");
+        repeats.push("no-repeat");
+        positions.push("center");
+      }
+    } else if (layer.kind === "noise") {
+      const uri = noiseDataURI(layer.amount, layer.monochrome, layer.seed, op);
+      if (!uri) continue;
+      hasImageOrNoise = true;
+      const tile = round(NOISE_TILE_SIZE * layer.scale);
+      images.push(`url("${uri}")`);
+      sizes.push(`${tile}px ${tile}px`);
+      repeats.push("repeat");
+      positions.push("0 0");
     }
-    return gradientCSS(doc, layer.gradient, mode, vars, op);
-  });
-  const hasBlend = rev.some((l) => l.blendMode && l.blendMode !== "normal");
-  return hasBlend
-    ? { backgroundImage: images.join(", "), backgroundBlendMode: rev.map((l) => l.blendMode ?? "normal").join(", ") }
-    : { backgroundImage: images.join(", ") };
+    if (bm !== "normal") hasBlend = true;
+    modes.push(bm);
+  }
+  if (images.length === 0) return undefined;
+  const out: FillsCSSResult = { backgroundImage: images.join(", ") };
+  if (hasBlend) out.backgroundBlendMode = modes.join(", ");
+  if (hasImageOrNoise) {
+    out.backgroundSize = sizes.join(", ");
+    out.backgroundRepeat = repeats.join(", ");
+    out.backgroundPosition = positions.join(", ");
+  }
+  return out;
 }
 
 export function gradientLine(angle: number, w: number, h: number): { x1: number; y1: number; x2: number; y2: number } {
@@ -281,6 +340,34 @@ export function svgGradientDef(doc: Document, g: Gradient, id: string, w: number
     : `<radialGradient id="${id}" gradientUnits="objectBoundingBox" cx="${round(g.cx)}" cy="${round(g.cy)}" r="${round(g.radius)}">${stops}</radialGradient>`;
 }
 
+export function svgImagePatternDef(
+  doc: Document,
+  layer: Extract<PaintLayer, { kind: "image" | "noise" }>,
+  id: string,
+  w: number,
+  h: number,
+): string | undefined {
+  if (layer.kind === "noise") {
+    const uri = noiseDataURI(layer.amount, layer.monochrome, layer.seed, layer.opacity ?? 1);
+    if (!uri) return undefined;
+    const tile = round(NOISE_TILE_SIZE * layer.scale);
+    return `<pattern id="${id}" width="${tile}" height="${tile}" patternUnits="userSpaceOnUse"><image href="${uri}" width="${tile}" height="${tile}" preserveAspectRatio="none"/></pattern>`;
+  }
+  const resolved = resolveAsset(doc, layer.src);
+  if (!resolved) return undefined;
+  const href = xmlEscape(resolved);
+  if (layer.fit === "tile") {
+    const dims = dataUriDimensions(resolved);
+    const tw = layer.tileSize ?? (dims ? dims[0] : 64);
+    const th = layer.tileSize !== undefined ? (dims ? (layer.tileSize * dims[1]) / dims[0] : layer.tileSize) : (dims ? dims[1] : 64);
+    return `<pattern id="${id}" width="${round(tw)}" height="${round(th)}" patternUnits="userSpaceOnUse"><image href="${href}" width="${round(tw)}" height="${round(th)}" preserveAspectRatio="none"/></pattern>`;
+  }
+  const bw = round(w > 0 ? w : 1);
+  const bh = round(h > 0 ? h : 1);
+  const par = layer.fit === "contain" ? "xMidYMid meet" : "xMidYMid slice";
+  return `<pattern id="${id}" width="${bw}" height="${bh}" patternUnits="userSpaceOnUse"><image href="${href}" width="${bw}" height="${bh}" preserveAspectRatio="${par}"/></pattern>`;
+}
+
 export function svgFillsInner(
   doc: Document,
   node: Node,
@@ -310,6 +397,15 @@ export function svgFillsInner(
     if (layer.kind === "solid") {
       const c = xmlEscape(String(paintValue(doc, layer.color, mode, vars)));
       body += `<path d="${dEsc}" fill="${c}"${frAttr}${opAttr}${bmAttr}/>`;
+      return;
+    }
+    if (layer.kind === "image" || layer.kind === "noise") {
+      const pid = `${baseId}-p-${idx}`;
+      const def = svgImagePatternDef(doc, layer, pid, w, h);
+      if (!def) return;
+      defs += def;
+      const layerOp = layer.kind === "noise" ? "" : opAttr;
+      body += `<path d="${dEsc}" fill="url(#${pid})"${frAttr}${layerOp}${bmAttr}/>`;
       return;
     }
     const g = layer.gradient;
@@ -560,6 +656,9 @@ function paintBox(css: CSS, doc: Document, node: Exclude<Node, { type: "group" |
     if (layered) {
       css.backgroundImage = layered.backgroundImage;
       if (layered.backgroundBlendMode) css.backgroundBlendMode = layered.backgroundBlendMode;
+      if (layered.backgroundSize) css.backgroundSize = layered.backgroundSize;
+      if (layered.backgroundRepeat) css.backgroundRepeat = layered.backgroundRepeat;
+      if (layered.backgroundPosition) css.backgroundPosition = layered.backgroundPosition;
     }
   } else {
     const gradient = nodeGradient(node);
@@ -1164,7 +1263,7 @@ export function lengthTokenError(doc: Document): string | undefined {
         for (let i = 0; i < n.fills.length && !pageMsg; i++) {
           const l = n.fills[i]!;
           if (l.kind === "solid") pageMsg = colorTokenProblem(doc, n.id, `fills.${i}.color`, l.color, pMode);
-          else {
+          else if (l.kind === "gradient") {
             for (let j = 0; j < l.gradient.stops.length && !pageMsg; j++) {
               pageMsg = colorTokenProblem(doc, n.id, `fills.${i}.gradient.stops.${j}.color`, l.gradient.stops[j]!.color, pMode);
             }
@@ -1219,7 +1318,7 @@ export function lengthTokenError(doc: Document): string | undefined {
         for (let i = 0; i < n.fills.length && !msg; i++) {
           const l = n.fills[i]!;
           if (l.kind === "solid") msg = colorTokenProblem(doc, n.id, `fills.${i}.color`, l.color, mode);
-          else {
+          else if (l.kind === "gradient") {
             for (let j = 0; j < l.gradient.stops.length && !msg; j++) {
               msg = colorTokenProblem(doc, n.id, `fills.${i}.gradient.stops.${j}.color`, l.gradient.stops[j]!.color, mode);
             }

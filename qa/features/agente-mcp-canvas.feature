@@ -32,14 +32,21 @@ Funcionalidade: Agente MCP edita o canvas que o humano vê
     Então a resposta inicia com a linha 'workspace <id> "<nome>"'
     E inclui a linha "renderer:" indicando wasm ou dom
 
-  @todo-ui
+  @mcp @smoke
   Cenário: Agente ocioso desvanece e release_nodes limpa a presença
+    # AGENT_IDLE_MS=15s e ticker de 2s reavaliando o idle (apps/web/src/adapters/canvas-collab.ts).
+    Dado que o agente chamou uma ferramenta com alvo, como get_nodes
     Quando o agente para de chamar ferramentas por 15 segundos
     Então o cursor do agente desvanece no canvas
     Quando o agente chama release_nodes
+    # release_nodes limpa a presença no servidor (server/internal/server/presence_release_test.go).
     Então a presença do agente é limpa imediatamente
 
-  @todo-ui
-  Cenário: Toda tool call move o cursor do agente
-    Quando o agente chama uma ferramenta de leitura como find_nodes
+  # Evidência de código (server/internal/server/presence.go, PresenceTargets): o cursor de canvas
+  # só é desenhado para tool calls com alvo de nó — structured.created ou as chaves ids/id/rootId/
+  # componentId/within/parentId nos args. find_nodes (busca por texto) reporta presença, mas sem
+  # alvo, então não move o cursor; o cenário usa get_nodes, que tem alvo via "ids".
+  @mcp @smoke
+  Cenário: Toda tool call com alvo move o cursor de presença do agente
+    Quando o agente chama uma ferramenta de leitura com alvo, como get_nodes, em dois nós diferentes
     Então o cursor de presença do agente se move no canvas

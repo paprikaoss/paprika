@@ -52,14 +52,26 @@ Funcionalidade: Overview de workspaces
     Então a importação falha com 400
     E nenhum workspace parcial é criado no banco
 
-  @todo-ui
+  @overview @smoke
   Cenário: Filtro All/Favorites/Archived
+    Dado que estou na tela de overview
     Dado que há workspaces favoritos e arquivados
-    Quando eu ativo o filtro "Favorites"
+    Quando eu ativo o filtro de workspaces "Favorites"
     Então apenas os workspaces favoritados são exibidos
-    Quando eu ativo o filtro "Archived"
+    Quando eu ativo o filtro de workspaces "Archived"
     Então apenas os workspaces arquivados são exibidos
 
+  # @todo-ui (manual, decisão 2026-12-19): a corrupção do documento só é
+  # injetável pelo store Go — não há caminho de API/UI para danificar um
+  # workspace. Cobertura automatizada já existente:
+  #   server/internal/server/store_invalid_test.go (4 testes: store sobrevive,
+  #   fallback de workspace ativo, HTTP open → 422, rotas raw/damaged);
+  #   apps/web/src/overview/overview-container.test.tsx (card Damaged);
+  #   apps/web/src/adapters/workspaces.test.ts (GET /:id/raw).
+  # Procedimento manual: corromper o doc do workspace direto no SQLite
+  # (tabela de documentos, JSON inválido), reiniciar o servidor e verificar
+  # no overview: card "Damaged" com preview de erro, abrir/drag desabilitados
+  # e menu restrito (Export stored JSON, Archive/Restore, Delete).
   @todo-ui
   Cenário: Workspace danificado mostra card Damaged com menu restrito
     Dado que um workspace está com o documento corrompido

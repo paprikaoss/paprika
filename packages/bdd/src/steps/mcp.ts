@@ -138,3 +138,152 @@ Then(
     assert.ok(String(this.data.outline).includes(prefixo), `outline sem a linha "${prefixo}"`);
   },
 );
+
+// ---------------------------------------------------------------- Presença do agente no canvas
+//
+// O canvas desenha [data-testid="agent-cursor"] por agente do roster
+// (apps/web/src/editor/canvas-collab.tsx): presença ouvida nos últimos 120s (AGENT_SHOW_MS);
+// ocioso após 15s (AGENT_IDLE_MS) ganha data-idle + opacidade 45%. O ticker de 2s
+// (COLLAB_TICK_MS) reavalia o idle mesmo sem mensagens novas. release_nodes limpa a presença
+// no servidor (server/internal/server/presence_release_test.go) e o cursor sai do DOM.
+// Só tool calls com alvo de nó desenham o cursor (PresenceTargets): structured.created ou as
+// chaves ids/id/rootId/componentId/within/parentId nos args.
+
+async function cursorBoxOf(world: PaprikaWorld, agentId: string): Promise<{ x: number; y: number } | null> {
+  // NÃO medir o container [data-testid="agent-cursor"]: ele é o root estático do AgentMark
+  // (box 0x0, posição de fluxo, nunca se move). A seta do cursor é o svg dentro do filho
+  // posicionado por style.translate no canto INFERIOR DIREITO da união dos boxes do agente
+  // (agent-cursors.tsx, tipX/tipY). O viewBox "0 0 18 22" identifica a seta sem ambiguidade
+  // (o ícone do tag também é um svg).
+  const el = world.page
+    .locator(`[data-testid="agent-cursor"][data-agent="${agentId}"] svg[viewBox="0 0 18 22"]`)
+    .first();
+  if ((await el.count()) === 0) return null;
+  return await el.boundingBox(); // null quando display:none (cursor escondido pelo overlay)
+}
+
+async function waitForCursorBox(world: PaprikaWorld, agentId: string, timeoutMs: number) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const box = await cursorBoxOf(world, agentId);
+    if (box) return box;
+    if (Date.now() > deadline) throw new Error(`cursor do agente "${agentId}" não ficou visível no canvas`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+async function waitForCursorBoxMoved(
+  world: PaprikaWorld,
+  agentId: string,
+  from: { x: number; y: number },
+  timeoutMs: number,
+) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const box = await cursorBoxOf(world, agentId);
+    if (box && (Math.abs(box.x - from.x) > 2 || Math.abs(box.y - from.y) > 2)) return box;
+    if (Date.now() > deadline) {
+      throw new Error(`cursor do agente "${agentId}" não se moveu a partir de ${JSON.stringify(from)}`);
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+Given(
+  "que o agente chamou uma ferramenta com alvo, como get_nodes",
+  async function (this: PaprikaWorld) {
+    // get_nodes usa a chave "ids" nos args — PresenceTargets vira o alvo e o cursor é desenhado
+    // no canto do nó ("login" é frame raiz da fixture, visível na página inicial).
+    await callToolText(this, "get_nodes", { ids: ["login"] });
+    const el = this.page.locator('[data-testid="agent-cursor"]').first();
+    await el.waitFor({ state: "attached", timeout: 10_000 });
+    this.data.agentCursorId = await el.getAttribute("data-agent");
+    assert.ok(this.data.agentCursorId, "cursor do agente sem atributo data-agent");
+  },
+);
+
+When("o agente para de chamar ferramentas por 15 segundos", async function (this: PaprikaWorld) {
+  await this.page.waitForTimeout(16_000);
+});
+
+Then("o cursor do agente desvanece no canvas", async function (this: PaprikaWorld) {
+  await this.page
+    .locator(`[data-testid="agent-cursor"][data-agent="${this.data.agentCursorId}"][data-idle]`)
+    .waitFor({ state: "attached", timeout: 20_000 });
+});
+
+When("o agente chama release_nodes", async function (this: PaprikaWorld) {
+  await callToolText(this, "release_nodes", {});
+});
+
+Then("a presença do agente é limpa imediatamente", async function (this: PaprikaWorld) {
+  const sel = `[data-testid="agent-cursor"][data-agent="${this.data.agentCursorId}"]`;
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    if ((await this.page.locator(sel).count()) === 0) return;
+    if (Date.now() > deadline) {
+      throw new Error(`presença "${String(this.data.agentCursorId)}" ainda no canvas após release_nodes`);
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+});
+
+When(
+  "o agente chama uma ferramenta de leitura com alvo, como get_nodes, em dois nós diferentes",
+  async function (this: PaprikaWorld) {
+    await ensureAgent(this);
+    // Escolhe dois nós REALMENTE renderizados na página atual (via [data-paprika-id]).
+    // rootIds pode conter frames de outras páginas — o cursor só é desenhado para
+    // nós com box na página atual (PresenceTargets + visibleBox em agent-cursors.tsx).
+    // O cursor fica no canto INFERIOR DIREITO da união dos boxes (tipX/tipY), então a
+    // comparação de pares usa os bottom-right corners (>2px) para o movimento ser visível.
+    const candidates = await this.page.evaluate(() => {
+      const out: { id: string; bx: number; by: number }[] = [];
+      for (const el of document.querySelectorAll("[data-paprika-id]")) {
+        const id = el.getAttribute("data-paprika-id");
+        if (!id) continue;
+        const r = el.getBoundingClientRect();
+        out.push({ id, bx: r.x + r.width, by: r.y + r.height });
+      }
+      return out;
+    });
+    let idA = "";
+    let idB = "";
+    for (const a of candidates) {
+      for (const b of candidates) {
+        if (a.id !== b.id && (Math.abs(a.bx - b.bx) > 2 || Math.abs(a.by - b.by) > 2)) {
+          idA = a.id;
+          idB = b.id;
+          break;
+        }
+      }
+      if (idA) break;
+    }
+    assert.ok(idA && idB, "nenhum par de nós renderizados na página atual com cantos inferiores direitos distintos");
+
+    await callToolText(this, "get_nodes", { ids: [idA] });
+    const el = this.page.locator('[data-testid="agent-cursor"]').first();
+    await el.waitFor({ state: "attached", timeout: 10_000 });
+    this.data.agentCursorId = await el.getAttribute("data-agent");
+    this.data.cursorBoxA = await waitForCursorBox(this, String(this.data.agentCursorId), 10_000);
+
+    // segunda tool call com outro alvo: o cursor se move para o canto do nó B
+    await callToolText(this, "get_nodes", { ids: [idB] });
+    this.data.cursorBoxB = await waitForCursorBoxMoved(
+      this,
+      String(this.data.agentCursorId),
+      this.data.cursorBoxA as { x: number; y: number },
+      10_000,
+    );
+  },
+);
+
+Then("o cursor de presença do agente se move no canvas", async function (this: PaprikaWorld) {
+  const a = this.data.cursorBoxA as { x: number; y: number } | null;
+  const b = this.data.cursorBoxB as { x: number; y: number } | null;
+  assert.ok(a && b, `esperava posição antes/depois, recebi A=${JSON.stringify(a)} B=${JSON.stringify(b)}`);
+  assert.ok(
+    Math.abs(a!.x - b!.x) > 2 || Math.abs(a!.y - b!.y) > 2,
+    `cursor parado entre as duas tool calls: A=${JSON.stringify(a)} B=${JSON.stringify(b)}`,
+  );
+});

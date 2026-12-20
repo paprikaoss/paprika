@@ -330,6 +330,7 @@ type wsHub struct {
 	renderer map[*websocket.Conn]string
 	view     map[*websocket.Conn]string
 	sessions map[*websocket.Conn][32]byte
+	snaps    *snapshotCache
 }
 
 func (h *wsHub) closeAll() {
@@ -510,15 +511,15 @@ func (e *httpEnv) middleware() gin.HandlerFunc {
 func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func()) {
 	opts, logf, webRoot, lg := e.opts, e.logf, e.webRoot, e.lg
 	opts.Team = team
-	hub := &wsHub{conns: map[*websocket.Conn]*outbox{}, renderer: map[*websocket.Conn]string{}, view: map[*websocket.Conn]string{}, sessions: map[*websocket.Conn][32]byte{}}
+	snaps := newSnapshotCache()
+	hub := &wsHub{conns: map[*websocket.Conn]*outbox{}, renderer: map[*websocket.Conn]string{}, view: map[*websocket.Conn]string{}, sessions: map[*websocket.Conn][32]byte{}, snaps: snaps}
 	if lg != nil {
 		lg.wsHub.Store(hub)
 	}
 	renderers := &rendererSource{line: hub.rendererLine}
 	canvasRenderers.Store(renderers)
 	docMessage := func(doc *core.Document, version int64, actor, label, kind string, canUndo, canRedo bool) string {
-		return jsonv.Stringify(jsonv.NewObject("type", "doc", "doc", doc, "version", float64(version), "actor", actor, "label", label,
-			"kind", kind, "canUndo", canUndo, "canRedo", canRedo), "")
+		return snaps.docMessage(doc, version, actor, label, kind, canUndo, canRedo)
 	}
 	unsubscribe := store.OnChange(func(e ChangeEvent) {
 		hub.broadcastEvent(func(v string) bool { return v == "" || v == e.DocID }, e,
@@ -726,7 +727,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 			return
 		}
 		doc, version, _, _ := store.Snapshot()
-		send(c.Writer, 200, jsonv.NewObject("doc", doc, "version", float64(version)), "")
+		send(c.Writer, 200, snaps.apiDocument(doc, version), "")
 	})
 	engine.Any("/api/ops", func(c *gin.Context) {
 		if c.Request.Method != http.MethodPost {
@@ -1779,8 +1780,8 @@ func serveWS(ctx context.Context, conn *websocket.Conn, store *Store, hub *wsHub
 		}
 		pv.mu.Lock()
 		defer pv.mu.Unlock()
-		c := computeClosure(doc, pv.wantFor(doc, pageID))
-		if out.pushDoc(partialDocMessage(doc, c, version, "server", "", "reload", cu, cr), doc.Str("id"), version) {
+		msg, c := hub.snaps.partialDocMessage(doc, pv.wantFor(doc, pageID), version, "server", "", "reload", cu, cr)
+		if out.pushDoc(msg, doc.Str("id"), version) {
 			pv.docID = doc.Str("id")
 			pv.commitLocked(c)
 		}

@@ -238,48 +238,6 @@ func layerPixelError(sprite, layer *Node) string {
 	return ""
 }
 
-func isComponentHost(n *Node) bool {
-	return n.Str("type") == "frame" && (n.Bool("component") || n.Has("instanceOf"))
-}
-
-func componentHost(doc *Document, n *Node) string {
-	id, _ := n.Get("parentId")
-	for range 1000 {
-		pid, ok := id.(string)
-		if !ok || pid == "" {
-			return ""
-		}
-		p := GetNode(doc, pid)
-		if p == nil {
-			return ""
-		}
-		if isComponentHost(p) {
-			return pid
-		}
-		id, _ = p.Get("parentId")
-	}
-	return ""
-}
-
-func spritesUnder(doc *Document, id string, out *[]string, seen map[string]bool) {
-	n := GetNode(doc, id)
-	if n == nil {
-		return
-	}
-	if n.Str("type") == "sprite" {
-		if !seen[id] {
-			seen[id] = true
-			*out = append(*out, id)
-		}
-		return
-	}
-	if IsContainer(n.Str("type")) {
-		for _, c := range n.Strings("children") {
-			spritesUnder(doc, c, out, seen)
-		}
-	}
-}
-
 func SpriteError(doc *Document, touched []string) string {
 	var sprites []string
 	seen := map[string]bool{}
@@ -296,10 +254,6 @@ func SpriteError(doc *Document, touched []string) string {
 			continue
 		}
 		switch n.Str("type") {
-		case "frame":
-			if isComponentHost(n) {
-				spritesUnder(doc, id, &sprites, seen)
-			}
 		case "sprite":
 			add(id)
 		case "sprite_layer":
@@ -319,9 +273,6 @@ func SpriteError(doc *Document, touched []string) string {
 		kids := sprite.Strings("children")
 		if len(kids) > SpriteMaxLayers {
 			return fmt.Sprintf("sprite %q has %d layers; the limit is %d", id, len(kids), SpriteMaxLayers)
-		}
-		if host := componentHost(doc, sprite); host != "" {
-			return fmt.Sprintf("sprite %q cannot be inside a component or an instance yet (%q)", id, host)
 		}
 		var boneIDs map[string]bool
 		if rig := sprite.Obj("rig"); rig != nil {

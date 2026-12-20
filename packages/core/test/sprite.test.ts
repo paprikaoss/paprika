@@ -4,8 +4,11 @@ import {
   applyOps,
   base64Decode,
   base64Encode,
+  copyId,
   createDocument,
   decodeCel,
+  describeDesignSystem,
+  describeNode,
   duplicateOps,
   encodeCel,
   encodePNG,
@@ -174,13 +177,147 @@ describe("sprite nodes", () => {
     expect(layer.nodes[kids[1]!]).toMatchObject({ type: "sprite_layer", cels: doc.nodes.l0?.type === "sprite_layer" ? doc.nodes.l0.cels : {} });
   });
 
-  it("stays out of components and instances for now", () => {
-    const doc = base();
-    expect(() => applyOps(doc, [{ op: "create", node: { type: "frame", id: "f", component: true } }, { op: "move", id: "s", parentId: "f" }])).toThrow(
-      'sprite "s" cannot be inside a component or an instance yet ("f")',
-    );
-    const framed = applyOps(doc, [{ op: "create", node: { type: "frame", id: "f" } }, { op: "move", id: "s", parentId: "f" }]).doc;
-    expect(() => applyOps(framed, [{ op: "update", id: "f", props: { component: true } }])).toThrow('sprite "s" cannot be inside a component');
+  it("groups and ungroups sprites, and refuses grouping sprite layers", () => {
+    const doc = applyOps(base(), [
+      {
+        op: "create",
+        node: {
+          type: "sprite",
+          id: "s2",
+          x: 80,
+          y: 20,
+          width: 32,
+          height: 32,
+          gridWidth: 4,
+          gridHeight: 2,
+          palette: [{ color: "#00000000" }, { color: "#ff0000" }],
+          children: [{ type: "sprite_layer", id: "s2l0" }],
+        },
+      },
+    ]).doc;
+    const grouped = applyOps(doc, [{ op: "group", ids: ["s", "s2"], id: "g1", name: "Sprites" }]);
+    const g = grouped.doc.nodes.g1;
+    expect(g?.type === "group" && g.children).toEqual(["s", "s2"]);
+    expect(g?.type === "group" && g.width).toBe(112);
+    expect(g?.type === "group" && g.height).toBe(52);
+    const ungrouped = applyOps(grouped.doc, [{ op: "ungroup", ids: ["g1"] }]);
+    expect(ungrouped.doc.nodes.g1).toBeUndefined();
+    expect(ungrouped.doc.nodes.s?.parentId).toBeNull();
+    expect(ungrouped.doc.nodes.s2?.type === "sprite" && ungrouped.doc.nodes.s2.x).toBe(80);
+    expect(() => applyOps(doc, [{ op: "group", ids: ["l0"] }])).toThrow('sprite_layer');
+  });
+
+  it("supports sprites inside frame components and instances (including groups, scaling, overrides, and detach)", () => {
+    const baseDoc = base();
+    const comp = applyOps(baseDoc, [
+      { op: "create", node: { type: "frame", id: "f", name: "HUD", width: 200, height: 120, component: true } },
+      { op: "move", id: "s", parentId: "f" },
+      { op: "group", ids: ["s"], id: "g", name: "Icons" },
+      { op: "create", node: { type: "frame", id: "i1", instanceOf: "f", x: 240, y: 0, scale: 2 } },
+    ]).doc;
+
+    const gCopyId = copyId("i1", "g");
+    const sCopyId = copyId("i1", "s");
+    const l0CopyId = copyId("i1", "l0");
+    expect(comp.nodes[gCopyId]?.type).toBe("group");
+    const sCopy = comp.nodes[sCopyId];
+    expect(sCopy?.type).toBe("sprite");
+    expect(sCopy?.type === "sprite" && sCopy.children).toEqual([l0CopyId, copyId("i1", "l1")]);
+    expect(sCopy?.type === "sprite" && sCopy.width).toBe(128);
+    expect(sCopy?.type === "sprite" && sCopy.height).toBe(64);
+    expect(comp.nodes[l0CopyId]).toMatchObject({ type: "sprite_layer", parentId: sCopyId, sourceId: "l0" });
+    expect(spriteRaster(comp, sCopyId, 0)).toEqual(spriteRaster(comp, "s", 0));
+
+    // Painting master sprite syncs into the instance copy
+    const painted = applyOps(comp, [{ op: "paint", id: "l0", frame: 0, runs: [{ x: 0, y: 0, values: [2] }] }]);
+    expect(spriteRaster(painted.doc, sCopyId, 0)).toEqual(spriteRaster(painted.doc, "s", 0));
+    expect(applyOps(painted.doc, painted.inverse).doc.nodes[l0CopyId]).toEqual(comp.nodes[l0CopyId]);
+
+    // Read-only pixels/layers on copied sprite; scene overrides allowed
+    expect(() => applyOps(painted.doc, [{ op: "paint", id: l0CopyId, frame: 0, runs: [{ x: 0, y: 0, values: [1] }] }])).toThrow(/"i1" is an instance/);
+    expect(() => applyOps(painted.doc, [{ op: "sprite_frames", id: sCopyId, action: "insert", at: 0 }])).toThrow(/"i1" is an instance/);
+    expect(() => applyOps(painted.doc, [{ op: "update", id: l0CopyId, props: { visible: false } }])).toThrow(/"i1" is an instance/);
+    expect(() => applyOps(painted.doc, [{ op: "update", id: sCopyId, props: { palette: [{ color: "#000000" }] } }])).toThrow(/is a copy inside the instance "i1"/);
+    const overridden = applyOps(painted.doc, [{ op: "update", id: sCopyId, props: { opacity: 0.5, visible: false, fill: "#112233" } }]).doc;
+    expect(overridden.nodes[sCopyId]).toMatchObject({ opacity: 0.5, visible: false, fill: "#112233" });
+
+    // Detaching unlocks sprite layers for independent painting
+    const detached = applyOps(overridden, [{ op: "detach", ids: ["i1"] }]).doc;
+    expect(detached.nodes[l0CopyId]?.type === "sprite_layer" && detached.nodes[l0CopyId].sourceId).toBeUndefined();
+    const afterDetachPaint = applyOps(detached, [{ op: "paint", id: l0CopyId, frame: 0, runs: [{ x: 0, y: 0, values: [1] }] }]).doc;
+    expect(spriteRaster(afterDetachPaint, sCopyId, 0).data).not.toEqual(spriteRaster(afterDetachPaint, "s", 0).data);
+  });
+
+  it("supports a sprite itself as a component, direct instances, nested instances, slots, design system, and detach", () => {
+    const doc = applyOps(base(), [
+      { op: "update", id: "s", props: { name: "Hero", component: true } },
+      { op: "create", node: { type: "sprite", id: "si1", name: "Hero copy", instanceOf: "s", x: 160, y: 0, scale: 2, fill: "#223344" } },
+    ]).doc;
+
+    const si1 = doc.nodes.si1;
+    expect(si1?.type).toBe("sprite");
+    if (si1?.type !== "sprite") throw new Error("expected sprite");
+    expect(si1.instanceOf).toBe("s");
+    expect(si1.width).toBe(128);
+    expect(si1.height).toBe(64);
+    expect(si1.fill).toBe("#223344");
+    expect(si1.overrides).toEqual({ s: { fill: "#223344" } });
+    expect(si1.children).toEqual([copyId("si1", "l0"), copyId("si1", "l1")]);
+    expect(spriteRaster(doc, "si1", 0)).toEqual(spriteRaster(doc, "s", 0));
+
+    // Outline and design system recognize sprite components and instances
+    expect(describeNode(doc.nodes.s!)).toContain("component");
+    expect(describeNode(si1)).toContain("instanceOf=s");
+    expect(describeNode(si1)).toContain("scale=2");
+    expect(describeDesignSystem(doc).components.map((c) => c.id)).toEqual(["s"]);
+
+    // Painting master sprite syncs to sprite instance; editing sprite instance pixels/frames/derived fields fails
+    const painted = applyOps(doc, [{ op: "paint", id: "l0", frame: 0, runs: [{ x: 3, y: 1, values: [2] }] }]).doc;
+    expect(spriteRaster(painted, "si1", 0)).toEqual(spriteRaster(painted, "s", 0));
+    expect(() => applyOps(painted, [{ op: "paint", id: copyId("si1", "l0"), frame: 0, runs: [{ x: 0, y: 0, values: [1] }] }])).toThrow(/"si1" is an instance/);
+    expect(() => applyOps(painted, [{ op: "sprite_frames", id: "si1", action: "insert", at: 0 }])).toThrow(/"si1" is an instance/);
+    expect(() => applyOps(painted, [{ op: "update", id: "si1", props: { palette: [{ color: "#ffffff" }] } }])).toThrow(/come from the component "s"/);
+    expect(() => applyOps(painted, [{ op: "update", id: "si1", props: { gridWidth: 8 } }])).toThrow(/come from the component "s"/);
+    expect(() => applyOps(painted, [{ op: "update", id: "si1", props: { component: true } }])).toThrow(/cannot be a component/);
+    expect(() => applyOps(painted, [{ op: "create", node: { type: "frame", id: "bad", instanceOf: "s" } }])).toThrow(/is a frame, but component "s" is a sprite/);
+
+    // Scene props (opacity, visible, fill, x, y, scale) work on sprite instance
+    const styled = applyOps(painted, [{ op: "update", id: "si1", props: { opacity: 0.7, visible: false, fill: "#334455" } }]).doc;
+    expect(styled.nodes.si1).toMatchObject({ opacity: 0.7, visible: false, fill: "#334455" });
+
+    // Nested sprite instance inside a frame component + slot containing a sprite
+    const nested = applyOps(styled, [
+      {
+        op: "create",
+        node: {
+          type: "frame",
+          id: "card",
+          width: 300,
+          height: 200,
+          component: true,
+          children: [
+            { type: "sprite", id: "nestedHero", instanceOf: "s", x: 10, y: 10 },
+            { type: "frame", id: "slotBox", slot: "icon", x: 120, y: 10, width: 100, height: 100 },
+          ],
+        },
+      },
+      { op: "create", node: { type: "frame", id: "cardInst", instanceOf: "card", x: 400, y: 0, slots: { icon: ["s"] } } },
+    ]).doc;
+    const nestedHeroCopy = copyId("cardInst", "nestedHero");
+    expect(nested.nodes[nestedHeroCopy]?.type).toBe("sprite");
+    expect(spriteRaster(nested, nestedHeroCopy, 0)).toEqual(spriteRaster(nested, "s", 0));
+    const slotSpriteCopy = copyId("cardInst", "slotBox/s");
+    expect(nested.nodes[slotSpriteCopy]?.type).toBe("sprite");
+    expect(spriteRaster(nested, slotSpriteCopy, 0)).toEqual(spriteRaster(nested, "s", 0));
+
+    // Detaching sprite instance makes it independent and undoable
+    const detached = applyOps(styled, [{ op: "detach", ids: ["si1"] }]);
+    expect(detached.doc.nodes.si1?.type === "sprite" && detached.doc.nodes.si1.instanceOf).toBeUndefined();
+    expect(detached.doc.nodes[copyId("si1", "l0")]?.type === "sprite_layer" && detached.doc.nodes[copyId("si1", "l0")]?.sourceId).toBeUndefined();
+    const repainted = applyOps(detached.doc, [{ op: "paint", id: copyId("si1", "l0"), frame: 0, runs: [{ x: 0, y: 0, values: [3] }] }]).doc;
+    expect(spriteRaster(repainted, "si1", 0).data).not.toEqual(spriteRaster(repainted, "s", 0).data);
+    const undone = applyOps(detached.doc, detached.inverse).doc;
+    expect(undone.nodes.si1?.type === "sprite" && undone.nodes.si1.instanceOf).toBe("s");
   });
 
   it("refuses a document with a loose layer", () => {

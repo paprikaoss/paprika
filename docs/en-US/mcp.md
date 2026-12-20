@@ -240,7 +240,7 @@ Draws a flowchart, architecture diagram, or mind map from shapes and edges. It a
 
 | Tool | What it does |
 |---|---|
-| `create_component` | Marks a frame as a reusable component with optional text, boolean, or variant props. |
+| `create_component` | Marks a frame or sprite as a reusable component (frames also accept optional text, boolean, or variant props). |
 | `create_instance` | Places an instance of a local or library component with optional scale, overrides, props, and slots. |
 | `detach` | Converts instances into plain frames or replaces `$token` references with resolved literals. |
 | `propose_tokens` | Parses CSS variables, Tailwind themes, or JSON tokens into `set_tokens` operations. |
@@ -251,7 +251,7 @@ Draws a flowchart, architecture diagram, or mind map from shapes and edges. It a
 
 #### `create_component`, `create_instance`, and `detach`
 
-- `create_component` marks a frame as a component with optional `props` (text, boolean, variant). Because `bind` references are validated at transaction end, a single `create_nodes` call can include bound children and `component: true` on their frame together.
+- `create_component` marks a frame or sprite as a component (frames also accept optional `props`: text, boolean, variant). Because `bind` references are validated at transaction end, a single `create_nodes` call can include bound children and `component: true` on their frame together. Sprites can also sit inside frame components or be grouped inside them; pixels and layers on instances follow the component (read-only) until detached.
 - `create_instance` places a copy with optional `scale`, `place`, `overrides`, `propValues`, `slots`, `slotNodes` (creates inline slot content trees in `slotParentId`, defaulting to the component's parent, and wires them into slots in the same undo step), and `compact: true` (omits full `created` and non-slot internal copies, returning `totalCopies`), returning each copy id (including `slot/id` and nested paths). For library components, see `create_instance {libraryId}` under [Component libraries and Explore](#component-libraries-and-explore).
 - `detach` takes `target`: `"instances"` converts instances into plain frames and drops copy `bind`s whose resolved values already sit on the node; `"tokens"` replaces `$name` with the literal resolved in each node's theme mode, optionally restricted to `fields`, recording inherited component fields on instances/copies under `skipped` instead of failing.
 

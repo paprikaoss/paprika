@@ -1,4 +1,4 @@
-import { isContainer, newId, type Document, type Node, type NodeInput, type Op } from "@paprika/core";
+import { isContainer, isInstance, newId, type Document, type Node, type NodeInput, type Op } from "@paprika/core";
 import { dropUi, localFor, resolveDrop, sameDropUi, type DropSpot, type DropUi } from "../drop";
 import { coveredBox, unionBox } from "../geometry";
 import { SNAP_GUIDES_KEY } from "../overlays/smart-guides";
@@ -12,9 +12,9 @@ export const UI_DUPLICATE_DRAG = "duplicateDrag";
 
 function cloneNodeInput(doc: Document, id: string): NodeInput {
   const node = doc.nodes[id] as Node;
-  const { id: _id, parentId: _parent, ...rest } = node as Record<string, unknown> & { id: string; parentId: string | null };
+  const { id: _id, parentId: _parent, sourceId: _source, ...rest } = node as Record<string, unknown> & { id: string; parentId: string | null; sourceId?: string };
   const input: NodeInput = { ...(rest as Omit<NodeInput, "id">), type: node.type, id: newId() };
-  if (isContainer(node)) input.children = node.children.map((child) => cloneNodeInput(doc, child));
+  if ((isContainer(node) || node.type === "sprite") && !isInstance(node)) input.children = node.children.map((child) => cloneNodeInput(doc, child));
   else delete input.children;
   if (node.type === "group") {
     delete input.width;

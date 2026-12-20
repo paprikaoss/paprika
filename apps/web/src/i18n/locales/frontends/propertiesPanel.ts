@@ -459,9 +459,11 @@ export const propertiesPanelEn = {
     goToComponent: "Go to component",
     clearOverrides: "Clear overrides",
     detach: "Detach",
+    spriteReadOnly: "Pixels and layers follow the component. Edit the component or detach this instance to paint.",
   },
   copy: {
     description: "This element is a copy inside instance “{{name}}”. Its position, size and structure come from the component.",
+    spriteReadOnly: "Pixels and layers follow the component. Edit the source sprite or detach the instance to paint.",
     goToSource: "Go to source",
     goToInstance: "Go to instance",
     appearance: "Appearance",
@@ -1275,9 +1277,11 @@ export const propertiesPanelPtBR = {
     goToComponent: "Ir para o componente",
     clearOverrides: "Limpar overrides",
     detach: "Desanexar",
+    spriteReadOnly: "Os pixels e camadas seguem o componente. Edite o componente ou desanexe esta instância para pintar.",
   },
   copy: {
     description: "Este elemento é uma cópia dentro da instância “{{name}}”. Posição, tamanho e estrutura vêm do componente.",
+    spriteReadOnly: "Os pixels e camadas seguem o componente. Edite o sprite de origem ou desanexe a instância para pintar.",
     goToSource: "Ir para a origem",
     goToInstance: "Ir para a instância",
     appearance: "Aparência",

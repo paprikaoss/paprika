@@ -1607,3 +1607,14 @@ Tarefa: desenhar as quatro pranchas de UI da v2.0 (`v2-settings-community`, `v2-
 | 369 | Coluna `hug` com `layoutGrow: 1` + `width: "fill"` dentro de uma `row` envolvendo texto de várias linhas | Uma coluna dentro de uma `row` com `layoutGrow: 1` e `width: "fill"` (ex.: descrição ao lado de um interruptor) calculou a altura `hug` como uma única linha, recortando o texto quebrado até receber largura numérica explícita (mesma causa-raiz do #368) | Propagar a largura resolvida de `layoutGrow` para o passe de quebra de texto de colunas `hug` aninhadas antes de fechar a altura da `row` | P2 |
 
 - Bom: o `lint_design` mostrou os deltas exatos (`needed` vs `available`) nos 5 nós com `layout-overflow` e o contraste nas bordas dos campos; após trocar as colunas flex com quebra por larguras explícitas e escurecer as bordas de input para `$muted`, as 4 pranchas passaram no `lint_design` com 0 erros e 0 avisos nos modos claro e escuro.
+
+
+## 2026-12-20 · Prancha de UI para sprites agrupados e componentes (Paprika local pelo MCP)
+
+Tarefa: desenhar a prancha (`board_sprite_comp`) para componentes de sprite (seção Componente no `NodePanel`), instâncias de sprite (`InstancePanel` com aviso de pixels somente leitura) e ícones da árvore no `LayersPanel` no workspace `Sprite Components & Groups · UI Design` (`y3rpn0jkw9`, página `"Design"`).
+
+| # | Precisava | O que aconteceu | Proposta | Pri. |
+|---|-----------|-----------------|----------|------|
+| 370 | Símbolos geométricos (`⬚`, `▣`) em camadas de texto renderizadas pelo `paprika-render` | O `render_screenshot` avisou que esses glifos não existem na Inter nem nas fontes de fallback e desenhou caixas vazias, enquanto `❖` e `◇` renderizaram normalmente | Documentar glifos garantidos no fallback ou embutir uma fonte mínima de símbolos no `paprika-render` | P3 |
+
+- Bom: `create_workspace` com `page` + `create_nodes` + `render_screenshot` montou a prancha sem alterar o workspace ativo.

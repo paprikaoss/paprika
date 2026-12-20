@@ -217,29 +217,11 @@ function layerPixelError(sprite: SpriteNode, layer: SpriteLayerNode): string | n
   return null;
 }
 
-function componentHost(doc: Document, n: Node): string | undefined {
-  for (let id = n.parentId, depth = 0; id && depth < 1000; depth++) {
-    const p: Node | undefined = doc.nodes[id];
-    if (!p) return undefined;
-    if (p.type === "frame" && (p.component || p.instanceOf !== undefined)) return p.id;
-    id = p.parentId;
-  }
-  return undefined;
-}
-
-function spritesUnder(doc: Document, id: string, out: Set<string>) {
-  const n = doc.nodes[id];
-  if (!n) return;
-  if (n.type === "sprite") out.add(id);
-  else if (n.type === "frame" || n.type === "group" || n.type === "page") for (const c of n.children) spritesUnder(doc, c, out);
-}
-
 export function spriteError(doc: Document, touched: Iterable<string>): string | null {
   const sprites = new Set<string>();
   const layers = new Set<string>();
   for (const id of touched) {
     const n = Object.hasOwn(doc.nodes, id) ? doc.nodes[id] : undefined;
-    if (n?.type === "frame" && (n.component || n.instanceOf !== undefined)) spritesUnder(doc, id, sprites);
     if (n?.type === "sprite") sprites.add(id);
     if (n?.type === "sprite_layer") {
       layers.add(id);
@@ -250,8 +232,6 @@ export function spriteError(doc: Document, touched: Iterable<string>): string | 
     const sprite = doc.nodes[id];
     if (sprite?.type !== "sprite") continue;
     if (sprite.children.length > SPRITE_MAX_LAYERS) return `sprite "${id}" has ${sprite.children.length} layers; the limit is ${SPRITE_MAX_LAYERS}`;
-    const host = componentHost(doc, sprite);
-    if (host) return `sprite "${id}" cannot be inside a component or an instance yet ("${host}")`;
     const boneIds = sprite.rig ? new Set(sprite.rig.bones.map((b) => b.id)) : null;
     const groupIds = sprite.layerGroups ? new Set(sprite.layerGroups.map((g) => g.id)) : null;
     const tilesetById = sprite.tilesets ? new Map(sprite.tilesets.map((ts) => [ts.id, ts])) : null;

@@ -180,6 +180,12 @@ func spriteSchema() *z.ObjectSchema {
 		z.Field{Name: "layerGroups", Schema: z.Optional(z.Array(spriteLayerGroupSchema()).Max(SpriteMaxGroups))},
 		z.Field{Name: "slices", Schema: z.Optional(z.Array(spriteSliceSchema()).Max(SpriteMaxSlices))},
 		z.Field{Name: "tilesets", Schema: z.Optional(z.Array(spriteTilesetSchema()).Max(SpriteMaxTilesets))},
+		z.Field{Name: "component", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "instanceOf", Schema: z.Optional(z.String())},
+		z.Field{Name: "scale", Schema: z.Optional(z.Number().Min(0.01).Max(100))},
+		z.Field{Name: "overrides", Schema: z.Optional(overridesSchema())},
+		z.Field{Name: "libraryHidden", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "libraryRef", Schema: z.Optional(LibraryRefSchema)},
 	).Extend(z.Field{Name: "radius", Schema: cornerRadiusSchema()}).Issues(checkSprite)
 }
 
@@ -352,6 +358,7 @@ func spriteLayerSchema() *z.ObjectSchema {
 		baseField("id"), baseField("name"), baseField("parentId"),
 		z.Field{Name: "type", Schema: z.Literal("sprite_layer")},
 		baseField("opacity"), baseField("blendMode"), baseField("visible"), baseField("locked"),
+		baseField("sourceId"),
 		z.Field{Name: "reference", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "boneId", Schema: z.Optional(BoneIDSchema)},
 		z.Field{Name: "groupId", Schema: z.Optional(BoneIDSchema)},

@@ -1,4 +1,4 @@
-import { isContainer, isInstance, type ConnectorEnd, type Document, type Node, type Op, type SceneNode } from "@paprika/core";
+import { isComponent, isContainer, isInstance, type ConnectorEnd, type Document, type Node, type Op, type SceneNode } from "@paprika/core";
 import type { LayerAgent, LayerKind, LayerMove, LayerRowData } from "@/components/frontends/layers-panel";
 
 /** Rows of the layers panel, derived from the page in view and kept INCREMENTAL: see `deriveLayerRows`. */
@@ -62,7 +62,7 @@ export function layerLabel(doc: Document, node: Node): string {
 }
 
 export function layerKind(node: Node): LayerKind {
-  if (node.type === "frame" && node.component) return "component";
+  if (isComponent(node)) return "component";
   if (isInstance(node)) return "instance";
   if (node.type === "page") return "frame";
   if (node.type === "sprite" || node.type === "sprite_layer") return "image";

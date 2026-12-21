@@ -165,11 +165,19 @@ async function dragSpacingBar(world: PaprikaWorld, selector: string, dx: number,
     hint,
     `o hint de spacing não apareceu ao passar o mouse sobre ${selector} (barra fora do canvas ou coberta?)`,
   );
+  const versionBefore = await world.session!.external.version();
   if (alt) await page.keyboard.down("Alt");
   await page.mouse.down();
   await page.mouse.move(cx + dx * zoom, cy + dy * zoom, { steps: 5 });
   await page.mouse.up();
   if (alt) await page.keyboard.up("Alt");
+  // Aguarda o commit assíncrono via WebSocket refletir na versão do servidor
+  // antes do passo seguinte (evita corrida entre drag, Ctrl+Z e leitura HTTP).
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    if ((await world.session!.external.version()) > versionBefore) return;
+    await page.waitForTimeout(50);
+  }
 }
 
 // ---------------------------------------------------------------- Given
@@ -277,8 +285,27 @@ function paddingOf(node: Record<string, any>): number[] {
   return [0, 0, 0, 0];
 }
 
+/**
+ * Faz polling no nó do frame no servidor até que o predicado seja satisfeito
+ * (ou esgote o timeout), evitando corridas entre commits assíncronos via WS
+ * (drag / Ctrl+Z) e leituras HTTP subsequentes.
+ */
+async function pollSpacingFrame(
+  world: PaprikaWorld,
+  predicate: (node: Record<string, any>) => boolean,
+  timeoutMs = 5_000,
+): Promise<Record<string, any>> {
+  const deadline = Date.now() + timeoutMs;
+  let node = await spacingFrameNode(world);
+  while (!predicate(node) && Date.now() < deadline) {
+    await world.page.waitForTimeout(50);
+    node = await spacingFrameNode(world);
+  }
+  return node;
+}
+
 Then("o padding top do frame é {int}", async function (this: PaprikaWorld, px: number) {
-  const node = await spacingFrameNode(this);
+  const node = await pollSpacingFrame(this, (n) => paddingOf(n)[0] === px);
   const padding = paddingOf(node);
   assert.equal(padding[0], px, `o padding top deveria ser ${px}, está ${JSON.stringify(node.layout?.padding)}`);
 });
@@ -290,13 +317,16 @@ Then("os outros três lados permanecem 0", async function (this: PaprikaWorld) {
 });
 
 Then("os quatro lados do padding são {int}", async function (this: PaprikaWorld, px: number) {
-  const node = await spacingFrameNode(this);
+  const node = await pollSpacingFrame(this, (n) => {
+    const p = paddingOf(n);
+    return p[0] === px && p[1] === px && p[2] === px && p[3] === px;
+  });
   const padding = paddingOf(node);
   assert.deepEqual(padding, [px, px, px, px], `os quatro lados deveriam ser ${px}: ${JSON.stringify(node.layout?.padding)}`);
 });
 
 Then("o padding volta ao valor original em um único undo", async function (this: PaprikaWorld) {
-  const node = await spacingFrameNode(this);
+  const node = await pollSpacingFrame(this, (n) => paddingOf(n)[0] === 0);
   const padding = paddingOf(node);
   assert.equal(
     padding[0],
@@ -306,7 +336,7 @@ Then("o padding volta ao valor original em um único undo", async function (this
 });
 
 Then("o layout.gap do frame é {int}", async function (this: PaprikaWorld, px: number) {
-  const node = await spacingFrameNode(this);
+  const node = await pollSpacingFrame(this, (n) => n.layout?.gap === px);
   assert.equal(node.layout?.gap, px, `o gap deveria ser ${px}, está ${node.layout?.gap}`);
 });
 

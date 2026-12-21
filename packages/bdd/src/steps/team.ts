@@ -148,8 +148,54 @@ function fingerprintOf(id: string): string {
   return chunks.join(" · ");
 }
 
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function isSafeKey(key: unknown): key is string {
+  return typeof key === "string" && key.length > 0 && !FORBIDDEN_KEYS.has(key);
+}
+
+function safeGet(obj: Record<string, any> | null | undefined, key: unknown): any {
+  if (!obj || typeof obj !== "object" || !isSafeKey(key)) return undefined;
+  return Object.hasOwn(obj, key) ? obj[key] : undefined;
+}
+
+function safeSet(obj: Record<string, any>, key: unknown, value: any): void {
+  if (!isSafeKey(key)) return;
+  Object.defineProperty(obj, key, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+function safeDelete(obj: Record<string, any>, key: unknown): void {
+  if (!isSafeKey(key)) return;
+  if (Object.hasOwn(obj, key)) {
+    delete obj[key];
+  }
+}
+
+function sanitizeJsonValue(value: unknown): any {
+  if (Array.isArray(value)) return value.map((item) => sanitizeJsonValue(item));
+  if (value && typeof value === "object") {
+    const out: Record<string, any> = Object.create(null) as Record<string, any>;
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (isSafeKey(k)) {
+        safeSet(out, k, sanitizeJsonValue(v));
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
 function deepClone<T>(v: T): T {
-  return JSON.parse(JSON.stringify(v)) as T;
+  return sanitizeJsonValue(JSON.parse(JSON.stringify(v))) as T;
+}
+
+function assertIncludesCI(haystack: string, needle: string, message: string): void {
+  assert.ok(haystack.toLowerCase().includes(needle.toLowerCase()), message);
 }
 
 async function poll<T>(fn: () => Promise<T>, predicate: (value: T) => boolean, label: string, timeoutMs = 15_000): Promise<T> {
@@ -173,20 +219,20 @@ async function poll<T>(fn: () => Promise<T>, predicate: (value: T) => boolean, l
 // ---------------------------------------------------------------- Loopback sidecar & hub
 
 function applyChangesToDocState(state: Record<string, any>, changes: Array<Record<string, any>>) {
-  if (!state.nodes || typeof state.nodes !== "object") state.nodes = {};
+  if (!state.nodes || typeof state.nodes !== "object") state.nodes = Object.create(null);
   if (!Array.isArray(state.rootIds)) state.rootIds = [];
-  if (!state.tokens || typeof state.tokens !== "object") state.tokens = {};
-  if (!state.modes || typeof state.modes !== "object") state.modes = {};
-  if (!state.pins || typeof state.pins !== "object") state.pins = {};
-  if (!state.replies || typeof state.replies !== "object") state.replies = {};
-  if (!state.chat || typeof state.chat !== "object") state.chat = {};
+  if (!state.tokens || typeof state.tokens !== "object") state.tokens = Object.create(null);
+  if (!state.modes || typeof state.modes !== "object") state.modes = Object.create(null);
+  if (!state.pins || typeof state.pins !== "object") state.pins = Object.create(null);
+  if (!state.replies || typeof state.replies !== "object") state.replies = Object.create(null);
+  if (!state.chat || typeof state.chat !== "object") state.chat = Object.create(null);
 
   const removeFromParent = (id: string, parentId: string | null | undefined) => {
     if (!parentId) {
       state.rootIds = (state.rootIds as string[]).filter((x) => x !== id);
       return;
     }
-    const parent = state.nodes[parentId];
+    const parent = safeGet(state.nodes, parentId);
     if (parent && Array.isArray(parent.children)) {
       parent.children = (parent.children as string[]).filter((x) => x !== id);
     }
@@ -197,7 +243,7 @@ function applyChangesToDocState(state: Record<string, any>, changes: Array<Recor
       if (!(state.rootIds as string[]).includes(id)) (state.rootIds as string[]).push(id);
       return;
     }
-    const parent = state.nodes[parentId];
+    const parent = safeGet(state.nodes, parentId);
     if (parent) {
       if (!Array.isArray(parent.children)) parent.children = [];
       if (!(parent.children as string[]).includes(id)) (parent.children as string[]).push(id);
@@ -207,52 +253,79 @@ function applyChangesToDocState(state: Record<string, any>, changes: Array<Recor
   for (const ch of changes) {
     switch (ch.k) {
       case "create": {
-        const id = String(ch.id);
-        const parentId = ch.parent ?? null;
+        const id = String(ch.id ?? "");
+        if (!isSafeKey(id)) break;
+        const parentId = ch.parent == null ? null : String(ch.parent);
+        if (parentId !== null && !isSafeKey(parentId)) break;
         const fields = (ch.fields ?? {}) as Record<string, any>;
-        state.nodes[id] = { ...deepClone(fields), id, parentId };
+        const nodeObj: Record<string, any> = Object.create(null);
+        for (const [k, v] of Object.entries(fields)) {
+          if (isSafeKey(k)) safeSet(nodeObj, k, deepClone(v));
+        }
+        safeSet(nodeObj, "id", id);
+        safeSet(nodeObj, "parentId", parentId);
+        safeSet(state.nodes, id, nodeObj);
         addToParent(id, parentId);
         break;
       }
       case "move": {
-        const id = String(ch.id);
-        const node = state.nodes[id];
+        const id = String(ch.id ?? "");
+        const node = safeGet(state.nodes, id);
         if (!node) break;
+        const nextParent = ch.parent == null ? null : String(ch.parent);
+        if (nextParent !== null && !isSafeKey(nextParent)) break;
         removeFromParent(id, node.parentId);
-        node.parentId = ch.parent ?? null;
-        addToParent(id, node.parentId);
+        safeSet(node, "parentId", nextParent);
+        addToParent(id, nextParent);
         break;
       }
       case "set": {
-        const id = String(ch.id);
-        const node = state.nodes[id];
+        const id = String(ch.id ?? "");
+        const node = safeGet(state.nodes, id);
         if (!node) break;
         const fields = (ch.fields ?? {}) as Record<string, any>;
         for (const [k, v] of Object.entries(fields)) {
-          if (v === null) delete node[k];
-          else node[k] = deepClone(v);
+          if (!isSafeKey(k)) continue;
+          if (v === null) safeDelete(node, k);
+          else safeSet(node, k, deepClone(v));
         }
         break;
       }
       case "order": {
-        const children = Array.isArray(ch.children) ? [...ch.children] : [];
-        if (!ch.parent) state.rootIds = children;
-        else if (state.nodes[ch.parent]) state.nodes[ch.parent].children = children;
+        const children = Array.isArray(ch.children) ? ch.children.filter((x: unknown): x is string => isSafeKey(x)) : [];
+        if (!ch.parent) {
+          state.rootIds = children;
+        } else {
+          const parent = safeGet(state.nodes, String(ch.parent));
+          if (parent) safeSet(parent, "children", children);
+        }
         break;
       }
       case "delete": {
-        const id = String(ch.id);
-        const node = state.nodes[id];
+        const id = String(ch.id ?? "");
+        const node = safeGet(state.nodes, id);
         if (node) removeFromParent(id, node.parentId);
-        delete state.nodes[id];
+        safeDelete(state.nodes, id);
         break;
       }
       case "tokens": {
         const mode = typeof ch.mode === "string" ? ch.mode : "";
-        const target = mode ? (state.modes[mode] ?? (state.modes[mode] = {})) : state.tokens;
+        let target: Record<string, any>;
+        if (mode) {
+          if (!isSafeKey(mode)) break;
+          let existingMode = safeGet(state.modes, mode);
+          if (!existingMode || typeof existingMode !== "object") {
+            existingMode = Object.create(null);
+            safeSet(state.modes, mode, existingMode);
+          }
+          target = existingMode;
+        } else {
+          target = state.tokens;
+        }
         for (const [k, v] of Object.entries((ch.set ?? {}) as Record<string, any>)) {
-          if (v === null) delete target[k];
-          else target[k] = deepClone(v);
+          if (!isSafeKey(k)) continue;
+          if (v === null) safeDelete(target, k);
+          else safeSet(target, k, deepClone(v));
         }
         break;
       }
@@ -261,24 +334,28 @@ function applyChangesToDocState(state: Record<string, any>, changes: Array<Recor
         break;
       }
       case "meta": {
-        if (!state.meta || typeof state.meta !== "object") state.meta = {};
-        if (ch.value === null) delete state.meta[ch.key];
-        else state.meta[ch.key] = deepClone(ch.value);
+        if (!isSafeKey(ch.key)) break;
+        if (!state.meta || typeof state.meta !== "object") state.meta = Object.create(null);
+        if (ch.value === null) safeDelete(state.meta, ch.key);
+        else safeSet(state.meta, ch.key, deepClone(ch.value));
         break;
       }
       case "pin": {
-        if (ch.value === null) delete state.pins[ch.id];
-        else state.pins[ch.id] = deepClone(ch.value);
+        if (!isSafeKey(ch.id)) break;
+        if (ch.value === null) safeDelete(state.pins, ch.id);
+        else safeSet(state.pins, ch.id, deepClone(ch.value));
         break;
       }
       case "reply": {
-        if (ch.value === null) delete state.replies[ch.id];
-        else state.replies[ch.id] = deepClone(ch.value);
+        if (!isSafeKey(ch.id)) break;
+        if (ch.value === null) safeDelete(state.replies, ch.id);
+        else safeSet(state.replies, ch.id, deepClone(ch.value));
         break;
       }
       case "chat": {
-        if (ch.value === null) delete state.chat[ch.id];
-        else state.chat[ch.id] = deepClone(ch.value);
+        if (!isSafeKey(ch.id)) break;
+        if (ch.value === null) safeDelete(state.chat, ch.id);
+        else safeSet(state.chat, ch.id, deepClone(ch.value));
         break;
       }
       default:
@@ -998,7 +1075,7 @@ Then(
   async function (this: PaprikaWorld, expectedRole: string) {
     const inv = teamState(this).lastInvite;
     assert.ok(inv, "nenhum convite foi emitido");
-    assert.match(inv.link, /^paprika:\/\/join\/[0-9a-f]+\?n=.*&a=.*&s=.*&e=\d+$/, `formato de link inválido: ${inv.link}`);
+    assert.match(inv.link, /^paprika:\/\/join\/[0-9a-f]+\?n=[^&]+&a=[^&]+&s=[^&]+&e=\d+$/, `formato de link inválido: ${inv.link}`);
     assert.equal(inv.role, expectedRole, `papel do convite divergente: ${inv.role}`);
     assert.ok(inv.expiresAt > Math.floor(Date.now() / 1000), `expiração deveria estar no futuro: ${inv.expiresAt}`);
     assert.ok(inv.fingerprint.length > 0, "fingerprint do time ausente no convite");
@@ -1140,7 +1217,7 @@ Then(
     const opsRes = await postRectOp(peer, "user", "escrita bloqueada");
     const opsText = await opsRes.text();
     assert.equal(opsRes.status, expectedStatus, `POST /api/ops deveria retornar ${expectedStatus}, retornou ${opsRes.status}: ${opsText}`);
-    assert.match(opsText, new RegExp(expectedRole, "i"), `erro de /api/ops não cita "${expectedRole}": ${opsText}`);
+    assertIncludesCI(opsText, expectedRole, `erro de /api/ops não cita "${expectedRole}": ${opsText}`);
 
     const renameRes = await peer.server.fetch(`/api/workspaces/${encodeURIComponent(teamState(this).sharedDocId!)}`, {
       method: "PATCH",
@@ -1149,7 +1226,7 @@ Then(
     });
     const renameText = await renameRes.text();
     assert.equal(renameRes.status, expectedStatus, `PATCH workspace deveria retornar ${expectedStatus}, retornou ${renameRes.status}`);
-    assert.match(renameText, new RegExp(expectedRole, "i"), `erro de rename não cita "${expectedRole}": ${renameText}`);
+    assertIncludesCI(renameText, expectedRole, `erro de rename não cita "${expectedRole}": ${renameText}`);
 
     assert.equal(await peer.server.version(), versionBefore, "versão do documento compartilhado não pode mudar após recusa");
   },
@@ -1171,7 +1248,7 @@ Then(
     });
     const pinText = await pinRes.text();
     assert.equal(pinRes.status, expectedStatus, `POST /api/pins deveria retornar ${expectedStatus}, retornou ${pinRes.status}: ${pinText}`);
-    assert.match(pinText, new RegExp(expectedRole, "i"), `erro de /api/pins não cita "${expectedRole}": ${pinText}`);
+    assertIncludesCI(pinText, expectedRole, `erro de /api/pins não cita "${expectedRole}": ${pinText}`);
 
     const chatRes = await peer.server.fetch("/api/chat", {
       method: "POST",
@@ -1180,7 +1257,7 @@ Then(
     });
     const chatText = await chatRes.text();
     assert.equal(chatRes.status, expectedStatus, `POST /api/chat deveria retornar ${expectedStatus}, retornou ${chatRes.status}: ${chatText}`);
-    assert.match(chatText, new RegExp(expectedRole, "i"), `erro de /api/chat não cita "${expectedRole}": ${chatText}`);
+    assertIncludesCI(chatText, expectedRole, `erro de /api/chat não cita "${expectedRole}": ${chatText}`);
   },
 );
 
@@ -1200,9 +1277,9 @@ Then(
       arguments: { nodes: [{ type: "rect", name: "Bloqueado MCP", x: 12, y: 12, width: 60, height: 40 }] },
     })) as ToolCallResult;
     assert.equal(write.isError, true, `create_nodes deveria ser recusado para papel ${expectedRole}`);
-    assert.match(
+    assertIncludesCI(
       toolResultText(write),
-      new RegExp(expectedRole, "i"),
+      expectedRole,
       `erro MCP não cita "${expectedRole}": ${toolResultText(write)}`,
     );
   },
@@ -1280,7 +1357,7 @@ Then(
     const opsRes = await postRectOp(peer, "user", "canvas bloqueado");
     const opsText = await opsRes.text();
     assert.equal(opsRes.status, expectedStatus, `POST /api/ops retornou ${opsRes.status}: ${opsText}`);
-    assert.match(opsText, new RegExp(expectedRole, "i"), `erro de /api/ops não cita "${expectedRole}": ${opsText}`);
+    assertIncludesCI(opsText, expectedRole, `erro de /api/ops não cita "${expectedRole}": ${opsText}`);
 
     const renameRes = await peer.server.fetch(`/api/workspaces/${encodeURIComponent(teamState(this).sharedDocId!)}`, {
       method: "PATCH",
@@ -1289,7 +1366,7 @@ Then(
     });
     const renameText = await renameRes.text();
     assert.equal(renameRes.status, expectedStatus, `PATCH workspace retornou ${renameRes.status}: ${renameText}`);
-    assert.match(renameText, new RegExp(expectedRole, "i"), `erro de rename não cita "${expectedRole}": ${renameText}`);
+    assertIncludesCI(renameText, expectedRole, `erro de rename não cita "${expectedRole}": ${renameText}`);
 
     assert.equal(await peer.server.version(), versionBefore, "versão do documento não deveria mudar");
   },
@@ -1307,9 +1384,9 @@ Then(
       arguments: { nodes: [{ type: "rect", name: "Bloqueado commenter", x: 10, y: 10, width: 50, height: 30 }] },
     })) as ToolCallResult;
     assert.equal(write.isError, true, `create_nodes deveria falhar para ${expectedRole}`);
-    assert.match(
+    assertIncludesCI(
       toolResultText(write),
-      new RegExp(expectedRole, "i"),
+      expectedRole,
       `erro MCP não cita "${expectedRole}": ${toolResultText(write)}`,
     );
   },
@@ -1348,7 +1425,7 @@ Then(
     const body = await res.text();
     assert.equal(res.status, expectedStatus, `esperava ${expectedStatus} para agente sem token, recebeu ${res.status}: ${body}`);
     assert.match(body, /capped/i, `mensagem de recusa deveria citar cap: ${body}`);
-    assert.match(body, new RegExp(expectedCap, "i"), `mensagem de recusa deveria citar "${expectedCap}": ${body}`);
+    assertIncludesCI(body, expectedCap, `mensagem de recusa deveria citar "${expectedCap}": ${body}`);
   },
 );
 
@@ -1373,9 +1450,9 @@ Then(
       arguments: { nodes: [{ type: "rect", name: "Bloqueado por token", x: 15, y: 15, width: 64, height: 32 }] },
     })) as ToolCallResult;
     assert.equal(write.isError, true, `create_nodes deveria falhar para token ${scope}`);
-    assert.match(
+    assertIncludesCI(
       toolResultText(write),
-      new RegExp(expectedScope, "i"),
+      expectedScope,
       `erro MCP não cita "${expectedScope}": ${toolResultText(write)}`,
     );
   },

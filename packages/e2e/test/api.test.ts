@@ -228,12 +228,12 @@ describe("API: MCP", () => {
         "get_history", "get_nodes", "get_pixels", "get_rig", "group_nodes",
         "import_document", "import_font", "import_html", "import_image", "import_sprite", "import_svg", "install_library", "interpolate_rig",
         "lint_design", "list_libraries", "list_pins", "list_workspace_ops", "list_workspaces", "load_library",
-        "manage_folder", "manage_workspace", "move_nodes",
+        "manage_folder", "manage_workspace", "mirror_nodes", "move_nodes",
         "normalize_paths", "outline_stroke",
         "paint_pixels", "path_info", "pose_rig", "post_chat", "propose_tokens", "publish_library",
         "read_chat", "reframe_sprite", "release_nodes", "render_screenshot", "repeat_nodes", "resize_image", "reveal_nodes", "round_path_corners",
         "search_components", "search_explore", "set_assets", "set_design_rules", "set_palette", "set_rig", "set_tokens",
-        "set_workspace_cover", "step_history",
+        "set_workspace_cover", "shape_builder", "step_history",
         "trace_image", "transform_pixels", "unload_library", "update_library", "update_nodes", "wait_for_chat", "wait_for_pins",
       ].sort(),
     );
@@ -1300,6 +1300,68 @@ describe("API: MCP", () => {
     expect((await srv.doc()).nodes.a).toMatchObject({ x: 0, y: 0 });
     const bad = await call(c, "draw_diagram", { relayout: true, nodes: [{ id: "ab" }] });
     expect(textOf(bad)).toContain('id "ab" is a connector; relayout only updates existing shapes');
+  });
+
+  it("vetores avançados: mirror_nodes, shape_builder e vector networks (path.network) com undo", async () => {
+    const c = client;
+    const mk = await call(c, "create_nodes", {
+      nodes: [
+        {
+          type: "path",
+          id: "vn",
+          x: 0,
+          y: 0,
+          fill: "#dbeafe",
+          stroke: { color: "#1d4ed8", width: 2 },
+          network: {
+            vertices: [
+              { x: 0, y: 0 },
+              { x: 80, y: 0 },
+              { x: 80, y: 80 },
+              { x: 0, y: 80 },
+              { x: 40, y: 40 },
+              { x: 120, y: 40 },
+            ],
+            segments: [
+              { start: 0, end: 1 },
+              { start: 1, end: 2 },
+              { start: 2, end: 3 },
+              { start: 3, end: 0 },
+              { start: 4, end: 5 },
+            ],
+            regions: [{ loops: [[0, 1, 2, 3]] }],
+          },
+        },
+        { type: "rect", id: "sb1", x: 0, y: 200, width: 100, height: 100, fill: "#ef4444" },
+        { type: "rect", id: "sb2", x: 50, y: 200, width: 100, height: 100, fill: "#3b82f6" },
+      ],
+    });
+    expect(mk.isError).toBeFalsy();
+    const doc0 = await srv.doc();
+    expect((doc0.nodes.vn as { d: string; width: number }).d).toContain("M0 0");
+    expect((doc0.nodes.vn as { d: string; width: number }).width).toBe(120);
+
+    const mir = await call(c, "mirror_nodes", { ids: ["vn"], axis: "horizontal", copy: true, gap: 10 });
+    expect(mir.isError).toBeFalsy();
+    const mirIds = (jsonOf(mir) as { ids: string[] }).ids;
+    expect(mirIds).toHaveLength(1);
+    const doc1 = await srv.doc();
+    expect((doc1.nodes[mirIds[0]!] as { x: number }).x).toBe(130);
+
+    const insp = await call(c, "shape_builder", { ids: ["sb1", "sb2"], action: "inspect" });
+    expect(insp.isError).toBeFalsy();
+    expect((jsonOf(insp) as { total: number }).total).toBe(3);
+
+    const built = await call(c, "shape_builder", { ids: ["sb1", "sb2"], action: "build", remove: [1], merge: true, name: "Built" });
+    expect(built.isError).toBeFalsy();
+    const builtPaths = (jsonOf(built) as { paths: string[] }).paths;
+    expect(builtPaths).toHaveLength(1);
+    const doc2 = await srv.doc();
+    expect(doc2.nodes.sb1).toBeUndefined();
+    expect(doc2.nodes[builtPaths[0]!]?.type).toBe("path");
+
+    await call(c, "step_history", { direction: "undo" });
+    expect((await srv.doc()).nodes.sb1).toBeDefined();
   });
 
   it("Z-order numa chamada: update/move com index, um passo de desfazer, frente/fundo no pai (PAP-B-014)", async () => {

@@ -14,12 +14,14 @@ export const BOOLEAN_OPS = ["union", "subtract", "intersect", "exclude"] as cons
 const EPS = 1e-9;
 const FLAT = 0.25;
 const ELLIPSE_N = 64;
-const COMBINE_TYPES = new Set(["rect", "ellipse", "path", "shape"]);
+export const COMBINE_TYPES = new Set(["rect", "ellipse", "path", "shape"]);
 
 type Pt = Point;
 type Ring = Pt[];
-type Poly = { outer: Ring; holes: Ring[] };
-type Multi = Poly[];
+export type BoolPoly = { outer: Ring; holes: Ring[] };
+export type BoolMulti = BoolPoly[];
+type Poly = BoolPoly;
+type Multi = BoolMulti;
 
 function nearly(a: number, b: number): boolean {
   return Math.abs(a - b) <= EPS;
@@ -43,7 +45,7 @@ function dist2(a: Pt, b: Pt): number {
   return dx * dx + dy * dy;
 }
 
-function area(ring: Ring): number {
+export function ringArea(ring: Ring): number {
   let a = 0;
   for (let i = 0, n = ring.length; i < n; i++) {
     const p = ring[i]!;
@@ -52,6 +54,7 @@ function area(ring: Ring): number {
   }
   return a / 2;
 }
+const area = ringArea;
 
 function ensureCCW(ring: Ring): Ring {
   return area(ring) < 0 ? ring.slice().reverse() : ring;
@@ -335,7 +338,7 @@ function ringsToMulti(rings: Ring[], fillRule: "nonzero" | "evenodd"): Multi {
   return multi;
 }
 
-function nodeGeometry(doc: Document, n: NodeT): Multi {
+export function nodeGeometry(doc: Document, n: NodeT): Multi {
   if (n.type === "page" || n.type === "sprite_layer" || n.type === "group" || n.type === "connector" || n.type === "frame" || n.type === "text" || n.type === "image") return [];
   const w = typeof n.width === "number" ? n.width : 0;
   const h = typeof n.height === "number" ? n.height : 0;
@@ -574,7 +577,7 @@ function clonePoly(p: Poly): Poly {
   return { outer: p.outer.map((q) => ({ ...q })), holes: p.holes.map((h) => h.map((q) => ({ ...q }))) };
 }
 
-function multiBounds(multi: Multi): { x: number; y: number; width: number; height: number } {
+export function multiBounds(multi: Multi): { x: number; y: number; width: number; height: number } {
   let minX = Infinity,
     minY = Infinity,
     maxX = -Infinity,
@@ -601,7 +604,7 @@ function ringToSegs(ring: Ring, closed: boolean): Segment[] {
   return segs;
 }
 
-function multiToPath(multi: Multi): { d: string; x: number; y: number; width: number; height: number } {
+export function multiToPath(multi: Multi): { d: string; x: number; y: number; width: number; height: number } {
   const b = multiBounds(multi);
   const segs: Segment[] = [];
   for (const p of multi) {
@@ -618,7 +621,7 @@ function siblingsOf(doc: Document, parentId: string | null): string[] {
   return isContainer(p) ? p.children : [];
 }
 
-function styleFrom(n: Extract<NodeT, { type: "rect" | "ellipse" | "path" | "shape" }>): Record<string, unknown> {
+export function styleFrom(n: Extract<NodeT, { type: "rect" | "ellipse" | "path" | "shape" }>): Record<string, unknown> {
   const props: Record<string, unknown> = {};
   if (n.fill !== undefined) props.fill = n.fill;
   if (n.gradient !== undefined) props.gradient = n.gradient;

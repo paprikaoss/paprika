@@ -1408,6 +1408,72 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		return r, err
 	})
 
+	add("mirror_nodes", z.Object(
+		z.Field{Name: "ids", Schema: z.Array(z.String().Min(1)).Min(1).Max(500)},
+		z.Field{Name: "axis", Schema: z.Enum("horizontal", "vertical")},
+		z.Field{Name: "copy", Schema: z.Optional(z.Bool())},
+		repeatNum("gap", -1e6, 1e6),
+		label(), batch(), workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		d, err := docOf(a)
+		if err != nil {
+			return nil, err
+		}
+		plan, err := core.MirrorOps(d, a.Strings("ids"), a)
+		if err != nil {
+			return nil, err
+		}
+		verb := "mirror "
+		if a.Bool("copy") {
+			verb = "mirror copy "
+		}
+		lbl := labelOr(a, verb+count(len(plan.IDs))+" node(s) "+a.Str("axis"))
+		return writeWith(a, plan.Ops, lbl, "ids", jsonv.FromGo(plan.IDs), "axis", a.Str("axis"), "copied", a.Bool("copy"))
+	})
+
+	add("shape_builder", z.Object(
+		z.Field{Name: "ids", Schema: z.Array(z.String().Min(1)).Min(2).Max(12)},
+		z.Field{Name: "action", Schema: z.Default(z.Enum("inspect", "build"), "inspect")},
+		z.Field{Name: "keep", Schema: z.Optional(z.Array(z.Int().Min(0)).Min(1).Max(256))},
+		z.Field{Name: "remove", Schema: z.Optional(z.Array(z.Int().Min(0)).Min(1).Max(256))},
+		z.Field{Name: "merge", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "keepSources", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
+		label(), batch(), workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		if a.Str("action") == "inspect" {
+			head, err := store.ReadWorkspace(a.Str("workspaceId"))
+			if err != nil {
+				return nil, wsErr(a.Str("workspaceId"), err)
+			}
+			res, err := core.ShapeBuilderInspect(head.Doc, a.Strings("ids"))
+			if err != nil {
+				return nil, err
+			}
+			out := res.ToJSON()
+			stamp(out, head)
+			return jsonResult(out), nil
+		}
+		d, err := docOf(a)
+		if err != nil {
+			return nil, err
+		}
+		plan, err := core.ShapeBuilderOps(d, a.Strings("ids"), a)
+		if err != nil {
+			return nil, err
+		}
+		regArr := make([]any, len(plan.Regions))
+		for i, reg := range plan.Regions {
+			regArr[i] = jsonv.NewObject(
+				"index", float64(reg.Index),
+				"area", reg.Area,
+				"sources", jsonv.FromGo(reg.Sources),
+			)
+		}
+		lbl := labelOr(a, "shape builder ("+count(len(plan.Created))+" path(s))")
+		return writeWith(a, plan.Ops, lbl, "paths", jsonv.FromGo(plan.Created), "regions", regArr)
+	})
+
 	add("create_page", z.Object(
 		z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
 		optStr("id"),

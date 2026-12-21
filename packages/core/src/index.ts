@@ -45,3 +45,6 @@ export * from "./spriteReframe.js";
 export * from "./designSystem.js";
 export * from "./designLint.js";
 export * from "./deviceFrames.js";
+export * from "./vectorNetwork.js";
+export * from "./mirror.js";
+export * from "./shapeBuilder.js";

@@ -20,6 +20,22 @@ Batch 1 (the six items below) shipped on 2026-11-21 (PRs #16–#32), batch 2 on 
 5. Theme modes and tokens exported as CSS variables (E).
 6. Agent layer: `structuredContent`, English guide, grouped transactions, actor from `clientInfo` (I).
 
+## Priority order (post-2.2, 2026-12-21)
+
+`v2.0.0` (2026-12-18), `v2.1.0` (2026-12-20), and `v2.2.0` (2026-12-21) closed **100% of P0/P1/P2** plus **P3 Tracks 2, 3, and 4** and **PAP-A-081**:
+
+- **`v2.0.0`:** ADR 0028 (mandatory owner login + Adiantum SQLite encryption at rest, zero product feature flags, automatic canvas renderer, Settings › Team), ADR 0027 (official Go MCP SDK), ADR 0026 (Linux desktop Vulkan default), Track 2 canvas & inspector UX (`PAP-A-053`, `PAP-A-054`, `PAP-A-090`, `PAP-A-094`), and 100% enforced perf budgets.
+- **`v2.1.0`:** Overview profile dropdown & Sign out (`PAP-A-228`), Track 3 MCP ergonomics & performance (`PAP-A-028`, `PAP-A-030`, `PAP-A-038`, `PAP-A-043..046`, `PAP-A-048`, `PAP-A-050`, `PAP-A-074`, `PAP-A-075`, `PAP-A-085`).
+- **`v2.2.0`:** Track 4 richer styling, materials, typography, 3D & pixel art (`PAP-A-102`, `PAP-A-103`, `PAP-A-104` / ADR 0029, variable font axes / OpenType / italic / `auto` lineHeight, sprites in groups & components, and `PAP-A-116` complete — pixel art tools, `.aseprite` round-trip, groups/slices/tilesets, WASM nearest-neighbor painting & 16×16 per-tile CRDT merge).
+
+Remaining 2.x-compatible (non-breaking, all P3) tracks:
+
+1. **Desktop signing, signed OTA & distribution (maintainer credentials):** provisioning `TAURI_SIGNING_PRIVATE_KEY` + `PAPRIKA_UPDATER_PUBKEY` for signed OTA manifests (remainder of PAP-A-161); macOS notarization, Windows code signing, Windows on ARM, Homebrew tap & winget (remainder of PAP-A-141); Linux WebKit GPU check (PAP-A-139).
+2. **Overview optional polish (P3, design-first):** overview top header with brand, team badge, and version/MCP endpoint (PAP-A-076). *(All other Overview tickets — PAP-A-077..084, PAP-A-098, PAP-A-226..228 — are ✅.)*
+3. **Infra & CI follow-ups (P3):** Docker/CI polish (PAP-A-091) and optional self-hosted/cloud GPU runner for CI `test:gpu` (PAP-A-106). *(PAP-A-210 ✅.)*
+4. **P3 capability pool (exploratory):** responsive frames & breakpoint tokens, remaining procedural shaders (mesh gradient/halftone/warp), vector networks & point snapping, tabs for open files, video export of animated frames, visual diff between versions for CI, and code components.
+5. **3.0 (breaking):** removing remaining hidden folded single-action MCP tool aliases and evaluating unmaterialized lazy component copies when warranted.
+
 ## Priority order (post-1.7, 2026-12-18)
 
 `v1.1.0` through `v1.7.0` plus the post-1.7 Overview merges (`#657`, `#658`, `#660`) closed **100% of the P0/P1/P2 backlog** and the first two waves of P3 tracks: `1.0.x` stabilization (PAP-A-201, PAP-A-202, PAP-A-210, PAP-A-212), canvas search and MCP ergonomics (PAP-A-213..218), adversarial visual verification (PAP-A-150..153), fonts in exports and real `hug` metrics (PAP-A-133, PAP-A-154..156), user font manager & Design System typography (PAP-A-226, PAP-A-227), workspace page reordering (PAP-A-225), canvas + team chat (PAP-A-157..160), motion tokens & micro-interactions (PAP-A-162..164), proportional server writes (PAP-A-060 1.x), canvas precision/flows/animations/custom bezels (PAP-A-107, PAP-A-219..223), desktop sidecars/screens/rollback/branded chrome/opt-in Linux Vulkan GPU/WebKit suites (PAP-A-136..138, PAP-A-140, #632, ADR 0026), CLI password + 2FA session reuse (PAP-A-224), per-cel SQLite sprite storage (PAP-A-124), Inter Go HarfBuzz shaping (PAP-A-134), and Overview Favorites/Recent/filter, project drag-and-drop/multi-select, atomic Import…, `?workspaceId=` exports, and Damaged workspace recovery (PAP-A-077..080, PAP-A-082..084, PAP-A-098).
@@ -267,7 +283,7 @@ Paprika's stance: the connected agent does generation through MCP, so the tool s
 
 | Capability | Paprika today | Status | Pri. |
 |---|---|---|---|
-| Procedural effect layers (mesh gradient, noise, grain, dithering, halftone, warp) | — | ⬜ | P3 |
+| Procedural effect layers (mesh gradient, noise, grain, dithering, halftone, warp) | Deterministic `noise`/`grain` fill layers (`PAP-A-103`) and checker/Bayer dithering brushes (`PAP-A-116`); remaining: mesh gradient, halftone, warp | 🟡 | P3 |
 | Image filters (texture, glass, distortion) | — | ⬜ | P3 |
 
 Decision pending: write our own effects (WebGL/WebGPU, ties into the WASM evaluation) instead of embedding third-party shader packages, to keep the originality rule simple. Only reuse an open-source package after a license check and under its own name.
@@ -513,7 +529,7 @@ What the overview design (`03-overview-claro.png` / `03-overview-escuro.png`) sh
 | PAP-A-078 | Overview filter: All / Favorites / Archived (UI) | Done (board in `docs/en-US/assets/boards/PAP-A-079/`): `SegmentedControl` (**All / Favorites / Archived**) next to **New workspace** stays synchronized with the sidebar's Workspaces / Favorites / Archived views and also filters All / Favorites / Archived within any selected Project | ✅ | P3 |
 | PAP-A-079 | Favorite a workspace | Done: SQLite migration 20 (`documents.favorited` and `documents.last_opened_at`, local per-user rather than CRDT-synced to team peers), `POST`/`DELETE /api/workspaces/:id/favorite`, `favorited` and `lastOpenedAt` on `/api/workspaces` and `list_workspaces`, `manage_workspace` actions `"favorite"` / `"unfavorite"`, `workspaceOp` broadcast, card star toggle button, optimistic cache mutation with rollback, and Go/API/unit/E2E tests | ✅ | P3 |
 | PAP-A-080 | "Change cover" in the card menu, as drawn (UI) | Done: card menu places **Favorite / Remove favorite** directly between **Rename** (`F2`) and **Change cover** / **Add cover** + **Remove cover**, matching the approved board (`docs/en-US/assets/boards/PAP-A-079/`) and covered by unit tests | ✅ | P3 |
-| PAP-A-081 | Profile at the foot of the sidebar (UI) | The design shows the user's avatar, name and team ("Leonardo, North studio") with a menu. With `--login`, PAP-A-184 added the profile row and Settings › Profile (`/api/auth/profile`); without login, the container still passes no profile because the server has no local user setting. Left: deciding whether non-login instances also show a local profile/team identity | 🟡 | P3 |
+| PAP-A-081 | Profile at the foot of the sidebar (UI) | Done: `PAP-A-184` added the profile row and Settings › Profile (`/api/auth/profile`), `v2.0.0` (ADR 0028) made owner login the sole runtime mode (retiring non-login mode), and `PAP-A-228` turned the sidebar footer into the profile dropdown menu with Sign out | ✅ | P3 |
 | PAP-A-082 | "Import…" in the overview (UI) | Done: atomic `POST /api/workspaces/import` creating a workspace in one step from `.paprika.json` (`document`), `.svg` (`svg`), or `.html` (`html`) with optional `name` and `folderId` (validating folder and payload before writing so failures leave zero orphans), `OverviewImportDialog` wired to the sidebar **Import…** button (file picker + drag-and-drop, default project matching current view, inline errors, opens the created workspace), design board (`docs/en-US/assets/boards/PAP-A-082/`), and Go/API/unit/E2E tests | ✅ | P3 |
 | PAP-A-083 | `?workspaceId=` on `/api/screenshot` and `/api/svg` | Done: optional `?workspaceId=` query param on both `GET /api/screenshot` and `GET /api/svg` via `store.ReadWorkspace` (`404` unknown id, `422` invalid document, without switching the active workspace), Go tests, `packages/e2e/test/api.test.ts` coverage, and HTTP API docs (`canvas.md` EN + pt-BR) | ✅ | P3 |
 | PAP-A-084 | Card for an invalid workspace (UI) | Done: `GET /api/workspaces/:id/raw` (`LoadDocumentRaw` lenient raw JSON export even when schema validation fails), `WorkspaceEntry.error` wired from `WorkspaceInfo.Error`, damaged card styling in `WorkspaceCard` + `WorkspaceItem` (danger border, `Damaged` badge, warning preview with error text, opening/dragging/renaming disabled, restricted icon-free menu offering only **Export stored JSON**, **Archive / Restore**, and **Delete**), design board, and Go/API/unit tests | ✅ | P3 |
@@ -548,14 +564,14 @@ Requested 2026-11-28: the maintainer wants these twelve styles drawable natively
 
 | Style | Today | Missing |
 |---|---|---|
-| Flat, minimalism, dark mode | Drawable now (solid fills, layout, modes) | PAP-A-099 (recipe in the guide) |
-| Neubrutalism | Drawable now: shadow with `blur: 0`, thick strokes, strong type | PAP-A-099 |
-| Glassmorphism | Drawable now: translucent fill + `backdropFilter` blur + thin stroke | PAP-A-100 (image and PDF export), grain in PAP-A-103 |
-| Neumorphism, claymorphism | Drawable now: light and dark shadow pairs, `inner`, large radius | PAP-A-100, PAP-A-101 |
-| Material | Shadows and layers drawable; elevation levels as shadow tokens | PAP-A-101 |
-| Aurora | Approximated with blurred ellipses (`filter: {blur}`) behind content | PAP-A-102 (several fills), L "procedural effect layers" (mesh gradient) |
+| Flat, minimalism, dark mode | Drawable now (solid fills, layout, modes; recipes in `get_design_guide`) | ✅ PAP-A-099 |
+| Neubrutalism | Drawable now: shadow with `blur: 0`, thick strokes, strong type | ✅ PAP-A-099 |
+| Glassmorphism | Drawable now: translucent fill + `backdropFilter` blur + thin stroke + `noise` grain; full SVG/PNG/PDF export | ✅ PAP-A-100, PAP-A-103 |
+| Neumorphism, claymorphism | Drawable now: light and dark shadow pairs, `inner`, large radius, shadow tokens & SVG/PNG/PDF export | ✅ PAP-A-100, PAP-A-101 |
+| Material | Shadows and layers drawable; elevation levels as shadow tokens | ✅ PAP-A-101 |
+| Aurora | Layered gradients/fills (`PAP-A-102`) + blurred ellipses (`filter: {blur}`) | L "procedural effect layers" (mesh gradient) |
 | Bento grid | Drawable now: `layout.mode: "grid"` with spans ([ADR 0011](adr/0011-grid-layout.md)); "Bento grid" recipe in the styles guide | ✅ A "CSS Grid layout" |
-| Skeuomorphism | Gradients and shadows only | PAP-A-102, PAP-A-103, C "Blend modes" |
+| Skeuomorphism | Multi-fill layers, image/pattern/noise fills, gradients, shadows, and blend modes | ✅ PAP-A-102, PAP-A-103, C "Blend modes" |
 | Spatial UI | Backdrop blur, shadows, `rotateX`/`rotateY`/`translateZ`, frame `perspective` & `preserve-3d` ([ADR 0029](adr/0029-3d-transforms-perspective.md)) | ✅ PAP-A-104 |
 
 | Ticket | Capability | Paprika today | Status | Pri. |

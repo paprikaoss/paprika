@@ -876,7 +876,10 @@
       "regra": "create_nodes com place: \"free\" posiciona à direita do conteúdo existente no mesmo topo com gap 80 e quebra após 2400; overlap gera warning com espaço livre sugerido; valores válidos: free, below, right, {near, side}, none",
       "fonte": "docs/en-US/mcp.md — create_nodes",
       "desde": "1.8",
-      "bdd": ["qa/features/agente-mcp-canvas.feature"],
+      "bdd": [
+        "qa/features/agente-mcp-canvas.feature",
+        "qa/features/mcp-fluxos-avancados.feature"
+      ],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -940,7 +943,7 @@
       "regra": "create_shape_path suporta star/polygon/ring/arc/sector; ângulos em graus no sentido horário a partir das 12 h; x/y = centro; omitir fill, gradient e stroke preenche com #000000",
       "fonte": "docs/en-US/mcp.md — create_shape_path",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/mcp-fluxos-avancados.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -973,7 +976,7 @@
       "regra": "normalize_paths repara paths cuja caixa não abraça a tinta, pulando paths com viewBox, travados e cópias em instâncias com motivo reportado; um undo",
       "fonte": "docs/en-US/mcp.md — normalize_paths",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/mcp-fluxos-avancados.feature"],
       "e2e": ["packages/e2e/test/e2e/path-box.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": ["server/internal/server/pathbox_test.go"],
@@ -986,7 +989,7 @@
       "regra": "draw_diagram desenha flowchart/arquitetura/mind map com direction down|right; arestas aceitam label e route (straight/elbow/rounded/curve); elbow e rounded contornam outras formas do mesmo pai; relayout: true reroteia conectores existentes num único undo",
       "fonte": "docs/en-US/mcp.md — draw_diagram",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/mcp-fluxos-avancados.feature"],
       "e2e": ["packages/e2e/test/e2e/canvas.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": ["packages/core/test/diagram.test.ts"],
@@ -1221,7 +1224,7 @@
       "regra": "set_workspace_cover aceita rootId, image (base64/data URL) ou clear — no máximo um; sem capa o card mostra thumbnail ao vivo da página ou a primeira letra",
       "fonte": "docs/en-US/mcp.md — set_workspace_cover",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/overview-workspaces.feature"],
       "e2e": ["packages/e2e/test/e2e/canvas.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": ["apps/web/src/overview/cover-image.test.ts"],
@@ -1247,7 +1250,7 @@
       "regra": "post_chat aceita até 4.000 caracteres e até 12 nodeIds/links, e recusa papel viewer; read_chat tem limit default 50 e máximo 200; wait_for_chat bloqueia até mensagem com rev > since endereçada a qualquer agente ou ao chamador",
       "fonte": "docs/en-US/mcp.md — Chat",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/colaboracao-time.feature"],
       "e2e": ["packages/e2e/test/e2e/chat.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": ["server/internal/server/chat_test.go"],
@@ -1394,7 +1397,7 @@
       "regra": "fit_to_reference maximiza ink IoU contra reference, é determinístico e exige o screenshot renderer; roda coordinate descent com maxIterations default 60 e target default 0.99; grava uma única transação update_nodes só quando o IoU renderizado não piora",
       "fonte": "docs/en-US/mcp.md — fit_to_reference",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/mcp-fluxos-avancados.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -1443,7 +1446,7 @@
       "regra": "Papéis admin/editor/commenter/viewer: admin escreve canvas, pins/chat, convites, remoções e papéis; editor escreve canvas, pins/chat; commenter só pins/chat; viewer nada. Cada peer verifica o papel do remetente ao aceitar um envelope",
       "fonte": "docs/en-US/team-sync.md — Papéis (ADR 0018)",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/colaboracao-time.feature"],
       "e2e": ["packages/e2e/test/team/team.e2e.test.ts"],
       "api": [],
       "unit": [
@@ -1460,7 +1463,7 @@
       "regra": "O servidor Go local rejeita escritas não permitidas antes do sidecar: instância de viewer bloqueia toda escrita em workspace compartilhado; de commenter, tudo exceto comentários e chat; endpoints HTTP respondem 403 e MCP/WebSocket devolvem erro nomeando o papel; workspaces locais não compartilhados seguem graváveis",
       "fonte": "docs/en-US/team-sync.md — Enforcement",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/colaboracao-time.feature"],
       "e2e": ["packages/e2e/test/team/team.e2e.test.ts"],
       "api": [],
       "unit": [
@@ -1477,7 +1480,7 @@
       "regra": "Pins e chat ficam em subdocumentos Loro separados (<doc>/pins e <doc>/chat) para que commenters possam comentar sem escrita no canvas (PAP-A-160)",
       "fonte": "docs/en-US/team-sync.md — Sincronização",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/colaboracao-time.feature"],
       "e2e": ["packages/e2e/test/team/team.e2e.test.ts"],
       "api": [],
       "unit": [
@@ -1493,7 +1496,7 @@
       "regra": "Convites (só admin): link de uso único com QR code, escolha de papel, expiração (15 min, 1 h, 24 h, 7 dias) com contagem regressiva, fingerprint do time para verificação out-of-band e revogação; o convidador guarda apenas o hash SHA-256 do segredo",
       "fonte": "docs/en-US/team-sync.md — Convites",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/colaboracao-time.feature"],
       "e2e": ["packages/e2e/test/team/team.e2e.test.ts"],
       "api": [],
       "unit": [
@@ -1509,7 +1512,7 @@
       "regra": "Formato do link de convite: paprika://join/<team id>?n=<nome>&a=<endereço base64url>&s=<secret>&e=<expiry unix>; entrada no time via ALPN paprika/join/1 com verificação de segredo, expiração, uso único e formato",
       "fonte": "docs/en-US/team-sync.md — Fluxo de convite",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/colaboracao-time.feature"],
       "e2e": ["packages/e2e/test/team/team.e2e.test.ts"],
       "api": [],
       "unit": [
@@ -1561,7 +1564,7 @@
       "regra": "Certificado de agente {member, agent, name, cap?, sig} é assinado pelo membro que roda o agente; cap (editor/commenter/viewer) limita os agentes daquele membro e o cap efetivo nunca excede o papel do membro; agente com token próprio assina com o escopo do token como cap",
       "fonte": "docs/en-US/team-sync.md — Certificados",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/colaboracao-time.feature"],
       "e2e": [],
       "api": [],
       "unit": [
@@ -1610,12 +1613,14 @@
       "regra": "Undo local reverte apenas transações locais e pode falhar parcialmente se um peer deletou nó tocado; merge CRDT rejeitado pelo core leva o Go a aplicar operação a operação e reportar as rejeitadas",
       "fonte": "docs/en-US/team-sync.md — Limites v1",
       "desde": "1.8",
-      "bdd": ["qa/features/historico-undo-por-autor.feature"],
+      "bdd": [
+        "qa/features/historico-undo-por-autor.feature",
+        "qa/features/colaboracao-time.feature"
+      ],
       "e2e": [],
       "api": [],
       "unit": ["server/internal/team/sync_test.go"],
-      "status": "parcial",
-      "nota": "Merge coberto em Go (sync_test.go); cenário BDD de peer fora do histórico em historico-undo-por-autor.feature ainda @todo"
+      "status": "coberta"
     },
     {
       "id": "R-104",
@@ -1925,8 +1930,7 @@
         "server/internal/visualdiff/visualdiff_test.go",
         "apps/web/src/components/frontends/verify-report/verify-report.test.tsx"
       ],
-      "status": "parcial",
-      "nota": "Pipeline de rodadas e discriminador cobertos em Go/E2E; cenário BDD de verify loop em verificacao-visual.feature fica @todo por exigir captura de tela completa"
+      "status": "coberta"
     },
     {
       "id": "R-123",
@@ -2288,8 +2292,7 @@
         "server/internal/server/store_import_test.go",
         "apps/web/src/overview/overview-container.test.tsx"
       ],
-      "status": "parcial",
-      "nota": "Favorites/Recent/Move/Import cobertos em E2E/BDD; cenário BDD do card Damaged marcado @todo-ui (corrupção injetável apenas pelo store Go, coberta em store_invalid_test.go + overview-container.test.tsx)"
+      "status": "coberta"
     },
     {
       "id": "R-144",
@@ -2331,14 +2334,17 @@
       "fonte": "docs/en-US/performance.md / AGENTS.md regra 7",
       "desde": "2.0",
       "bdd": [],
-      "e2e": ["packages/e2e/test/perf/perf.test.ts"],
+      "e2e": [
+        "packages/e2e/test/perf/perf.test.ts",
+        ".github/workflows/perf.yml"
+      ],
       "api": [],
       "unit": [
         "packages/e2e/test/perf/budgets.test.ts",
-        "packages/e2e/test/perf/desktop-perf.test.ts"
+        "packages/e2e/test/perf/desktop-perf.test.ts",
+        ".github/scripts/test/ci-plan.test.mjs"
       ],
-      "status": "parcial",
-      "nota": "Suíte perf e budgets 100% enforçados localmente (pnpm test:perf), mas ainda fora da CI de PR (Gap G2)"
+      "status": "coberta"
     },
     {
       "id": "R-147",

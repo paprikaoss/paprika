@@ -6074,6 +6074,47 @@ describe("API: HTTP + WebSocket", () => {
     });
     expect(invalid.isError).toBe(true);
   });
+
+  it("supports calc() and color-mix() tokens and copying tokens between workspaces via set_tokens and HTTP", async () => {
+    const srcWs = await call(client, "create_workspace", { name: "Token Source Kit" });
+    expect(srcWs.isError, textOf(srcWs)).toBeFalsy();
+    const srcId = (JSON.parse(textOf(srcWs)) as { workspace: { id: string } }).workspace.id;
+
+    const dstWs = await call(client, "create_workspace", { name: "Token Dest App" });
+    expect(dstWs.isError, textOf(dstWs)).toBeFalsy();
+    const dstId = (JSON.parse(textOf(dstWs)) as { workspace: { id: string } }).workspace.id;
+
+    expect((await call(client, "set_tokens", { workspaceId: srcId, type: "length", collection: "spacing", tokens: { "sp.base": 8, "sp.lg": "calc($sp.base * 3)" } })).isError).toBeFalsy();
+    expect((await call(client, "set_tokens", { workspaceId: srcId, type: "color", collection: "brand", tokens: { bg: "#ffffff", accent: "#e23b2e", "accent.soft": "color-mix(in srgb, $accent 25%, $bg)" } })).isError).toBeFalsy();
+    expect((await call(client, "set_tokens", { workspaceId: srcId, mode: "dark", tokens: { bg: "#141827", accent: "#ff6b57" } })).isError).toBeFalsy();
+    expect((await call(client, "set_tokens", { workspaceId: dstId, type: "color", tokens: { bg: "#000000" } })).isError).toBeFalsy();
+
+    // Copy without overwrite preserves existing bg and copies computed tokens + dark mode.
+    const copied = await call(client, "set_tokens", { workspaceId: dstId, fromWorkspaceId: srcId });
+    expect(copied.isError, textOf(copied)).toBeFalsy();
+    const copyData = JSON.parse(textOf(copied)) as { copied: string[]; skipped: string[]; modes: string[] };
+    expect(copyData.skipped).toEqual(["bg"]);
+    expect(copyData.copied).toEqual(expect.arrayContaining(["sp.base", "sp.lg", "accent", "accent.soft"]));
+    expect(copyData.modes).toEqual(["dark"]);
+
+    // Export HTML with cssVariables preserves live calc() and color-mix() vars.
+    const nodeRes = await call(client, "create_nodes", {
+      workspaceId: dstId,
+      nodes: [{ type: "frame", id: "tokBox", name: "Token Box", x: 0, y: 0, width: 120, height: 80, fill: "$accent.soft", radius: "$sp.lg" }],
+    });
+    expect(nodeRes.isError, textOf(nodeRes)).toBeFalsy();
+    const html = textOf(await call(client, "export_code", { workspaceId: dstId, rootId: "tokBox", format: "html", cssVariables: true }));
+    expect(html).toContain("--sp\\.lg:calc(var(--sp\\.base) * 3)");
+    expect(html).toContain("--accent\\.soft:color-mix(in srgb, var(--accent) 25%, var(--bg))");
+
+    // HTTP GET /api/workspaces/:id/tokens returns portable TokenBundle.
+    const res = await fetch(`${srv.url}/api/workspaces/${srcId}/tokens`);
+    expect(res.status).toBe(200);
+    const bundle = (await res.json()) as { paprikaTokens: number; tokens: Record<string, string | number>; modes?: Record<string, Record<string, string | number>> };
+    expect(bundle.paprikaTokens).toBe(1);
+    expect(bundle.tokens["sp.lg"]).toBe("calc($sp.base * 3)");
+    expect(bundle.modes?.dark?.accent).toBe("#ff6b57");
+  });
 });
 
 function status(port: number, headers: Record<string, string>): Promise<number> {

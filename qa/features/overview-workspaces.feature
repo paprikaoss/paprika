@@ -61,20 +61,31 @@ Funcionalidade: Overview de workspaces
     Quando eu ativo o filtro de workspaces "Archived"
     Então apenas os workspaces arquivados são exibidos
 
-  # @todo-ui (manual, decisão 2026-12-19): a corrupção do documento só é
-  # injetável pelo store Go — não há caminho de API/UI para danificar um
-  # workspace. Cobertura automatizada já existente:
-  #   server/internal/server/store_invalid_test.go (4 testes: store sobrevive,
-  #   fallback de workspace ativo, HTTP open → 422, rotas raw/damaged);
-  #   apps/web/src/overview/overview-container.test.tsx (card Damaged);
-  #   apps/web/src/adapters/workspaces.test.ts (GET /:id/raw).
-  # Procedimento manual: corromper o doc do workspace direto no SQLite
-  # (tabela de documentos, JSON inválido), reiniciar o servidor e verificar
-  # no overview: card "Damaged" com preview de erro, abrir/drag desabilitados
-  # e menu restrito (Export stored JSON, Archive/Restore, Delete).
-  @todo-ui
+  # Servidor isolado com banco SQLite em texto puro onde um segundo workspace tem
+  # nó de imagem referenciando asset inexistente ($gone), reproduzindo a corrupção
+  # coberta por server/internal/server/store_invalid_test.go no navegador real.
+  @overview
   Cenário: Workspace danificado mostra card Damaged com menu restrito
     Dado que um workspace está com o documento corrompido
     Então o card exibe o estado "Damaged" com preview de erro
     E abrir e drag-and-drop ficam desabilitados
     E o menu restrito oferece Export stored JSON, Archive/Restore e Delete
+
+  @overview
+  Cenário: delete_workspace via MCP exige token de uso único escopado e protege o último workspace
+    Dado que existe um workspace "Workspace descartável"
+    Quando o agente solicita delete_workspace sem token para "Workspace descartável"
+    Então o MCP devolve um token de confirmação de uso único e mantém o workspace
+    Quando o agente tenta reutilizar esse token em outro workspace
+    Então a exclusão com token de outro escopo é recusada
+    Quando o agente confirma delete_workspace com o token emitido
+    Então o workspace "Workspace descartável" é excluído e reutilizar o token falha
+    Quando o agente tenta excluir o único workspace restante via MCP
+    Então a exclusão do último workspace via MCP é recusada
+
+  @overview
+  Cenário: set_workspace_cover aceita imagem PNG válida e rejeita SVG
+    Quando o agente define uma imagem PNG válida como capa do workspace ativo via set_workspace_cover
+    Então a capa do workspace é gravada e servida como image/png
+    Quando o agente tenta definir um SVG como capa do workspace ativo via set_workspace_cover
+    Então o MCP recusa o SVG como capa

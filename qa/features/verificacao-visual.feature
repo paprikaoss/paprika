@@ -35,18 +35,12 @@ Funcionalidade: Verificação visual — manifestos de referência (paprika veri
     Então a CLI sai com código diferente de 0
     E o relatório aponta que o frame "login" mudou desde a referência
 
-  @verificacao @todo
+  @verificacao
   Cenário: o loop de verificação roda até três rodadas e o humano decide
-    # Regra (verbatim): "Loop de verificação visual: referência aprovada em light
-    # e dark; gerador atualiza até screenshot com ≥95% de similaridade;
-    # discriminador independente reprova; máximo 3 rodadas, depois humano decide".
-    # Bloqueio: o loop captura a tela viva do app (ExecCapturer → pnpm
-    # capture:screens) e só aceita cenários de captura registrados (overview,
-    # editor, export-dialog, settings, connect-agent, workspace-fonts —
-    # packages/e2e/test/verify/scenarios.ts); a fixture demo não possui frame
-    # que reproduza essas telas (probe 2026-12-20: screen "login" → "no
-    # Playwright capture scenario registered"). A lógica de rodadas/
-    # discriminador tem cobertura em testes Go (server/internal/verify/
-    # rounds_test.go e os testes do discriminator).
+    # Exercita `paprika verify loop` ponta a ponta contra o binário real,
+    # usando o cenário registrado "overview" (packages/e2e/test/verify/scenarios.ts)
+    # comparado à referência do frame "login" 390×760 da fixture demo (divergência
+    # determinística <95%), com gerador nula-operação que registra cada rodada.
+    Dado que a pasta de verificação tem o manifesto da tela "overview" com referência do frame "login" 390×760
     Quando o agente roda o loop de verificação com gerador nula-operação e no máximo 3 rodadas
     Então a sessão para com decisão registrada e no máximo 3 rodadas

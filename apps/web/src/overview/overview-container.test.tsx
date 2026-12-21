@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Notifications } from "@/components/notifications";
@@ -46,7 +46,8 @@ function mount(handler: Handler, rig: LiveRig = createLiveRig(), editorLoader?: 
   });
   const home = createRoute({ getParentRoute: () => root, path: "/", component: OverviewContainer });
   const editor = createRoute({ getParentRoute: () => root, path: "/w/$workspaceId", loader: ({ params }) => editorLoader?.(params.workspaceId), component: () => <div data-testid="editor-route">{editor.useParams().workspaceId}</div> });
-  const router = createRouter({ routeTree: root.addChildren([home, editor]), history: createMemoryHistory({ initialEntries: ["/"] }) });
+  const settings = createRoute({ getParentRoute: () => root, path: "/settings", component: () => <div data-testid="settings-route">settings</div> });
+  const router = createRouter({ routeTree: root.addChildren([home, editor, settings]), history: createMemoryHistory({ initialEntries: ["/"] }) });
   render(<RouterProvider router={router} />);
   return { fetchMock, router, rig, queryClient };
 }
@@ -187,5 +188,64 @@ describe("/ (overview)", () => {
     expect(screen.getByRole("radio", { name: "Escuro" })).toBeInTheDocument();
     expect(window.localStorage.getItem("i18nextLng")).toBe("pt-BR");
     await i18n.changeLanguage("en");
+  });
+
+  it("shows release version, MCP endpoint and team status in the overview header without opening a workspace (PAP-A-076)", async () => {
+    const user = userEvent.setup();
+    await i18n.changeLanguage("en");
+    const { router } = mount((url) => {
+      if (url.startsWith("/api/workspaces?")) return reply({ active: "a", workspaces: [workspace("a", "Demo Paprika")], folders: [] });
+      if (url === "/api/version") return reply({ version: "2.2.0", install: "source", mcpPath: "/mcp", check: { enabled: false, locked: "" }, updateAvailable: false });
+      if (url === "/api/team") {
+        return reply({
+          team: {
+            id: "a3f9b71c44d2",
+            name: "North studio",
+            members: [
+              { key: "k1", name: "Leonardo", fingerprint: "FP1", founder: true, role: "admin", you: true, at: 1700000000 },
+              { key: "k2", name: "Ana", fingerprint: "FP2", founder: false, role: "editor", you: false, at: 1700000000 },
+            ],
+            removed: [],
+          },
+          peers: [{ id: "k2", state: "direct", rttMs: 12 }],
+          shared: [],
+        });
+      }
+      return reply({}, 404);
+    });
+    await screen.findByText("Demo Paprika");
+    const header = within(screen.getByRole("banner", { name: "Overview header" }));
+    expect(header.getByRole("img", { name: "Paprika" })).toBeInTheDocument();
+    expect(await header.findByRole("button", { name: "About Paprika 2.2.0" })).toHaveTextContent("v2.2.0");
+    const mcpButton = header.getByRole("button", { name: "Connect agent over MCP at /mcp" });
+    expect(mcpButton).toHaveTextContent("MCP at /mcp");
+    const teamButton = await header.findByRole("button", { name: "Team North studio" });
+    expect(teamButton).toHaveTextContent("North studio · 2 online");
+
+    await user.click(mcpButton);
+    expect(await screen.findByRole("dialog", { name: "Connect your agent" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.click(teamButton);
+    expect(await screen.findByTestId("settings-route")).toBeInTheDocument();
+    expect(router.state.location.search).toMatchObject({ section: "team" });
+  });
+
+  it("omits the overview header brand mark when custom desktop chrome is active", async () => {
+    const prev = (globalThis as { __PAPRIKA_DESKTOP_CHROME__?: unknown }).__PAPRIKA_DESKTOP_CHROME__;
+    (globalThis as { __PAPRIKA_DESKTOP_CHROME__?: unknown }).__PAPRIKA_DESKTOP_CHROME__ = {
+      platform: "linux",
+      customTitlebar: true,
+      controls: "custom",
+      resizeEdges: true,
+    };
+    try {
+      mount((url) => (url.startsWith("/api/workspaces?") ? reply({ active: "a", workspaces: [workspace("a", "Demo Paprika")], folders: [] }) : reply({}, 404)));
+      await screen.findByText("Demo Paprika");
+      const header = within(screen.getByRole("banner", { name: "Overview header" }));
+      expect(header.queryByRole("img", { name: "Paprika" })).not.toBeInTheDocument();
+    } finally {
+      (globalThis as { __PAPRIKA_DESKTOP_CHROME__?: unknown }).__PAPRIKA_DESKTOP_CHROME__ = prev;
+    }
   });
 });

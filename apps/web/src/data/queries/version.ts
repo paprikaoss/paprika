@@ -15,6 +15,7 @@ export type ServerVersion = {
   version: string;
   install: string;
   channel?: string;
+  mcpPath?: string;
   sidecars?: { render: boolean; sync: boolean };
   rollback?: ServerRollback;
   check: { enabled: boolean; locked: string };

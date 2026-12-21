@@ -72,6 +72,14 @@ export const overviewEn = {
     deleteDescription: "The library, its published versions and the undo history will be erased. This cannot be undone.",
     deleteConfirm: "Delete library",
   },
+  header: {
+    region: "Overview header",
+    brand: "Paprika",
+    team: "{{name}} · {{count}} online",
+    teamShow: "Team {{name}}",
+    mcp: "MCP at {{path}}",
+    mcpLabel: "Connect agent over MCP at {{path}}",
+  },
   sidebar: {
     libraries: "Libraries",
     label: "Workspace menu",
@@ -267,6 +275,14 @@ export const overviewPtBR = {
     leadArchived_other: "{{count}} bibliotecas arquivadas.",
     deleteDescription: "A biblioteca, as versões publicadas e o histórico de desfazer serão apagados. Não dá para desfazer.",
     deleteConfirm: "Excluir biblioteca",
+  },
+  header: {
+    region: "Cabeçalho da visão geral",
+    brand: "Paprika",
+    team: "{{name}} · {{count}} online",
+    teamShow: "Time {{name}}",
+    mcp: "MCP em {{path}}",
+    mcpLabel: "Conectar agente pelo MCP em {{path}}",
   },
   sidebar: {
     libraries: "Bibliotecas",

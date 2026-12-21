@@ -10,12 +10,12 @@ Where Paprika is going, in three horizons. This page is the short version: every
 - **`v2.1.0` (2026-12-20):** Overview profile dropdown & Sign out with encrypted DB lock (PAP-A-228), per-version server snapshot cache (PAP-A-074), 5,000-node layer tree performance (PAP-A-085), MCP ergonomics (PAP-A-028, PAP-A-030, PAP-A-038, PAP-A-043..046, PAP-A-048, PAP-A-050), related pins with region snapshots (PAP-A-044), and QUIC/WebTransport evaluation (PAP-A-075).
 - **`v2.2.0` (2026-12-21):** blend modes & multi-fill paint layers (PAP-A-102), image/pattern/noise fills (PAP-A-103), variable font axes, OpenType features, italic & `auto` line height, 3D transforms & perspective (PAP-A-104, ADR 0029), sprites in groups and components, and the complete post-MVP pixel art suite — tools, `.aseprite` round-trip, groups/slices/tilesets, WASM nearest-neighbor painting & 16×16 per-tile CRDT merge (PAP-A-116). See the [changelog](CHANGELOG.md).
 
-## Now: desktop signing & OTA, and overview / infra polish (2.x)
+## Now: desktop signing & OTA, and infra polish (2.x)
 
-100% of the P0/P1/P2 backlog and P3 Tracks 2–4 have shipped. Remaining active 2.x tracks in the [backlog](docs/en-US/backlog.md):
+100% of the P0/P1/P2 backlog, P3 Tracks 2–4, and Overview polish (including `PAP-A-076`) have shipped. Remaining active 2.x tracks in the [backlog](docs/en-US/backlog.md):
 
 - **Desktop signing, signed OTA & distribution (maintainer credentials):** provisioning `TAURI_SIGNING_PRIVATE_KEY` + `PAPRIKA_UPDATER_PUBKEY` for signed OTA manifests (remainder of PAP-A-161); macOS notarization, Windows code signing, Windows on ARM, Homebrew tap & winget (remainder of PAP-A-141); Linux WebKit GPU check (PAP-A-139).
-- **Overview & infra optional polish:** Overview top header with brand, team badge, and version/MCP endpoint (PAP-A-076); Docker/CI follow-ups (PAP-A-091); and an optional self-hosted/cloud GPU runner for CI `test:gpu` (PAP-A-106).
+- **Infra optional polish:** Docker/CI follow-ups (PAP-A-091) and an optional self-hosted/cloud GPU runner for CI `test:gpu` (PAP-A-106). *(Overview top header PAP-A-076 ✅.)*
 
 ## Next (2.x — P3 capability pool)
 

@@ -440,7 +440,7 @@ func (u *UpdateChecker) Run(ctx context.Context) {
 
 func (u *UpdateChecker) Status() *jsonv.Object {
 	enabled := u.Enabled()
-	out := jsonv.NewObject("version", u.Current, "install", u.Install, "channel", u.Channel(), "check", jsonv.NewObject("enabled", enabled, "locked", u.Locked()))
+	out := jsonv.NewObject("version", u.Current, "install", u.Install, "channel", u.Channel(), "mcpPath", "/mcp", "check", jsonv.NewObject("enabled", enabled, "locked", u.Locked()))
 	if u.Install == "desktop" {
 		if u.Sidecars != nil {
 			renderOK, syncOK := u.Sidecars()

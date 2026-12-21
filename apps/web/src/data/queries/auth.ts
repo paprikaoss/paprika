@@ -274,8 +274,11 @@ export function useSettingsActions() {
   }, [client]);
 }
 
+/** Default HTTP path where the server exposes its MCP endpoint. */
+export const defaultMcpPath = "/mcp";
+
 /** The address an agent reaches this server's MCP at over HTTP, for the configuration shown with a new token. */
-export const mcpEndpoint = () => (typeof location === "undefined" ? "http://127.0.0.1:4777/mcp" : `${location.origin}/mcp`);
+export const mcpEndpoint = () => (typeof location === "undefined" ? `http://127.0.0.1:4777${defaultMcpPath}` : `${location.origin}${defaultMcpPath}`);
 
 /** The localhost address of this Paprika server, for the "Set up on this computer" link. */
 export const localSetupUrl = () => {

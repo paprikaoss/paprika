@@ -10,12 +10,12 @@ Para onde o Paprika vai, em três horizontes. Esta página é a versão curta: c
 - **`v2.1.0` (2026-12-20):** menu suspenso de perfil no Overview com Sair e trava do banco cifrado (PAP-A-228), cache de serialização de snapshots por versão no servidor (PAP-A-074), desempenho da árvore de 5.000 camadas (PAP-A-085), ergonomia do MCP (PAP-A-028, PAP-A-030, PAP-A-038, PAP-A-043..046, PAP-A-048, PAP-A-050), apontamentos relacionados com snapshot da região (PAP-A-044) e avaliação de QUIC/WebTransport (PAP-A-075).
 - **`v2.2.0` (2026-12-21):** modos de mesclagem e múltiplos preenchimentos por nó (PAP-A-102), preenchimentos de imagem/padrão/ruído (PAP-A-103), eixos de fontes variáveis, recursos OpenType, itálico e altura de linha `auto`, transformações 3D e perspectiva (PAP-A-104, ADR 0029), sprites em grupos e componentes, e a suíte pós-MVP completa de pixel art — ferramentas, round-trip `.aseprite`, grupos/slices/tilesets, pintura WASM nearest-neighbor e mesclagem CRDT por tile de 16×16 (PAP-A-116). Veja o [changelog](CHANGELOG.md).
 
-## Agora: assinatura/OTA do desktop e polimento do overview / infra (2.x)
+## Agora: assinatura/OTA do desktop e polimento de infra (2.x)
 
-100% do backlog P0/P1/P2 e das Trilhas P3 2–4 foram entregues. Trilhas 2.x ativas restantes no [backlog](backlog.md):
+100% do backlog P0/P1/P2, das Trilhas P3 2–4 e do polimento do Overview (incluindo `PAP-A-076`) foram entregues. Trilhas 2.x ativas restantes no [backlog](backlog.md):
 
 - **Assinatura, OTA assinado e distribuição do desktop (credenciais do mantenedor):** provisionar `TAURI_SIGNING_PRIVATE_KEY` + `PAPRIKA_UPDATER_PUBKEY` para manifestos OTA assinados (sobra do PAP-A-161); notarização macOS, assinatura Windows, Windows ARM, tap do Homebrew e winget (sobra do PAP-A-141); verificação de GPU no WebKit Linux (PAP-A-139).
-- **Polimento opcional do Overview e infra:** cabeçalho superior do overview com marca, selo do time e versão/endpoint MCP (PAP-A-076); refinamentos de Docker/CI (PAP-A-091); e runner GPU próprio/nuvem opcional para `test:gpu` na CI (PAP-A-106).
+- **Polimento opcional de infra:** refinamentos de Docker/CI (PAP-A-091) e runner GPU próprio/nuvem opcional para `test:gpu` na CI (PAP-A-106). *(Cabeçalho superior do overview PAP-A-076 ✅.)*
 
 ## Próximo (2.x — fila de capacidades P3)
 

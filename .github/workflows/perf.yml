@@ -1,0 +1,81 @@
+# Scheduled performance regression suite on the 15k-node synthetic worst-case document.
+# Runs `pnpm test:perf` (server, wire, sprite, and Chromium canvas budgets) weekly and on
+# manual dispatch, uploading the JSON report as a workflow artifact. Does not gate PR merges
+# so PR CI stays fast. See docs/en-US/performance.md and docs/en-US/ci.md.
+name: Performance
+
+on:
+  schedule:
+    # Weekly on Sunday at 05:17 UTC (staggered from fuzz.yml at 04:37 UTC).
+    - cron: "17 5 * * 0"
+  workflow_dispatch:
+    inputs:
+      webkit:
+        description: Also run WebKit browser performance scenarios (report-only budgets)
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FORCE_COLOR: "1"
+  GO_VERSION: "1.27"
+
+jobs:
+  perf:
+    name: Worst-case performance suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-node-pnpm
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+          cache-dependency-path: server/go.sum
+
+      - uses: ./.github/actions/setup-rust-wasm
+
+      - name: Build (core, web, WASM renderer, Go server)
+        env:
+          PAPRIKA_REQUIRE_WASM: "1"
+        run: pnpm build
+
+      - uses: ./.github/actions/setup-playwright
+
+      - name: Run performance suite (Chromium)
+        env:
+          PAPRIKA_SERVER_BIN: ${{ github.workspace }}/server/bin/paprika
+          PAPRIKA_PERF_REPORT: ${{ runner.temp }}/perf-report/chromium.json
+        run: pnpm test:perf
+
+      - name: Install Playwright WebKit
+        if: inputs.webkit == true
+        run: pnpm --filter @paprika/e2e exec playwright install --with-deps webkit
+
+      - name: Run performance suite (WebKit, report-only)
+        if: inputs.webkit == true
+        env:
+          PAPRIKA_SERVER_BIN: ${{ github.workspace }}/server/bin/paprika
+          PAPRIKA_PERF_REPORT: ${{ runner.temp }}/perf-report/webkit.json
+        run: pnpm test:perf:webkit
+
+      - name: Upload performance report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-report
+          retention-days: 30
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/perf-report

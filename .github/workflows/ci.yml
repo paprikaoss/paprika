@@ -63,6 +63,10 @@ jobs:
       # what every later run executes.
       - name: Check pinned actions
         run: node .github/scripts/check-actions-pinned.mjs
+      # Zero-dep QA traceability check: fails fast if any PR leaves qa/MATRIZ-COBERTURA.md stale
+      # or deletes/renames a test file referenced by qa/REGRAS-EXTRAIDAS.json.
+      - name: Check QA coverage matrix and test references
+        run: node qa/coverage-report.mjs --check
       - id: plan
         run: node .github/scripts/ci-plan.mjs "$BASE_SHA" HEAD
 

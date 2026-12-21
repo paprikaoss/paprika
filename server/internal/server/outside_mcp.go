@@ -115,7 +115,7 @@ func (s *Store) installFromExplore(ctx context.Context, exploreID string) (Impor
 	}
 	if e.Ticket == "" {
 		if e.Actor != "" {
-			return ImportResult{}, fmt.Errorf("this entry has no package ticket: follow its actor with follow_library {actor: %q}", e.Actor)
+			return ImportResult{}, fmt.Errorf("this entry has no package ticket: follow its actor with install_library {actor: %q}", e.Actor)
 		}
 		return ImportResult{}, errors.New("this entry says nowhere to get the package")
 	}
@@ -165,55 +165,85 @@ func (m *MCP) addOutsideTools(add func(name string, schema *z.ObjectSchema, h fu
 		z.Field{Name: "query", Schema: z.Optional(z.String().Max(200))},
 		z.Field{Name: "tag", Schema: z.Optional(z.String().Max(32))},
 		z.Field{Name: "limit", Schema: z.Default(z.Int().Min(1).Max(200), 20.0)},
+		cursorField(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
 		if !store.exploreOn() {
 			return nil, &offError{exploreOffText}
 		}
-		entries, err := SearchExploreEntries(store.db, ExploreSearch{Query: a.Str("query"), Tag: a.Str("tag"), Limit: int(a.Num("limit"))}, time.Now())
+		limit := int(a.Num("limit"))
+		qHash := CursorQueryHash("search_explore", a.Str("query"), a.Str("tag"))
+		offset, err := decodePageOffset(a.Str("cursor"), qHash)
 		if err != nil {
 			return nil, err
 		}
-		out := make([]any, 0, len(entries))
-		for _, e := range entries {
+		entries, err := SearchExploreEntries(store.db, ExploreSearch{Query: a.Str("query"), Tag: a.Str("tag"), Limit: offset + limit + 1}, time.Now())
+		if err != nil {
+			return nil, err
+		}
+		if offset > len(entries) {
+			return nil, InvalidCursorError("cursor offset exceeds Explore entries")
+		}
+		nextCursor := ""
+		end := offset + limit
+		if len(entries) > end {
+			nextCursor = EncodeIntCursor(qHash, int64(end))
+		} else {
+			end = len(entries)
+		}
+		page := entries[offset:end]
+		out := make([]any, 0, len(page))
+		for _, e := range page {
 			out = append(out, exploreEntryOut(e))
 		}
-		return jsonResult(jsonv.NewObject("entries", out, "untrusted", true, "note", untrustedNote)), nil
-	})
-	add("follow_library", z.Object(
-		z.Field{Name: "actor", Schema: z.String().Min(3).Max(500)},
-	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
-		if !store.federationOn() {
-			return nil, &offError{federationOffText}
-		}
-		cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		defer cancel()
-		l, n, err := store.outsideHooks().Follow(cctx, a.Str("actor"))
-		if err != nil {
-			return nil, err
-		}
-		if l.LibraryID != "" && n > 0 {
-			store.notifyPublish(l.LibraryID)
-		}
-		out := jsonv.NewObject("following", jsonv.FromGo(l), "newVersions", float64(n), "untrusted", true, "note", untrustedNote)
-		if l.LibraryID != "" {
-			out.Set("next", fmt.Sprintf("load_library {libraryId: %q} uses it in a workspace; it stays read-only and updates when its publisher publishes", l.LibraryID))
-		}
-		return jsonResult(out), nil
+		resObj := jsonv.NewObject("entries", out, "untrusted", true, "note", untrustedNote)
+		setNextCursor(resObj, nextCursor)
+		return jsonResult(resObj), nil
 	})
 	add("install_library", z.Object(
 		z.Field{Name: "exploreId", Schema: z.Optional(z.String().Min(3).Max(200))},
 		z.Field{Name: "file", Schema: z.Optional(z.String().Min(1).Max(4096))},
+		z.Field{Name: "actor", Schema: z.Optional(z.String().Min(3).Max(500))},
 	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
+		count := 0
+		if a.Has("exploreId") {
+			count++
+		}
+		if a.Has("file") {
+			count++
+		}
+		if a.Has("actor") {
+			count++
+		}
+		if count != 1 {
+			return nil, errors.New("install_library takes exactly one of exploreId (from search_explore), file (a .paprika-lib under PAPRIKA_IMPORT_DIRS), or actor (ActivityPub handle or URL)")
+		}
+		if a.Has("actor") {
+			if !store.federationOn() {
+				return nil, &offError{federationOffText}
+			}
+			cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			defer cancel()
+			l, n, err := store.outsideHooks().Follow(cctx, a.Str("actor"))
+			if err != nil {
+				return nil, err
+			}
+			if l.LibraryID != "" && n > 0 {
+				store.notifyPublish(l.LibraryID)
+			}
+			out := jsonv.NewObject("following", jsonv.FromGo(l), "newVersions", float64(n), "readOnly", true, "untrusted", true, "note", untrustedNote)
+			if l.LibraryID != "" {
+				out.Set("libraryId", l.LibraryID)
+				out.Set("next", fmt.Sprintf(`manage_library {action: "load", libraryId: %q} uses it in a workspace; it stays read-only and updates when its publisher publishes`, l.LibraryID))
+			}
+			return jsonResult(out), nil
+		}
 		var (
 			res ImportResult
 			err error
 		)
-		switch {
-		case a.Has("exploreId") == a.Has("file"):
-			return nil, errors.New("install_library takes exactly one of exploreId (from search_explore) or file (a .paprika-lib under PAPRIKA_IMPORT_DIRS)")
-		case a.Has("exploreId"):
+		if a.Has("exploreId") {
 			res, err = store.installFromExplore(ctx, a.Str("exploreId"))
-		default:
+		} else {
 			var raw []byte
 			raw, _, err = readImportFile(a.Str("file"), libpkg.MaxPackage, func(n int64) error {
 				return fmt.Errorf("package is too large: %d bytes (limit %d bytes)", n, libpkg.MaxPackage)
@@ -231,7 +261,7 @@ func (m *MCP) addOutsideTools(add func(name string, schema *z.ObjectSchema, h fu
 			"publisher", m.Publisher, "keyFingerprint", libpkg.KeyFingerprint(res.Package.Publisher),
 			"updated", res.Updated, "unchanged", res.Unchanged, "keyChanged", res.KeyChanged,
 			"readOnly", true, "untrusted", true, "note", untrustedNote,
-			"next", fmt.Sprintf("load_library {libraryId: %q} uses it in a workspace", m.Library.ID))
+			"next", fmt.Sprintf(`manage_library {action: "load", libraryId: %q} uses it in a workspace`, m.Library.ID))
 		return jsonResult(out), nil
 	})
 }

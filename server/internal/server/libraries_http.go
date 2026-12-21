@@ -227,9 +227,10 @@ func registerLibraryRoutes(engine *gin.Engine, store *Store) {
 			libraryHTTPError(c, ws, err)
 			return
 		}
+		parsed.Set("action", "update")
 		parsed.Set("workspaceId", ws)
 		parsed.Set("libraryId", lib)
-		res, err := NewMCP(store, "user", nil).runTool(c.Request.Context(), "update_library", parsed)
+		res, err := NewMCP(store, "user", nil).runTool(c.Request.Context(), "manage_library", parsed)
 		if err != nil {
 			status := 422
 			switch {

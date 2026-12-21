@@ -16,7 +16,7 @@ Use this skill when recreating logos, illustrations, or layouts from a reference
 
 1. Run `analyze_image` to inspect dominant palette colors, regions, and blob contours before drawing.
 2. Run `trace_image` (with `dryRun: true` first if tuning `maxColors`, `minArea`, `smoothness`, `tolerance`, `colors`, or `blobIds`) to convert clean blobs into editable Paprika `path` nodes.
-3. Refine geometry with `combine_paths` (`union`, `subtract`, `intersect`, `exclude`), `round_path_corners`, `edit_path`, and `outline_stroke`.
+3. Refine geometry with `combine_paths` (`union`, `subtract`, `intersect`, `exclude`) and `edit_path` (`action: "move_point" | "round_corners" | "outline_stroke" | "normalize" | "from_shape"`).
 
 ## Quantitative Verification & Fitting Loop
 

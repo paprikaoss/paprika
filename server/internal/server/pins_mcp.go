@@ -11,7 +11,10 @@ import (
 	z "github.com/paprikaoss/paprika/server/internal/zod"
 )
 
-var pinTools = map[string]bool{"list_pins": true, "act_on_pin": true, "claim_pin": true, "reply_pin": true, "resolve_pin": true, "update_pin": true, "wait_for_pins": true}
+var pinTools = map[string]bool{
+	"list_pins": true, "act_on_pin": true, "claim_pin": true, "reply_pin": true,
+	"resolve_pin": true, "update_pin": true, "wait_for_pins": true, "wait_for_events": true,
+}
 
 const MaxPinWait = 60 * time.Second
 
@@ -75,6 +78,8 @@ func (m *MCP) addPinTools(add func(name string, schema *z.ObjectSchema, h func(c
 		z.Field{Name: "to", Schema: z.Default(z.Enum("agents", "people", "all"), "agents")},
 		optStr("pageId"),
 		z.Field{Name: "includeImages", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "limit", Schema: z.Optional(z.Int().Min(1).Max(200))},
+		cursorField(),
 		workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
 		pins, err := store.ListPins(PinFilter{WorkspaceID: a.Str("workspaceId"), Status: a.Str("status"), PageID: a.Str("pageId"), To: a.Str("to"), Agent: m.actorName()})
@@ -84,9 +89,24 @@ func (m *MCP) addPinTools(add func(name string, schema *z.ObjectSchema, h func(c
 			}
 			return nil, err
 		}
-		res := pinsResult(store, pins, "rev", float64(store.PinsRev()))
+		qHash := CursorQueryHash("list_pins", a.Str("workspaceId"), a.Str("status"), a.Str("pageId"), a.Str("to"))
+		limit := 0
+		if a.Has("limit") {
+			limit = int(a.Num("limit"))
+		} else if a.Has("cursor") {
+			limit = 50
+		}
+		page, nextCursor, err := paginateSlice(pins, a.Str("cursor"), qHash, limit)
+		if err != nil {
+			return nil, err
+		}
+		extra := []any{"rev", float64(store.PinsRev())}
+		if nextCursor != "" {
+			extra = append(extra, "nextCursor", nextCursor)
+		}
+		res := pinsResult(store, page, extra...)
 		if a.Bool("includeImages") {
-			res = appendPinRefImages(res, store, pins)
+			res = appendPinRefImages(res, store, page)
 		}
 		return res, nil
 	})
@@ -150,19 +170,70 @@ func (m *MCP) addPinTools(add func(name string, schema *z.ObjectSchema, h func(c
 			return nil, fmt.Errorf("unknown action %q", a.Str("action"))
 		}
 	})
-	add("wait_for_pins", z.Object(
+	add("wait_for_events", z.Object(
+		z.Field{Name: "channels", Schema: z.Optional(z.Array(z.Enum("pins", "chat")).Min(1).Max(2))},
+		z.Field{Name: "since", Schema: z.Optional(z.Union(
+			z.Int().Min(0),
+			z.Object(
+				z.Field{Name: "pins", Schema: z.Optional(z.Int().Min(0))},
+				z.Field{Name: "chat", Schema: z.Optional(z.Int().Min(0))},
+			),
+		))},
 		z.Field{Name: "timeoutMs", Schema: z.Default(z.Int().Min(0).Max(float64(MaxPinWait/time.Millisecond)), 30000.0)},
-		z.Field{Name: "since", Schema: z.Default(z.Int().Min(0), 0.0)},
 		workspaceID(),
 	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
-		pins, rev, err := store.WaitForPins(ctx, a.Str("workspaceId"), m.actorName(), int64(a.Num("since")), time.Duration(a.Num("timeoutMs"))*time.Millisecond)
+		wantPins, wantChat := true, true
+		if a.Has("channels") {
+			wantPins, wantChat = false, false
+			for _, ch := range a.Strings("channels") {
+				if ch == "pins" {
+					wantPins = true
+				}
+				if ch == "chat" {
+					wantChat = true
+				}
+			}
+		}
+		var pinSince, chatSince int64
+		if raw, ok := a.Get("since"); ok && raw != nil {
+			switch v := raw.(type) {
+			case float64:
+				pinSince = int64(v)
+				chatSince = int64(v)
+			case *jsonv.Object:
+				if v.Has("pins") {
+					pinSince = int64(v.Num("pins"))
+				}
+				if v.Has("chat") {
+					chatSince = int64(v.Num("chat"))
+				}
+			}
+		}
+		res, err := store.WaitForEvents(ctx, a.Str("workspaceId"), m.actorName(), wantPins, wantChat, pinSince, chatSince, time.Duration(a.Num("timeoutMs"))*time.Millisecond)
 		if err != nil {
 			if errors.Is(err, ErrNoWorkspace) {
 				return nil, store.WorkspaceChoiceError(a.Str("workspaceId"))
 			}
 			return nil, err
 		}
-		return pinsResult(store, pins, "rev", float64(rev), "timedOut", len(pins) == 0), nil
+		out := jsonv.NewObject("timedOut", res.TimedOut)
+		revObj := jsonv.NewObject()
+		if wantPins {
+			out.Set("pins", jsonv.FromGo(store.pinsWithLinks(res.Pins)))
+			revObj.Set("pins", float64(res.PinsRev))
+		}
+		if wantChat {
+			out.Set("messages", jsonv.FromGo(res.Messages))
+			revObj.Set("chat", float64(res.ChatRev))
+		}
+		if wantPins && !wantChat {
+			out.Set("rev", float64(res.PinsRev))
+		} else if wantChat && !wantPins {
+			out.Set("rev", float64(res.ChatRev))
+		} else {
+			out.Set("rev", revObj)
+		}
+		return jsonResult(out), nil
 	})
 }
 
@@ -180,6 +251,13 @@ func (m *MCP) withOpenPins(name string, res ToolResult) ToolResult {
 	}
 	structured.Set("openPins", float64(n))
 	content := res.Arr("content")
+	if len(content) > 0 {
+		if first, ok := content[0].(*jsonv.Object); ok && first.Str("type") == "text" {
+			if _, perr := jsonv.Parse([]byte(first.Str("text"))); perr == nil {
+				first.Set("text", jsonv.Stringify(structured, "  "))
+			}
+		}
+	}
 	content = append(content, jsonv.NewObject("type", "text", "text",
 		fmt.Sprintf("%d open pin(s) for agents in this workspace: call list_pins, then act_on_pin.", n)))
 	res.Set("content", content)

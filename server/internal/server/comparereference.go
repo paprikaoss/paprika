@@ -222,7 +222,11 @@ func (m *MCP) compareReference(ctx context.Context, a *jsonv.Object, head Worksp
 	if root == nil {
 		return nil, fmt.Errorf("node %q not found", rootID)
 	}
-	loaded, err := loadReference(d, rootID, a.Str("reference"), "compare_reference")
+	ref := strings.TrimSpace(a.Str("reference"))
+	if m.scope != "" && m.scope != ScopeEditor && ref != "" && !isSVGReference(ref) && !strings.HasPrefix(strings.ToLower(ref), "data:") && !looksLikeBase64(ref) && core.GetNode(d, ref) == nil {
+		return nil, fmt.Errorf("this agent's token is %s: it can run compare_reference with a nodeId or data URI, not read local files from disk via reference; the owner can raise the scope in Settings › Agents", m.scope)
+	}
+	loaded, err := loadReference(d, rootID, ref, "compare_reference")
 	if err != nil {
 		return nil, err
 	}

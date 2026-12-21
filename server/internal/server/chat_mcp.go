@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 	z "github.com/paprikaoss/paprika/server/internal/zod"
@@ -53,24 +52,6 @@ func (m *MCP) addChatTools(add func(name string, schema *z.ObjectSchema, h func(
 			"messages", jsonv.FromGo(list.Messages),
 			"rev", float64(list.Rev),
 			"hasMore", list.HasMore,
-		)), nil
-	})
-	add("wait_for_chat", z.Object(
-		z.Field{Name: "since", Schema: z.Default(z.Int().Min(0), 0.0)},
-		z.Field{Name: "timeoutMs", Schema: z.Default(z.Int().Min(0).Max(float64(MaxChatWait/time.Millisecond)), 30000.0)},
-		workspaceID(),
-	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
-		msgs, rev, err := store.WaitForChat(ctx, a.Str("workspaceId"), m.actorName(), int64(a.Num("since")), time.Duration(a.Num("timeoutMs"))*time.Millisecond)
-		if err != nil {
-			if errors.Is(err, ErrNoWorkspace) {
-				return nil, store.WorkspaceChoiceError(a.Str("workspaceId"))
-			}
-			return nil, err
-		}
-		return jsonResult(jsonv.NewObject(
-			"messages", jsonv.FromGo(msgs),
-			"rev", float64(rev),
-			"timedOut", len(msgs) == 0,
 		)), nil
 	})
 }

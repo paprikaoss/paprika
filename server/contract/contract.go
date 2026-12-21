@@ -5,6 +5,9 @@ import _ "embed"
 //go:embed mcp.json
 var MCP []byte
 
+//go:embed guide.en.md
+var GuideEn string
+
 //go:embed guide.pt-BR.md
 var GuidePtBR string
 

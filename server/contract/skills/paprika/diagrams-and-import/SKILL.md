@@ -14,13 +14,11 @@ Use this skill when building diagrams, importing existing SVG/HTML into editable
 
 ## Importing Markup & Media
 
-- `import_svg`: converts SVG paths, shapes, text, and `<use>`/`<symbol>` sprites into editable Paprika nodes.
-- `import_html`: converts HTML + CSS into Paprika frames, text, and auto-layout containers. Pass `computed: true` to resolve `<style>` rules inline.
-- `import_image` / `import_font`: embeds local (under `PAPRIKA_IMPORT_DIRS`), data-URI, or supported assets into the workspace.
+- `import_markup`: converts SVG (`format: "svg"`, paths, shapes, text, `<use>`/`<symbol>` sprites) or HTML + CSS (`format: "html"`, optional `computed: true` to resolve `<style>` rules inline) into editable Paprika nodes.
+- `import_image` / `import_font`: embeds local (under `PAPRIKA_IMPORT_DIRS`), data-URI, or supported assets into the workspace (`import_image` also resizes existing image nodes with `nodeId` + `resize`).
 - Always pass `place` (or explicit `parentId` + coordinates) to avoid overlapping existing artwork on the page.
 
 ## Exporting Code & Images
 
 - `export_code`: generates `react`, `html`, `tailwind`, `tailwind-html`, `css-modules`, `angular`, `svelte`, or `svg` from any `rootId`, with optional `cssVariables: true` and `fonts` (`link`, `embed`, `none`).
-- `export_image`: exports `png`, `jpeg`, `webp`, `avif`, `pdf`, or `svg` at `scale` 0.1–4.
-- `render_screenshot`: quick visual inspection (supports `mode`, `region`, `grid`, `compare`, and `path`).
+- `render_screenshot`: visual inspection and deliverable export (`png`, `jpeg`, `webp`, `avif`, `pdf`, or `svg` at `scale` 0.1–4; supports `rootIds` contact sheets, `mode`, `region`, `grid`, `compare`, and `path`).

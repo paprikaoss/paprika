@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -9,17 +8,11 @@ import (
 )
 
 func TestGuideShipsTheDrawingLoop(t *testing.T) {
-	var c struct {
-		Instructions string `json:"instructions"`
-	}
-	if err := json.Unmarshal(contract.MCP, &c); err != nil {
-		t.Fatal(err)
-	}
 	guides := map[string]struct {
 		text  string
 		words []string
 	}{
-		"en":    {c.Instructions, []string{"Drawing loop:", "one visual group per call", "render_screenshot that frame", "spacing", "typography", "contrast", "alignment", "frame fit", "repetition"}},
+		"en":    {contract.GuideEn, []string{"Drawing loop:", "one visual group per call", "render_screenshot that frame", "spacing", "typography", "contrast", "alignment", "frame fit", "repetition"}},
 		"pt-BR": {contract.GuidePtBR, []string{"Ciclo de desenho:", "um grupo visual por chamada", "render_screenshot nesse frame", "espaçamento", "tipografia", "contraste", "alinhamento", "encaixe no frame", "repetição"}},
 	}
 	for lang, g := range guides {

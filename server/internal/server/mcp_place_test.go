@@ -18,15 +18,15 @@ func TestPlaceContractMentionsPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := v.(*jsonv.Object)
-	if !strings.Contains(root.Str("instructions"), "Placement:") || !strings.Contains(root.Str("instructions"), `place:"free"`) {
-		t.Fatal("instructions missing the placement rule")
+	if !strings.Contains(contract.GuideEn, "Placement:") || !strings.Contains(contract.GuideEn, `place:"free"`) {
+		t.Fatal("en guide missing the placement rule")
 	}
 	if !strings.Contains(contract.GuidePtBR, "Posicionamento:") || !strings.Contains(contract.GuidePtBR, `place:"free"`) {
 		t.Fatal("pt-BR guide missing the placement rule")
 	}
 	want := map[string]bool{
-		"create_nodes": true, "duplicate_nodes": true, "import_svg": true,
-		"import_html": true, "import_image": true, "import_document": true,
+		"create_nodes": true, "duplicate_nodes": true, "import_markup": true,
+		"import_image": true, "import_document": true,
 	}
 	for _, tool := range root.Arr("tools") {
 		o := tool.(*jsonv.Object)

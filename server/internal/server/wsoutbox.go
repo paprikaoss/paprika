@@ -19,6 +19,7 @@ type outItem struct {
 	s       string
 	doc     bool
 	delta   bool
+	nodes   bool
 	id      string
 	version int64
 }
@@ -33,6 +34,7 @@ type outbox struct {
 	bytes      int
 	dpending   int
 	dbytes     int
+	npending   int
 	lastID     string
 	lastVer    int64
 	snapID     string
@@ -80,7 +82,7 @@ func (o *outbox) push(s string) bool {
 		o.mu.Unlock()
 		return false
 	}
-	if o.pending+1 > wsBacklogMessages || o.bytes+len(s) > wsBacklogBytes {
+	if o.pending+o.npending+1 > wsBacklogMessages || o.bytes+len(s) > wsBacklogBytes {
 		o.closed = true
 		o.items = nil
 		o.docAt = -1
@@ -94,6 +96,30 @@ func (o *outbox) push(s string) bool {
 	o.items = append(o.items, outItem{s: s})
 	o.pending++
 	o.bytes += len(s)
+	o.mu.Unlock()
+	o.signal()
+	return true
+}
+
+func (o *outbox) pushNodes(s, id string, version int64) bool {
+	o.mu.Lock()
+	if o.closed {
+		o.mu.Unlock()
+		return false
+	}
+	if o.pending+o.npending+1 > wsBacklogMessages {
+		o.closed = true
+		o.items = nil
+		o.docAt = -1
+		o.mu.Unlock()
+		o.signal()
+		if o.onOverflow != nil {
+			o.onOverflow()
+		}
+		return false
+	}
+	o.items = append(o.items, outItem{s: s, nodes: true, id: id, version: version})
+	o.npending++
 	o.mu.Unlock()
 	o.signal()
 	return true
@@ -127,7 +153,7 @@ func (o *outbox) hasDoc(id string, version int64) bool {
 }
 
 func (o *outbox) dropDeltasLocked(id string, version int64) {
-	if o.dpending == 0 {
+	if o.dpending == 0 && o.npending == 0 {
 		return
 	}
 	kept := o.items[:0]
@@ -136,6 +162,10 @@ func (o *outbox) dropDeltasLocked(id string, version int64) {
 		if it.delta && (it.id != id || it.version <= version) {
 			o.dpending--
 			o.dbytes -= len(it.s)
+			continue
+		}
+		if it.nodes && (it.id != id || it.version <= version) {
+			o.npending--
 			continue
 		}
 		if i == o.docAt {
@@ -189,6 +219,11 @@ func (o *outbox) next(ctx context.Context) (string, bool) {
 			} else if it.delta {
 				o.dpending--
 				o.dbytes -= len(it.s)
+				if o.docAt >= 0 {
+					o.docAt--
+				}
+			} else if it.nodes {
+				o.npending--
 				if o.docAt >= 0 {
 					o.docAt--
 				}

@@ -468,3 +468,54 @@ func TestWebSocketPagesAutoPageIDAndCreateInsideUnloadedFrame(t *testing.T) {
 	}
 	tab.next("ack")
 }
+
+func TestWebSocketPageLargerThanBacklogBytesDoesNotCloseConnection(t *testing.T) {
+	old := wsBacklogBytes
+	wsBacklogBytes = 64 << 10
+	defer func() { wsBacklogBytes = old }()
+
+	s, _ := openTemp(t)
+	seedPages(t, s)
+	pad := strings.Repeat("p", 150)
+	var ops []any
+	for i := range 500 {
+		op, _ := jsonv.Parse([]byte(fmt.Sprintf(`{"op":"create","parentId":"p2","node":{"type":"rect","id":"huge-%d","name":%q}}`, i, pad)))
+		ops = append(ops, op)
+	}
+	if _, err := s.Apply(ops, "user", "big-page"); err != nil {
+		t.Fatal(err)
+	}
+
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	tab := dialPages(t, ctx, srv.URL)
+	tab.send(`{"type":"hello","renderer":"dom","pages":true,"reqId":"h"}`)
+	tab.send(`{"type":"view","pageId":"p1","reqId":"v"}`)
+	tab.next("doc")
+	tab.next("ack")
+
+	tab.send(`{"type":"page","pageId":"p2","reqId":"big"}`)
+	n := tab.next("nodes")
+	if n.Str("pageId") != "p2" || !n.Obj("nodes").Has("huge-0") || !n.Obj("nodes").Has("huge-499") {
+		t.Fatalf("expected p2 nodes with huge nodes, got count=%d", len(n.Obj("nodes").Keys()))
+	}
+	if got := len(jsonv.Stringify(n, "")); got <= wsBacklogBytes {
+		t.Fatalf("test payload (%d bytes) should exceed wsBacklogBytes (%d)", got, wsBacklogBytes)
+	}
+	if a := tab.next("ack"); a.Str("reqId") != "big" || a.Str("pageId") != "p2" {
+		t.Fatalf("expected ack after large page load, got %s", jsonv.Stringify(a, ""))
+	}
+
+	if _, err := s.Apply(parseOps(t, `[{"op":"update","id":"r2","props":{"opacity":0.5}}]`), "agent:x", "after"); err != nil {
+		t.Fatal(err)
+	}
+	if d := tab.next("delta"); d.Obj("nodes") == nil || d.Obj("nodes").Obj("set") == nil || !d.Obj("nodes").Obj("set").Has("r2") {
+		t.Fatalf("connection should stay open for subsequent deltas on p2, got %s", jsonv.Stringify(d, ""))
+	}
+}

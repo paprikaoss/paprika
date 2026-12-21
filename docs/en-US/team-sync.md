@@ -255,6 +255,10 @@ After each committed transaction, the Go server diffs the document before and af
 
 Setting a field or token to `null` removes it. The server sends `order` for every container whose non-derived children changed, and the sidecar moves tree nodes until the order matches. Derived data never crosses the wire: instance copies, a connector's `x`/`y`/`width`/`height`/`d`, and a group's `width`/`height` are excluded.
 
+#### Sprite cels (16×16 per-tile merge)
+
+Pixel art cels on `sprite_layer` nodes are split into 16×16 RLE+base64 tiles and sent as `{"k":"cel_tiles","id","frame","tiles":{"tx,ty":"<b64>|null"},"link"?:N|null}` instead of overwriting the monolithic `cels` map (`PAP-A-116`). The sidecar stores each tile under its own key in the Loro `sprite_tiles` map and stitches all non-empty tiles back into minimal tight-bounding-box `cels` when materializing `remote` state, so concurrent strokes on different tiles or different frames merge cleanly without overwriting each other.
+
 #### Pins and replies
 
 Pins travel in the same change set through two dedicated entry kinds: `{"k":"pin","id","value"}` for the pin header (`null` removes it) and `{"k":"reply","id","value"}` for a single message.

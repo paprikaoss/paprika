@@ -1,4 +1,4 @@
-import { displayList, resolveAsset, sameInputs, spriteImageSrc, spriteRaster, spriteRasterInputs, type Box, type Document } from "@paprika/core";
+import { displayList, resolveAsset, sameInputs, spriteRaster, spriteRasterInputs, type Box, type Document } from "@paprika/core";
 import { patchedDocument } from "../preview-node";
 import { NO_PAINTED } from "../region";
 import type { CanvasRuntime } from "../runtime";
@@ -240,11 +240,19 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     const waiting = new Set(srcs.filter((src) => !pictures.has(src)));
     const ids = new Set<string>();
     if (waiting.size === 0) return ids;
-    for (const src of waiting) want(src);
+    const waitingSprites = new Set<string>();
+    for (const src of waiting) {
+      if (src.startsWith("sprite:")) {
+        const at = src.lastIndexOf("@");
+        if (at > "sprite:".length) waitingSprites.add(src.slice("sprite:".length, at));
+      } else {
+        want(src);
+      }
+    }
     for (const id in doc.nodes) {
       const n = doc.nodes[id]!;
       if (n.type === "image" && waiting.has(resolveAsset(doc, n.src))) ids.add(id);
-      else if (n.type === "sprite" && waiting.has(spriteImageSrc(id, 0))) ids.add(id);
+      else if (n.type === "sprite" && waitingSprites.has(id)) ids.add(id);
     }
     return ids;
   };
@@ -311,9 +319,12 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     let list: ReturnType<typeof displayList>;
     try {
       const editing = rt.store.state.editingId;
+      const pixelSpriteId = rt.store.state.pixel?.spriteId ?? null;
       const doc = shownDocument();
       const pageId = rt.pageId() ?? undefined;
-      const hidden = new Set<string>(editing ? [editing] : []);
+      const hidden = new Set<string>();
+      if (editing) hidden.add(editing);
+      if (pixelSpriteId) hidden.add(pixelSpriteId);
       const blur = renderer.backend !== "webgpu" && renderer.backend !== "native-gpu";
       const deviceScale = dpr();
       list = displayList(doc, boxes, pageId, { text: fontsReady, hidden, blur, deviceScale, geometricText: true });
@@ -347,10 +358,13 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     offs.push(rt.index.subscribeDoc(schedule));
     let preview = rt.store.state.preview;
     let editing = rt.store.state.editingId;
+    let pixelSpriteId = rt.store.state.pixel?.spriteId ?? null;
     const sub = rt.store.subscribe(() => {
-      if (rt.store.state.preview === preview && rt.store.state.editingId === editing) return;
+      const nextPixelSpriteId = rt.store.state.pixel?.spriteId ?? null;
+      if (rt.store.state.preview === preview && rt.store.state.editingId === editing && nextPixelSpriteId === pixelSpriteId) return;
       preview = rt.store.state.preview;
       editing = rt.store.state.editingId;
+      pixelSpriteId = nextPixelSpriteId;
       schedule();
     });
     offs.push(() => sub.unsubscribe());

@@ -206,3 +206,42 @@ func TestSharedWorkspaceIsCreatedOnThePeer(t *testing.T) {
 		return a.store.Doc().Obj("nodes").Obj("hero").Str("fill") == "#ff0000"
 	})
 }
+
+func TestSpritePerTileConcurrentSyncBetweenTwoInstances(t *testing.T) {
+	a, b := linked(t)
+	if _, err := a.store.Apply(ops(t, `[
+		{"op":"create","node":{"type":"sprite","id":"sp","name":"Knight","gridWidth":32,"gridHeight":16,
+		 "palette":[{"color":"#00000000"},{"color":"#ff0000"},{"color":"#0000ff"}],"frames":[{"duration":100},{"duration":100}],
+		 "children":[{"type":"sprite_layer","id":"l0","name":"Body"}]}}]`), "user", "sprite"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.team.Share(""); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "B receives sprite and layer", func() bool {
+		return sameSynced(a, b) && core.GetNode(b.store.Doc(), "l0") != nil
+	})
+
+	// Peer A paints in tile (0,0) at (2,3) and Peer B concurrently paints in tile (1,0) at (20,5) on the SAME layer and frame 0.
+	if _, err := a.store.Apply(ops(t, `[{"op":"paint","id":"l0","frame":0,"runs":[{"x":2,"y":3,"values":[1]}]}]`), "user", "paint-a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.store.Apply(ops(t, `[{"op":"paint","id":"l0","frame":0,"runs":[{"x":20,"y":5,"values":[2]}]}]`), "user", "paint-b"); err != nil {
+		t.Fatal(err)
+	}
+
+	hasBothPixels := func(doc *core.Document) bool {
+		r, err := core.SpriteRaster(doc, "sp", 0)
+		if err != nil {
+			return false
+		}
+		offA := (3*32 + 2) * 4
+		offB := (5*32 + 20) * 4
+		return r.Data[offA] == 255 && r.Data[offA+2] == 0 && r.Data[offA+3] == 255 &&
+			r.Data[offB] == 0 && r.Data[offB+2] == 255 && r.Data[offB+3] == 255
+	}
+
+	eventually(t, "both peers merge concurrent tiles and converge", func() bool {
+		return sameSynced(a, b) && hasBothPixels(a.store.Doc()) && hasBothPixels(b.store.Doc())
+	})
+}

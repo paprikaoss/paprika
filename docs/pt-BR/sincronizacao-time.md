@@ -255,6 +255,10 @@ Depois de cada transação gravada, o servidor Go compara o documento antes e de
 
 Definir um campo ou token como `null` o remove. O servidor envia `order` para cada contêiner cujos filhos não derivados mudaram, e o sidecar move os nós da árvore até a ordem coincidir. Dados derivados nunca trafegam: cópias de instância, `x`/`y`/`width`/`height`/`d` de conectores e `width`/`height` de grupos ficam de fora.
 
+#### Cels de sprite (mesclagem por tile de 16×16)
+
+Cels de pixel art em nós `sprite_layer` são divididos em tiles de 16×16 codificados em RLE+base64 e enviados como `{"k":"cel_tiles","id","frame","tiles":{"tx,ty":"<b64>|null"},"link"?:N|null}` em vez de sobrescrever o mapa `cels` inteiro (`PAP-A-116`). O sidecar grava cada tile em sua própria chave no mapa Loro `sprite_tiles` e remonta os tiles não vazios em `cels` com caixa envolvente mínima ao materializar o estado `remote`, permitindo que traços concorrentes em tiles ou frames diferentes se mesclem sem se sobrescrever.
+
 #### Apontamentos e respostas
 
 Apontamentos trafegam no mesmo conjunto de mudanças por meio de dois tipos dedicados: `{"k":"pin","id","value"}` para o cabeçalho do apontamento (`null` remove) e `{"k":"reply","id","value"}` para uma mensagem individual.

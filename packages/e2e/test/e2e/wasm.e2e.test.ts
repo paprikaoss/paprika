@@ -1231,3 +1231,113 @@ describe.skipIf(!wasmBuilt)("E2E: texto no WASM mantém a linha de base do DOM c
     expect(fx.errors.filter((e) => !/WebSocket|adapters/i.test(e))).toEqual([]);
   });
 });
+
+describe.skipIf(!wasmBuilt)("E2E: sprites em pixel art pintam com amostragem nearest igual no DOM e no WASM (PAP-A-116)", () => {
+  let dir: string;
+  let external: ExternalServer | undefined;
+  let url: string;
+  let browser: Browser;
+  let page: Page;
+  let agent: Client;
+  const errors: string[] = [];
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "paprika-wasm-sprite-"));
+    external = await startServer({ webRoot });
+    url = external.url;
+    browser = await launchBrowser();
+    page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await authenticatePage(page, url);
+    await pinLocale(page, "pt-BR");
+    page.on("pageerror", (e) => errors.push(e.message));
+    agent = new Client({ name: "e2e-wasm-sprite", version: "0" });
+    await agent.connect(mcpTransport(url));
+  }, 60_000);
+
+  afterAll(async () => {
+    await agent?.close();
+    await browser?.close();
+    await external?.stop();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("sprite ampliado com grupos, blendMode por camada e tilemap bate pixel a pixel entre DOM e WASM", async () => {
+    await agent.callTool({
+      name: "create_nodes",
+      arguments: {
+        nodes: [{ type: "frame", id: "board", name: "Board", x: 80, y: 60, width: 320, height: 240, fill: "#ffffff" }],
+      },
+    });
+    const created = (await agent.callTool({
+      name: "create_sprite",
+      arguments: {
+        name: "TileHero",
+        parentId: "board",
+        x: 96,
+        y: 56,
+        gridWidth: 8,
+        gridHeight: 8,
+        pixelScale: 16,
+        palette: ["#e04a2b", "#2a9d8f", "#f4d35e", "#1d3557"],
+        layers: ["Base", "Shade"],
+      },
+    })) as unknown as { structuredContent: { spriteId: string; layerIds: string[] } };
+    const { spriteId, layerIds } = created.structuredContent;
+    await agent.callTool({
+      name: "paint_pixels",
+      arguments: {
+        id: layerIds[0],
+        frame: 0,
+        rows: [
+          "11112222",
+          "13312442",
+          "13312442",
+          "11112222",
+          "22221111",
+          "24421331",
+          "24421331",
+          "22221111",
+        ],
+        legend: { "1": 1, "2": 2, "3": 3, "4": 4 },
+      },
+    });
+    await agent.callTool({
+      name: "paint_pixels",
+      arguments: { id: layerIds[1], frame: 0, rect: { x: 2, y: 2, w: 4, h: 4, color: 4 } },
+    });
+    await agent.callTool({
+      name: "update_nodes",
+      arguments: { updates: [{ id: layerIds[1], props: { blendMode: "multiply", opacity: 0.65 } }] },
+    });
+    await agent.callTool({
+      name: "edit_sprite_meta",
+      arguments: {
+        id: spriteId,
+        layerGroups: [{ id: "g_main", name: "Main", parentId: null, visible: true }],
+        assignLayers: [{ layerId: layerIds[0], groupId: "g_main" }],
+        extractTileset: { layerId: layerIds[0], tileWidth: 4, tileHeight: 4 },
+      },
+    });
+
+    await openCanvas(page, url, "dom");
+    await page.waitForSelector(`[data-paprika-id="${spriteId}"]`);
+    await page.waitForTimeout(200);
+    const dom = await viewportShot(page);
+
+    await openCanvas(page, url, "cpu");
+    await page.waitForSelector(`[data-paprika-id="${spriteId}"]`);
+    expect(["cpu", "webgpu"]).toContain(await layerAttr(page, "data-backend"));
+    await expect
+      .poll(() =>
+        page
+          .locator(`[data-paprika-id="${spriteId}"] [data-sprite-canvas]`)
+          .evaluate((el) => getComputedStyle(el).opacity),
+      )
+      .toBe("0");
+    await page.waitForTimeout(200);
+    const wasm = await viewportShot(page);
+
+    expect(await diffRatio(page, dom, wasm, 10)).toBeLessThan(0.002);
+    expect(errors).toEqual([]);
+  });
+});

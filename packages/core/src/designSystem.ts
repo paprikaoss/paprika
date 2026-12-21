@@ -89,7 +89,7 @@ function slotNames(doc: Document, compId: string): string[] {
       if (!ch || "sourceId" in ch) continue;
       const slot = typeof ch.slot === "string" ? ch.slot : "";
       if (slot && !out.includes(slot)) out.push(slot);
-      if (!(ch.type === "frame" && typeof ch.instanceOf === "string")) walk(c);
+      if (!((ch.type === "frame" || ch.type === "sprite") && typeof ch.instanceOf === "string")) walk(c);
     }
   };
   walk(compId);
@@ -98,7 +98,7 @@ function slotNames(doc: Document, compId: string): string[] {
 
 function isComponent(n: Node): boolean {
   const b = n as Node & Bag;
-  return n.type === "frame" && b.component === true && !("sourceId" in b);
+  return (n.type === "frame" || n.type === "sprite") && b.component === true && !("sourceId" in b);
 }
 
 /** What a workspace's design system holds, read from its tokens, components and `designSystem` (ADR 0019), plus the rules it inherits. */

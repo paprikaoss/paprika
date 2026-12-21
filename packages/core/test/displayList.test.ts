@@ -494,6 +494,41 @@ describe("displayList images", () => {
     expect(l.count).toBe(0);
     expect(l.domPainted.has("n")).toBe(true);
   });
+
+  it("emits a sprite as a nearest-neighbor image and honors spriteFrames", () => {
+    const d = parseDocument({
+      format: "paprika/1",
+      id: "o",
+      tokens: {},
+      rootIds: ["sp"],
+      nodes: {
+        sp: {
+          id: "sp",
+          type: "sprite",
+          x: 0,
+          y: 0,
+          width: 64,
+          height: 64,
+          gridWidth: 4,
+          gridHeight: 4,
+          frames: [{ duration: 100 }, { duration: 100 }],
+          children: ["l0"],
+        },
+        l0: { id: "l0", type: "sprite_layer", parentId: "sp" },
+      },
+    });
+    const boxes = new Map([["sp", { x: 0, y: 0, w: 64, h: 64 }]]);
+    const l0 = displayList(d, boxes);
+    const items0 = Array.from({ length: l0.count }, (_, i) => Array.from(l0.data.slice(i * DISPLAY_STRIDE, (i + 1) * DISPLAY_STRIDE)));
+    const img0 = items0.find((it) => it[0] === 8)!;
+    expect(img0[8]).toBe(2); // FIT.fill
+    expect(img0[9]).toBe(1); // pixelated / nearest sampling
+    expect(l0.images).toEqual(["sprite:sp@0"]);
+    expect(l0.painted.has("sp")).toBe(true);
+
+    const l1 = displayList(d, boxes, undefined, { spriteFrames: new Map([["sp", 1]]) });
+    expect(l1.images).toEqual(["sprite:sp@1"]);
+  });
 });
 
 describe("displayList layer blur", () => {

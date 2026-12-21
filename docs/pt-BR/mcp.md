@@ -59,7 +59,7 @@ Toda ferramenta em `server/contract/mcp.json` é entregue verbatim ao agente, ju
 | só leitura, mundo aberto (`T, F, T, T`) (3) | `export_image`, `analyze_image`, `search_explore` |
 | escreve, destrutiva, idempotente, mundo fechado (`F, T, T, F`) (15) | `delete_nodes`, `combine_paths`, `round_path_corners`, `convert_to_path`, `normalize_paths`, `arrange_nodes`, `reveal_nodes`, `create_component`, `detach`, `set_tokens`, `set_assets`, `set_design_rules`, `set_rig`, `pose_rig`, `update_library` |
 | escreve, destrutiva, idempotente, mundo aberto (`F, T, T, T`) (3) | `set_workspace_cover`, `render_screenshot`, `export_sprite` |
-| escreve, destrutiva, não idempotente, mundo fechado (`F, T, F, F`) (19) | `edit_path`, `create_nodes`, `update_nodes`, `move_nodes`, `group_nodes`, `outline_stroke`, `apply_ops`, `step_history`, `delete_workspace`, `draw_diagram`, `paint_pixels`, `set_palette`, `transform_pixels`, `edit_frames`, `bake_rig`, `reframe_sprite`, `interpolate_rig`, `create_library`, `unload_library` |
+| escreve, destrutiva, não idempotente, mundo fechado (`F, T, F, F`) (20) | `edit_path`, `create_nodes`, `update_nodes`, `move_nodes`, `group_nodes`, `outline_stroke`, `apply_ops`, `step_history`, `delete_workspace`, `draw_diagram`, `paint_pixels`, `set_palette`, `transform_pixels`, `edit_frames`, `edit_sprite_meta`, `bake_rig`, `reframe_sprite`, `interpolate_rig`, `create_library`, `unload_library` |
 | escreve, destrutiva, não idempotente, mundo aberto (`F, T, F, T`) (3) | `compare_reference`, `fit_to_reference`, `resize_image` |
 | escreve, não destrutiva, idempotente, mundo fechado (`F, F, T, F`) (4) | `manage_workspace`, `release_nodes`, `publish_library`, `load_library` |
 | escreve, não destrutiva, idempotente, mundo aberto (`F, F, T, T`) (3) | `import_font`, `follow_library`, `install_library` |
@@ -240,7 +240,7 @@ Desenha fluxogramas, diagramas de arquitetura ou mapas mentais a partir de forma
 
 | Ferramenta | O que faz |
 |---|---|
-| `create_component` | Marca um frame como componente reutilizável com props opcionais de texto, booleano ou variante. |
+| `create_component` | Marca um frame ou sprite como componente reutilizável (frames também aceitam props opcionais de texto, booleano ou variante). |
 | `create_instance` | Insere uma instância de componente local ou de biblioteca com escala, overrides, props e slots. |
 | `detach` | Converte instâncias em frames comuns ou substitui referências `$token` pelos valores resolvidos. |
 | `propose_tokens` | Converte variáveis CSS, temas Tailwind ou tokens JSON em operações `set_tokens`. |
@@ -251,7 +251,7 @@ Desenha fluxogramas, diagramas de arquitetura ou mapas mentais a partir de forma
 
 #### `create_component`, `create_instance` e `detach`
 
-- `create_component` marca um frame como componente com `props` opcionais (text, boolean, variant). Como referências `bind` são validadas ao fim da transação, um único `create_nodes` pode levar filhos com `bind` e `component: true` no frame pai juntos.
+- `create_component` marca um frame ou sprite como componente (frames também aceitam `props` opcionais: text, boolean, variant). Como referências `bind` são validadas ao fim da transação, um único `create_nodes` pode levar filhos com `bind` e `component: true` no frame pai juntos. Sprites também podem ficar dentro de frames componentes ou agrupados neles; pixels e camadas nas instâncias seguem o componente (somente leitura) até o `detach`.
 - `create_instance` insere uma cópia com `scale`, `place`, `overrides`, `propValues`, `slots`, `slotNodes` (cria árvores inline de conteúdo de slot em `slotParentId`, por padrão o pai do componente, e liga tudo nos slots no mesmo passo de desfazer) e `compact: true` (omite `created` completo e cópias internas fora dos slots, devolvendo `totalCopies`), retornando cada id criado (incluindo `slot/id` e caminhos aninhados). Para componentes de biblioteca, veja `create_instance {libraryId}` em [Bibliotecas de componentes e Explorar](#bibliotecas-de-componentes-e-explorar).
 - `detach` recebe `target`: `"instances"` transforma instâncias em frames comuns e descarta `bind`s de cópias cujos valores resolvidos já estão no nó; `"tokens"` troca `$nome` pelo valor literal resolvido no modo de tema de cada nó, opcionalmente restrito a `fields`, registrando em `skipped` os campos herdados do componente em instâncias e cópias em vez de falhar.
 
@@ -498,8 +498,9 @@ Ajusta valores numéricos de nós já desenhados (`ids` dentro do frame `rootId`
 | `set_palette` | Substitui, edita, acrescenta, remapeia ou gera rampas de tokens na paleta de um sprite. |
 | `transform_pixels` | Desloca (com envolver opcional), traça contorno 4/8-dir ou recolorir simultaneamente pixels de uma camada do sprite. |
 | `edit_frames` | Insere, apaga, move, duplica ou altera a duração de frames e atualiza tags de animação. |
+| `edit_sprite_meta` | Edita grupos de camadas, vínculos de camada a grupo, slices (com pivô/hitbox/9-slice), extração de tileset e carimbo de tilemap. |
 | `reframe_sprite` | Redimensiona a grade de pixels de um sprite sem reamostrar, deslocando cels e raízes do rig juntos. |
-| `export_sprite` | Exporta sprite sheets, GIF, WebP animado, zip de PNGs ou filmstrips auditados. |
+| `export_sprite` | Exporta sprite sheets, arquivos `.aseprite` para ida e volta, GIF, WebP animado, zip de PNGs ou filmstrips auditados. |
 | `import_sprite` | Importa arquivos Aseprite, frames PNG ou sprite sheets (com pixelização e lotes em grade opcionais). |
 | `set_rig` | Cria, atualiza ou remove um skeleton FK em cutout e vincula camadas a bones. |
 | `pose_rig` | Define, mescla ou limpa deltas de pose FK em um ou vários frames. |
@@ -518,9 +519,10 @@ Ajusta valores numéricos de nós já desenhados (`ids` dentro do frame `rootId`
 #### Linha do tempo, reenquadramento, importação e exportação
 
 - `edit_frames` (PAP-A-113) altera a linha do tempo em um passo de desfazer: `action` (`insert`, `delete`, `move`, `duplicate`) com `at`, `count`, `to` e `durations` (como na op `sprite_frames`; os cels acompanham os frames), `frameDurations` (um número para todos ou um por frame) e `tags` (substitui a lista; `from`/`to` precisam existir). Devolve `frames`, `durations` e `tags`.
+- `edit_sprite_meta` (PAP-A-116) edita metadados de jogo do sprite em um passo de desfazer: `layerGroups` (grupos aninhados com propagação de `visible`), `assignLayers` (`[{layerId, groupId}]`), `slices` (`x, y, w, h`, `pivot` opcional, `nineSlice`, `kind`: `slice|hitbox|hurtbox|anchor`, `color`), `extractTileset` (deduplica uma camada em tiles e vincula um `tilemap`) e `stampTiles` (pinta índices de tile numa camada de tilemap).
 - `reframe_sprite` ([ADR 0024](adr/0024-kit-animacao-pixel-art.md)) redimensiona a grade de pixels sem reamostrar em um passo de desfazer: `scale` (`1..3` com `square` padrão `true`) ou `gridWidth`/`gridHeight` explícitos, mais `anchor`, `fill` (`"transparent"`, `"edge-extend"` ou índice/cor da paleta), `fillLayerId` opcional e `allowCrop`. Desloca todos os cels das camadas por inteiros exatos `(offsetX, offsetY)`, desloca as raízes FK do rig (`parentId: null`) em conjunto, preserva `pixelScale` na página para o desenho não pular e recusa cortar pixels opacos salvo com `allowCrop: true`.
-- `export_sprite` (PAP-A-113, [ADR 0023](adr/0023-suite-animacao-sprites.md), [ADR 0024](adr/0024-kit-animacao-pixel-art.md)) exporta um sprite (ou o sprite de uma camada) sem passar pelo canvas:
-  - `format`: `sheet` (PNG + metadados; `layout`: `rows`, `columns` ou `packed`; `padding`; `json`: `paprika` com `animations`/`rig`, `aseprite` com `meta.layers`/`frameTags` ou `godot` Godot 4 `SpriteFrames` `.tres`), `gif`, `webp` (animado, sem perda), `frames` (zip de PNGs) ou `filmstrip` (contact sheet PNG rotulado com quadriculado e `columns`, `playOrder`, `showRig` e `onion` opcionais).
+- `export_sprite` (PAP-A-113, PAP-A-116, [ADR 0023](adr/0023-suite-animacao-sprites.md), [ADR 0024](adr/0024-kit-animacao-pixel-art.md)) exporta um sprite (ou o sprite de uma camada) sem passar pelo canvas:
+  - `format`: `sheet` (PNG + metadados; `layout`: `rows`, `columns` ou `packed`; `padding`; `json`: `paprika` com `animations`/`rig`/`slices`, `aseprite` com `meta.layers`/`frameTags`/`slices` ou `godot` Godot 4 `SpriteFrames` `.tres`), `ase` (binário `.aseprite` de ida e volta preservando camadas, grupos, blend modes, cels vinculados, tags, nomes de paleta e slices), `gif`, `webp` (animado, sem perda), `frames` (zip de PNGs) ou `filmstrip` (contact sheet PNG rotulado com quadriculado e `columns`, `playOrder`, `showRig` e `onion` opcionais).
   - Reprodução: `tag` restringe os frames e respeita a direção da tag, `scale` (`1-64`) e `once` encerra o loop.
   - `audit: true` (define `format` padrão como `"filmstrip"`) acrescenta tempos de reprodução (`totalDurationMs`, `fps`, `loop`, `repeat`, `sequence`), resumo de todas as tags, estado do rig e diagnósticos temporais (`staticTransitions`, `clippedEdges`, `pivotDrift`, `areaStability`, `paletteFlicker`, `loopSeam`).
   - Entrega: os arquivos voltam na resposta (imagens, JSON/`.tres` como texto, demais arquivos como recursos). `dir` grava na pasta informada sob o diretório de screenshots; `path` grava um único PNG `filmstrip` sob o diretório de screenshots (mutuamente exclusivo com `dir`). Tokens com escopo `viewer` podem chamá-la quando `dir` e `path` são omitidos.

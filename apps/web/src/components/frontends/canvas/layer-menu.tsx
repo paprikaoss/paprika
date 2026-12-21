@@ -1,4 +1,4 @@
-import { centerContentOps, contentTarget, copyOwner, instanceOwner, isScene, type BooleanOp, type Document, type Node } from "@paprika/core";
+import { centerContentOps, contentTarget, copyOwner, instanceOwner, isComponent, isInstance, isScene, type BooleanOp, type Document, type Node } from "@paprika/core";
 import { createMenuController } from "@ui-sdk/react/menu";
 import { Circle, Component, Diamond, Frame, Group, Image, MoveUpRight, PenTool, RectangleHorizontal, Square, Type, type LucideIcon } from "lucide-react";
 import { useState, type MouseEvent, type ReactNode, type RefObject } from "react";
@@ -57,7 +57,7 @@ type Payload = {
   library: string | null;
 };
 
-const icons: Record<string, LucideIcon> = { frame: Frame, rect: RectangleHorizontal, ellipse: Circle, text: Type, image: Image, path: PenTool, group: Group, shape: Square, connector: MoveUpRight };
+const icons: Record<string, LucideIcon> = { frame: Frame, rect: RectangleHorizontal, ellipse: Circle, text: Type, image: Image, sprite: Image, path: PenTool, group: Group, shape: Square, connector: MoveUpRight };
 
 /** The layers under a screen point, topmost first (what the browser says is stacked there; a node the document has). */
 export function layersUnderPoint(rt: CanvasRuntime, clientX: number, clientY: number): string[] {
@@ -146,7 +146,7 @@ export function useLayerMenu(rt: CanvasRuntime, props: RefObject<CanvasProps>): 
             <>
               {payload.ids.map((id) => {
                 const node = doc.nodes[id];
-                const Icon = (node?.type === "frame" && node.component ? Component : node?.type === "frame" && node.instanceOf ? Diamond : node ? icons[node.type] : undefined) ?? Square;
+                const Icon = (isComponent(node) ? Component : isInstance(node) ? Diamond : node ? icons[node.type] : undefined) ?? Square;
                 return (
                   <MenuItem key={id} value={`layer:${id}`} icon={<Icon aria-hidden="true" />} data-layer-id={id}>
                     {node && "name" in node && node.name ? node.name : id}

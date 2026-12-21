@@ -1,9 +1,17 @@
-import { paletteRGBA, transformSpritePixels, type BlendMode } from "@paprika/core";
+import {
+  extractTilesetFromLayer,
+  paletteRGBA,
+  transformSpritePixels,
+  type BlendMode,
+  type Op,
+  type SpriteSliceKind,
+} from "@paprika/core";
 import { memo, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { defaultLayer } from "@/components/frontends/canvas";
 import {
   PixelBar,
+  PixelMeta,
   PixelPalette,
   PixelPreview,
   PixelRig,
@@ -11,12 +19,15 @@ import {
   PixelUnlinkDialog,
   type PixelRigBonePatch,
   type PixelRigPosePatch,
+  type PixelSliceItem,
   type PixelTimelineTag,
 } from "@/components/frontends/pixel-editor";
 import {
+  pixelMeta,
   pixelRig,
   pixelSprite,
   pixelTimeline,
+  samePixelMeta,
   samePixelRig,
   samePixelSprite,
   samePixelTimeline,
@@ -557,6 +568,60 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
       ),
     [apply, t],
   );
+  const onAddGroup = useCallback(() => {
+    const p = editor.state.pixel;
+    const sprite = p ? live.state.doc?.nodes[p.spriteId] : undefined;
+    if (!p || sprite?.type !== "sprite") return;
+    const existing = sprite.layerGroups ?? [];
+    const idx = existing.length + 1;
+    let gid = `grp_${idx}`;
+    const used = new Set(existing.map((g) => g.id));
+    for (let n = idx; used.has(gid); n++) gid = `grp_${n + 1}`;
+    const nextGroups = [
+      ...existing,
+      { id: gid, name: `Group ${idx}`, parentId: null, visible: true },
+    ];
+    void apply(
+      [
+        {
+          op: "update",
+          id: sprite.id,
+          props: { layerGroups: nextGroups },
+        } as Op,
+        { op: "update", id: p.layerId, props: { groupId: gid } } as Op,
+      ],
+      t("app.shell.labels.layerGroup"),
+    );
+  }, [apply, editor, live, t]);
+  const onGroupVisibleChange = useCallback(
+    (groupId: string, visible: boolean) => {
+      const p = editor.state.pixel;
+      const sprite = p ? live.state.doc?.nodes[p.spriteId] : undefined;
+      if (!p || sprite?.type !== "sprite" || !sprite.layerGroups) return;
+      const nextGroups = sprite.layerGroups.map((g) =>
+        g.id === groupId ? { ...g, visible } : g,
+      );
+      void apply(
+        [
+          {
+            op: "update",
+            id: sprite.id,
+            props: { layerGroups: nextGroups },
+          } as Op,
+        ],
+        t("app.shell.labels.layerGroup"),
+      );
+    },
+    [apply, editor, live, t],
+  );
+  const onLayerGroupChange = useCallback(
+    (id: string, groupId: string | null) =>
+      void apply(
+        [{ op: "update", id, props: { groupId: groupId ?? undefined } } as Op],
+        t("app.shell.labels.layerGroup"),
+      ),
+    [apply, t],
+  );
   if (!pixel || !data || data.durations.length === 0) return null;
   return (
     <div className="pointer-events-none absolute inset-x-3 bottom-16 z-10 flex max-h-[40%] justify-center">
@@ -595,6 +660,123 @@ export const PixelTimelineRegion = memo(function PixelTimelineRegion() {
         onVisibleChange={onVisibleChange}
         onLockedChange={onLockedChange}
         onBlendModeChange={onBlendModeChange}
+        groups={data.groups}
+        onAddGroup={onAddGroup}
+        onGroupVisibleChange={onGroupVisibleChange}
+        onLayerGroupChange={onLayerGroupChange}
+      />
+    </div>
+  );
+});
+
+export const PixelMetaRegion = memo(function PixelMetaRegion() {
+  const { t } = useTranslation();
+  const spriteId = useEditor((s) => s.pixel?.spriteId ?? null);
+  const layerId = useEditor((s) => s.pixel?.layerId ?? null);
+  const data = useLive(
+    (s) => pixelMeta(s.doc, spriteId, layerId),
+    samePixelMeta,
+  );
+  const editor = useEditorStore();
+  const live = useLiveClient().store;
+  const apply = useApplyOps();
+
+  const onAddSlice = useCallback(
+    (kind: SpriteSliceKind) => {
+      const p = editor.state.pixel;
+      const sprite = p ? live.state.doc?.nodes[p.spriteId] : undefined;
+      if (!p || sprite?.type !== "sprite") return;
+      const existing = sprite.slices ?? [];
+      let n = existing.length + 1;
+      const used = new Set(existing.map((s) => s.id));
+      while (used.has(`sl_${n}`)) n++;
+      const w = Math.max(1, Math.round(sprite.gridWidth / 2));
+      const h = Math.max(1, Math.round(sprite.gridHeight / 2));
+      const x = Math.max(0, Math.floor((sprite.gridWidth - w) / 2));
+      const y = Math.max(0, Math.floor((sprite.gridHeight - h) / 2));
+      const next = [
+        ...existing,
+        {
+          id: `sl_${n}`,
+          name: `${kind}_${n}`,
+          x,
+          y,
+          w,
+          h,
+          kind,
+          pivot: { x: Math.round(x + w / 2), y: y + h },
+        },
+      ];
+      void apply(
+        [{ op: "update", id: sprite.id, props: { slices: next } } as Op],
+        t("app.shell.labels.pixelSlice"),
+      );
+    },
+    [apply, editor, live, t],
+  );
+
+  const onUpdateSlice = useCallback(
+    (id: string, patch: Partial<Omit<PixelSliceItem, "id">>) => {
+      const p = editor.state.pixel;
+      const sprite = p ? live.state.doc?.nodes[p.spriteId] : undefined;
+      if (!p || sprite?.type !== "sprite" || !sprite.slices) return;
+      const next = sprite.slices.map((s) =>
+        s.id === id ? { ...s, ...patch } : s,
+      );
+      void apply(
+        [{ op: "update", id: sprite.id, props: { slices: next } } as Op],
+        t("app.shell.labels.pixelSlice"),
+      );
+    },
+    [apply, editor, live, t],
+  );
+
+  const onDeleteSlice = useCallback(
+    (id: string) => {
+      const p = editor.state.pixel;
+      const sprite = p ? live.state.doc?.nodes[p.spriteId] : undefined;
+      if (!p || sprite?.type !== "sprite" || !sprite.slices) return;
+      const next = sprite.slices.filter((s) => s.id !== id);
+      void apply(
+        [{ op: "update", id: sprite.id, props: { slices: next } } as Op],
+        t("app.shell.labels.pixelSlice"),
+      );
+    },
+    [apply, editor, live, t],
+  );
+
+  const onExtractTileset = useCallback(
+    (tileWidth: number, tileHeight: number) => {
+      const p = editor.state.pixel;
+      const doc = live.state.doc;
+      if (!p || !doc) return;
+      const res = extractTilesetFromLayer(
+        doc,
+        p.spriteId,
+        p.layerId,
+        p.frame,
+        tileWidth,
+        tileHeight,
+      );
+      void apply(res.ops, t("app.shell.labels.extractTileset"));
+    },
+    [apply, editor, live, t],
+  );
+
+  if (!data) return null;
+  return (
+    <div className="h-full min-h-0 overflow-y-auto bg-panel">
+      <PixelMeta
+        gridWidth={data.gridWidth}
+        gridHeight={data.gridHeight}
+        layerName={data.layerName}
+        isTilemapLayer={data.isTilemapLayer}
+        slices={data.slices}
+        tilesets={data.tilesets}
+        onAddSlice={onAddSlice}
+        onUpdateSlice={onUpdateSlice}
+        onDeleteSlice={onDeleteSlice}
+        onExtractTileset={onExtractTileset}
       />
     </div>
   );

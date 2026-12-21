@@ -1,4 +1,4 @@
-export const spriteFormats = ["sheet", "gif", "webp", "frames", "filmstrip"] as const;
+export const spriteFormats = ["sheet", "ase", "gif", "webp", "frames", "filmstrip"] as const;
 export type SpriteFormat = (typeof spriteFormats)[number];
 export const spriteScales: readonly number[] = [1, 2, 4, 8];
 export const spriteLayouts = ["rows", "columns", "packed"] as const;
@@ -151,11 +151,13 @@ export function spriteFileNames(
     ];
   if (format === "frames") return [`${base}-frames.zip`];
   if (format === "filmstrip") return [`${base}-filmstrip.png`];
+  if (format === "ase") return [`${base}.aseprite`];
   return [`${base}.${format}`];
 }
 
 export type SpriteSummary =
   | { kind: "sheet"; count: number; width: number; height: number }
+  | { kind: "ase"; count: number; width: number; height: number }
   | { kind: "filmstrip"; count: number; width: number; height: number }
   | {
       kind: "animation";
@@ -203,6 +205,13 @@ export function spriteSummary(
       ...filmstripSize(width, height, seq.length, state.padding, state.layout),
     };
   }
+  if (format === "ase")
+    return {
+      kind: "ase",
+      count: run.frames.length,
+      width: sprite.gridWidth,
+      height: sprite.gridHeight,
+    };
   if (format === "frames")
     return {
       kind: "frames",

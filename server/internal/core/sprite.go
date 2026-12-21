@@ -238,48 +238,6 @@ func layerPixelError(sprite, layer *Node) string {
 	return ""
 }
 
-func isComponentHost(n *Node) bool {
-	return n.Str("type") == "frame" && (n.Bool("component") || n.Has("instanceOf"))
-}
-
-func componentHost(doc *Document, n *Node) string {
-	id, _ := n.Get("parentId")
-	for range 1000 {
-		pid, ok := id.(string)
-		if !ok || pid == "" {
-			return ""
-		}
-		p := GetNode(doc, pid)
-		if p == nil {
-			return ""
-		}
-		if isComponentHost(p) {
-			return pid
-		}
-		id, _ = p.Get("parentId")
-	}
-	return ""
-}
-
-func spritesUnder(doc *Document, id string, out *[]string, seen map[string]bool) {
-	n := GetNode(doc, id)
-	if n == nil {
-		return
-	}
-	if n.Str("type") == "sprite" {
-		if !seen[id] {
-			seen[id] = true
-			*out = append(*out, id)
-		}
-		return
-	}
-	if IsContainer(n.Str("type")) {
-		for _, c := range n.Strings("children") {
-			spritesUnder(doc, c, out, seen)
-		}
-	}
-}
-
 func SpriteError(doc *Document, touched []string) string {
 	var sprites []string
 	seen := map[string]bool{}
@@ -296,10 +254,6 @@ func SpriteError(doc *Document, touched []string) string {
 			continue
 		}
 		switch n.Str("type") {
-		case "frame":
-			if isComponentHost(n) {
-				spritesUnder(doc, id, &sprites, seen)
-			}
 		case "sprite":
 			add(id)
 		case "sprite_layer":
@@ -320,15 +274,30 @@ func SpriteError(doc *Document, touched []string) string {
 		if len(kids) > SpriteMaxLayers {
 			return fmt.Sprintf("sprite %q has %d layers; the limit is %d", id, len(kids), SpriteMaxLayers)
 		}
-		if host := componentHost(doc, sprite); host != "" {
-			return fmt.Sprintf("sprite %q cannot be inside a component or an instance yet (%q)", id, host)
-		}
 		var boneIDs map[string]bool
 		if rig := sprite.Obj("rig"); rig != nil {
 			boneIDs = map[string]bool{}
 			for _, item := range rig.Arr("bones") {
 				if b, ok := item.(*jsonv.Object); ok {
 					boneIDs[b.Str("id")] = true
+				}
+			}
+		}
+		var groupIDs map[string]bool
+		if groups := sprite.Arr("layerGroups"); len(groups) > 0 {
+			groupIDs = map[string]bool{}
+			for _, item := range groups {
+				if g, ok := item.(*jsonv.Object); ok {
+					groupIDs[g.Str("id")] = true
+				}
+			}
+		}
+		var tilesetIDs map[string]bool
+		if tsets := sprite.Arr("tilesets"); len(tsets) > 0 {
+			tilesetIDs = map[string]bool{}
+			for _, item := range tsets {
+				if ts, ok := item.(*jsonv.Object); ok {
+					tilesetIDs[ts.Str("id")] = true
 				}
 			}
 		}
@@ -345,6 +314,18 @@ func SpriteError(doc *Document, touched []string) string {
 				bid := layer.Str("boneId")
 				if !boneIDs[bid] {
 					return fmt.Sprintf("sprite layer %q references unknown bone %q", lid, bid)
+				}
+			}
+			if layer.Has("groupId") {
+				gid := layer.Str("groupId")
+				if !groupIDs[gid] {
+					return fmt.Sprintf("sprite layer %q references unknown layer group %q", lid, gid)
+				}
+			}
+			if tm := layer.Obj("tilemap"); tm != nil {
+				tid := tm.Str("tilesetId")
+				if !tilesetIDs[tid] {
+					return fmt.Sprintf("sprite layer %q references unknown tileset %q", lid, tid)
 				}
 			}
 			if msg := layerShapeError(sprite, layer); msg != "" {
@@ -630,10 +611,72 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 		}
 		out[d+3] = byte(oa)
 	}
+	var tilesetByID map[string]*jsonv.Object
+	if tsets := sprite.Arr("tilesets"); len(tsets) > 0 {
+		tilesetByID = map[string]*jsonv.Object{}
+		for _, item := range tsets {
+			if ts, ok := item.(*jsonv.Object); ok {
+				tilesetByID[ts.Str("id")] = ts
+			}
+		}
+	}
 	for _, lid := range sprite.Strings("children") {
 		layer := GetNode(doc, lid)
-		if layer == nil || layer.Str("type") != "sprite_layer" || !layer.Bool("visible") || layer.Bool("reference") {
+		if layer == nil || layer.Str("type") != "sprite_layer" || !layer.Bool("visible") || layer.Bool("reference") || !IsSpriteGroupVisible(sprite, layer.Str("groupId")) {
 			continue
+		}
+		op := spriteByte(layer.Num("opacity") * 255)
+		mode := layer.Str("blendMode")
+		if tm := layer.Obj("tilemap"); tm != nil && tilesetByID != nil {
+			if ts := tilesetByID[tm.Str("tilesetId")]; ts != nil {
+				tw, th := int(ts.Num("tileWidth")), int(ts.Num("tileHeight"))
+				cols, rows := int(tm.Num("cols")), int(tm.Num("rows"))
+				cells := tm.Arr("cells")
+				tiles := ts.Strings("tiles")
+				decoded := map[int][]byte{}
+				for r := range rows {
+					by := r * th
+					if by >= H {
+						break
+					}
+					for c := range cols {
+						bx := c * tw
+						if bx >= W {
+							break
+						}
+						idx := r*cols + c
+						if idx >= len(cells) {
+							continue
+						}
+						tid := int(cells[idx].(float64))
+						if tid <= 0 || tid >= len(tiles) {
+							continue
+						}
+						tpx, cached := decoded[tid]
+						if !cached {
+							raw := tiles[tid]
+							if raw != "" {
+								if b, ok := Base64Decode(raw); ok {
+									if dec, msg := RLEDecode(b, bpp, tw*th); msg == "" {
+										tpx = dec
+									}
+								}
+							}
+							decoded[tid] = tpx
+						}
+						if tpx == nil {
+							continue
+						}
+						maxTy := min(th, H-by)
+						maxTx := min(tw, W-bx)
+						for ty := range maxTy {
+							for tx := range maxTx {
+								blendAt(bx+tx, by+ty, tpx, (ty*tw+tx)*bpp, op, mode)
+							}
+						}
+					}
+				}
+			}
 		}
 		cel := CelFor(layer, int(frame))
 		if cel == nil || !cel.Has("data") {
@@ -643,8 +686,6 @@ func SpriteRaster(doc *Document, spriteID string, frame float64) (*SpriteRasterR
 		if msg != "" {
 			continue
 		}
-		op := spriteByte(layer.Num("opacity") * 255)
-		mode := layer.Str("blendMode")
 		cx0, cy0, cw, ch := int(cel.Num("x")), int(cel.Num("y")), int(cel.Num("w")), int(cel.Num("h"))
 		if transforms != nil && layer.Has("boneId") {
 			if tr, ok := transforms[layer.Str("boneId")]; ok && !tr.Identity {

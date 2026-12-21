@@ -463,6 +463,8 @@ pub struct NativeGpuRenderer {
     gpu: Option<GpuState>,
     init_error: Option<String>,
     scene: scene::Scene,
+    scene_image_ids: Vec<u32>,
+    scene_dirty: bool,
     fonts: Fonts,
     pictures: HashMap<u32, Arc<scene::Picture>>,
     resources_epoch: u64,
@@ -479,6 +481,8 @@ impl NativeGpuRenderer {
             gpu: None,
             init_error: None,
             scene: scene::Scene::default(),
+            scene_image_ids: Vec::new(),
+            scene_dirty: false,
             fonts: Fonts::default(),
             pictures: HashMap::new(),
             resources_epoch: 1,
@@ -542,6 +546,9 @@ impl NativeGpuRenderer {
         self.pictures.insert(id, Arc::new(pic));
         self.resources_epoch = self.resources_epoch.wrapping_add(1);
         self.cached_hash = None;
+        if self.scene_image_ids.contains(&id) {
+            self.scene_dirty = true;
+        }
         Ok(())
     }
 
@@ -549,6 +556,9 @@ impl NativeGpuRenderer {
         if self.pictures.remove(&id).is_some() {
             self.resources_epoch = self.resources_epoch.wrapping_add(1);
             self.cached_hash = None;
+            if self.scene_image_ids.contains(&id) {
+                self.scene_dirty = true;
+            }
         }
     }
 
@@ -556,7 +566,26 @@ impl NativeGpuRenderer {
         self.fonts.add(weight, bytes)?;
         self.resources_epoch = self.resources_epoch.wrapping_add(1);
         self.cached_hash = None;
+        if !self.scene.texts.is_empty() {
+            self.scene_dirty = true;
+        }
         Ok(())
+    }
+
+    fn rebuild_cached_scene(&mut self) {
+        self.scene.images = self
+            .scene_image_ids
+            .iter()
+            .map(|id| self.pictures.get(id).cloned())
+            .collect();
+        self.cached_vello_scene.reset();
+        scene::encode_gpu(
+            &mut self.cached_vello_scene,
+            &self.scene,
+            &self.fonts,
+            Affine::IDENTITY,
+        );
+        self.scene_dirty = false;
     }
 
     /// Parses and caches the compiled `vello::Scene` in world coordinates (`Affine::IDENTITY`).
@@ -580,19 +609,10 @@ impl NativeGpuRenderer {
         }
 
         let t0 = Instant::now();
-        let mut parsed = scene::Scene::parse_tables(data, paths, texts, gradients);
-        parsed.images = images
-            .iter()
-            .map(|id| self.pictures.get(id).cloned())
-            .collect();
-        self.cached_vello_scene.reset();
-        scene::encode_gpu(
-            &mut self.cached_vello_scene,
-            &parsed,
-            &self.fonts,
-            Affine::IDENTITY,
-        );
-        self.scene = parsed;
+        self.scene = scene::Scene::parse_tables(data, paths, texts, gradients);
+        self.scene_image_ids.clear();
+        self.scene_image_ids.extend_from_slice(images);
+        self.rebuild_cached_scene();
         self.cached_hash = Some(hash);
 
         let scene_us = t0.elapsed().as_micros() as u64;
@@ -625,6 +645,10 @@ impl NativeGpuRenderer {
         }
 
         let view = Affine::translate((tx, ty)) * Affine::scale(zoom);
+
+        if self.scene_dirty {
+            self.rebuild_cached_scene();
+        }
 
         let t_append = Instant::now();
         self.frame_scene.reset();
@@ -743,6 +767,9 @@ impl NativeGpuRenderer {
         self.gpu = None;
         self.init_error = None;
         self.cached_hash = None;
+        self.scene = scene::Scene::default();
+        self.scene_image_ids.clear();
+        self.scene_dirty = false;
         self.cached_vello_scene.reset();
         self.frame_scene.reset();
         self.pictures.clear();
@@ -908,6 +935,58 @@ mod tests {
         // Resize to a 256-aligned width (256x128) to exercise fast-path readback.
         let aligned = gpu.render_view(0.0, 0.0, 1.0, 256, 128, bg).unwrap();
         assert_eq!(aligned.len(), 256 * 128 * 4);
+    }
+
+    #[test]
+    fn rebuilds_cached_scene_when_image_arrives_after_set_scene() {
+        let mut gpu = NativeGpuRenderer::new(false);
+        let info = gpu.info();
+        if !info.supported {
+            eprintln!("skipping Vulkan late-image test: {}", info.reason);
+            return;
+        }
+
+        let mut img_item = [0.0f32; scene::STRIDE];
+        img_item[0] = 8.0; // Kind::Image
+        img_item[1] = 8.0;
+        img_item[2] = 8.0;
+        img_item[3] = 32.0;
+        img_item[4] = 32.0;
+        img_item[7] = 1.0; // opacity
+        img_item[8] = 0.0; // cover
+        img_item[9] = 1.0; // pixelated
+        img_item[32] = 1.0; // 1-based index into images table
+
+        // Scene references picture id 1 before add_image(1) has run.
+        assert!(gpu.set_scene(&img_item, "", "", "", &[1]).unwrap());
+        let empty = gpu
+            .render_view(0.0, 0.0, 1.0, 64, 64, [0.0, 0.0, 0.0, 0.0])
+            .unwrap();
+        assert_eq!(
+            empty.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count(),
+            0
+        );
+
+        // Now picture 1 arrives without a second set_scene call; render_view must rebuild and paint it.
+        let mut rgba = vec![0u8; 32 * 32 * 4];
+        for px in rgba.chunks_exact_mut(4) {
+            px[0] = 250;
+            px[1] = 120;
+            px[2] = 20;
+            px[3] = 255;
+        }
+        gpu.add_image(1, 32, 32, rgba).unwrap();
+
+        let painted = gpu
+            .render_view(0.0, 0.0, 1.0, 64, 64, [0.0, 0.0, 0.0, 0.0])
+            .unwrap();
+        let orange = painted
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[0] > 200 && p[1] > 100 && p[3] > 200)
+            .count();
+        assert_eq!(orange, 32 * 32);
     }
 
     #[test]

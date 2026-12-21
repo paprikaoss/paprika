@@ -63,9 +63,11 @@ function SpriteFields({ sprite, format, state, fileName, formatField, onChange, 
   const footer =
     summary.kind === "sheet" || summary.kind === "filmstrip"
       ? t("frontends.exportDialog.image.sprite.sheetSummary", summary)
-      : summary.kind === "frames"
-        ? t("frontends.exportDialog.image.sprite.framesSummary", summary)
-        : t("frontends.exportDialog.image.sprite.animationSummary", { ...summary, seconds: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(summary.ms / 1000) });
+      : summary.kind === "ase"
+        ? t("frontends.exportDialog.image.sprite.aseSummary", summary)
+        : summary.kind === "frames"
+          ? t("frontends.exportDialog.image.sprite.framesSummary", summary)
+          : t("frontends.exportDialog.image.sprite.animationSummary", { ...summary, seconds: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(summary.ms / 1000) });
   const beforeScale = (
     <>
       <Select

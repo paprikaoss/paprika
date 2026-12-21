@@ -1,4 +1,4 @@
-import type { FrameNode } from "@paprika/core";
+import type { InstanceNode } from "@paprika/core";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { InlineNotice } from "@/components/ui/inline-notice";
@@ -16,7 +16,7 @@ import { PositionSection } from "../sections/position-section";
 import type { NodePanelBase } from "./shared";
 import { SectionList } from "../section-list";
 
-export function InstancePanel({ doc, node, set, onApply, onSelect, library }: NodePanelBase<FrameNode & { instanceOf: string }>) {
+export function InstancePanel({ doc, node, set, onApply, onSelect, library }: NodePanelBase<InstanceNode>) {
   const { t } = useTranslation();
   const component = doc.nodes[node.instanceOf];
   const overrides = Object.keys(node.overrides ?? {}).length;
@@ -46,6 +46,7 @@ export function InstancePanel({ doc, node, set, onApply, onSelect, library }: No
       />
       {linked ? <LibrarySourceSection link={linked.libraryRef} nodeId={node.id} library={library} /> : null}
       <InstanceValuesSection doc={doc} instance={node} set={set} />
+      {node.type === "sprite" ? <InlineNotice className="mx-3.5 my-2">{t("frontends.propertiesPanel.instance.spriteReadOnly")}</InlineNotice> : null}
       {linked ? <InlineNotice className="mx-3.5 my-2">{t("frontends.propertiesPanel.library.instanceFree")}</InlineNotice> : null}
       <PositionSection
         doc={doc}

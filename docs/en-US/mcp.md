@@ -59,7 +59,7 @@ Every tool in `server/contract/mcp.json` is served verbatim to the agent, includ
 | read-only, open-world (`T, F, T, T`) (3) | `export_image`, `analyze_image`, `search_explore` |
 | writes, destructive, idempotent, closed-world (`F, T, T, F`) (15) | `delete_nodes`, `combine_paths`, `round_path_corners`, `convert_to_path`, `normalize_paths`, `arrange_nodes`, `reveal_nodes`, `create_component`, `detach`, `set_tokens`, `set_assets`, `set_design_rules`, `set_rig`, `pose_rig`, `update_library` |
 | writes, destructive, idempotent, open-world (`F, T, T, T`) (3) | `set_workspace_cover`, `render_screenshot`, `export_sprite` |
-| writes, destructive, not idempotent, closed-world (`F, T, F, F`) (19) | `edit_path`, `create_nodes`, `update_nodes`, `move_nodes`, `group_nodes`, `outline_stroke`, `apply_ops`, `step_history`, `delete_workspace`, `draw_diagram`, `paint_pixels`, `set_palette`, `transform_pixels`, `edit_frames`, `bake_rig`, `reframe_sprite`, `interpolate_rig`, `create_library`, `unload_library` |
+| writes, destructive, not idempotent, closed-world (`F, T, F, F`) (20) | `edit_path`, `create_nodes`, `update_nodes`, `move_nodes`, `group_nodes`, `outline_stroke`, `apply_ops`, `step_history`, `delete_workspace`, `draw_diagram`, `paint_pixels`, `set_palette`, `transform_pixels`, `edit_frames`, `edit_sprite_meta`, `bake_rig`, `reframe_sprite`, `interpolate_rig`, `create_library`, `unload_library` |
 | writes, destructive, not idempotent, open-world (`F, T, F, T`) (3) | `compare_reference`, `fit_to_reference`, `resize_image` |
 | writes, not destructive, idempotent, closed-world (`F, F, T, F`) (4) | `manage_workspace`, `release_nodes`, `publish_library`, `load_library` |
 | writes, not destructive, idempotent, open-world (`F, F, T, T`) (3) | `import_font`, `follow_library`, `install_library` |
@@ -240,7 +240,7 @@ Draws a flowchart, architecture diagram, or mind map from shapes and edges. It a
 
 | Tool | What it does |
 |---|---|
-| `create_component` | Marks a frame as a reusable component with optional text, boolean, or variant props. |
+| `create_component` | Marks a frame or sprite as a reusable component (frames also accept optional text, boolean, or variant props). |
 | `create_instance` | Places an instance of a local or library component with optional scale, overrides, props, and slots. |
 | `detach` | Converts instances into plain frames or replaces `$token` references with resolved literals. |
 | `propose_tokens` | Parses CSS variables, Tailwind themes, or JSON tokens into `set_tokens` operations. |
@@ -251,7 +251,7 @@ Draws a flowchart, architecture diagram, or mind map from shapes and edges. It a
 
 #### `create_component`, `create_instance`, and `detach`
 
-- `create_component` marks a frame as a component with optional `props` (text, boolean, variant). Because `bind` references are validated at transaction end, a single `create_nodes` call can include bound children and `component: true` on their frame together.
+- `create_component` marks a frame or sprite as a component (frames also accept optional `props`: text, boolean, variant). Because `bind` references are validated at transaction end, a single `create_nodes` call can include bound children and `component: true` on their frame together. Sprites can also sit inside frame components or be grouped inside them; pixels and layers on instances follow the component (read-only) until detached.
 - `create_instance` places a copy with optional `scale`, `place`, `overrides`, `propValues`, `slots`, `slotNodes` (creates inline slot content trees in `slotParentId`, defaulting to the component's parent, and wires them into slots in the same undo step), and `compact: true` (omits full `created` and non-slot internal copies, returning `totalCopies`), returning each copy id (including `slot/id` and nested paths). For library components, see `create_instance {libraryId}` under [Component libraries and Explore](#component-libraries-and-explore).
 - `detach` takes `target`: `"instances"` converts instances into plain frames and drops copy `bind`s whose resolved values already sit on the node; `"tokens"` replaces `$name` with the literal resolved in each node's theme mode, optionally restricted to `fields`, recording inherited component fields on instances/copies under `skipped` instead of failing.
 
@@ -498,8 +498,9 @@ Optimizes numeric properties of existing nodes (`ids` inside frame `rootId`: `re
 | `set_palette` | Replaces, edits, appends, remaps, or builds token-ramp colors in a sprite's palette. |
 | `transform_pixels` | Shifts (with optional wrap), strokes 4/8-dir outlines, or simultaneously recolors pixels on a sprite layer. |
 | `edit_frames` | Inserts, deletes, moves, duplicates, or retimes frames and updates animation tags. |
+| `edit_sprite_meta` | Edits sprite layer groups, layer group assignments, slices (with pivot/hitbox/9-slice), tileset extraction, and tilemap stamping. |
 | `reframe_sprite` | Resizes a sprite's pixel grid without resampling, shifting cels and rig roots together. |
-| `export_sprite` | Exports sprite sheets, GIF, animated WebP, PNG zips, or audited filmstrips. |
+| `export_sprite` | Exports sprite sheets, `.aseprite` round-trip files, GIF, animated WebP, PNG zips, or audited filmstrips. |
 | `import_sprite` | Imports Aseprite files, PNG frames, or sprite sheets (with optional pixelation and batch grids). |
 | `set_rig` | Creates, updates, or clears a cutout FK skeleton rig and layer bone bindings. |
 | `pose_rig` | Sets, merges, or clears FK bone pose deltas across one or more frames. |
@@ -518,9 +519,10 @@ Optimizes numeric properties of existing nodes (`ids` inside frame `rootId`: `re
 #### Timeline, reframing, import, and export
 
 - `edit_frames` (PAP-A-113) edits the timeline in one undo step: `action` (`insert`, `delete`, `move`, `duplicate`) with `at`, `count`, `to`, and `durations` (matching the `sprite_frames` op; cels follow their frames), `frameDurations` (one duration for all frames or one per frame), and `tags` (replaces the list; `from`/`to` must exist). Returns `frames`, `durations`, and `tags`.
+- `edit_sprite_meta` (PAP-A-116) edits game-dev sprite metadata in one undo step: `layerGroups` (nested groups with `visible` propagation), `assignLayers` (`[{layerId, groupId}]`), `slices` (`x, y, w, h`, optional `pivot`, `nineSlice`, `kind`: `slice|hitbox|hurtbox|anchor`, `color`), `extractTileset` (deduplicates a layer into tiles + binds a `tilemap`), and `stampTiles` (paints tile indices onto a tilemap layer).
 - `reframe_sprite` ([ADR 0024](adr/0024-pixel-art-animation-toolkit.md)) resizes a sprite's pixel grid without resampling in one undo step: `scale` (`1..3`, `square` defaults to `true`) or explicit `gridWidth`/`gridHeight`, plus `anchor`, `fill` (`"transparent"`, `"edge-extend"`, or a palette index/color), optional `fillLayerId`, and `allowCrop`. Shifts all layer cels by exact integer `(offsetX, offsetY)`, moves FK rig root bones (`parentId: null`) in lockstep, keeps on-page `pixelScale` so existing pixels stay stationary, and refuses cropping opaque pixels unless `allowCrop: true`.
-- `export_sprite` (PAP-A-113, [ADR 0023](adr/0023-sprite-animation-suite.md), [ADR 0024](adr/0024-pixel-art-animation-toolkit.md)) exports a sprite (or a layer's sprite) without the canvas:
-  - `format`: `sheet` (PNG + metadata; `layout`: `rows`, `columns`, or `packed`; `padding`; `json`: `paprika` with `animations`/`rig`, `aseprite` with `meta.layers`/`frameTags`, or `godot` for Godot 4 `SpriteFrames` `.tres`), `gif`, `webp` (animated, lossless), `frames` (zip of PNGs), or `filmstrip` (labeled contact-sheet PNG with checkerboard and optional `columns`, `playOrder`, `showRig`, and `onion`).
+- `export_sprite` (PAP-A-113, PAP-A-116, [ADR 0023](adr/0023-sprite-animation-suite.md), [ADR 0024](adr/0024-pixel-art-animation-toolkit.md)) exports a sprite (or a layer's sprite) without the canvas:
+  - `format`: `sheet` (PNG + metadata; `layout`: `rows`, `columns`, or `packed`; `padding`; `json`: `paprika` with `animations`/`rig`/`slices`, `aseprite` with `meta.layers`/`frameTags`/`slices`, or `godot` for Godot 4 `SpriteFrames` `.tres`), `ase` (`.aseprite` binary round-trip preserving layers, groups, blend modes, linked cels, tags, palette names, and slices), `gif`, `webp` (animated, lossless), `frames` (zip of PNGs), or `filmstrip` (labeled contact-sheet PNG with checkerboard and optional `columns`, `playOrder`, `showRig`, and `onion`).
   - Playback options: `tag` limits frames and honors tag direction, `scale` (`1-64`), and `once` disables looping.
   - `audit: true` (defaults `format` to `"filmstrip"`) adds playback timing (`totalDurationMs`, `fps`, `loop`, `repeat`, `sequence`), all tag summaries, rig status, and temporal diagnostics (`staticTransitions`, `clippedEdges`, `pivotDrift`, `areaStability`, `paletteFlicker`, `loopSeam`).
   - Delivery: files return inline (images, JSON/`.tres` as text, other files as resources). `dir` writes output files to a folder under the screenshot directory; `path` writes a single `filmstrip` PNG under the screenshot directory (mutually exclusive with `dir`). Viewer-scoped tokens may call `export_sprite` when both `dir` and `path` are omitted.

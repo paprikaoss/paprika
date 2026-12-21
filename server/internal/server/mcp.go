@@ -1504,7 +1504,11 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		}
 		hasPlace := a.Has("place")
 		scene := comp != nil && comp.Str("type") != "page" && !inSystem
-		node := jsonv.NewObject("type", "frame", "id", iid, "instanceOf", compID)
+		nodeType := "frame"
+		if comp != nil && comp.Str("type") == "sprite" {
+			nodeType = "sprite"
+		}
+		node := jsonv.NewObject("type", nodeType, "id", iid, "instanceOf", compID)
 		switch {
 		case a.Has("name"):
 			node.Set("name", a.Str("name"))
@@ -1597,7 +1601,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		var walk func(root, inst string)
 		walk = func(root, inst string) {
 			n := core.GetNode(d, root)
-			if n == nil || !core.IsContainer(n.Str("type")) {
+			if n == nil || (!core.IsContainer(n.Str("type")) && n.Str("type") != "sprite") {
 				return
 			}
 			for _, c := range n.Strings("children") {

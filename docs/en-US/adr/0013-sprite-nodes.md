@@ -135,7 +135,7 @@ A layer row uses last-writer-wins conflict resolution in team sync, like any oth
 
 ### As-built notes
 
-In PAP-A-111, `isContainer` stayed as it was. Renderers and layout treat a sprite as a leaf, while structural walks (delete, duplicate, nesting, and team sync) go through `treeChildren`. Until component overrides support cels, a sprite cannot sit inside a component or an instance.
+In PAP-A-111, `isContainer` stayed as it was. Renderers and layout treat a sprite as a leaf, while structural walks (delete, duplicate, nesting, and team sync) go through `treeChildren`. Later (2026-12-20), sprites gained full group and component support: sprites can be grouped, sit inside frame components/instances (and slots), and be marked directly as reusable components (`component: true` / `instanceOf` on `sprite`). Instance pixels and layers stay read-only and sync from the master sprite; scene overrides (`fill`, `opacity`, `visible`) and `detach` unlock independent painting.
 
 In PAP-A-123 (decided 2026-12-02), WebSocket deltas were updated so they do not resend a large layer for a stroke. When a node row over 16 KB keeps its type and changes only some keys, it goes out as `nodes.patch: {id: {set: {path: value}, del: [path]}}`, where a path is a field (`"opacity"`) or one key of an object field (`"cels.3"`). The document model does not change, though SQLite still rewrites the whole layer row (PAP-A-124).
 

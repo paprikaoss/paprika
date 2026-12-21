@@ -29,6 +29,7 @@ export const exportDialogEn = {
       group: "Sprite",
       formats: {
         sheet: "Sprite sheet (PNG + metadata)",
+        ase: "Aseprite (.aseprite)",
         gif: "Animated GIF",
         webp: "Animated WebP",
         frames: "PNG per frame (.zip)",
@@ -64,6 +65,7 @@ export const exportDialogEn = {
       showRig: "Draw rig skeleton overlay",
       scaleNote: "Scale in grid pixels: 1x is one cell = 1 px.",
       sheetSummary: "{{count}} frames · {{width}} × {{height}} px",
+      aseSummary: "{{count}} frames · {{width}} × {{height}} px (layers, groups, blend modes & slices)",
       animationSummary: "{{count}} frames · {{width}} × {{height}} px · {{seconds}} s",
       framesSummary: "{{first}} … {{last}} · {{width}} × {{height}} px",
     },
@@ -118,6 +120,7 @@ export const exportDialogPtBR = {
       group: "Sprite",
       formats: {
         sheet: "Folha de sprites (PNG + metadados)",
+        ase: "Aseprite (.aseprite)",
         gif: "GIF animado",
         webp: "WebP animado",
         frames: "PNG por frame (.zip)",
@@ -153,6 +156,7 @@ export const exportDialogPtBR = {
       showRig: "Desenhar esqueleto do rig",
       scaleNote: "Escala em pixels da grade: 1x é 1 célula = 1 px.",
       sheetSummary: "{{count}} frames · {{width}} × {{height}} px",
+      aseSummary: "{{count}} frames · {{width}} × {{height}} px (camadas, grupos, mesclagem e slices)",
       animationSummary: "{{count}} quadros · {{width}} × {{height}} px · {{seconds}} s",
       framesSummary: "{{first}} … {{last}} · {{width}} × {{height}} px",
     },

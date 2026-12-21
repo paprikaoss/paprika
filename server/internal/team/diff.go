@@ -147,7 +147,15 @@ func Diff(prev, next *core.Document) []Change {
 	var out []Change
 	for _, id := range b.order {
 		if _, ok := a.nodes[id]; !ok {
-			out = append(out, Change{"k": "create", "id": id, "parent": nullable(b.parent[id]), "fields": raw(b.nodes[id])})
+			fields := b.nodes[id]
+			if fields.Str("type") == "sprite_layer" && fields.Has("cels") {
+				clean := fields.Spread()
+				clean.Delete("cels")
+				out = append(out, Change{"k": "create", "id": id, "parent": nullable(b.parent[id]), "fields": raw(clean)})
+				out = append(out, diffSpriteLayerCels(nil, next, id, nil, fields.Obj("cels"))...)
+			} else {
+				out = append(out, Change{"k": "create", "id": id, "parent": nullable(b.parent[id]), "fields": raw(fields)})
+			}
 		}
 	}
 	for _, id := range b.order {
@@ -160,20 +168,30 @@ func Diff(prev, next *core.Document) []Change {
 		if !ok {
 			continue
 		}
+		isSpriteLayer := b.nodes[id].Str("type") == "sprite_layer"
 		set := jsonv.NewObject()
 		for _, k := range b.nodes[id].Keys() {
+			if isSpriteLayer && k == "cels" {
+				continue
+			}
 			nv, _ := b.nodes[id].Get(k)
 			if ov, has := old.Get(k); !has || !same(ov, nv) {
 				set.Set(k, nv)
 			}
 		}
 		for _, k := range old.Keys() {
+			if isSpriteLayer && k == "cels" {
+				continue
+			}
 			if !b.nodes[id].Has(k) {
 				set.Set(k, nil)
 			}
 		}
 		if set.Len() > 0 {
 			out = append(out, Change{"k": "set", "id": id, "fields": raw(set)})
+		}
+		if isSpriteLayer {
+			out = append(out, diffSpriteLayerCels(prev, next, id, old.Obj("cels"), b.nodes[id].Obj("cels"))...)
 		}
 	}
 	parents := []string{""}

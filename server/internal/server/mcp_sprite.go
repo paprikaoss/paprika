@@ -202,6 +202,9 @@ func registerSpriteTools(k spriteToolKit) {
 		if err != nil {
 			return nil, err
 		}
+		if owner := core.InstanceOwner(doc, t.layer.Str("id")); owner != nil {
+			return nil, fmt.Errorf(`"%s" is an instance: its content comes from the component; edit the component, use overrides or detach it`, owner.Str("id"))
+		}
 		if !a.Has("shapes") && !a.Has("rows") && !a.Has("points") {
 			return nil, fmt.Errorf("nothing to paint: pass rows (+ legend), points or shapes")
 		}
@@ -710,6 +713,9 @@ func registerSpriteEditTools(k spriteToolKit) {
 		if err != nil {
 			return nil, err
 		}
+		if owner := core.InstanceOwner(doc, t.layer.Str("id")); owner != nil {
+			return nil, fmt.Errorf(`"%s" is an instance: its content comes from the component; edit the component, use overrides or detach it`, owner.Str("id"))
+		}
 		action := a.Str("action")
 		tr := core.SpritePixelTransform{Kind: action}
 		switch action {
@@ -880,9 +886,151 @@ func registerSpriteEditTools(k spriteToolKit) {
 		return jsonResult(out), nil
 	})
 
+	k.add("edit_sprite_meta", z.Object(
+		z.Field{Name: "id", Schema: z.String().Min(1)},
+		z.Field{Name: "layerGroups", Schema: z.Optional(z.Array(z.Object(
+			z.Field{Name: "id", Schema: core.BoneIDSchema},
+			z.Field{Name: "name", Schema: z.String().Min(1).Max(100)},
+			z.Field{Name: "parentId", Schema: z.Optional(z.Nullable(core.BoneIDSchema))},
+			z.Field{Name: "visible", Schema: z.Optional(z.Bool())},
+			z.Field{Name: "collapsed", Schema: z.Optional(z.Bool())},
+		)).Max(core.SpriteMaxGroups))},
+		z.Field{Name: "assignLayers", Schema: z.Optional(z.Array(z.Object(
+			z.Field{Name: "layerId", Schema: z.String().Min(1)},
+			z.Field{Name: "groupId", Schema: z.Nullable(core.BoneIDSchema)},
+		)).Max(core.SpriteMaxLayers))},
+		z.Field{Name: "slices", Schema: z.Optional(z.Array(z.Object(
+			z.Field{Name: "id", Schema: core.BoneIDSchema},
+			z.Field{Name: "name", Schema: z.String().Min(1).Max(100)},
+			z.Field{Name: "x", Schema: z.Int().Min(-core.SpriteMaxGrid).Max(core.SpriteMaxGrid)},
+			z.Field{Name: "y", Schema: z.Int().Min(-core.SpriteMaxGrid).Max(core.SpriteMaxGrid)},
+			z.Field{Name: "w", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
+			z.Field{Name: "h", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
+			z.Field{Name: "pivot", Schema: z.Optional(z.Object(
+				z.Field{Name: "x", Schema: z.Int().Min(-core.SpriteMaxGrid).Max(core.SpriteMaxGrid)},
+				z.Field{Name: "y", Schema: z.Int().Min(-core.SpriteMaxGrid).Max(core.SpriteMaxGrid)},
+			))},
+			z.Field{Name: "nineSlice", Schema: z.Optional(z.Object(
+				z.Field{Name: "x", Schema: z.Int().Min(0).Max(core.SpriteMaxGrid)},
+				z.Field{Name: "y", Schema: z.Int().Min(0).Max(core.SpriteMaxGrid)},
+				z.Field{Name: "w", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
+				z.Field{Name: "h", Schema: z.Int().Min(1).Max(core.SpriteMaxGrid)},
+			))},
+			z.Field{Name: "kind", Schema: z.Optional(z.Enum("slice", "hitbox", "hurtbox", "anchor"))},
+			z.Field{Name: "color", Schema: z.Optional(z.String().Min(1).Max(200))},
+		)).Max(core.SpriteMaxSlices))},
+		z.Field{Name: "extractTileset", Schema: z.Optional(z.Object(
+			z.Field{Name: "layerId", Schema: z.String().Min(1)},
+			z.Field{Name: "frame", Schema: z.Default(z.Int().Min(0).Max(core.SpriteMaxFrames-1), 0.0)},
+			z.Field{Name: "tileWidth", Schema: z.Int().Min(1).Max(256)},
+			z.Field{Name: "tileHeight", Schema: z.Int().Min(1).Max(256)},
+			z.Field{Name: "name", Schema: z.Optional(z.String().Min(1).Max(100))},
+			z.Field{Name: "keepCels", Schema: z.Optional(z.Bool())},
+		))},
+		z.Field{Name: "stampTiles", Schema: z.Optional(z.Object(
+			z.Field{Name: "layerId", Schema: z.String().Min(1)},
+			z.Field{Name: "stamps", Schema: z.Array(z.Object(
+				z.Field{Name: "col", Schema: z.Int().Min(0).Max(255)},
+				z.Field{Name: "row", Schema: z.Int().Min(0).Max(255)},
+				z.Field{Name: "tile", Schema: z.Int().Min(0).Max(core.SpriteMaxTiles - 1)},
+			)).Min(1).Max(4096)},
+		))},
+		label(), batch(), workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		doc, err := k.docOf(a)
+		if err != nil {
+			return nil, err
+		}
+		sprite, err := spriteOf(doc, a.Str("id"))
+		if err != nil {
+			return nil, err
+		}
+		if owner := core.InstanceOwner(doc, sprite.Str("id")); owner != nil {
+			return nil, fmt.Errorf(`"%s" is an instance: its content comes from the component; edit the component, use overrides or detach it`, owner.Str("id"))
+		}
+		if !a.Has("layerGroups") && !a.Has("assignLayers") && !a.Has("slices") && !a.Has("extractTileset") && !a.Has("stampTiles") {
+			return nil, fmt.Errorf("nothing to change: pass layerGroups, assignLayers, slices, extractTileset or stampTiles")
+		}
+		spriteID := sprite.Str("id")
+		var ops []any
+		spriteProps := jsonv.NewObject()
+		if a.Has("layerGroups") {
+			spriteProps.Set("layerGroups", jsonv.Clone(a.Arr("layerGroups")))
+		}
+		if a.Has("slices") {
+			spriteProps.Set("slices", jsonv.Clone(a.Arr("slices")))
+		}
+		if spriteProps.Len() > 0 {
+			ops = append(ops, jsonv.NewObject("op", "update", "id", spriteID, "props", spriteProps))
+		}
+		for _, item := range a.Arr("assignLayers") {
+			row := item.(*jsonv.Object)
+			lid := row.Str("layerId")
+			l := core.GetNode(doc, lid)
+			if l == nil || l.Str("type") != "sprite_layer" || l.Str("parentId") != spriteID {
+				return nil, fmt.Errorf("layer %q is not a layer of sprite %q", lid, spriteID)
+			}
+			gv, _ := row.Get("groupId")
+			ops = append(ops, jsonv.NewObject("op", "update", "id", lid, "props", jsonv.NewObject("groupId", gv)))
+		}
+		var extractedUnique int
+		var extractedID string
+		if ext := a.Obj("extractTileset"); ext != nil {
+			res, err := core.ExtractTilesetFromLayer(doc, spriteID, ext.Str("layerId"), int(ext.Num("frame")), int(ext.Num("tileWidth")), int(ext.Num("tileHeight")), core.ExtractTilesetOptions{
+				Name:     ext.Str("name"),
+				KeepCels: ext.Bool("keepCels"),
+			})
+			if err != nil {
+				return nil, err
+			}
+			extractedUnique = res.UniqueTiles
+			extractedID = res.Tileset.Str("id")
+			ops = append(ops, res.Ops...)
+		}
+		if st := a.Obj("stampTiles"); st != nil {
+			workDoc := doc
+			if len(ops) > 0 {
+				probe, err := core.ApplyOps(doc, ops)
+				if err != nil {
+					return nil, err
+				}
+				workDoc = probe.Doc
+			}
+			rawStamps := st.Arr("stamps")
+			stamps := make([]core.TileStamp, len(rawStamps))
+			for i, item := range rawStamps {
+				o := item.(*jsonv.Object)
+				stamps[i] = core.TileStamp{Col: int(o.Num("col")), Row: int(o.Num("row")), Tile: int(o.Num("tile"))}
+			}
+			sops := core.StampTilemapOps(workDoc, spriteID, st.Str("layerId"), stamps)
+			if sops == nil {
+				return nil, fmt.Errorf("layer %q has no tilemap or no cells changed", st.Str("layerId"))
+			}
+			ops = append(ops, sops...)
+		}
+		_, head, err := k.applyHere(a, ops, spriteArgLabel(a, "edit sprite metadata"))
+		if err != nil {
+			return nil, err
+		}
+		after := core.GetNode(head.Doc, spriteID)
+		out := jsonv.NewObject(
+			"spriteId", spriteID,
+			"version", float64(head.Version),
+			"layerGroups", jsonv.Clone(after.Arr("layerGroups")),
+			"slices", jsonv.Clone(after.Arr("slices")),
+			"tilesetCount", float64(len(after.Arr("tilesets"))),
+		)
+		if extractedID != "" {
+			out.Set("tilesetId", extractedID)
+			out.Set("uniqueTiles", float64(extractedUnique))
+		}
+		k.stamp(out, head)
+		return jsonResult(out), nil
+	})
+
 	k.add("export_sprite", z.Object(
 		z.Field{Name: "id", Schema: z.String().Min(1)},
-		z.Field{Name: "format", Schema: z.Optional(z.Enum(export.SpriteSheet, export.SpriteGIF, export.SpriteWebP, export.SpriteFrames, export.SpriteFilmstrip))},
+		z.Field{Name: "format", Schema: z.Optional(z.Enum(export.SpriteSheet, export.SpriteGIF, export.SpriteWebP, export.SpriteFrames, export.SpriteFilmstrip, export.SpriteAse))},
 		z.Field{Name: "tag", Schema: z.Optional(z.String().Min(1).Max(100))},
 		z.Field{Name: "layout", Schema: z.Default(z.Enum("rows", "columns", "packed"), "rows")},
 		z.Field{Name: "padding", Schema: z.Default(z.Int().Min(0).Max(64), 0.0)},

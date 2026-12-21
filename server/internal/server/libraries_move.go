@@ -61,7 +61,7 @@ func planMove(doc *core.Document, pages []string) (movePlan, error) {
 		}
 	}
 	isComponent := func(n *core.Node) bool {
-		return n != nil && n.Str("type") == "frame" && n.Bool("component") && !n.Has("sourceId") && !isLinkedCopy(n)
+		return core.IsComponent(n) && !n.Has("sourceId") && !isLinkedCopy(n)
 	}
 	picked := map[string]bool{}
 	var add func(id string)
@@ -238,7 +238,7 @@ func convertOps(doc *core.Document, libID string, plan movePlan) ([]any, []any, 
 				}
 			}
 		}
-		inst := jsonv.NewObject("type", "frame", "id", root, "instanceOf", cid(root), "name", n.Str("name"), "x", n.Num("x"), "y", n.Num("y"))
+		inst := jsonv.NewObject("type", n.Str("type"), "id", root, "instanceOf", cid(root), "name", n.Str("name"), "x", n.Num("x"), "y", n.Num("y"))
 		replace = append(replace, jsonv.NewObject("op", "delete", "id", root))
 		replace = append(replace, jsonv.NewObject("op", "create", "parentId", parent, "index", float64(index), "node", inst))
 	}

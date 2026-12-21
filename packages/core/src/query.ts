@@ -26,15 +26,15 @@ export function describeNode(n: Node): string {
     parts.push(`${n.layout.mode} gap=${n.layout.gap}`);
   }
   if (n.type === "frame" && n.mode) parts.push(`mode=${n.mode}`);
-  if (n.type === "frame" && n.component) parts.push("component");
+  if ((n.type === "frame" || n.type === "sprite") && n.component) parts.push("component");
   if (n.type === "frame" && n.componentProps?.length) parts.push(`props=${n.componentProps.length}`);
   if ("slot" in n && n.slot) parts.push(`slot=${n.slot}`);
-  if (n.type === "frame" && n.instanceOf !== undefined) {
+  if ((n.type === "frame" || n.type === "sprite") && n.instanceOf !== undefined) {
     parts.push(`instanceOf=${n.instanceOf}`);
     if (n.scale !== undefined && n.scale !== 1) parts.push(`scale=${n.scale}`);
     if (n.overrides) parts.push(`overrides=${Object.keys(n.overrides).length}`);
-    if (n.propValues) parts.push(`propValues=${Object.keys(n.propValues).length}`);
-    if (n.slots) parts.push(`slots=${Object.keys(n.slots).length}`);
+    if (n.type === "frame" && n.propValues) parts.push(`propValues=${Object.keys(n.propValues).length}`);
+    if (n.type === "frame" && n.slots) parts.push(`slots=${Object.keys(n.slots).length}`);
   }
   if (n.sourceId !== undefined) parts.push(`from=${n.sourceId}`);
   if (n.type === "text") {

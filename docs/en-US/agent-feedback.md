@@ -1605,3 +1605,14 @@ Task: draw the four v2.0 UI boards (`v2-settings-community`, `v2-settings-fonts`
 | 369 | `hug` column with `layoutGrow: 1` + `width: "fill"` inside a `row` wrapping multi-line text | A column inside a `row` with `layoutGrow: 1` and `width: "fill"` (e.g., toggle copy next to a switch) computed `hug` height as a single line, clipping wrapped description text until switched to an explicit numeric width (same root cause as #368) | Propagate resolved flex-grow width into nested `hug` column text-wrap passes before finalizing `row` height | P2 |
 
 - Fine: `lint_design` reported exact `needed` vs `available` pixel deltas on all 5 `layout-overflow` nodes plus non-text contrast on input borders; after switching wrapped flex columns to explicit widths and darkening input strokes to `$muted`, all 4 boards passed `lint_design` with 0 errors and 0 warnings in both light and dark modes.
+
+
+## 2026-12-20 · Sprite components & groups UI board (local Paprika over MCP)
+
+Task: draw the UI board (`board_sprite_comp`) for sprite components (`NodePanel` Component section), sprite instances (`InstancePanel` with read-only pixel notice), and `LayersPanel` tree icons in workspace `Sprite Components & Groups · UI Design` (`y3rpn0jkw9`, page `"Design"`).
+
+| # | Needed | What happened | Proposal | Pri. |
+|---|--------|---------------|----------|------|
+| 370 | Geometric symbols (`⬚`, `▣`) in text layers rendered via `paprika-render` | `render_screenshot` warned that geometric icon glyphs had no match in Inter or fallback fonts and drew empty boxes, whereas `❖` and `◇` rendered cleanly | Document recommended fallback-safe glyphs or bundle a minimal symbol fallback font in `paprika-render` | P3 |
+
+- Fine: `create_workspace` with `page` + `create_nodes` + `render_screenshot` produced a clean board without disturbing the active workspace.

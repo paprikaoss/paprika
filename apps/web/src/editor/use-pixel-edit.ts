@@ -1,3 +1,4 @@
+import { copyOwner, isInstance } from "@paprika/core";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { clearSelectionOp, defaultLayer } from "@/components/frontends/canvas";
@@ -23,7 +24,7 @@ export function usePixelEdit() {
       enter: (spriteId: string, layerId: string | null = null): boolean => {
         const doc = live.state.doc;
         const sprite = doc?.nodes[spriteId];
-        if (!doc || sprite?.type !== "sprite") return false;
+        if (!doc || sprite?.type !== "sprite" || isInstance(sprite) || copyOwner(doc, sprite)) return false;
         const layer = layerId ?? defaultLayer(doc, sprite);
         if (!layer) return false;
         const transparent =

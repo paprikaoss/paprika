@@ -335,6 +335,8 @@ export function groupOps(doc: Document, ids: readonly string[], opts: { id?: str
   const nodes = unique.map((id) => doc.nodes[id]!);
   const page = nodes.find((n) => n.type === "page");
   if (page) throw new Error(`"${page.id}" is a page; pages cannot be grouped`);
+  const layer = nodes.find((n) => n.type === "sprite_layer");
+  if (layer) throw new Error(`"${layer.id}" is a sprite_layer; sprite layers stay inside their sprite`);
   const parentId = nodes[0]!.parentId;
   const other = nodes.find((n) => n.parentId !== parentId);
   if (other)

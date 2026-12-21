@@ -69,20 +69,29 @@ func DescribeNode(n *Node) string {
 		if m := n.Str("mode"); m != "" {
 			parts = append(parts, "mode="+m)
 		}
+	}
+	if typ == "frame" || typ == "sprite" {
 		if n.Bool("component") {
 			parts = append(parts, "component")
 		}
-		if props := n.Arr("componentProps"); len(props) > 0 {
-			parts = append(parts, fmt.Sprintf("props=%d", len(props)))
+		if typ == "frame" {
+			if props := n.Arr("componentProps"); len(props) > 0 {
+				parts = append(parts, fmt.Sprintf("props=%d", len(props)))
+			}
 		}
-		if IsInstance(n) {
-			parts = append(parts, "instanceOf="+n.Str("instanceOf"))
-			if sc, ok := n.Get("scale"); ok && sc != 1.0 {
-				parts = append(parts, "scale="+jsString(sc))
-			}
-			if ov := n.Obj("overrides"); ov != nil {
-				parts = append(parts, "overrides="+jsString(float64(ov.Len())))
-			}
+	}
+	if slot := n.Str("slot"); slot != "" {
+		parts = append(parts, "slot="+slot)
+	}
+	if IsInstance(n) {
+		parts = append(parts, "instanceOf="+n.Str("instanceOf"))
+		if sc, ok := n.Get("scale"); ok && sc != 1.0 {
+			parts = append(parts, "scale="+jsString(sc))
+		}
+		if ov := n.Obj("overrides"); ov != nil {
+			parts = append(parts, "overrides="+jsString(float64(ov.Len())))
+		}
+		if typ == "frame" {
 			if pv := n.Obj("propValues"); pv != nil {
 				parts = append(parts, fmt.Sprintf("propValues=%d", pv.Len()))
 			}
@@ -90,9 +99,6 @@ func DescribeNode(n *Node) string {
 				parts = append(parts, fmt.Sprintf("slots=%d", sl.Len()))
 			}
 		}
-	}
-	if slot := n.Str("slot"); slot != "" {
-		parts = append(parts, "slot="+slot)
 	}
 	if src, ok := n.Get("sourceId"); ok {
 		parts = append(parts, "from="+jsString(src))

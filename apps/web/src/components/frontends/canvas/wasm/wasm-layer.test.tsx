@@ -753,4 +753,64 @@ describe("what a gesture shows", () => {
     expect(targetCalls.at(-1)).toEqual({ w: 641, h: 480, left: -0.5, width: 641 });
     expect(renders).toBeGreaterThan(rendersBefore);
   });
+
+  it("hides a sprite from WASM while pixel edit mode is active on it, and hands it back when leaving", async () => {
+    const doc = applyOps(everyKindDocument(), [
+      {
+        op: "create",
+        parentId: "page",
+        node: {
+          type: "sprite",
+          id: "sp",
+          name: "Hero",
+          x: 760,
+          y: 640,
+          width: 64,
+          height: 64,
+          gridWidth: 2,
+          gridHeight: 2,
+          palette: [{ color: "#00000000" }, { color: "#ff0000" }],
+          children: [
+            {
+              type: "sprite_layer",
+              id: "spl",
+              name: "Body",
+              cels: { "0": { x: 0, y: 0, w: 2, h: 1, data: encodeCel(new Uint8Array([1, 0]), 1) } },
+            },
+          ],
+        },
+      } as unknown as Op,
+    ]).doc;
+    const { feed, world } = mount({ doc });
+    await elapse();
+    const spriteCanvas = () => node(world, "sp").querySelector<HTMLCanvasElement>("[data-sprite-canvas]")!;
+    expect(spriteCanvas().style.opacity).toBe("0");
+    const sceneBefore = records(fakeWasm.last!.scenes.at(-1)!.data);
+    expect(sceneBefore.some((r) => r[0] === 8 && r[8] === 2 && r[9] === 1)).toBe(true);
+
+    feed.update({
+      pixel: {
+        spriteId: "sp",
+        layerId: "spl",
+        frame: 0,
+        tool: "pencil",
+        primary: 1,
+        secondary: null,
+        brush: 1,
+        grid: true,
+        onion: false,
+        symmetryX: false,
+        symmetryY: false,
+        ditherPattern: "checker",
+      },
+    });
+    await elapse();
+    expect(spriteCanvas().style.opacity).not.toBe("0");
+    const sceneDuring = records(fakeWasm.last!.scenes.at(-1)!.data);
+    expect(sceneDuring.some((r) => r[0] === 8 && r[8] === 2 && r[9] === 1)).toBe(false);
+
+    feed.update({ pixel: null });
+    await elapse();
+    expect(spriteCanvas().style.opacity).toBe("0");
+  });
 });

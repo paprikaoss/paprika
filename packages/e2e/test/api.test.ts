@@ -222,7 +222,7 @@ describe("API: MCP", () => {
         "combine_paths", "compare_reference", "convert_to_path", "create_component", "create_instance",
         "create_library", "create_nodes", "create_page", "create_shape_path", "create_sprite", "create_workspace",
         "delete_nodes", "delete_workspace", "detach", "draw_diagram", "duplicate_nodes",
-        "edit_frames", "edit_path", "export_code", "export_image", "export_sprite",
+        "edit_frames", "edit_path", "edit_sprite_meta", "export_code", "export_image", "export_sprite",
         "find_nodes", "fit_to_reference", "follow_library",
         "get_bounds", "get_component", "get_design_guide", "get_design_system", "get_document_outline",
         "get_history", "get_nodes", "get_pixels", "get_rig", "group_nodes",
@@ -1747,7 +1747,62 @@ describe("API: MCP", () => {
     expect(rec.isError, textOf(rec)).toBeFalsy();
     expect(rec.structuredContent).toMatchObject({ action: "recolor", changed: 5 });
 
-    await call(client, "delete_nodes", { ids: [spriteId] });
+    const meta = (await call(client, "edit_sprite_meta", {
+      id: spriteId,
+      layerGroups: [{ id: "g_body", name: "Body", parentId: null, visible: true }],
+      assignLayers: [{ layerId: layerIds[0], groupId: "g_body" }],
+      slices: [{ id: "sl_hit", name: "hit", x: 1, y: 1, w: 3, h: 3, kind: "hitbox", pivot: { x: 2, y: 4 } }],
+      extractTileset: { layerId: layerIds[0], tileWidth: 3, tileHeight: 3 },
+    })) as WithStruct;
+    expect(meta.isError, textOf(meta)).toBeFalsy();
+    expect(meta.structuredContent).toMatchObject({ spriteId, tilesetCount: 1 });
+
+    const aseExp = (await call(client, "export_sprite", { id: spriteId, format: "ase" })) as WithStruct;
+    expect(aseExp.isError, textOf(aseExp)).toBeFalsy();
+    expect(aseExp.structuredContent).toMatchObject({ format: "ase" });
+    const aseRes = aseExp.content.find((c) => c.type === "resource") as { type: string; resource: { uri: string; blob: string } } | undefined;
+    expect(aseRes).toBeDefined();
+    expect(aseRes!.resource.uri).toMatch(/\.aseprite$/);
+
+    const aseImp = (await call(client, "import_sprite", { src: `data:application/octet-stream;base64,${aseRes!.resource.blob}`, name: "BadgeRT" })) as WithStruct;
+    expect(aseImp.isError, textOf(aseImp)).toBeFalsy();
+    const rtId = aseImp.structuredContent.spriteId as string;
+
+    await call(client, "delete_nodes", { ids: [spriteId, rtId] });
+  });
+
+  it("pixel art: sprites podem ser agrupados e virar componentes (diretos ou dentro de frame)", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const s1 = (await call(client, "create_sprite", { name: "Hero", gridWidth: 2, gridHeight: 1, palette: ["#ee4a35", "#1f2937"] })) as WithStruct;
+    const { spriteId: heroId, layerIds: heroLayers } = s1.structuredContent as { spriteId: string; layerIds: string[] };
+    const s2 = (await call(client, "create_sprite", { name: "Coin", gridWidth: 2, gridHeight: 1, palette: ["#eab308"] })) as WithStruct;
+    const { spriteId: coinId } = s2.structuredContent as { spriteId: string };
+    expect((await call(client, "paint_pixels", { id: heroLayers[0], rows: ["a."], legend: { a: 1 } })).isError).toBeFalsy();
+
+    // Direct sprite component + instance + sync + read-only guard + detach
+    expect((await call(client, "create_component", { id: heroId })).isError).toBeFalsy();
+    const inst = (await call(client, "create_instance", { componentId: heroId, id: "heroInst", scale: 2 })) as WithStruct;
+    expect(inst.isError, textOf(inst)).toBeFalsy();
+    expect((await call(client, "paint_pixels", { id: heroLayers[0], rows: ["ab"], legend: { a: 1, b: 2 } })).isError).toBeFalsy();
+    const instRows = (await call(client, "get_pixels", { id: "heroInst" })) as WithStruct;
+    expect(instRows.structuredContent).toMatchObject({ rows: ["01"] });
+    const blocked = await call(client, "paint_pixels", { id: "heroInst", points: [[0, 0, 2]] });
+    expect(blocked.isError).toBe(true);
+    expect(textOf(blocked)).toContain("is an instance");
+    expect((await call(client, "detach", { target: "instances", ids: ["heroInst"] })).isError).toBeFalsy();
+    expect((await call(client, "paint_pixels", { id: "heroInst", points: [[0, 0, 2]] })).isError).toBeFalsy();
+
+    // Grouping sprites and making a frame component containing grouped sprites
+    const grp = (await call(client, "group_nodes", { action: "group", ids: ["heroInst", coinId], id: "spriteGroup", name: "Sprites" })) as WithStruct;
+    expect(grp.isError, textOf(grp)).toBeFalsy();
+    const wrapped = (await call(client, "group_nodes", { action: "wrap", ids: ["spriteGroup"], id: "hudComp", name: "HUD" })) as WithStruct;
+    expect(wrapped.isError, textOf(wrapped)).toBeFalsy();
+    expect((await call(client, "create_component", { id: "hudComp" })).isError).toBeFalsy();
+    const hudInst = (await call(client, "create_instance", { componentId: "hudComp", id: "hudInst" })) as WithStruct;
+    expect(hudInst.isError, textOf(hudInst)).toBeFalsy();
+    expect(Object.keys((hudInst.structuredContent.copies as Record<string, string>) ?? {})).toContain(coinId);
+
+    await call(client, "delete_nodes", { ids: [heroId, "hudComp", "hudInst"] });
   });
 
   it("pixel art rigging: set_rig, pose_rig, get_rig, export_sprite com rig e bake_rig (ADR 0022)", async () => {

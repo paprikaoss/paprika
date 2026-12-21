@@ -90,7 +90,7 @@ export function toMovablePages(doc: Document | null): MovablePageBase[] {
   const count = (id: string): number => {
     const node = doc.nodes[id];
     if (!node) return 0;
-    const own = node.type === "frame" && node.component === true && !("sourceId" in node) && !("libraryRef" in node) && node.libraryHidden !== true ? 1 : 0;
+    const own = (node.type === "frame" || node.type === "sprite") && node.component === true && !("sourceId" in node) && !("libraryRef" in node) && node.libraryHidden !== true ? 1 : 0;
     const children = "children" in node && Array.isArray(node.children) ? (node.children as string[]) : [];
     return children.reduce((sum, child) => sum + count(child), own);
   };

@@ -13,12 +13,33 @@ var CopyOverrides = []string{"fill", "color", "text", "src", "alt", "visible", "
 
 var RootDerived = []string{"fill", "fills", "blendMode", "stroke", "radius", "shadow", "outline", "filter", "backdropFilter", "layout", "clip", "width", "height"}
 
+var SpriteRootDerived = []string{"fill", "fills", "blendMode", "stroke", "radius", "shadow", "outline", "filter", "backdropFilter", "layout", "clip", "width", "height", "gridWidth", "gridHeight", "colorMode", "palette", "transparentIndex", "frames", "tags", "rig", "layerGroups", "slices", "tilesets"}
+
+func isRootDerivedFor(k, typ string) bool {
+	if typ == "sprite" {
+		return inList(SpriteRootDerived, k)
+	}
+	return inList(RootDerived, k)
+}
+
 func inList(list []string, k string) bool {
 	return slices.Contains(list, k)
 }
 
+func IsComponent(n *Node) bool {
+	if n == nil {
+		return false
+	}
+	t := n.Str("type")
+	return (t == "frame" || t == "sprite") && n.Bool("component")
+}
+
 func IsInstance(n *Node) bool {
-	if n == nil || n.Str("type") != "frame" {
+	if n == nil {
+		return false
+	}
+	t := n.Str("type")
+	if t != "frame" && t != "sprite" {
 		return false
 	}
 	v, ok := n.Get("instanceOf")
@@ -133,7 +154,7 @@ func scaleGeometry(n *jsonv.Object, s float64, withPosition bool) {
 			n.Set("viewBox", []any{0.0, 0.0, wf, hf})
 		}
 	}
-	if withPosition {
+	if withPosition && n.Str("type") != "sprite_layer" {
 		x, _ := n.Get("x")
 		y, _ := n.Get("y")
 		n.Set("x", sc(x))
@@ -266,10 +287,7 @@ func descendants(doc *Document, id string) []string {
 	var walk func(nid string)
 	walk = func(nid string) {
 		n := GetNode(doc, nid)
-		if n == nil || !IsContainer(n.Str("type")) {
-			return
-		}
-		for _, c := range n.Strings("children") {
+		for _, c := range TreeChildren(n) {
 			out = append(out, c)
 			walk(c)
 		}
@@ -300,9 +318,15 @@ func DetachOps(doc *Document, ids []string) ([]any, error) {
 			return nil, fmt.Errorf(`node "%s" does not exist`, id)
 		}
 		if !IsInstance(n) {
-			return nil, fmt.Errorf(`node "%s" is not an instance (a frame with instanceOf)`, id)
+			return nil, fmt.Errorf(`node "%s" is not an instance (a frame or sprite with instanceOf)`, id)
 		}
-		ops = append(ops, jsonv.NewObject("op", "update", "id", id, "props", jsonv.NewObject("instanceOf", nil, "scale", nil, "overrides", nil, "propValues", nil, "slots", nil)))
+		var rootProps *jsonv.Object
+		if n.Str("type") == "frame" {
+			rootProps = jsonv.NewObject("instanceOf", nil, "scale", nil, "overrides", nil, "propValues", nil, "slots", nil)
+		} else {
+			rootProps = jsonv.NewObject("instanceOf", nil, "scale", nil, "overrides", nil)
+		}
+		ops = append(ops, jsonv.NewObject("op", "update", "id", id, "props", rootProps))
 		for _, d := range descendants(doc, id) {
 			props := jsonv.NewObject("sourceId", nil)
 			if dn := GetNode(doc, d); dn != nil && dn.Has("bind") {

@@ -14,7 +14,7 @@ const {
   diagramOps, shapeOutline, tailwindClassesFor, layout, displayList, measureText, FONT_AVG, normalizePath, pathOrigin,
   pathToSubpaths, subpathsToPath, moveAnchor, moveHandle, pathEditProps, anchorByFlatIndex, roundPathCorners, shapePath, repeatOps, outlineStrokeOps,
   encodeCel, rleEncode, rleDecode, base64Encode, base64Decode, spriteRaster, spriteFrameDoc, rigWorldBones, bakeRigOps, interpolateRigOps, spritePlaySequence, spriteOnionRaster, spriteOnionFrameDoc, spriteAuditAnimation, reframeSpriteOps,
-  BLEND_MODES, transformSpritePixels, paletteRampFromTokens,
+  BLEND_MODES, transformSpritePixels, paletteRampFromTokens, extractTilesetFromLayer,
 } = core;
 
 const json = (v) => JSON.stringify(v, null, 2);
@@ -858,8 +858,13 @@ const opCases = [
   ["sprites", [{ op: "delete", id: "hero" }]],
   ["sprites", [{ op: "delete", id: "hero-ink" }]],
   ["sprites", [{ op: "delete", id: "night" }]],
-  ["sprites", [{ op: "create", node: { type: "frame", id: "c", component: true } }, { op: "move", id: "hero", parentId: "c" }]],
-  ["sprites", [{ op: "update", id: "night", props: { component: true } }]],
+  ["sprites", [{ op: "create", node: { type: "frame", id: "c", component: true } }, { op: "move", id: "hero", parentId: "c" }, { op: "create", node: { type: "frame", id: "ci", instanceOf: "c", x: 200, y: 0, scale: 2 } }]],
+  ["sprites", [{ op: "update", id: "night", props: { component: true } }, { op: "create", node: { type: "frame", id: "ni", instanceOf: "night", x: 200, y: 0 } }]],
+  ["sprites", [{ op: "update", id: "hero", props: { component: true } }, { op: "create", node: { type: "sprite", id: "hi", instanceOf: "hero", x: 120, y: 0, scale: 2, fill: "#112233" } }]],
+  ["sprites", [{ op: "update", id: "hero", props: { component: true } }, { op: "create", node: { type: "sprite", id: "hi", instanceOf: "hero", x: 120, y: 0 } }, { op: "detach", ids: ["hi"] }]],
+  ["sprites", [{ op: "update", id: "hero", props: { component: true } }, { op: "create", node: { type: "frame", id: "bad", instanceOf: "hero" } }]],
+  ["sprites", [{ op: "group", ids: ["hero"], id: "g1", name: "Sprites" }]],
+  ["sprites", [{ op: "group", ids: ["hero-base"] }]],
   ["sprites", [{ op: "create", node: { type: "sprite", id: "many", children: Array.from({ length: 65 }, (_, i) => ({ type: "sprite_layer", id: `m${i}` })) } }]],
   ["sprites", [{ op: "create", node: { type: "sprite", id: "s2", children: [{ type: "rect", id: "r2" }] } }]],
   ["sprites", [{ op: "create", node: { type: "rect", id: "r3", children: [{ type: "sprite_layer", id: "l3" }] } }]],
@@ -2258,7 +2263,21 @@ const spriteTransformCases = (() => {
     { op: "set_tokens", tokens: { "brand.900": "#1e1b4b", "brand.500": "#4f46e5", "brand.100": "#e0e7ff", "space.md": 16 } },
   ]).doc;
   const ramp = paletteRampFromTokens(tokenDoc, { prefix: "brand" });
-  return { blends, transforms, ramp };
+  const tileExtract = extractTilesetFromLayer(docs.sprites, "hero", "hero-base", 0, 2, 2);
+  const tiledDoc = applyOps(docs.sprites, tileExtract.ops).doc;
+  const tiledRaster = spriteRaster(tiledDoc, "hero", 0);
+  const groupedDoc = applyOps(docs.sprites, [
+    { op: "update", id: "hero", props: { layerGroups: [{ id: "g1", name: "InkGroup", parentId: null, visible: false }] } },
+    { op: "update", id: "hero-ink", props: { groupId: "g1" } },
+  ]).doc;
+  const groupedHiddenRaster = spriteRaster(groupedDoc, "hero", 0);
+  return {
+    blends,
+    transforms,
+    ramp,
+    tileExtract: { uniqueTiles: tileExtract.uniqueTiles, tileset: tileExtract.tileset, tilemap: tileExtract.tilemap, raster: [...tiledRaster.data] },
+    groupedHiddenRaster: [...groupedHiddenRaster.data],
+  };
 })();
 
 const out = { spriteCodec, spriteRasters, spriteFrames, riggedFrames, spriteRigCases, spriteAnimCases, spriteTransformCases, strokeCases, shapeCases, randomRuns, structure, opResults, diagrams, outlines, zodResults, history, views, paths, colors, contrast, badDocs, imports, svgExports, layouts, displayLists, textMetrics, pathNorm, pathEdits, created: createDocument("Untitled", "abc"), tailwindMapCases };

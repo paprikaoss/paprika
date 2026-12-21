@@ -56,7 +56,7 @@ export function hasDesignSystem(doc: Document | null): boolean {
   let found = false;
   for (const id in doc.nodes) {
     const n = doc.nodes[id] as { type: string; component?: boolean; sourceId?: string };
-    if (n.type === "frame" && n.component === true && n.sourceId === undefined) {
+    if ((n.type === "frame" || n.type === "sprite") && n.component === true && n.sourceId === undefined) {
       found = true;
       break;
     }

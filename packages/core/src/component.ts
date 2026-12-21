@@ -1,24 +1,48 @@
 import {
   Node,
   isContainer,
+  treeChildren,
   type ConnectorEnd,
   type Document,
   type FrameNode,
   type Node as NodeT,
+  type SpriteNode,
 } from "./schema.js";
 import { round4 } from "./num.js";
 
+export type ComponentNode = FrameNode | SpriteNode;
+export type InstanceNode = ComponentNode & { instanceOf: string };
+
 export const COPY_OVERRIDES = ["fill", "color", "text", "src", "alt", "visible", "opacity", "runs"] as const;
 export const ROOT_DERIVED = ["fill", "fills", "blendMode", "stroke", "radius", "shadow", "outline", "filter", "backdropFilter", "layout", "clip", "width", "height"] as const;
+export const SPRITE_ROOT_DERIVED = [
+  ...ROOT_DERIVED,
+  "gridWidth",
+  "gridHeight",
+  "colorMode",
+  "palette",
+  "transparentIndex",
+  "frames",
+  "tags",
+  "rig",
+  "layerGroups",
+  "slices",
+  "tilesets",
+] as const;
 
 const COPY_SET = new Set<string>(COPY_OVERRIDES);
 const ROOT_SET = new Set<string>(ROOT_DERIVED);
+const SPRITE_ROOT_SET = new Set<string>(SPRITE_ROOT_DERIVED);
 
-export function isInstance(n: NodeT | undefined): n is FrameNode & { instanceOf: string } {
-  return n?.type === "frame" && typeof n.instanceOf === "string";
+export function isComponent(n: NodeT | undefined): n is ComponentNode & { component: true } {
+  return (n?.type === "frame" || n?.type === "sprite") && n.component === true;
 }
 
-export function instanceOwner(doc: Document, id: string | null): (FrameNode & { instanceOf: string }) | undefined {
+export function isInstance(n: NodeT | undefined): n is InstanceNode {
+  return (n?.type === "frame" || n?.type === "sprite") && typeof n.instanceOf === "string";
+}
+
+export function instanceOwner(doc: Document, id: string | null): InstanceNode | undefined {
   for (let cur = id; cur; cur = doc.nodes[cur]?.parentId ?? null) {
     const n = doc.nodes[cur];
     if (isInstance(n)) return n;
@@ -26,8 +50,8 @@ export function instanceOwner(doc: Document, id: string | null): (FrameNode & { 
   return undefined;
 }
 
-export function copyOwner(doc: Document, n: NodeT): (FrameNode & { instanceOf: string }) | undefined {
-  if (n.type === "page" || n.type === "sprite_layer" || n.sourceId === undefined) return undefined;
+export function copyOwner(doc: Document, n: NodeT): InstanceNode | undefined {
+  if (n.type === "page" || n.sourceId === undefined) return undefined;
   return instanceOwner(doc, n.parentId);
 }
 
@@ -35,8 +59,8 @@ export function isCopyOverride(key: string): boolean {
   return COPY_SET.has(key);
 }
 
-export function isRootDerived(key: string): boolean {
-  return ROOT_SET.has(key);
+export function isRootDerived(key: string, type?: NodeT["type"]): boolean {
+  return type === "sprite" ? SPRITE_ROOT_SET.has(key) : ROOT_SET.has(key);
 }
 
 function formatIssues(err: { issues: { path: PropertyKey[]; message: string }[] }): string {
@@ -64,7 +88,7 @@ export function sourceValue(n: NodeT | undefined, key: string): unknown {
   return v === undefined ? null : v;
 }
 
-export function setOverride(inst: FrameNode, srcId: string, key: string, v: unknown, src: NodeT | undefined) {
+export function setOverride(inst: ComponentNode, srcId: string, key: string, v: unknown, src: NodeT | undefined) {
   if (srcId === "__proto__" || key === "__proto__") return;
   const all = new Map(Object.entries(inst.overrides ?? {}));
   const ov = new Map(Object.entries(all.get(srcId) ?? {}));
@@ -81,7 +105,7 @@ export function scaleGeometry(n: Record<string, unknown>, s: number, withPositio
   const sc = (v: unknown) => (typeof v === "number" ? round4(v * s) : v);
   if (n.type === "path" && !n.viewBox && typeof n.width === "number" && typeof n.height === "number")
     n.viewBox = [0, 0, n.width, n.height];
-  if (withPosition) {
+  if (withPosition && n.type !== "sprite_layer") {
     n.x = sc(n.x);
     n.y = sc(n.y);
   }
@@ -130,8 +154,7 @@ function descendants(doc: Document, id: string): string[] {
   const out: string[] = [];
   const walk = (nid: string) => {
     const n = doc.nodes[nid];
-    if (!isContainer(n)) return;
-    for (const c of n.children) {
+    for (const c of treeChildren(n)) {
       out.push(c);
       walk(c);
     }
@@ -158,7 +181,7 @@ function nodeSlot(n: NodeT): string | undefined {
 }
 
 function nodeSource(n: NodeT | undefined): string | undefined {
-  if (!n || n.type === "page" || n.type === "sprite_layer") return undefined;
+  if (!n || n.type === "page") return undefined;
   return n.sourceId;
 }
 
@@ -234,7 +257,7 @@ function componentRefs(doc: Document, compId: string): string[] {
 }
 
 function checkCycles(doc: Document) {
-  const comps = Object.values(doc.nodes).filter((n): n is FrameNode => n.type === "frame" && n.component === true);
+  const comps = Object.values(doc.nodes).filter(isComponent);
   const edges = new Map<string, string[]>();
   for (const c of comps) edges.set(c.id, componentRefs(doc, c.id));
   const color = new Map<string, 0 | 1 | 2>();
@@ -342,7 +365,7 @@ function subtreeHas(doc: Document, root: string, target: string): boolean {
 export function copyOverrideTarget(
   doc: Document,
   node: NodeT,
-): { inst: FrameNode & { instanceOf: string }; key: string } | undefined {
+): { inst: InstanceNode; key: string } | undefined {
   const owner = copyOwner(doc, node);
   if (!owner || nodeSource(node) === undefined) return undefined;
   let key = nodeSource(node)!;
@@ -357,7 +380,8 @@ export function copyOverrideTarget(
 }
 
 export function overrideFields(node: NodeT): readonly string[] {
-  return isInstance(node) ? [...COPY_OVERRIDES, "propValues", "slots"] : COPY_OVERRIDES;
+  if (node.type === "sprite_layer") return [];
+  return node.type === "frame" && isInstance(node) ? [...COPY_OVERRIDES, "propValues", "slots"] : COPY_OVERRIDES;
 }
 
 function propMap(comp: FrameNode): Map<string, PropDecl> {
@@ -440,7 +464,8 @@ export function syncInstances(doc: Document, check?: SlotCheck): void {
   const all = Object.values(doc.nodes);
   for (const n of all) {
     if (n.type === "page") continue;
-    if (n.type === "frame" && n.component && isInstance(n)) throw new InstanceError(`"${n.id}" is an instance and cannot be a component`);
+    const isComp = isComponent(n);
+    if (isComp && isInstance(n)) throw new InstanceError(`"${n.id}" is an instance and cannot be a component`);
     if (n.type === "frame" && n.componentProps && !n.component)
       throw new InstanceError(`"${n.id}" has componentProps but is not a component`);
     if (n.type === "frame" && n.propValues && !isInstance(n)) throw new InstanceError(`"${n.id}" has propValues but is not an instance`);
@@ -452,11 +477,13 @@ export function syncInstances(doc: Document, check?: SlotCheck): void {
     if (isInstance(n) && nodeSource(n) === undefined) {
       const c = doc.nodes[n.instanceOf];
       if (!c) throw new InstanceError(`instance "${n.id}": component "${n.instanceOf}" does not exist`);
-      if (c.type !== "frame" || !c.component)
-        throw new InstanceError(`instance "${n.id}": "${n.instanceOf}" is not a component (set component: true on a frame)`);
-      else validateInstanceValues(doc, n, c, check);
+      if (!isComponent(c))
+        throw new InstanceError(`instance "${n.id}": "${n.instanceOf}" is not a component (set component: true on a frame or sprite)`);
+      if (n.type !== c.type)
+        throw new InstanceError(`instance "${n.id}" is a ${n.type}, but component "${n.instanceOf}" is a ${c.type}`);
+      if (n.type === "frame" && c.type === "frame") validateInstanceValues(doc, n, c, check);
     }
-    if (nodeBind(n) && nodeSource(n) === undefined && !(n.type === "frame" && n.component)) {
+    if (nodeBind(n) && nodeSource(n) === undefined && !isComp) {
       const owner = owningComponent(doc, n.id);
       if (!owner) throw new InstanceError(bindOutsideMessage(doc, n.id));
       validateBind(owner, n, propMap(owner));
@@ -468,17 +495,22 @@ export function syncInstances(doc: Document, check?: SlotCheck): void {
   for (const n of Object.values(doc.nodes)) if (isInstance(n) && doc.nodes[n.id] === n) buildInstance(doc, n);
 }
 
-function overrideAllowed(doc: Document, comp: FrameNode, srcId: string, key: string): boolean {
+function overrideAllowed(doc: Document, comp: ComponentNode, srcId: string, key: string): boolean {
   if (srcId === comp.id) return key === "fill";
-  if (key === "propValues" || key === "slots") return isInstance(doc.nodes[srcId.split("/")[0] ?? ""]);
+  const leaf = srcId.includes("/") ? srcId.slice(srcId.lastIndexOf("/") + 1) : srcId;
+  if (doc.nodes[leaf]?.type === "sprite_layer") return false;
+  if (key === "propValues" || key === "slots") {
+    const head = doc.nodes[srcId.split("/")[0] ?? ""];
+    return head?.type === "frame" && isInstance(head);
+  }
   return COPY_SET.has(key);
 }
 
-function materialize(doc: Document, inst: FrameNode & { instanceOf: string }): { root: NodeT; nodes: NodeT[] } {
-  const comp = doc.nodes[inst.instanceOf] as FrameNode;
+function materialize(doc: Document, inst: InstanceNode): { root: NodeT; nodes: NodeT[] } {
+  const comp = doc.nodes[inst.instanceOf] as ComponentNode;
   const s = inst.scale ?? 1;
   const overrides = inst.overrides ?? {};
-  const values = resolvedProps(comp, inst);
+  const values = comp.type === "frame" && inst.type === "frame" ? resolvedProps(comp, inst) : {};
   for (const [srcId, ov] of Object.entries(overrides))
     for (const k of Object.keys(ov))
       if (!overrideAllowed(doc, comp, srcId, k))
@@ -488,7 +520,8 @@ function materialize(doc: Document, inst: FrameNode & { instanceOf: string }): {
 
   const root: Record<string, unknown> = { ...inst };
   const src = comp as Record<string, unknown>;
-  for (const k of ROOT_DERIVED) {
+  const derivedKeys = inst.type === "sprite" ? SPRITE_ROOT_DERIVED : ROOT_DERIVED;
+  for (const k of derivedKeys) {
     if (k in src) root[k] = structuredClone(src[k]);
     else delete root[k];
   }
@@ -530,8 +563,8 @@ function materialize(doc: Document, inst: FrameNode & { instanceOf: string }): {
     const slot = want.length;
     want.push(undefined as unknown as NodeT);
     const slotName = nodeSlot(srcNode);
-    if (slotName && inst.slots && Object.hasOwn(inst.slots, slotName)) n.children = cloneSlot(srcId, id, inst.slots[slotName] ?? []);
-    else if (isContainer(srcNode)) {
+    if (slotName && inst.type === "frame" && inst.slots && Object.hasOwn(inst.slots, slotName)) n.children = cloneSlot(srcId, id, inst.slots[slotName] ?? []);
+    else if (isContainer(srcNode) || srcNode.type === "sprite") {
       const kids: string[] = [];
       for (const c of srcNode.children) {
         const cid = copy(c, id);
@@ -544,7 +577,7 @@ function materialize(doc: Document, inst: FrameNode & { instanceOf: string }): {
     want[slot] = parsed.data;
     return id;
   };
-  function nest(srcNode: FrameNode & { instanceOf: string }, srcId: string, id: string, parentId: string): string {
+  function nest(srcNode: InstanceNode, srcId: string, id: string, parentId: string): string {
     const n = structuredClone(srcNode) as Record<string, unknown>;
     n.id = id;
     n.parentId = parentId;
@@ -562,7 +595,7 @@ function materialize(doc: Document, inst: FrameNode & { instanceOf: string }): {
     applyBind(n, nodeBind(srcNode), values);
     for (const [k, v] of Object.entries(own)) {
       if (k === "fill") continue;
-      if (k === "propValues" || k === "slots" || COPY_SET.has(k)) n[k] = structuredClone(v);
+      if (((k === "propValues" || k === "slots") && srcNode.type === "frame") || COPY_SET.has(k)) n[k] = structuredClone(v);
     }
     const inner = typeof n.scale === "number" ? n.scale : 1;
     const eff = round4(inner * s);
@@ -576,9 +609,9 @@ function materialize(doc: Document, inst: FrameNode & { instanceOf: string }): {
     const shell = Node.safeParse(n);
     if (!shell.success) throw new InstanceError(`instance "${inst.id}": invalid override on "${srcId}": ${formatIssues(shell.error)}`);
     const shellNode = shell.data;
-    if (shellNode.type !== "frame" || typeof shellNode.instanceOf !== "string")
+    if (!isInstance(shellNode))
       throw new InstanceError(`instance "${inst.id}": invalid override on "${srcId}": not an instance`);
-    const innerTree = materialize(doc, { ...shellNode, instanceOf: shellNode.instanceOf });
+    const innerTree = materialize(doc, shellNode);
     want.push(innerTree.root, ...innerTree.nodes);
     return innerTree.root.id;
   }
@@ -588,7 +621,7 @@ function materialize(doc: Document, inst: FrameNode & { instanceOf: string }): {
       const node = doc.nodes[nid];
       if (!node || node.type === "page") return;
       map.set(nid, copyId(inst.id, `${slotFrameId}/${nid}`));
-      if (isContainer(node) && !isInstance(node)) for (const c of node.children) index(c);
+      if ((isContainer(node) || node.type === "sprite") && !isInstance(node)) for (const c of node.children) index(c);
     };
     for (const id of ids) index(id);
     const walk = (nid: string, parent: string): string => {
@@ -603,7 +636,7 @@ function materialize(doc: Document, inst: FrameNode & { instanceOf: string }): {
       n.parentId = parent;
       n.sourceId = path;
       delete n.component;
-    delete n.componentProps;
+      delete n.componentProps;
       scaleGeometry(n, s, true);
       if (n.type === "connector") {
         for (const k of ["from", "to"] as const) {
@@ -623,7 +656,7 @@ function materialize(doc: Document, inst: FrameNode & { instanceOf: string }): {
       for (const [k, v] of Object.entries(overrides[path] ?? {})) n[k] = structuredClone(v);
       const slot = want.length;
       want.push(undefined as unknown as NodeT);
-      if (isContainer(srcNode)) n.children = srcNode.children.map((c) => walk(c, id));
+      if (isContainer(srcNode) || srcNode.type === "sprite") n.children = srcNode.children.map((c) => walk(c, id));
       const parsed = Node.safeParse(n);
       if (!parsed.success) throw new InstanceError(`instance "${inst.id}": invalid override on "${path}": ${formatIssues(parsed.error)}`);
       want[slot] = parsed.data;
@@ -644,8 +677,7 @@ function definitionIds(doc: Document, compId: string): Set<string> {
   const out = new Set<string>();
   const walk = (id: string) => {
     const n = doc.nodes[id];
-    if (!isContainer(n)) return;
-    for (const c of n.children) {
+    for (const c of treeChildren(n)) {
       const ch = doc.nodes[c];
       if (!ch || nodeSource(ch)) continue;
       out.add(c);
@@ -656,7 +688,7 @@ function definitionIds(doc: Document, compId: string): Set<string> {
   return out;
 }
 
-function buildInstance(doc: Document, inst: FrameNode & { instanceOf: string }) {
+function buildInstance(doc: Document, inst: InstanceNode) {
   const { root, nodes } = materialize(doc, inst);
   const old = descendants(doc, inst.id);
   const same =
@@ -674,8 +706,12 @@ export function detachOps(doc: Document, ids: readonly string[]): { op: "update"
   for (const id of new Set(ids)) {
     const n = doc.nodes[id];
     if (!n) throw new Error(`node "${id}" does not exist`);
-    if (!isInstance(n)) throw new Error(`node "${id}" is not an instance (a frame with instanceOf)`);
-    ops.push({ op: "update", id, props: { instanceOf: null, scale: null, overrides: null, propValues: null, slots: null } });
+    if (!isInstance(n)) throw new Error(`node "${id}" is not an instance (a frame or sprite with instanceOf)`);
+    const rootProps: Record<string, unknown> =
+      n.type === "frame"
+        ? { instanceOf: null, scale: null, overrides: null, propValues: null, slots: null }
+        : { instanceOf: null, scale: null, overrides: null };
+    ops.push({ op: "update", id, props: rootProps });
     for (const d of descendants(doc, id)) {
       const dn = doc.nodes[d];
       ops.push({ op: "update", id: d, props: { sourceId: null, ...(dn && nodeBind(dn) ? { bind: null } : {}) } });

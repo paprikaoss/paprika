@@ -347,6 +347,8 @@ export interface DisplayListOptions {
   deviceScale?: number;
   /** Match a DOM canvas whose world sets `text-rendering: geometricPrecision` under CSS `transform: scale(...)`. */
   geometricText?: boolean;
+  /** Optional active frame index per sprite id (defaults to frame 0). */
+  spriteFrames?: ReadonlyMap<string, number>;
 }
 
 const boxPainted = (n: Node): boolean => ("fill" in n && n.fill !== undefined) || ("stroke" in n && !!n.stroke) || ("shadow" in n && n.shadow !== undefined);
@@ -481,7 +483,7 @@ export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, page
   const imageItem = (n: ImageLike, b: Box, opacity: number) => {
     const mode = modeOf(doc, n);
     const len = (v: number | string | undefined) => resolveLength(doc, v, mode) ?? 0;
-    const src = n.type === "sprite" ? spriteImageSrc(n.id, 0) : resolveAsset(doc, n.src);
+    const src = n.type === "sprite" ? spriteImageSrc(n.id, opts.spriteFrames?.get(n.id) ?? 0) : resolveAsset(doc, n.src);
     let index = imageIndex.get(src);
     if (index === undefined) {
       index = images.length;

@@ -249,6 +249,24 @@ describe("moveOps", () => {
     expect(moveOps(edit(doc, "C", { locked: true }), { ids: ["C"], targetId: "A", position: "before" })).toEqual([]);
     expect(moveOps(edit(doc, "C", { sourceId: "x" }), { ids: ["C"], targetId: "A", position: "before" })).toEqual([]);
   });
+
+  it("shows sprite components as component kind and sprite instances as instance kind", () => {
+    const base = tree();
+    const withSprites = {
+      ...base,
+      nodes: {
+        ...base.nodes,
+        p: { ...base.nodes.p, children: ["spComp", "spInst"] },
+        spComp: { id: "spComp", type: "sprite", name: "Hero", parentId: "p", x: 0, y: 0, width: 32, height: 32, visible: true, locked: false, component: true, children: [] },
+        spInst: { id: "spInst", type: "sprite", name: "Hero copy", parentId: "p", x: 64, y: 0, width: 32, height: 32, visible: true, locked: false, instanceOf: "spComp", children: [] },
+      },
+    } as unknown as Document;
+    const rows = deriveLayerRows(createLayerRowsCache(), withSprites, "p", none, noAgents);
+    expect(rows.map((r) => [r.id, r.kind])).toEqual([
+      ["spComp", "component"],
+      ["spInst", "instance"],
+    ]);
+  });
 });
 
 describe("resolveLayerSelection", () => {

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import {
   PixelBar,
+  PixelMeta,
   PixelPalette,
   PixelPreview,
   PixelRig,
@@ -751,5 +752,97 @@ describe("PAP-A-116 post-MVP controls", () => {
         name: "Blend mode for Shade (multiply)",
       }),
     ).toBeInTheDocument();
+  });
+
+  it("manages slices, tileset extraction, and timeline layer groups (Part B)", async () => {
+    const user = userEvent.setup();
+    const onAddSlice = vi.fn();
+    const onDeleteSlice = vi.fn();
+    const onExtractTileset = vi.fn();
+    const onAddGroup = vi.fn();
+    const onGroupVisible = vi.fn();
+
+    render(
+      <>
+        <PixelMeta
+          gridWidth={16}
+          gridHeight={16}
+          layerName="Ground"
+          isTilemapLayer
+          slices={[
+            {
+              id: "sl_1",
+              name: "sword",
+              x: 2,
+              y: 2,
+              w: 4,
+              h: 6,
+              kind: "hitbox",
+              pivot: { x: 4, y: 8 },
+            },
+          ]}
+          tilesets={[
+            {
+              id: "ts_1",
+              name: "Ground tiles",
+              tileWidth: 8,
+              tileHeight: 8,
+              tileCount: 4,
+            },
+          ]}
+          onAddSlice={onAddSlice}
+          onUpdateSlice={vi.fn()}
+          onDeleteSlice={onDeleteSlice}
+          onExtractTileset={onExtractTileset}
+        />
+        <PixelTimeline
+          layers={[
+            {
+              id: "l1",
+              name: "Ground",
+              visible: true,
+              locked: false,
+              groupId: "g1",
+              isTilemap: true,
+              cels: ["cel"],
+              links: [null],
+            },
+          ]}
+          groups={[{ id: "g1", name: "Env", parentId: null, visible: true }]}
+          durations={[100]}
+          tags={[]}
+          frame={0}
+          layerId="l1"
+          playing={false}
+          loop
+          onion={false}
+          onSelect={vi.fn()}
+          onFrameChange={vi.fn()}
+          onPlayingChange={vi.fn()}
+          onLoopChange={vi.fn()}
+          onOnionChange={vi.fn()}
+          onDurationCommit={vi.fn()}
+          onVisibleChange={vi.fn()}
+          onLockedChange={vi.fn()}
+          onAddGroup={onAddGroup}
+          onGroupVisibleChange={onGroupVisible}
+        />
+      </>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Hitbox" }));
+    expect(onAddSlice).toHaveBeenCalledWith("hitbox");
+    await user.click(screen.getByRole("button", { name: "Delete slice sword" }));
+    expect(onDeleteSlice).toHaveBeenCalledWith("sl_1");
+    await user.click(
+      screen.getByRole("button", { name: "Extract tileset from Ground" }),
+    );
+    expect(onExtractTileset).toHaveBeenCalledWith(8, 8);
+    expect(screen.getByText("8×8 · 4 tiles")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "New layer group" }));
+    expect(onAddGroup).toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Hide group Env" }));
+    expect(onGroupVisible).toHaveBeenCalledWith("g1", false);
   });
 });

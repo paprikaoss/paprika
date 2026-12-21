@@ -1,4 +1,4 @@
-import { bytesPerPixel } from "@paprika/core";
+import { bytesPerPixel, copyOwner, isInstance } from "@paprika/core";
 import type {
   CanvasRuntime,
   DoubleClickHandler,
@@ -397,13 +397,17 @@ export const pixelPaint: Gesture = {
 
 export const editSprite: DoubleClickHandler = (rt, event) => {
   if (rt.pixel()) return true;
+  const doc = rt.doc();
   const id = rt.nodeAt(event.target);
-  const node = id ? rt.doc().nodes[id] : undefined;
+  const node = id ? doc.nodes[id] : undefined;
   if (node?.type === "sprite") {
+    if (isInstance(node) || copyOwner(doc, node)) return false;
     rt.editSprite(node.id, null);
     return true;
   }
   if (node?.type === "sprite_layer" && node.parentId) {
+    const parent = doc.nodes[node.parentId];
+    if (parent && (isInstance(parent) || copyOwner(doc, parent))) return false;
     rt.editSprite(node.parentId, node.id);
     return true;
   }

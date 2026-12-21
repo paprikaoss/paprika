@@ -181,10 +181,12 @@ describe("DesignSystemPage", () => {
     expect(inpFrame.style.width).toBe("320px");
     expect(inpFrame.style.height).toBe("84px");
     expect(inpFrame.style.transform).toBe(`scale(${184 / 320})`);
+    expect(inpFrame.getAttribute("loading")).toBeNull();
     const smFrame = screen.getByTitle("Preview of Tag") as HTMLIFrameElement;
     expect(smFrame.style.width).toBe("72px");
     expect(smFrame.style.height).toBe("24px");
     expect(smFrame.style.transform).toBe("scale(1)");
+    expect(smFrame.getAttribute("loading")).toBeNull();
   });
 
   it("renders long semantic rule ids in a dedicated header row above the rule text without fixed narrow clipping", () => {

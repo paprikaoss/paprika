@@ -1,5 +1,6 @@
 import { parseColor } from "./lint.js";
-import { SPRITE_MAX_LAYER_DATA, SPRITE_MAX_LAYERS, type BlendMode, type Document, type Node, type SpriteCel, type SpriteLayerNode, type SpriteNode } from "./schema.js";
+import { SPRITE_MAX_LAYER_DATA, SPRITE_MAX_LAYERS, type BlendMode, type Document, type Node, type SpriteCel, type SpriteLayerNode, type SpriteNode, type SpriteTileset } from "./schema.js";
+import { isSpriteGroupVisible } from "./spriteMeta.js";
 import { rigLayerTransforms, rotSpriteSampleReady, scale3xCel, transformedCelBounds } from "./spriteRig.js";
 import { modeOf, resolveValue } from "./style.js";
 
@@ -216,29 +217,11 @@ function layerPixelError(sprite: SpriteNode, layer: SpriteLayerNode): string | n
   return null;
 }
 
-function componentHost(doc: Document, n: Node): string | undefined {
-  for (let id = n.parentId, depth = 0; id && depth < 1000; depth++) {
-    const p: Node | undefined = doc.nodes[id];
-    if (!p) return undefined;
-    if (p.type === "frame" && (p.component || p.instanceOf !== undefined)) return p.id;
-    id = p.parentId;
-  }
-  return undefined;
-}
-
-function spritesUnder(doc: Document, id: string, out: Set<string>) {
-  const n = doc.nodes[id];
-  if (!n) return;
-  if (n.type === "sprite") out.add(id);
-  else if (n.type === "frame" || n.type === "group" || n.type === "page") for (const c of n.children) spritesUnder(doc, c, out);
-}
-
 export function spriteError(doc: Document, touched: Iterable<string>): string | null {
   const sprites = new Set<string>();
   const layers = new Set<string>();
   for (const id of touched) {
     const n = Object.hasOwn(doc.nodes, id) ? doc.nodes[id] : undefined;
-    if (n?.type === "frame" && (n.component || n.instanceOf !== undefined)) spritesUnder(doc, id, sprites);
     if (n?.type === "sprite") sprites.add(id);
     if (n?.type === "sprite_layer") {
       layers.add(id);
@@ -249,14 +232,21 @@ export function spriteError(doc: Document, touched: Iterable<string>): string | 
     const sprite = doc.nodes[id];
     if (sprite?.type !== "sprite") continue;
     if (sprite.children.length > SPRITE_MAX_LAYERS) return `sprite "${id}" has ${sprite.children.length} layers; the limit is ${SPRITE_MAX_LAYERS}`;
-    const host = componentHost(doc, sprite);
-    if (host) return `sprite "${id}" cannot be inside a component or an instance yet ("${host}")`;
     const boneIds = sprite.rig ? new Set(sprite.rig.bones.map((b) => b.id)) : null;
+    const groupIds = sprite.layerGroups ? new Set(sprite.layerGroups.map((g) => g.id)) : null;
+    const tilesetById = sprite.tilesets ? new Map(sprite.tilesets.map((ts) => [ts.id, ts])) : null;
     for (const lid of sprite.children) {
       const layer = doc.nodes[lid];
       if (layer?.type !== "sprite_layer") return `sprite "${id}" only takes sprite_layer children (got ${layer?.type ?? "nothing"} "${lid}")`;
       if (layer.boneId !== undefined && (!boneIds || !boneIds.has(layer.boneId))) {
         return `sprite layer "${lid}" references unknown bone "${layer.boneId}"`;
+      }
+      if (layer.groupId !== undefined && (!groupIds || !groupIds.has(layer.groupId))) {
+        return `sprite layer "${lid}" references unknown layer group "${layer.groupId}"`;
+      }
+      if (layer.tilemap !== undefined) {
+        const ts = tilesetById?.get(layer.tilemap.tilesetId);
+        if (!ts) return `sprite layer "${lid}" references unknown tileset "${layer.tilemap.tilesetId}"`;
       }
       const shape = layerShapeError(sprite, layer);
       if (shape) return shape;
@@ -439,7 +429,7 @@ export function celFor(layer: SpriteLayerNode, frame: number): SpriteCel | undef
 export function spriteRasterInputs(doc: Document, spriteId: string): readonly unknown[] {
   const s = Object.hasOwn(doc.nodes, spriteId) ? doc.nodes[spriteId] : undefined;
   if (s?.type !== "sprite") return [s];
-  return [s.gridWidth, s.gridHeight, s.colorMode, s.transparentIndex, JSON.stringify(paletteRGBA(doc, s)), s.frames.length, s.rig, s.children.join("\u0000"), ...s.children.map((c) => doc.nodes[c])];
+  return [s.gridWidth, s.gridHeight, s.colorMode, s.transparentIndex, JSON.stringify(paletteRGBA(doc, s)), s.frames.length, s.rig, s.layerGroups, s.tilesets, s.children.join("\u0000"), ...s.children.map((c) => doc.nodes[c])];
 }
 
 export const sameInputs = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -492,15 +482,54 @@ export function spriteRaster(doc: Document, spriteId: string, frame = 0): Sprite
       blendRGBA(d, px[p]!, px[p + 1]!, px[p + 2]!, px[p + 3]!, op, mode);
     }
   };
+  const tilesetById = sprite.tilesets && sprite.tilesets.length > 0 ? new Map<string, SpriteTileset>(sprite.tilesets.map((ts) => [ts.id, ts])) : null;
   for (const lid of sprite.children) {
     const layer = doc.nodes[lid];
-    if (layer?.type !== "sprite_layer" || !layer.visible || layer.reference) continue;
+    if (layer?.type !== "sprite_layer" || !layer.visible || layer.reference || !isSpriteGroupVisible(sprite, layer.groupId)) continue;
+    const op = byte(layer.opacity * 255);
+    const mode = layer.blendMode && layer.blendMode !== "normal" ? layer.blendMode : undefined;
+    if (layer.tilemap && tilesetById) {
+      const ts = tilesetById.get(layer.tilemap.tilesetId);
+      if (ts) {
+        const decoded = new Map<number, Uint8Array | null>();
+        const tw = ts.tileWidth;
+        const th = ts.tileHeight;
+        const tm = layer.tilemap;
+        for (let r = 0; r < tm.rows; r++) {
+          const by = r * th;
+          if (by >= H) break;
+          for (let c = 0; c < tm.cols; c++) {
+            const bx = c * tw;
+            if (bx >= W) break;
+            const tid = tm.cells[r * tm.cols + c]!;
+            if (tid <= 0 || tid >= ts.tiles.length) continue;
+            let tpx = decoded.get(tid);
+            if (tpx === undefined) {
+              const raw = ts.tiles[tid]!;
+              if (!raw) {
+                tpx = null;
+              } else {
+                const dec = decodeCel({ x: 0, y: 0, w: tw, h: th, data: raw }, bpp);
+                tpx = typeof dec === "string" ? null : dec;
+              }
+              decoded.set(tid, tpx);
+            }
+            if (!tpx) continue;
+            const maxTy = Math.min(th, H - by);
+            const maxTx = Math.min(tw, W - bx);
+            for (let ty = 0; ty < maxTy; ty++) {
+              for (let tx = 0; tx < maxTx; tx++) {
+                blendAt(bx + tx, by + ty, tpx, (ty * tw + tx) * bpp, op, mode);
+              }
+            }
+          }
+        }
+      }
+    }
     const cel = celFor(layer, frame);
     if (!cel || cel.data === undefined) continue;
     const px = decodeCel(cel, bpp);
     if (typeof px === "string") continue;
-    const op = byte(layer.opacity * 255);
-    const mode = layer.blendMode && layer.blendMode !== "normal" ? layer.blendMode : undefined;
     const t = layer.boneId && transforms ? transforms.get(layer.boneId) : undefined;
     if (t && !t.identity) {
       const bounds = transformedCelBounds(cel.x!, cel.y!, cel.w!, cel.h!, t, W, H);
@@ -631,10 +660,11 @@ export function frameComposer(doc: Document, spriteId: string, frame: number, ra
   const palette = sprite.colorMode === "indexed" ? paletteRGBA(doc, sprite) : [];
   const transforms = sprite.rig && sprite.rig.bones.length > 0 ? rigLayerTransforms(sprite.rig, frame) : null;
   const useRotSprite = sprite.rig?.rotationFilter === "rotsprite";
+  const tilesetById = sprite.tilesets && sprite.tilesets.length > 0 ? new Map<string, SpriteTileset>(sprite.tilesets.map((ts) => [ts.id, ts])) : null;
   const layers: { id: string; op: number; mode: BlendMode | undefined; px: Uint8Array | null; has: Uint8Array | null }[] = [];
   for (const lid of sprite.children) {
     const layer = doc.nodes[lid];
-    if (layer?.type !== "sprite_layer" || !layer.visible || layer.reference) continue;
+    if (layer?.type !== "sprite_layer" || !layer.visible || layer.reference || !isSpriteGroupVisible(sprite, layer.groupId)) continue;
     const entry = {
       id: lid,
       op: byte(layer.opacity * 255),
@@ -643,12 +673,51 @@ export function frameComposer(doc: Document, spriteId: string, frame: number, ra
       has: null as Uint8Array | null,
     };
     layers.push(entry);
+    if (layer.tilemap && tilesetById) {
+      const ts = tilesetById.get(layer.tilemap.tilesetId);
+      if (ts) {
+        entry.px ??= new Uint8Array(W * H * bpp);
+        entry.has ??= new Uint8Array(W * H);
+        const tw = ts.tileWidth;
+        const th = ts.tileHeight;
+        const tm = layer.tilemap;
+        const decoded = new Map<number, Uint8Array | null>();
+        for (let r = 0; r < tm.rows; r++) {
+          const by = r * th;
+          if (by >= H) break;
+          for (let c = 0; c < tm.cols; c++) {
+            const bx = c * tw;
+            if (bx >= W) break;
+            const tid = tm.cells[r * tm.cols + c]!;
+            if (tid <= 0 || tid >= ts.tiles.length) continue;
+            let tpx = decoded.get(tid);
+            if (tpx === undefined) {
+              const raw = ts.tiles[tid]!;
+              if (!raw) tpx = null;
+              else {
+                const dec = decodeCel({ x: 0, y: 0, w: tw, h: th, data: raw }, bpp);
+                tpx = typeof dec === "string" ? null : dec;
+              }
+              decoded.set(tid, tpx);
+            }
+            if (!tpx) continue;
+            const maxTy = Math.min(th, H - by);
+            const maxTx = Math.min(tw, W - bx);
+            for (let ty = 0; ty < maxTy; ty++) {
+              const rowStart = (by + ty) * W + bx;
+              entry.px.set(tpx.subarray(ty * tw * bpp, (ty * tw + maxTx) * bpp), rowStart * bpp);
+              entry.has.fill(1, rowStart, rowStart + maxTx);
+            }
+          }
+        }
+      }
+    }
     const cel = celFor(layer, frame);
     if (!cel || cel.data === undefined) continue;
     const px = decodeCel(cel, bpp);
     if (typeof px === "string") continue;
-    entry.px = new Uint8Array(W * H * bpp);
-    entry.has = new Uint8Array(W * H);
+    entry.px ??= new Uint8Array(W * H * bpp);
+    entry.has ??= new Uint8Array(W * H);
     const t = layer.boneId && transforms ? transforms.get(layer.boneId) : undefined;
     if (t && !t.identity) {
       const bounds = transformedCelBounds(cel.x!, cel.y!, cel.w!, cel.h!, t, W, H);

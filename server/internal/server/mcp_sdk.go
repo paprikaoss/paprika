@@ -271,6 +271,20 @@ func toolResultToSDK(res ToolResult) *mcp.CallToolResult {
 				Data:     data,
 				MIMEType: o.Str("mimeType"),
 			})
+		case "resource":
+			if r := o.Obj("resource"); r != nil {
+				rc := &mcp.ResourceContents{
+					URI:      r.Str("uri"),
+					MIMEType: r.Str("mimeType"),
+					Text:     r.Str("text"),
+				}
+				if b64 := r.Str("blob"); b64 != "" {
+					if data, err := base64.StdEncoding.DecodeString(b64); err == nil {
+						rc.Blob = data
+					}
+				}
+				out.Content = append(out.Content, &mcp.EmbeddedResource{Resource: rc})
+			}
 		}
 	}
 	if sc := res.Obj("structuredContent"); sc != nil {

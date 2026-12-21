@@ -482,3 +482,28 @@ func TestWave2SecurityLocalReadRefusalAndOpenPinsJSON(t *testing.T) {
 		t.Fatalf("content[0].text JSON missing openPins=1: %v", parsed)
 	}
 }
+
+func TestWave2SDKPreservesEmbeddedResourceContent(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	sp := newSprite(t, m)
+	h := newSDKHTTPHandler(s, nil, nil)
+
+	code, res := postSDK(t, h, nil, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"export_sprite","arguments":{"id":"`+sp.Str("spriteId")+`","format":"ase"}}}`)
+	if code != 200 || res.Obj("error") != nil || res.Obj("result").Bool("isError") {
+		t.Fatalf("export_sprite ase over SDK failed: %d %s", code, jsonv.Stringify(res, ""))
+	}
+	foundRes := false
+	for _, raw := range res.Obj("result").Arr("content") {
+		item := raw.(*jsonv.Object)
+		if item.Str("type") == "resource" {
+			r := item.Obj("resource")
+			if r != nil && strings.HasPrefix(r.Str("uri"), "paprika://export/") && r.Str("blob") != "" {
+				foundRes = true
+			}
+		}
+	}
+	if !foundRes {
+		t.Fatalf("SDK response dropped embedded resource content: %s", jsonv.Stringify(res, ""))
+	}
+}

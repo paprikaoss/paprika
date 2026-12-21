@@ -884,16 +884,26 @@
               "assets"
             ],
             "additionalProperties": false
+          },
+          "d": {
+            "type": "string"
+          },
+          "bounds": {
+            "type": "object"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "normalized": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
-        },
-        "required": [
-          "props",
-          "anchors",
-          "created",
-          "version",
-          "workspaceId",
-          "workspaceName"
-        ]
+        }
       },
       "annotations": {
         "readOnlyHint": false,
@@ -1288,12 +1298,13 @@
           "dryRun": {
             "type": "boolean",
             "description": "True when executed as a dry-run preview."
+          },
+          "totalCreated": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
-          "ids",
-          "roots",
-          "created",
           "version",
           "workspaceId",
           "workspaceName"
@@ -1465,7 +1476,6 @@
           }
         },
         "required": [
-          "created",
           "version",
           "workspaceId",
           "workspaceName"
@@ -1584,10 +1594,13 @@
           "dryRun": {
             "type": "boolean",
             "description": "True when executed as a dry-run preview."
+          },
+          "totalDeleted": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
-          "deleted",
           "version",
           "workspaceId",
           "workspaceName"
@@ -3193,11 +3206,15 @@
               "assets"
             ],
             "additionalProperties": false
+          },
+          "instances": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           }
         },
         "required": [
-          "instance",
-          "copies",
           "version",
           "workspaceId",
           "workspaceName"
@@ -3818,10 +3835,13 @@
           "succeeded": {
             "type": "integer",
             "description": "Count of committed ops when mode is best_effort."
+          },
+          "totalCreated": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
-          "created",
           "version",
           "workspaceId",
           "workspaceName"
@@ -4962,11 +4982,17 @@
           "openPins": {
             "type": "integer",
             "minimum": 1
+          },
+          "cover": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cleared": {
+            "type": "boolean"
           }
-        },
-        "required": [
-          "workspace"
-        ]
+        }
       },
       "annotations": {
         "readOnlyHint": false,
@@ -5759,12 +5785,20 @@
               "height"
             ],
             "additionalProperties": false
+          },
+          "format": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "svg": {
+            "type": "string"
+          },
+          "scale": {
+            "type": "number"
           }
-        },
-        "required": [
-          "width",
-          "height"
-        ]
+        }
       },
       "annotations": {
         "readOnlyHint": false,
@@ -6265,9 +6299,12 @@
           "created": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": [
+                "string",
+                "object"
+              ]
             },
-            "description": "All created node IDs (omitted in compact mode)."
+            "description": "Created node summaries or IDs (omitted in compact mode)."
           },
           "counts": {
             "type": "object",
@@ -6283,6 +6320,12 @@
               "type": "string"
             },
             "description": "Non-fatal import warnings."
+          },
+          "roots": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           }
         }
       }
@@ -6634,17 +6677,20 @@
           },
           "y": {
             "type": "number"
+          },
+          "targetWidth": {
+            "type": "number"
+          },
+          "targetHeight": {
+            "type": "number"
+          },
+          "sourceFormat": {
+            "type": "string"
+          },
+          "fit": {
+            "type": "string"
           }
-        },
-        "required": [
-          "ids",
-          "roots",
-          "created",
-          "version",
-          "warnings",
-          "workspaceId",
-          "workspaceName"
-        ]
+        }
       },
       "annotations": {
         "readOnlyHint": false,
@@ -8504,8 +8550,6 @@
         },
         "required": [
           "copies",
-          "map",
-          "roots",
           "version",
           "workspaceId",
           "workspaceName"
@@ -10035,11 +10079,21 @@
           "openPins": {
             "type": "integer",
             "minimum": 1
+          },
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           }
         },
         "required": [
-          "layerId",
-          "frame",
           "changed"
         ]
       },
@@ -13249,8 +13303,23 @@
             "description": "True when the library was unloaded."
           },
           "updated": {
-            "type": "boolean",
-            "description": "True when the library snapshot was updated."
+            "type": [
+              "boolean",
+              "array"
+            ],
+            "description": "Updated component IDs or status flag."
+          },
+          "skipped": {
+            "type": "boolean"
+          },
+          "alreadyLoaded": {
+            "type": "boolean"
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           }
         }
       }
@@ -13401,17 +13470,15 @@
           "next": {
             "type": "string",
             "description": "What to call next"
+          },
+          "following": {
+            "type": "object"
+          },
+          "newVersions": {
+            "type": "integer"
           }
         },
         "required": [
-          "libraryId",
-          "name",
-          "version",
-          "publisher",
-          "keyFingerprint",
-          "updated",
-          "unchanged",
-          "keyChanged",
           "readOnly",
           "untrusted",
           "note",

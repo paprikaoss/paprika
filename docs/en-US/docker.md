@@ -211,7 +211,7 @@ When two-factor authentication (TOTP) is active, the first CLI command inside th
 
 ## Screenshots without a browser
 
-`paprika-render` draws `render_screenshot` (both renderers), `/api/screenshot`, `export_image` (PNG, JPEG, WebP, and AVIF), `compare_reference`, and `fit_to_reference` from a display list built by the Go core ([ADR 0012](adr/0012-server-render-without-chromium.md)). Results include `painter: "paprika-render"` and match Chrome at 0.997 or higher on every fixture board. Anything it does not draw is listed in `warnings`, grouped by rule.
+`paprika-render` draws `render_screenshot` (PNG, JPEG, WebP, and AVIF; both renderers), `/api/screenshot`, `compare_reference`, and `fit_to_reference` from a display list built by the Go core ([ADR 0012](adr/0012-server-render-without-chromium.md)). Results include `painter: "paprika-render"` and match Chrome at 0.997 or higher on every fixture board. Anything it does not draw is listed in `warnings`, grouped by rule.
 
 ### Fonts
 

@@ -122,7 +122,7 @@ O Paprika só instala uma versão quando ela está assinada pela chave que a bib
 
 ### Seguir por um agente (MCP)
 
-Um agente segue pelo MCP com `follow_library {actor}` (PAP-A-175, [MCP](mcp.md)). Isso exige o mesmo consentimento humano: com a federação desligada, a ferramenta responde como uma pessoa liga. O retorno traz `untrusted: true`.
+Um agente segue pelo MCP com `install_library {actor}` (alias legado `follow_library`; PAP-A-175, [MCP](mcp.md)). Isso exige o mesmo consentimento humano: com a federação desligada, a ferramenta responde como uma pessoa liga. O retorno traz `untrusted: true`.
 
 ## Bloquear
 

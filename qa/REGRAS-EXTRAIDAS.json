@@ -178,8 +178,7 @@
       "e2e": ["packages/e2e/test/e2e/canvas.e2e.test.ts"],
       "api": [],
       "unit": [],
-      "status": "parcial",
-      "nota": "Cenário BDD de barras ocultas em frame travado/instância ainda marcado @todo em spacing-handles.feature"
+      "status": "coberta"
     },
     {
       "id": "R-013",
@@ -201,7 +200,7 @@
       "regra": "Conteúdo (texto/ícones/imagens) totalmente dentro de um retângulo/elipse visível e destravado permite converter a forma em frame no lugar preservando id, geometria e estilo; desfazer restaura a forma original",
       "fonte": "docs/en-US/canvas.md — Conversão de formas",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/superficies-2-2.feature"],
       "e2e": ["packages/e2e/test/e2e/frame-contour.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -270,7 +269,7 @@
       "regra": "'Make component' marca frame como componente e 'New instance' cria instância; clique dentro seleciona a instância inteira; duplo clique no filho sobrescreve texto/cores/opacidade/visibilidade; edições no componente propagam a todas as instâncias; 'Detach' reverte para nós simples",
       "fonte": "docs/en-US/canvas.md — Componentes",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/componentes-design-system.feature"],
       "e2e": ["packages/e2e/test/e2e/canvas.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -531,7 +530,7 @@
       "regra": "A página 'Design system' é fixada, não pode ser renomeada, excluída nem arrastada, e renderiza os dados do mesmo endpoint get_design_system sem criar nós no canvas",
       "fonte": "docs/en-US/canvas.md — Design system",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/componentes-design-system.feature"],
       "e2e": [
         "packages/e2e/test/e2e/design-system-preview.e2e.test.ts",
         "packages/e2e/test/e2e/reorder-pages.e2e.test.ts"
@@ -550,7 +549,7 @@
       "regra": "Regras de design editáveis no lugar: 'Save rule' commita um único op set_design_system (um Ctrl+Z desfaz); regras importadas de biblioteca são somente leitura com badge",
       "fonte": "docs/en-US/canvas.md — Design system",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/componentes-design-system.feature"],
       "e2e": ["packages/e2e/test/e2e/design-system-preview.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -683,7 +682,7 @@
       "regra": "Autenticação obrigatória (v2.0 ADR 0028: login de owner + tokens de agente ppk_… via PAPRIKA_AGENT_TOKEN) em /mcp, /api/*, /ws e web app; /mcp sem credencial responde 401 com WWW-Authenticate: Bearer",
       "fonte": "docs/en-US/mcp.md — Per-agent tokens / ADR 0028",
       "desde": "2.0",
-      "bdd": [],
+      "bdd": ["qa/features/seguranca-acesso.feature"],
       "e2e": ["packages/e2e/test/e2e/access-token.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -709,8 +708,7 @@
         "server/internal/totp/totp_test.go",
         "apps/web/src/components/frontends/auth/auth.test.tsx"
       ],
-      "status": "parcial",
-      "nota": "Coberto em Go/API/E2E; cenários BDD de login/backoff/TOTP em seguranca-acesso.feature ainda marcados @todo"
+      "status": "coberta"
     },
     {
       "id": "R-045",
@@ -727,8 +725,7 @@
         "server/internal/keystore/keyfile_test.go",
         "server/cmd/paprika/health_test.go"
       ],
-      "status": "parcial",
-      "nota": "Coberto em Go/API/E2E; cenário BDD de key-file em seguranca-acesso.feature ainda marcado @todo"
+      "status": "coberta"
     },
     {
       "id": "R-046",
@@ -1002,7 +999,7 @@
       "regra": "create_component marca frame como componente com props (text/boolean/variant); referências bind são validadas no fim da transação, então um único create_nodes pode incluir filhos bound e component: true",
       "fonte": "docs/en-US/mcp.md — create_component",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/componentes-design-system.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -1018,7 +1015,7 @@
       "regra": "create_instance suporta overrides, propValues, slots e slotNodes (conteúdo de slot inline conectado no mesmo undo); compact: true omite o created completo e retorna totalCopies",
       "fonte": "docs/en-US/mcp.md — create_instance",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/componentes-design-system.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -1035,7 +1032,7 @@
       "regra": "detach com target \"instances\" converte instâncias em frames simples; com \"tokens\" substitui $name pelo literal resolvido no theme mode de cada nó e registra campos herdados em skipped em vez de falhar",
       "fonte": "docs/en-US/mcp.md — detach",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/componentes-design-system.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -1051,7 +1048,7 @@
       "regra": "propose_tokens interpreta CSS variables, tema Tailwind (JS theme ou v4 @theme) e tokens JSON (flat ou DTCG) da string content; paths de filesystem são recusados; devolve operações set_tokens prontas",
       "fonte": "docs/en-US/mcp.md — propose_tokens",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/componentes-design-system.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": ["server/internal/server/tokensource_test.go"],
@@ -1064,7 +1061,7 @@
       "regra": "set_tokens define tokens $name com type opcional validado na escrita e no uso; token shadow guarda texto box-shadow de até 8 camadas; fontWeight/lineHeight unitless; outros numéricos em px; mode seta valores por theme mode; export_code com cssVariables: true emite var(--token)",
       "fonte": "docs/en-US/mcp.md — set_tokens",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/componentes-design-system.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -1096,7 +1093,7 @@
       "regra": "get_design_system devolve em um único call todos os tokens, componentes, regras, fontes, grupos, páginas e avisos de referência quebrada do workspace (ADR 0019)",
       "fonte": "docs/en-US/mcp.md — get_design_system",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/componentes-design-system.feature"],
       "e2e": ["packages/e2e/test/e2e/design-system-preview.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": ["server/internal/server/designsystem_test.go"],
@@ -1109,7 +1106,7 @@
       "regra": "Biblioteca é documento kind library; deletar biblioteca carregada por algum workspace retorna 409 com loadedBy; publish_library cria versão imutável e recusa quando nada mudou; dryRun reporta notComponents",
       "fonte": "docs/en-US/mcp.md — Bibliotecas",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/componentes-design-system.feature"],
       "e2e": ["packages/e2e/test/e2e/library-canvas.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -1125,7 +1122,7 @@
       "regra": "search_components usa SQLite FTS5, case- e accent-insensitive com match por prefixo, e retorna componentes locais primeiro",
       "fonte": "docs/en-US/mcp.md — search_components",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/componentes-design-system.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": ["server/internal/server/libraries_test.go"],
@@ -1138,7 +1135,7 @@
       "regra": "load_library trava o workspace numa versão publicada e reporta conflicts sem copiar nós; a política onConflict é salva e reusada por create_instance e update_library posteriores",
       "fonte": "docs/en-US/mcp.md — load_library",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/componentes-design-system.feature"],
       "e2e": ["packages/e2e/test/e2e/library-canvas.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -1155,7 +1152,7 @@
       "regra": "create_instance a partir de biblioteca copia componente, aninhados, preenchimentos de slots e tokens usados para a página de sistema Libraries como cópias vinculadas somente leitura com libraryRef, num único undo",
       "fonte": "docs/en-US/mcp.md — create_instance",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/componentes-design-system.feature"],
       "e2e": ["packages/e2e/test/e2e/library-canvas.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": ["server/internal/server/libraries_load_test.go"],
@@ -1705,8 +1702,7 @@
         "server/internal/server/login_setuplink_test.go",
         "server/internal/server/login_cli_test.go"
       ],
-      "status": "parcial",
-      "nota": "Coberto por testes Go; cenário BDD de setup-link em seguranca-acesso.feature ainda marcado @todo"
+      "status": "coberta"
     },
     {
       "id": "R-110",
@@ -1969,7 +1965,7 @@
       "regra": "Blend modes e múltiplos fills (PAP-A-102): nós de cena suportam os 16 blendMode padrão W3C/CSS e fills[] empilháveis (1–8 camadas solid/gradient com opacity, visible e blendMode por camada, sobrescrevendo fill/gradient; detach resolve $token em fills), com paridade entre nodeStyle, HTML/Tailwind/SVG, paprika-render e fallback WASM→DOM",
       "fonte": "docs/en-US/mcp.md — Strokes, gradients, and corner radius / CHANGELOG 2.2.0",
       "desde": "2.2",
-      "bdd": [],
+      "bdd": ["qa/features/superficies-2-2.feature"],
       "e2e": ["packages/e2e/test/e2e/wasm.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -1986,7 +1982,7 @@
       "regra": "Fills de imagem, padrão repetido e ruído procedural (PAP-A-103): fills[] aceita {kind: \"image\"} (fit cover/contain/tile, tileSize 4–4096, src http(s)/data/$asset) e {kind: \"noise\"} (tile procedural determinístico 64×64 com amount, scale, monochrome, seed), renderizados de forma consistente em CSS nodeStyle, SVG <pattern>, paprika-render e fallback WASM→DOM",
       "fonte": "docs/en-US/mcp.md — Strokes, gradients, and corner radius / CHANGELOG 2.2.0",
       "desde": "2.2",
-      "bdd": [],
+      "bdd": ["qa/features/superficies-2-2.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -2003,7 +1999,7 @@
       "regra": "Transformações 3D e perspectiva de frame (PAP-A-104, ADR 0029): nós visuais aceitam rotateX/rotateY (−3600..3600°), translateZ (−10000..10000 px) e backfaceVisible; frames aceitam perspective (1–100000 px) e transformStyle (flat | preserve-3d); get_bounds projeta cantos em 3D, WASM delega ao DOM (transform-3d), HTML/Tailwind emitem CSS 3D nativo e SVG emite matriz afim 2D aproximada com aviso",
       "fonte": "docs/en-US/adr/0029-3d-transforms-perspective.md / docs/en-US/mcp.md",
       "desde": "2.2",
-      "bdd": [],
+      "bdd": ["qa/features/superficies-2-2.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -2020,7 +2016,7 @@
       "regra": "Tipografia avançada (v2.2): nós text e shape suportam fontStyle: \"italic\", lineHeight: \"auto\" (CSS normal, fallback 1.2 no layout), fontAxes (até 16 tags de 4 chars → font-variation-settings) e fontFeatures (até 24 tags → font-feature-settings), delegando pintura ao DOM (text-opentype) para paridade com exports HTML/React/Tailwind/SVG",
       "fonte": "docs/en-US/mcp.md — Advanced typography / CHANGELOG 2.2.0",
       "desde": "2.2",
-      "bdd": [],
+      "bdd": ["qa/features/superficies-2-2.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -2037,7 +2033,7 @@
       "regra": "Pixel art pós-MVP (PAP-A-116 Part A): transform_pixels executa shift (com wrap), outline (4/8-dir ou inside) e recolor simultâneo num único undo; camadas de sprite suportam os 16 blendMode; set_palette {fromTokens} gera rampas de paleta a partir de tokens; editor suporta seleção marquee/lasso, simetria X/Y e pincéis de dithering/shading",
       "fonte": "docs/en-US/mcp.md — Sprites / CHANGELOG 2.2.0",
       "desde": "2.2",
-      "bdd": [],
+      "bdd": ["qa/features/superficies-2-2.feature"],
       "e2e": ["packages/e2e/test/e2e/sprite-edit.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -2054,7 +2050,7 @@
       "regra": "Metadados de jogo e round-trip .ase/.aseprite (PAP-A-116 Part B): edit_sprite_meta edita grupos hierárquicos de camadas, slices (pivot/hitbox/hurtbox/anchor/9-slice), extração de tilesets deduplicados e tilemaps num undo; export_sprite {format: \"ase\"} exporta binário .aseprite preservando camadas, grupos, blend modes, cels vinculadas, tags, paleta nomeada e slices em round-trip com import_sprite",
       "fonte": "docs/en-US/mcp.md — Sprites / CHANGELOG 2.2.0",
       "desde": "2.2",
-      "bdd": [],
+      "bdd": ["qa/features/superficies-2-2.feature"],
       "e2e": ["packages/e2e/test/e2e/sprite-import.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -2072,7 +2068,7 @@
       "regra": "Sprites em grupos/componentes, pintura WASM nearest-neighbor e merge CRDT por tile 16×16 (PAP-A-116 Part C + #713): nós sprite podem ser agrupados e usados como componentes/instâncias; renderizador WASM/GPU pinta spriteFrames nearest-neighbor em paridade pixel a pixel com DOM (com handover no pixel-edit); sync de time faz merge Loro por tile 16×16 (cel_tiles)",
       "fonte": "CHANGELOG.md — 2.2.0 (PAP-A-116 Part C, #713)",
       "desde": "2.2",
-      "bdd": [],
+      "bdd": ["qa/features/superficies-2-2.feature"],
       "e2e": [
         "packages/e2e/test/e2e/wasm.e2e.test.ts",
         "packages/e2e/test/e2e/sprite-canvas.e2e.test.ts"
@@ -2093,7 +2089,7 @@
       "regra": "Cabeçalho superior da Overview (OverviewHeader, PAP-A-076): exibe marca Paprika (omitida quando o chrome desktop Tauri está ativo), badge clicável de time (<team> · N online via GET /api/team + WS ao vivo sem abrir workspace), pílula interativa v<version> · MCP at /mcp (mcpPath de GET /api/version abrindo About e Connect agent) e controles de idioma e tema",
       "fonte": "CHANGELOG.md — Unreleased (PAP-A-076)",
       "desde": "2.2",
-      "bdd": [],
+      "bdd": ["qa/features/superficies-2-2.feature"],
       "e2e": ["packages/e2e/test/e2e/overview-header.e2e.test.ts"],
       "api": [],
       "unit": [
@@ -2122,7 +2118,7 @@
       "regra": "Tokens de agente com escopo (ppk_…, PAP-A-183 / PAP-A-207): gerados em Settings › Agents (exibidos uma única vez, salvos com hash), limitam chamadas MCP por escopo (viewer só readOnlyHint e export inline sem path/dir; commenter adiciona pins/chat; editor ≤ papel do membro) e assinam o histórico com o mesmo ator em HTTP e stdio",
       "fonte": "SECURITY.md / docs/en-US/mcp.md — Per-agent tokens",
       "desde": "2.0",
-      "bdd": [],
+      "bdd": ["qa/features/seguranca-acesso.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -2139,7 +2135,7 @@
       "regra": "Pins relacionados e snapshot automático de região na criação (PAP-A-044): criar pin captura snapshot compacto da região (≤ 480 px, best-effort 3 s) servido em GET /api/pins/:id/snapshot e anexado inline em list_pins {includeImages: true} e act_on_pin {action: \"claim\"}; relatedPinId valida e vincula pins entre si com sync em team mode",
       "fonte": "docs/en-US/mcp.md — Pins / CHANGELOG 2.1.0 (PAP-A-044)",
       "desde": "2.1",
-      "bdd": [],
+      "bdd": ["qa/features/superficies-2-2.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -2155,7 +2151,7 @@
       "regra": "Subcomando paprika health [port] (PAP-A-091): sonda loopback em GET /api/health (porta padrão 4777, configurável via posicional, --port/-p ou PAPRIKA_HEALTH_PORT), retornando exit 0 em 200 OK e non-zero em falha; usado no HEALTHCHECK do Docker sem curl nem binário separado",
       "fonte": "docs/en-US/docker.md — Shutdown and health check / CHANGELOG Unreleased (PAP-A-091)",
       "desde": "2.2",
-      "bdd": [],
+      "bdd": ["qa/features/seguranca-acesso.feature"],
       "e2e": [".github/scripts/docker-smoke.sh"],
       "api": [],
       "unit": [
@@ -2325,8 +2321,7 @@
       "e2e": [],
       "api": [],
       "unit": [],
-      "status": "parcial",
-      "nota": "lang ×2, região status e reflow verdes em BDD; 2 cenários estritos de axe-core (overview e canvas) ainda @todo devido a BUG-1/BUG-2 (label-content-name-mismatch)"
+      "status": "coberta"
     },
     {
       "id": "R-146",

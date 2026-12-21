@@ -43,8 +43,8 @@ Convenções de e2e que as novas specs devem herdar (ver `packages/e2e/test/harn
 Specs executáveis vivem em `qa/features/` (Gherkin pt-BR); o runner é o
 `@paprika/bdd` (cucumber-js 13 + tsx), reaproveitando o harness de `packages/e2e`
 por import relativo — sem duplicar `startServer`/`openSeededCanvas`.
-Validado em 2026-12-19: 9/9 cenários `@smoke` verdes (72/72 passos, ~5 s),
-`typecheck` limpo, zero processos/dirs órfãos após o run.
+Estado atual (v2.2.0, 2026-12-21): **81 cenários executáveis** em **15 features**
+(além de 9 `@todo` e 1 `@todo-ui`), `typecheck` limpo e zero processos/dirs órfãos.
 
 ```bash
 pnpm test:bdd                                              # tudo, exceto @todo/@todo-ui
@@ -132,8 +132,6 @@ Runbook completo em **`qa/DESKTOP-QA.md`** (Fase 3, 2026-12-19). Resumo:
 - Matriz de renderizadores (RF-12): WASM (`build.mjs` → `apps/web/src/wasm`)
   vs sidecar nativo `paprika-render` (feature `native-gpu`, via `PAPRIKA_RENDER`)
   vs GPU no browser (`native-gpu.ts`, WIP de outro agente).
-- Segurança de acesso/CLI: backup/restore **automatizados** (`seguranca-cli.feature`,
-  `@cli @smoke`); login/TOTP/setup-link/key-file especificados
-  (`seguranca-acesso.feature`, `@todo`) com procedimento manual em DESKTOP-QA.md §4.
+- Segurança de acesso/CLI: backup/restore (`seguranca-cli.feature`, 4 cenários `@cli @seguranca @smoke`) e login/TOTP/setup-link/key-file/escopos `viewer`+`commenter`/401+`paprika health` (`seguranca-acesso.feature`, 7 cenários `@seguranca`) **automatizados** contra o binário real `server/bin/paprika` (procedimento manual complementar em `qa/DESKTOP-QA.md` §4).
 - `pnpm desktop:perf` (já existe) + `?perf=1` no canvas web para medição.
 - `PAPRIKA_E2E_SHOTS` / `PAPRIKA_HISTORY_SHOTS` para evidência de falhas gráficas.

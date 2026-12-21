@@ -385,4 +385,127 @@ describe("createNativeGpuRenderer", () => {
     expect(canvas.style.left).toBe("-0.25px");
     r.free();
   });
+
+  it("drains images queued while boot-time addFont IPC is in flight before uploading setScene", async () => {
+    const { canvas } = makeFakeWebGl2Canvas(2, 2);
+    const events: string[] = [];
+    let resolveFont!: () => void;
+    let sceneImagesOnServer: number[] = [];
+    const uploadedImages = new Set<number>();
+
+    const transport: DesktopGpuTransport = {
+      info: vi.fn(async () => readyInfo),
+      addFont: vi.fn(() => {
+        events.push("font:start");
+        return new Promise<void>((resolve) => {
+          resolveFont = () => {
+            events.push("font:done");
+            resolve();
+          };
+        });
+      }),
+      addImage: vi.fn(async (pkt: Uint8Array) => {
+        const id = new DataView(pkt.buffer, pkt.byteOffset, pkt.byteLength).getUint32(0, true);
+        uploadedImages.add(id);
+        events.push(`image:${id}`);
+      }),
+      removeImage: vi.fn(async () => {}),
+      setScene: vi.fn(async (pkt: Uint8Array) => {
+        const dv = new DataView(pkt.buffer, pkt.byteOffset, pkt.byteLength);
+        let pos = 0;
+        const dataLen = dv.getUint32(pos, true);
+        pos += 4 + dataLen * 4;
+        for (let i = 0; i < 3; i += 1) {
+          const strLen = dv.getUint32(pos, true);
+          pos += 4 + strLen;
+        }
+        const imgCount = dv.getUint32(pos, true);
+        pos += 4;
+        const ids: number[] = [];
+        for (let i = 0; i < imgCount; i += 1) {
+          ids.push(dv.getUint32(pos + i * 4, true));
+        }
+        sceneImagesOnServer = ids;
+        const missing = ids.filter((id) => !uploadedImages.has(id));
+        events.push(`scene:[${ids.join(",")}]${missing.length ? `:missing(${missing.join(",")})` : ""}`);
+        return true;
+      }),
+      renderView: vi.fn(async () => {
+        events.push("render");
+        return new Uint8Array(2 * 2 * 4).buffer;
+      }),
+    };
+
+    const r = await createNativeGpuRenderer(canvas, transport);
+    // Boot queues font upload and kicks off the initial scene render (before images finish decoding).
+    r.addFont(400, new Uint8Array([1, 2, 3]));
+    r.setScene(new Float32Array(0), "", "", "", new Uint32Array(0));
+    r.render(0, 0, 1);
+
+    // While addFont is still awaiting Tauri IPC, decoded images arrive and refresh overwrites pendingScene.
+    expect(events).toEqual(["font:start"]);
+    r.addImage(1, 1, 1, new Uint8Array([255, 0, 0, 255]));
+    r.addImage(2, 1, 1, new Uint8Array([0, 255, 0, 255]));
+    r.setScene(new Float32Array(0), "", "", "", new Uint32Array([1, 2]));
+    r.render(0, 0, 1);
+
+    resolveFont();
+    await r.finish();
+
+    expect(sceneImagesOnServer).toEqual([1, 2]);
+    expect(events).toEqual(["font:start", "font:done", "image:1", "image:2", "scene:[1,2]", "render"]);
+    r.free();
+  });
+
+  it("flushes newly queued images and scene that arrive while setScene is in flight before renderView", async () => {
+    const { canvas } = makeFakeWebGl2Canvas(2, 2);
+    const events: string[] = [];
+    let resolveFirstScene!: () => void;
+    let sceneCalls = 0;
+
+    const transport: DesktopGpuTransport = {
+      info: vi.fn(async () => readyInfo),
+      addFont: vi.fn(async () => {}),
+      addImage: vi.fn(async (pkt: Uint8Array) => {
+        const id = new DataView(pkt.buffer, pkt.byteOffset, pkt.byteLength).getUint32(0, true);
+        events.push(`image:${id}`);
+      }),
+      removeImage: vi.fn(async () => {}),
+      setScene: vi.fn(() => {
+        sceneCalls += 1;
+        const call = sceneCalls;
+        events.push(`scene:${call}:start`);
+        if (call === 1) {
+          return new Promise<boolean>((resolve) => {
+            resolveFirstScene = () => {
+              events.push("scene:1:done");
+              resolve(true);
+            };
+          });
+        }
+        events.push(`scene:${call}:done`);
+        return Promise.resolve(true);
+      }),
+      renderView: vi.fn(async () => {
+        events.push("render");
+        return new Uint8Array(2 * 2 * 4).buffer;
+      }),
+    };
+
+    const r = await createNativeGpuRenderer(canvas, transport);
+    r.setScene(new Float32Array(0), "", "", "", new Uint32Array(0));
+    r.render(0, 0, 1);
+    expect(events).toEqual(["scene:1:start"]);
+
+    // While scene 1 is awaiting IPC, an image finishes decoding and a newer scene replaces it.
+    r.addImage(7, 1, 1, new Uint8Array([255, 255, 0, 255]));
+    r.setScene(new Float32Array(0), "", "", "", new Uint32Array([7]));
+    r.render(0, 0, 1);
+
+    resolveFirstScene();
+    await r.finish();
+
+    expect(events).toEqual(["scene:1:start", "scene:1:done", "image:7", "scene:2:start", "scene:2:done", "render"]);
+    r.free();
+  });
 });

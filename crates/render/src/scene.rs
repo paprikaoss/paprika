@@ -325,7 +325,7 @@ impl Item {
     pub fn path(&self) -> BezPath {
         let r = Rect::new(0.0, 0.0, self.w, self.h);
         if self.kind == Kind::Ellipse {
-            return Ellipse::from_rect(r).to_path(0.1);
+            return Ellipse::from_rect(r).to_path(0.01);
         }
         let radii = self.used_radii();
         if radii.top_left > 0.0
@@ -333,9 +333,9 @@ impl Item {
             || radii.bottom_right > 0.0
             || radii.bottom_left > 0.0
         {
-            RoundedRect::from_rect(r, radii).to_path(0.1)
+            RoundedRect::from_rect(r, radii).to_path(0.01)
         } else {
-            r.to_path(0.1)
+            r.to_path(0.01)
         }
     }
 
@@ -1039,198 +1039,253 @@ impl Scene {
     }
 }
 
+/// Finds the index of the matching `Kind::PopClip` for a layer pushed at `start`
+/// (`Kind::PushClip`, `Kind::Filter`, or `Kind::Blend`), or `items.len()` if unclosed.
+pub fn matching_pop(items: &[Item], start: usize) -> usize {
+    let mut depth = 1usize;
+    let mut i = start + 1;
+    while i < items.len() {
+        match items[i].kind {
+            Kind::PushClip | Kind::Filter | Kind::Blend => depth += 1,
+            Kind::PopClip => {
+                depth -= 1;
+                if depth == 0 {
+                    return i;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    items.len()
+}
+
 pub fn encode_gpu(scene: &mut vello::Scene, s: &Scene, fonts: &crate::text::Fonts, view: Affine) {
-    use vello::{
-        kurbo::Stroke,
-        peniko::{Color, Fill},
-    };
+    encode_gpu_with_options(scene, s, fonts, view, true);
+}
+
+/// Encodes `s` into `scene` under `view`. When `snap_baselines` is `false`, glyph baselines stay
+/// in unrounded world coordinates so a cached scene scaled later via `vello::Scene::append` does
+/// not quantize text to 1× world integers before zooming.
+pub fn encode_gpu_with_options(
+    scene: &mut vello::Scene,
+    s: &Scene,
+    fonts: &crate::text::Fonts,
+    view: Affine,
+    snap_baselines: bool,
+) {
     let mut layer_depth: usize = 0;
     for it in &s.items {
-        let t = view * it.transform();
         match it.kind {
-            Kind::Path => {
-                let Some(p) = s.paths.get(it.path_index) else {
-                    continue;
-                };
-                let fill_rule = if p.even_odd {
-                    Fill::EvenOdd
-                } else {
-                    Fill::NonZero
-                };
-                if let Some((g, bt)) = s.fill_gradient(it) {
-                    scene.fill(fill_rule, t, &g, Some(bt), &p.path);
-                } else if it.fill[3] > 0.0 {
-                    scene.fill(fill_rule, t, Color::new(it.fill), None, &p.path);
-                }
-                if it.stroke_width > 0.0 && it.stroke[3] > 0.0 {
-                    if let (Some(raw), Some(vbt)) = (&p.raw, p.vb_transform) {
-                        let st = Stroke::new(it.stroke_width)
-                            .with_caps(p.cap)
-                            .with_join(p.join);
-                        let line = it.dashed(raw.clone(), 1.0);
-                        scene.stroke(&st, t * vbt, Color::new(it.stroke), None, &line);
-                    } else {
-                        let st = Stroke::new(it.stroke_width * p.scale)
-                            .with_caps(p.cap)
-                            .with_join(p.join);
-                        let line = it.dashed(p.path.clone(), p.scale);
-                        scene.stroke(&st, t, Color::new(it.stroke), None, &line);
-                    }
-                }
-            }
-            Kind::Text => {
-                let Some(run) = s.texts.get(it.path_index) else {
-                    continue;
-                };
-                if !run.shaped.is_empty() {
-                    if it.fill[3] <= 0.0 {
-                        continue;
-                    }
-                    for glyphs in run.font_runs() {
-                        let Some(data) = s.fonts.get(glyphs[0].font) else {
-                            continue;
-                        };
-                        scene
-                            .draw_glyphs(data)
-                            .font_size(run.size)
-                            .transform(t)
-                            .hint(false)
-                            .brush(Color::new(it.fill))
-                            .draw(
-                                Fill::NonZero,
-                                glyphs.iter().map(|g| vello::Glyph {
-                                    id: g.id,
-                                    x: g.x,
-                                    y: crate::text::snap_baseline(t.as_coeffs(), g.baseline) + g.dy,
-                                }),
-                            );
-                    }
-                    continue;
-                }
-                let Some(face) = fonts.face(run.weight) else {
-                    continue;
-                };
-                if it.fill[3] <= 0.0 {
-                    continue;
-                }
-                scene
-                    .draw_glyphs(&face.data)
-                    .font_size(run.size)
-                    .transform(t)
-                    .hint(false)
-                    .brush(Color::new(it.fill))
-                    .draw(
-                        Fill::NonZero,
-                        run.glyphs.iter().map(|&(cp, x, y)| vello::Glyph {
-                            id: face.glyph(cp),
-                            x,
-                            y: crate::text::snap_baseline(t.as_coeffs(), y),
-                        }),
-                    );
-            }
             Kind::PopClip => {
                 if layer_depth > 0 {
                     layer_depth -= 1;
                     scene.pop_layer();
                 }
             }
-            Kind::Backdrop => {}
-            Kind::Filter => {
-                scene.push_layer(
-                    Fill::NonZero,
-                    vello::peniko::Mix::Normal,
-                    1.0,
-                    Affine::IDENTITY,
-                    &Rect::new(-1e9, -1e9, 1e9, 1e9),
-                );
+            Kind::Filter | Kind::PushClip | Kind::Blend => {
+                encode_gpu_item(scene, s, fonts, it, view, snap_baselines);
                 layer_depth += 1;
             }
-            Kind::Blend => {
-                scene.push_layer(
-                    Fill::NonZero,
-                    vello_mix(it.blend_mode),
-                    1.0,
-                    Affine::IDENTITY,
-                    &Rect::new(-1e9, -1e9, 1e9, 1e9),
-                );
-                layer_depth += 1;
-            }
-            Kind::Image => {
-                let Some(pic) = s.picture(it) else {
-                    continue;
-                };
-                let Some((pt, dest)) = it.image_placement(pic.width.into(), pic.height.into())
-                else {
-                    continue;
-                };
-                let clip = if it.clip_shape == 1 {
-                    let el = Item {
-                        kind: Kind::Ellipse,
-                        ..*it
-                    };
-                    scene.push_clip_layer(Fill::NonZero, t, &el.path());
-                    true
-                } else if it.clip_shape >= 2 {
-                    if let Some(p) = s.paths.get(it.clip_shape - 2) {
-                        let rule = if p.even_odd {
-                            Fill::EvenOdd
-                        } else {
-                            Fill::NonZero
-                        };
-                        scene.push_clip_layer(rule, t, &p.path);
-                        true
-                    } else {
-                        false
-                    }
-                } else if it.rounded() {
-                    scene.push_clip_layer(Fill::NonZero, t, &it.path());
-                    true
-                } else {
-                    false
-                };
-                let brush = vello::peniko::ImageBrush {
-                    image: pic.gpu().clone(),
-                    sampler: vello::peniko::ImageSampler::new()
-                        .with_extend(if it.fit == 3 {
-                            vello::peniko::Extend::Repeat
-                        } else {
-                            vello::peniko::Extend::Pad
-                        })
-                        .with_quality(if it.pixelated {
-                            vello::peniko::ImageQuality::Low
-                        } else {
-                            vello::peniko::ImageQuality::Medium
-                        })
-                        .with_alpha(it.opacity),
-                };
-                scene.fill(Fill::NonZero, t, &brush, Some(pt), &dest);
-                if clip {
-                    scene.pop_layer();
-                }
-            }
-            Kind::InnerShadow => {
-                if let Some((shape, rect, radius, std_dev, c)) = it.inner_shadow_geometry() {
-                    scene.draw_blurred_rounded_rect_in(
-                        &shape,
-                        t,
-                        rect,
-                        Color::new(c),
-                        radius,
-                        std_dev,
-                        true,
-                    );
-                }
-            }
-            Kind::PushClip => {
-                paint_gpu(scene, s, it, t, Color::new);
-                scene.push_clip_layer(Fill::NonZero, t, &it.clip_path());
-                layer_depth += 1;
-            }
-            _ => paint_gpu(scene, s, it, t, Color::new),
+            _ => encode_gpu_item(scene, s, fonts, it, view, snap_baselines),
         }
     }
     for _ in 0..layer_depth {
         scene.pop_layer();
+    }
+}
+
+pub fn encode_gpu_item(
+    scene: &mut vello::Scene,
+    s: &Scene,
+    fonts: &crate::text::Fonts,
+    it: &Item,
+    view: Affine,
+    snap_baselines: bool,
+) {
+    use vello::{
+        kurbo::Stroke,
+        peniko::{Color, Fill},
+    };
+    let t = view * it.transform();
+    match it.kind {
+        Kind::Path => {
+            let Some(p) = s.paths.get(it.path_index) else {
+                return;
+            };
+            let fill_rule = if p.even_odd {
+                Fill::EvenOdd
+            } else {
+                Fill::NonZero
+            };
+            if let Some((g, bt)) = s.fill_gradient(it) {
+                scene.fill(fill_rule, t, &g, Some(bt), &p.path);
+            } else if it.fill[3] > 0.0 {
+                scene.fill(fill_rule, t, Color::new(it.fill), None, &p.path);
+            }
+            if it.stroke_width > 0.0 && it.stroke[3] > 0.0 {
+                if let (Some(raw), Some(vbt)) = (&p.raw, p.vb_transform) {
+                    let st = Stroke::new(it.stroke_width)
+                        .with_caps(p.cap)
+                        .with_join(p.join);
+                    let line = it.dashed(raw.clone(), 1.0);
+                    scene.stroke(&st, t * vbt, Color::new(it.stroke), None, &line);
+                } else {
+                    let st = Stroke::new(it.stroke_width * p.scale)
+                        .with_caps(p.cap)
+                        .with_join(p.join);
+                    let line = it.dashed(p.path.clone(), p.scale);
+                    scene.stroke(&st, t, Color::new(it.stroke), None, &line);
+                }
+            }
+        }
+        Kind::Text => {
+            let Some(run) = s.texts.get(it.path_index) else {
+                return;
+            };
+            if !run.shaped.is_empty() {
+                if it.fill[3] <= 0.0 {
+                    return;
+                }
+                for glyphs in run.font_runs() {
+                    let Some(data) = s.fonts.get(glyphs[0].font) else {
+                        continue;
+                    };
+                    scene
+                        .draw_glyphs(data)
+                        .font_size(run.size)
+                        .transform(t)
+                        .hint(false)
+                        .brush(Color::new(it.fill))
+                        .draw(
+                            Fill::NonZero,
+                            glyphs.iter().map(|g| vello::Glyph {
+                                id: g.id,
+                                x: g.x,
+                                y: if snap_baselines {
+                                    crate::text::snap_baseline(t.as_coeffs(), g.baseline)
+                                } else {
+                                    g.baseline
+                                } + g.dy,
+                            }),
+                        );
+                }
+                return;
+            }
+            let Some(face) = fonts.face(run.weight) else {
+                return;
+            };
+            if it.fill[3] <= 0.0 {
+                return;
+            }
+            scene
+                .draw_glyphs(&face.data)
+                .font_size(run.size)
+                .transform(t)
+                .hint(false)
+                .brush(Color::new(it.fill))
+                .draw(
+                    Fill::NonZero,
+                    run.glyphs.iter().map(|&(cp, x, y)| vello::Glyph {
+                        id: face.glyph(cp),
+                        x,
+                        y: if snap_baselines {
+                            crate::text::snap_baseline(t.as_coeffs(), y)
+                        } else {
+                            y
+                        },
+                    }),
+                );
+        }
+        Kind::PopClip | Kind::Backdrop => {}
+        Kind::Filter => {
+            scene.push_layer(
+                Fill::NonZero,
+                vello::peniko::Mix::Normal,
+                1.0,
+                Affine::IDENTITY,
+                &Rect::new(-1e9, -1e9, 1e9, 1e9),
+            );
+        }
+        Kind::Blend => {
+            scene.push_layer(
+                Fill::NonZero,
+                vello_mix(it.blend_mode),
+                1.0,
+                Affine::IDENTITY,
+                &Rect::new(-1e9, -1e9, 1e9, 1e9),
+            );
+        }
+        Kind::Image => {
+            let Some(pic) = s.picture(it) else {
+                return;
+            };
+            let Some((pt, dest)) = it.image_placement(pic.width.into(), pic.height.into()) else {
+                return;
+            };
+            let clip = if it.clip_shape == 1 {
+                let el = Item {
+                    kind: Kind::Ellipse,
+                    ..*it
+                };
+                scene.push_clip_layer(Fill::NonZero, t, &el.path());
+                true
+            } else if it.clip_shape >= 2 {
+                if let Some(p) = s.paths.get(it.clip_shape - 2) {
+                    let rule = if p.even_odd {
+                        Fill::EvenOdd
+                    } else {
+                        Fill::NonZero
+                    };
+                    scene.push_clip_layer(rule, t, &p.path);
+                    true
+                } else {
+                    false
+                }
+            } else if it.rounded() {
+                scene.push_clip_layer(Fill::NonZero, t, &it.path());
+                true
+            } else {
+                false
+            };
+            let brush = vello::peniko::ImageBrush {
+                image: pic.gpu().clone(),
+                sampler: vello::peniko::ImageSampler::new()
+                    .with_extend(if it.fit == 3 {
+                        vello::peniko::Extend::Repeat
+                    } else {
+                        vello::peniko::Extend::Pad
+                    })
+                    .with_quality(if it.pixelated {
+                        vello::peniko::ImageQuality::Low
+                    } else {
+                        vello::peniko::ImageQuality::Medium
+                    })
+                    .with_alpha(it.opacity),
+            };
+            scene.fill(Fill::NonZero, t, &brush, Some(pt), &dest);
+            if clip {
+                scene.pop_layer();
+            }
+        }
+        Kind::InnerShadow => {
+            if let Some((shape, rect, radius, std_dev, c)) = it.inner_shadow_geometry() {
+                scene.draw_blurred_rounded_rect_in(
+                    &shape,
+                    t,
+                    rect,
+                    Color::new(c),
+                    radius,
+                    std_dev,
+                    true,
+                );
+            }
+        }
+        Kind::PushClip => {
+            paint_gpu(scene, s, it, t, Color::new);
+            scene.push_clip_layer(Fill::NonZero, t, &it.clip_path());
+        }
+        _ => paint_gpu(scene, s, it, t, Color::new),
     }
 }
 

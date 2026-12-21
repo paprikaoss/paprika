@@ -521,6 +521,7 @@ function CanvasBody(props: CanvasProps) {
           <div
             data-canvas-overlays=""
             data-testid="canvas-overlays"
+            data-webkit={isWebKitEngine() ? "" : undefined}
             className={cn("pointer-events-none absolute top-0 left-0 origin-top-left", capturing && "hidden")}
             style={{ transform: "translate(var(--view-x, 0px), var(--view-y, 0px)) scale(var(--view-zoom, 1))" }}
           >

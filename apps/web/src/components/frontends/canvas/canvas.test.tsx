@@ -495,4 +495,19 @@ describe("WebKit DOM raster-zoom helpers", () => {
     ]).doc;
     expect(hasDomRasterEffect(hidden, "page", new Set())).toBe(false);
   });
+
+  it("marks [data-canvas-overlays] with data-webkit on WebKit engines so CSS overlay animations are disabled", () => {
+    const origUa = Object.getOwnPropertyDescriptor(window.navigator, "userAgent");
+    Object.defineProperty(window.navigator, "userAgent", {
+      configurable: true,
+      value: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+    });
+    try {
+      const { overlays } = mount();
+      expect(overlays.hasAttribute("data-webkit")).toBe(true);
+    } finally {
+      if (origUa) Object.defineProperty(window.navigator, "userAgent", origUa);
+      else Reflect.deleteProperty(window.navigator, "userAgent");
+    }
+  });
 });

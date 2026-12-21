@@ -4,7 +4,8 @@ import { cn, focusRing } from "@/lib/utils";
 import { useCollab, type CanvasVerifyOverlay } from "../collab";
 import { coveredBox } from "../geometry";
 import { useCanvasRuntime } from "../runtime";
-import { ring } from "./stroke";
+import { placeScreenBox } from "./place";
+import { screenRing } from "./stroke";
 import { useDocVersion } from "./use-doc-version";
 
 const BADGE_SCALE = { transformOrigin: "left bottom", scale: "calc(1 / var(--view-zoom))" } as const;
@@ -25,13 +26,7 @@ function VerifyOverlayActive({ items, onToggle }: { items: readonly CanvasVerify
       const box = measured ? coveredBox(measured) : null;
       const visible = box !== null && box.width > 0 && box.height > 0;
       if (el.frame) {
-        el.frame.style.display = visible ? "block" : "none";
-        if (box) {
-          el.frame.style.left = `${box.x}px`;
-          el.frame.style.top = `${box.y}px`;
-          el.frame.style.width = `${box.width}px`;
-          el.frame.style.height = `${box.height}px`;
-        }
+        placeScreenBox(el.frame, visible && box ? { ...box, rotation: 0 } : null);
       }
       if (el.badge) {
         el.badge.style.display = visible ? "block" : "none";
@@ -62,7 +57,7 @@ function VerifyOverlayActive({ items, onToggle }: { items: readonly CanvasVerify
               ref={bind("frame")}
               data-verify-frame={item.frameId}
               className="pointer-events-none absolute overflow-hidden"
-              style={{ display: "none", ...ring(2, borderColor) }}
+              style={{ display: "none", ...screenRing(2, borderColor) }}
             >
               {item.overlayActive && item.imageUrl ? (
                 <img

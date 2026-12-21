@@ -10,12 +10,12 @@ import { useCanvasRuntime } from "../runtime";
 import { readUi, UI_GRADIENT, writeUi, type GradientUi } from "../vector/ui";
 import { placeBox } from "./place";
 import { HintLabel, useHandleHint } from "./handle-hint";
-import { ring } from "./stroke";
+import { screenRing } from "./stroke";
 import { useDocVersion } from "./use-doc-version";
 
 const MIN_SIDE = 8;
-const size = "calc(12px / var(--view-zoom, 1))";
-const EDGE = ring(2, "var(--color-select-brand)");
+const HANDLE_SIZE = "12px";
+const EDGE = screenRing(2, "var(--color-select-brand)");
 const line = (n: number) => ({ strokeWidth: `calc(${n}px / var(--view-zoom, 1))` });
 
 type Size = { w: number; h: number };
@@ -123,7 +123,7 @@ function GradientHandlesShown() {
           onKeyDown={onKey(h.handle)}
           {...bind(h.key)}
           className="pointer-events-auto absolute cursor-move rounded-[2px] bg-panel outline-hidden data-hot:bg-select-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-select-brand"
-          style={{ left: h.x, top: h.y, width: size, height: size, ...EDGE, transform: "translate(-50%, -50%) rotate(45deg)", ...(h.color ? { background: h.color } : null) }}
+          style={{ left: h.x, top: h.y, width: HANDLE_SIZE, height: HANDLE_SIZE, ...EDGE, transform: "translate(-50%, -50%) scale(calc(1 / var(--view-zoom, 1))) rotate(45deg)", ...(h.color ? { background: h.color } : null) }}
         />
       ))}
       {shown ? (

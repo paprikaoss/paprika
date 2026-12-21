@@ -396,4 +396,24 @@ describe("pixel edit mode", () => {
       HTMLCanvasElement.prototype.getContext = orig;
     }
   });
+
+  it("requests software 2d contexts (willReadFrequently) for pixel-edit main and onion canvases so WebKitGTK does not promote accelerated layers inside zoomed overlays", () => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    const calls: { canvas: HTMLCanvasElement; type: string; opts: unknown }[] = [];
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, opts?: unknown) {
+      calls.push({ canvas: this, type, opts });
+      return null;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    try {
+      const m = mount(edit({ onion: true }));
+      const mainCanvas = m.container.querySelector("[data-pixel-frame]");
+      const onionCanvas = m.container.querySelector("[data-pixel-onion]");
+      expect(mainCanvas).not.toBeNull();
+      expect(onionCanvas).not.toBeNull();
+      expect(calls.find((c) => c.canvas === mainCanvas)).toMatchObject({ type: "2d", opts: { willReadFrequently: true } });
+      expect(calls.find((c) => c.canvas === onionCanvas)).toMatchObject({ type: "2d", opts: { willReadFrequently: true } });
+    } finally {
+      HTMLCanvasElement.prototype.getContext = orig;
+    }
+  });
 });

@@ -85,7 +85,8 @@ export function PixelPreview({
       canvas.width = raster.width;
       canvas.height = raster.height;
     }
-    const ctx = canvas.getContext("2d");
+    // Keep pixel upload in software so WebKitGTK does not promote a compositing layer over the stage.
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return;
     ctx.clearRect(0, 0, raster.width, raster.height);
     if (typeof ImageData !== "undefined") {

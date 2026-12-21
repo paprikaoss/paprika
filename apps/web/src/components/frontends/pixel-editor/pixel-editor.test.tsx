@@ -507,6 +507,31 @@ describe("PixelPreview", () => {
     expect(onClose).toHaveBeenCalledOnce();
     vi.useRealTimers();
   });
+
+  it("requests a software 2d context (willReadFrequently) for the preview canvas", () => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    const calls: { type: string; opts: unknown }[] = [];
+    HTMLCanvasElement.prototype.getContext = function (type: string, opts?: unknown) {
+      calls.push({ type, opts });
+      return null;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    try {
+      render(
+        <PixelPreview
+          doc={makeSpriteDoc()}
+          spriteId="s"
+          tag="walk"
+          speed={1}
+          scale={2}
+          onScaleChange={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      );
+      expect(calls).toContainEqual({ type: "2d", opts: { willReadFrequently: true } });
+    } finally {
+      HTMLCanvasElement.prototype.getContext = orig;
+    }
+  });
 });
 
 describe("PixelRig", () => {

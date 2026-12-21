@@ -31,6 +31,10 @@ const LAYER_CSS: CSSProperties = {
   imageRendering: "pixelated",
 };
 
+// `willReadFrequently` keeps pixel-edit upload canvases in software so WebKitGTK does not promote them to accelerated
+// compositing layers that overlap-promote `[data-canvas-overlays]` (or hide sibling grid/ring layers) when zoomed.
+const PIXEL_CTX_OPTS: CanvasRenderingContext2DSettings = { willReadFrequently: true };
+
 type Live = {
   doc: Document;
   spriteId: string;
@@ -45,7 +49,7 @@ function paintDraft(
   live: Live,
   draft: PixelDraft,
 ) {
-  const ctx = canvas?.getContext("2d");
+  const ctx = canvas?.getContext("2d", PIXEL_CTX_OPTS);
   if (!canvas || !ctx) return;
   const { composer, image, drawn } = live;
   const W = composer.width;
@@ -92,7 +96,7 @@ function draw(
   spriteId: string,
   frame: number | null,
 ): Drawn | null {
-  const ctx = canvas?.getContext("2d");
+  const ctx = canvas?.getContext("2d", PIXEL_CTX_OPTS);
   if (!canvas || !ctx) return null;
   if (frame === null) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -126,7 +130,7 @@ function drawOnion(
   frame: number,
   options: SpriteOnionOptions | null,
 ) {
-  const ctx = canvas?.getContext("2d");
+  const ctx = canvas?.getContext("2d", PIXEL_CTX_OPTS);
   if (!canvas || !ctx) return;
   if (!options) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);

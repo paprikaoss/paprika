@@ -271,6 +271,7 @@ func TestUpdateCheckHTTP(t *testing.T) {
 		sub                string
 	}{
 		{"GET", "/api/version", "", 200, `"enabled":false`},
+		{"GET", "/api/version", "", 200, `"mcpPath":"/mcp"`},
 		{"POST", "/api/version", "", 405, "method not allowed"},
 		{"POST", "/api/version/check", "", 409, "update check is off"},
 		{"PUT", "/api/version/check", `{"enabled":"yes"}`, 400, ""},

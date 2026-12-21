@@ -6,6 +6,8 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **Overview top header with brand, team badge, release version · MCP endpoint, language, and theme** (PAP-A-076): added `OverviewHeader` (`h-12`) across the top of the Overview with the Paprika brand mark (automatically omitted via `showBrand={!hasDesktopChrome}` when the Tauri desktop titlebar is active), a clickable team badge (`<team> · N online` → **Settings › Team**, populated from `GET /api/team` plus live WebSocket updates without opening a workspace), an interactive `v<version> · MCP at /mcp` status pill (`mcpPath: "/mcp"` added to `GET /api/version`, opening **About** and **Connect agent** respectively), and the language and theme controls moved out of the sidebar footer.
+
 ## 2.2.0 - 2026-12-21
 
 - **Blend modes and multi-fill paint layers** (PAP-A-102, #704): added all 16 W3C `blendMode` values on scene nodes and stackable `fills[]` layers (solid, linear/radial gradients, opacity, visibility, per-layer blend mode) across TS/Go cores, HTML/Tailwind/SVG exports, `paprika-render` screenshots, DOM × WASM overlap parity, MCP tools, and the inspector Fill section.

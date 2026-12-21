@@ -21,6 +21,7 @@ export type VersionInfo = {
   version: string;
   install: UpdateInstall;
   channel?: UpdateChannel;
+  mcpPath?: string;
   sidecars?: DesktopSidecars;
   rollback?: DesktopRollback;
   enabled: boolean;

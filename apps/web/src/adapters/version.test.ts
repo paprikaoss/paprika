@@ -71,6 +71,27 @@ describe("toVersionInfo", () => {
     expect(info?.latest).toBeUndefined();
   });
 
+  it("maps mcpPath when it starts with a slash and ignores invalid paths", () => {
+    expect(
+      toVersionInfo({
+        version: "2.2.0",
+        install: "source",
+        mcpPath: "/mcp",
+        check: { enabled: false, locked: "" },
+        updateAvailable: false,
+      })?.mcpPath,
+    ).toBe("/mcp");
+    expect(
+      toVersionInfo({
+        version: "2.2.0",
+        install: "source",
+        mcpPath: "https://evil.example/mcp",
+        check: { enabled: false, locked: "" },
+        updateAvailable: false,
+      })?.mcpPath,
+    ).toBeUndefined();
+  });
+
   it("has nothing without a version", () => {
     expect(toVersionInfo(undefined)).toBeUndefined();
   });

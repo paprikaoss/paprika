@@ -18,6 +18,7 @@ import { DeleteDialog, type DeleteDialogProps } from "./delete-dialog";
 import { OverviewImportDialog } from "./import-dialog";
 import { filterLibraries, filterWorkspaces, matchesLibrary, sameView, workspacesView } from "./model";
 import { LibraryItem } from "./library-item";
+import { OverviewHeader } from "./overview-header";
 import { Sidebar } from "./sidebar";
 import { initialOverviewState, OverviewRegion } from "./store";
 import type { ActionResult, LibraryEntry, OverviewFilter, OverviewProps, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
@@ -82,6 +83,10 @@ function OverviewView({
   language,
   languages,
   onLanguageChange,
+  showBrand = true,
+  team,
+  onOpenTeam,
+  mcpPath,
   version,
   onOpenAbout,
   newVersion,
@@ -465,8 +470,25 @@ function OverviewView({
       ref={root}
       onPointerDown={onDragPointerDown}
       onClickCapture={onDragClickCapture}
-      className={cn("flex h-full min-h-0 bg-bg text-fg", className)}
+      className={cn("flex h-full min-h-0 flex-col bg-bg text-fg", className)}
     >
+      {showBrand || team || version || mcpPath || (language !== undefined && onLanguageChange !== undefined) || (theme !== undefined && onThemeChange !== undefined) ? (
+        <OverviewHeader
+          showBrand={showBrand}
+          team={team}
+          onOpenTeam={onOpenTeam}
+          version={version}
+          onOpenAbout={onOpenAbout}
+          mcpPath={mcpPath}
+          onOpenConnectAgent={onOpenConnectAgent}
+          language={language}
+          languages={languages}
+          onLanguageChange={onLanguageChange}
+          theme={theme}
+          onThemeChange={onThemeChange}
+        />
+      ) : null}
+      <div className="flex min-h-0 flex-1">
       <Sidebar
         view={view}
         workspaces={workspaces}
@@ -484,13 +506,6 @@ function OverviewView({
         onOpenImport={onImportWorkspace ? () => setImportOpen(true) : onOpenImport}
         onOpenConnectAgent={onOpenConnectAgent}
         onOpenProfile={onOpenProfile}
-        theme={theme}
-        onThemeChange={onThemeChange}
-        language={language}
-        languages={languages}
-        onLanguageChange={onLanguageChange}
-        version={version}
-        onOpenAbout={onOpenAbout}
         newVersion={newVersion}
         onOpenNewVersion={onOpenNewVersion}
         onOpenSuggestion={onOpenSuggestion}
@@ -713,6 +728,7 @@ function OverviewView({
         </>
         )}
       </main>
+      </div>
       {deleting ? (
         <DeleteDialog
           workspace={deleting}

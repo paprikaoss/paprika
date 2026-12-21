@@ -14,7 +14,7 @@ Where Paprika is going, in three horizons. This page is the short version: every
 ## Next (2.x)
 
 - **Richer styling, materials & pixel art follow-ups:** blend modes, multi-fill paint layers (PAP-A-102), image/pattern/noise fills (PAP-A-103), 3D perspective ADR (PAP-A-104), variable font axes & OpenType features, and post-MVP pixel art tools (selection/lasso, symmetry, dithering, `.ase` export, PAP-A-116).
-- **Optional overview & infra polish:** overview top header (PAP-A-076), Docker/CI follow-ups (PAP-A-091), and optional GPU runner for CI `test:gpu` (PAP-A-106).
+- **Optional infra polish:** Docker/CI follow-ups (PAP-A-091) and optional GPU runner for CI `test:gpu` (PAP-A-106). *(Overview top header PAP-A-076 ✅.)*
 
 ## Later
 

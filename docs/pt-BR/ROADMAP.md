@@ -14,7 +14,7 @@ A `v2.0.0` saiu em 2026-12-18 sem feature flags de produto (ADR 0028), com login
 ## Próximo (2.x)
 
 - **Estilo avançado, materiais e continuação da pixel art:** modos de mesclagem, múltiplos preenchimentos por nó (PAP-A-102), preenchimentos de imagem/padrão/ruído (PAP-A-103), ADR de perspectiva 3D (PAP-A-104), eixos de fontes variáveis e recursos OpenType, e ferramentas pós-MVP de pixel art (seleção/laço, simetria, dithering, export `.ase`, PAP-A-116).
-- **Polimento opcional do Overview e infra:** cabeçalho superior do overview (PAP-A-076), refinamentos de Docker/CI (PAP-A-091) e runner GPU opcional para `test:gpu` na CI (PAP-A-106).
+- **Polimento opcional de infra:** refinamentos de Docker/CI (PAP-A-091) e runner GPU opcional para `test:gpu` na CI (PAP-A-106). *(Cabeçalho superior do overview PAP-A-076 ✅.)*
 
 ## Depois
 

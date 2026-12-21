@@ -25,10 +25,12 @@ export function toVersionInfo(status: ServerVersion | undefined): VersionInfo | 
           ...(typeof status.rollback.backupFile === "string" && status.rollback.backupFile ? { backupFile: status.rollback.backupFile } : {}),
         }
       : undefined;
+  const mcpPath = typeof status.mcpPath === "string" && status.mcpPath.startsWith("/") ? status.mcpPath : undefined;
   return {
     version: status.version,
     install,
     channel,
+    ...(mcpPath ? { mcpPath } : {}),
     ...(sidecars ? { sidecars } : {}),
     ...(rollback ? { rollback } : {}),
     enabled: status.check?.enabled === true,

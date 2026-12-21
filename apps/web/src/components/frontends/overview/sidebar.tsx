@@ -1,22 +1,21 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
-import { Archive, Briefcase, ChevronsUpDown, Clock, Download, Globe, Languages, Layers, Library, Lightbulb, LogOut, Network, Plug, Plus, Settings, Star, Upload } from "lucide-react";
+import { Archive, Briefcase, ChevronsUpDown, Clock, Download, Globe, Layers, Library, Lightbulb, LogOut, Network, Plug, Plus, Settings, Star, Upload } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar } from "@/components/ui/avatar";
 import { IconButton } from "@/components/ui/icon-button";
-import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { NavItem } from "@/components/ui/nav-item";
 import { Profile } from "@/components/ui/profile";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SearchField } from "@/components/ui/search-field";
 import { SectionHeader } from "@/components/ui/section-header";
-import { ThemeSwitch } from "@/components/ui/theme-switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { TextField } from "@/components/ui/text-field";
 import { cn, focusRing } from "@/lib/utils";
 import { favoriteWorkspacesCount, recentWorkspacesCount, sameView } from "./model";
 import { rootDropId } from "./use-workspace-drag";
-import type { ActionResult, CommunityStatus, OverviewLanguage, OverviewProfile, OverviewTheme, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
+import type { ActionResult, CommunityStatus, OverviewProfile, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
 
 const dropTargetClasses = "rounded-lg transition-colors motion-reduce:transition-none data-[drop-target=true]:bg-drop-active data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-select";
 
@@ -38,13 +37,6 @@ export type SidebarProps = {
   onOpenImport?: () => void;
   onOpenConnectAgent?: () => void;
   onOpenProfile?: () => void;
-  theme?: OverviewTheme;
-  onThemeChange?: (theme: OverviewTheme) => void;
-  language?: string;
-  languages?: readonly OverviewLanguage[];
-  onLanguageChange?: (language: string) => void;
-  version?: string;
-  onOpenAbout?: () => void;
   newVersion?: string | null;
   onOpenNewVersion?: () => void;
   onOpenSuggestion?: () => void;
@@ -71,13 +63,6 @@ export function Sidebar({
   onOpenImport,
   onOpenConnectAgent,
   onOpenProfile,
-  theme,
-  onThemeChange,
-  language,
-  languages,
-  onLanguageChange,
-  version,
-  onOpenAbout,
   newVersion,
   onOpenNewVersion,
   onOpenSuggestion,
@@ -109,18 +94,11 @@ export function Sidebar({
   const onProjectKey = (event: KeyboardEvent) => {
     if (event.key === "Escape") closeProjectForm();
   };
-  const options: readonly OverviewLanguage[] = languages ?? [
-    { value: "en", label: t("language.en"), short: "EN" },
-    { value: "pt-BR", label: t("language.pt-BR"), short: "PT" },
-  ];
-  const short = language === undefined ? "" : (options.find((option) => option.value === language)?.short ?? language.slice(0, 2).toUpperCase());
-  const showLanguage = language !== undefined && onLanguageChange !== undefined;
-  const showTheme = theme !== undefined && onThemeChange !== undefined;
-  const showVersion = version !== undefined && onOpenAbout !== undefined;
   const settingsAction = onOpenSettings ?? onOpenProfile;
   const showSettings = settingsAction !== undefined;
   const hasProfileMenu = Boolean(profile && (onOpenConnectAgent || onOpenImport || settingsAction || onSignOut));
   const showUtilitySettings = !profile && showSettings;
+  const showFooter = Boolean((!profile && (onOpenConnectAgent || onOpenImport || showSettings)) || (newVersion && onOpenNewVersion) || profile);
   const settingsButton = settingsAction ? (
     <Tooltip content={t("frontends.overview.sidebar.settingsShortcut")} side="top">
       <IconButton size="xs" aria-label={t("frontends.overview.sidebar.settings")} aria-keyshortcuts="Control+Comma" onClick={settingsAction}>
@@ -281,7 +259,7 @@ export function Sidebar({
         {onOpenSuggestion ? <NavItem icon={<Lightbulb />} label={t("frontends.overview.sidebar.suggest")} onClick={onOpenSuggestion} /> : null}
       </div>
       <div className="flex-1" />
-      {onOpenConnectAgent || onOpenImport || profile || showLanguage || showTheme || showVersion || showSettings || onSignOut ? (
+      {showFooter ? (
         <div className="flex flex-col gap-1.5 border-t border-line px-2.5 py-2">
           {!profile && onOpenConnectAgent ? <NavItem icon={<Plug />} label={t("frontends.overview.sidebar.connectAgent")} onClick={onOpenConnectAgent} /> : null}
           {!profile && onOpenImport ? <NavItem icon={<Upload />} label={t("frontends.overview.sidebar.importFiles")} onClick={onOpenImport} /> : null}
@@ -343,50 +321,8 @@ export function Sidebar({
               />
             )
           ) : null}
-          {showLanguage || showTheme || showVersion || showUtilitySettings ? (
-            <div className="flex items-center justify-between gap-2 px-1">
-              {showLanguage ? (
-                <Menu pendingAnnouncement={t("common.working")}>
-                  <MenuTrigger
-                    aria-label={t("frontends.overview.sidebar.languageCurrent", { code: short })}
-                    className={cn("inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-panel px-2.5 text-xs font-semibold text-muted hover:bg-surface", focusRing)}
-                  >
-                    <Languages aria-hidden="true" className="size-3.5" />
-                    {short}
-                  </MenuTrigger>
-                  <MenuContent align="start">
-                    <MenuRadioGroup value={language} onValueChange={(next) => typeof next === "string" && onLanguageChange(next)}>
-                      {options.map((option) => (
-                        <MenuRadioItem key={option.value} value={option.value}>
-                          {option.label}
-                        </MenuRadioItem>
-                      ))}
-                    </MenuRadioGroup>
-                  </MenuContent>
-                </Menu>
-              ) : (
-                <span />
-              )}
-              {showVersion ? (
-                <button
-                  type="button"
-                  aria-label={t("frontends.overview.sidebar.versionLabel", { version })}
-                  onClick={onOpenAbout}
-                  className={cn("shrink-0 cursor-pointer rounded-sm px-1 text-xs font-semibold whitespace-nowrap text-muted underline-offset-2 hover:text-fg hover:underline", focusRing)}
-                >
-                  {t("frontends.overview.sidebar.version", { version: (version ?? "").split("+", 1)[0] ?? "" })}
-                </button>
-              ) : null}
-              {showTheme ? (
-                <ThemeSwitch
-                  compact
-                  value={theme}
-                  onValueChange={onThemeChange}
-                  labels={{ label: t("theme.label"), system: t("theme.system"), light: t("theme.light"), dark: t("theme.dark") }}
-                />
-              ) : null}
-              {showUtilitySettings ? settingsButton : null}
-            </div>
+          {showUtilitySettings ? (
+            <div className="flex items-center justify-end px-1">{settingsButton}</div>
           ) : null}
         </div>
       ) : null}

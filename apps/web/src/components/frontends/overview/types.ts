@@ -47,6 +47,11 @@ export type OverviewProfile = {
   initials: string;
 };
 
+export type OverviewTeam = {
+  name: string;
+  online: number;
+};
+
 export type OverviewTheme = "system" | "light" | "dark";
 
 export type OverviewLanguage = {
@@ -116,12 +121,20 @@ export type OverviewProps = {
   onExportRaw?: (id: string, name: string) => ActionResult;
   onOpenConnectAgent?: () => void;
   onOpenProfile?: () => void;
-  /** Theme and language controls in the footer of the sidebar (each pair appears only with its value and callback); the owner applies and persists them. */
+  /** Theme and language controls in the overview top header (each pair appears only with its value and callback); the owner applies and persists them. */
   theme?: OverviewTheme;
   onThemeChange?: (theme: OverviewTheme) => void;
   language?: string;
   languages?: readonly OverviewLanguage[];
   onLanguageChange?: (language: string) => void;
+  /** Show the Paprika brand mark on the leading edge of the overview header (default `true`; set `false` when the desktop window chrome already renders it). */
+  showBrand?: boolean;
+  /** Active team badge in the overview header (`null`/omitted when not in a team). */
+  team?: OverviewTeam | null;
+  /** Opens team settings when the team badge is clicked. */
+  onOpenTeam?: () => void;
+  /** HTTP path of the MCP endpoint shown next to the release version in the overview header (e.g. `"/mcp"`). */
+  mcpPath?: string;
   version?: string;
   onOpenAbout?: () => void;
   newVersion?: string | null;

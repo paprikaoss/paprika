@@ -6,6 +6,8 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Cabeçalho superior do Overview com marca, selo do time, versão · MCP, idioma e tema** (PAP-A-076): adicionado o `OverviewHeader` (`h-12`) no topo da visão geral com a marca do Paprika (ocultada automaticamente via `showBrand={!hasDesktopChrome}` quando a barra de título do app desktop Tauri está ativa), selo clicável do time (`<time> · N online` → **Configurações › Time**, lido de `GET /api/team` mais atualizações ao vivo via WebSocket sem abrir um workspace), pílula interativa `v<versão> · MCP em /mcp` (`mcpPath: "/mcp"` adicionado em `GET /api/version`, abrindo **Sobre** e **Conectar agente**) e controles de idioma e tema movidos do rodapé da barra lateral para o cabeçalho.
+
 ## 2.2.0 - 2026-12-21
 
 - **Modos de mesclagem e múltiplos preenchimentos por nó** (PAP-A-102, #704): adicionados os 16 valores W3C de `blendMode` nos nós de cena e camadas empilháveis em `fills[]` (sólido, gradientes linear/radial, opacidade, visibilidade e modo de mesclagem por camada) nos cores TS/Go, exports HTML/Tailwind/SVG, screenshots do `paprika-render`, paridade de sobreposição DOM × WASM, ferramentas MCP e seção Preenchimento do inspetor.

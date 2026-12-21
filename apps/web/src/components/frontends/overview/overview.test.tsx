@@ -594,25 +594,38 @@ describe("Overview", () => {
     });
   });
 
-  describe("theme and language in the sidebar footer", () => {
-    it("renders nothing for them without the props", () => {
+  describe("overview top header (PAP-A-076)", () => {
+    it("renders the brand mark by default and omits it when showBrand is false (desktop chrome)", () => {
+      const view = setup({ theme: "light", onThemeChange: vi.fn(), language: "en", onLanguageChange: vi.fn() });
+      const header = within(screen.getByRole("banner", { name: "Overview header" }));
+      expect(header.getByRole("img", { name: "Paprika" })).toBeInTheDocument();
+      view.rerender(<Overview workspaces={workspaces} now={NOW} {...handlers()} showBrand={false} theme="light" onThemeChange={vi.fn()} language="en" onLanguageChange={vi.fn()} />);
+      expect(header.queryByRole("img", { name: "Paprika" })).not.toBeInTheDocument();
+    });
+
+    it("renders nothing for theme and language without the props", () => {
       setup();
       expect(screen.queryByRole("radiogroup", { name: "Theme" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /^Language/ })).not.toBeInTheDocument();
     });
 
-    it("lives in the sidebar, marks the current theme and language and emits the choices without touching the page", async () => {
+    it("places theme and language in the top header (not duplicated in the sidebar) and emits choices without touching the page", async () => {
       const user = userEvent.setup();
       const onThemeChange = vi.fn();
       const onLanguageChange = vi.fn();
       const change = vi.spyOn(i18n, "changeLanguage");
-      setup({ theme: "light", onThemeChange, language: "en", onLanguageChange });
+      setup({ theme: "light", onThemeChange, language: "en", onLanguageChange, version: "2.2.0", onOpenAbout: vi.fn(), mcpPath: "/mcp" });
+      const header = within(screen.getByRole("banner", { name: "Overview header" }));
       const sidebar = within(screen.getByRole("complementary", { name: "Workspace menu" }));
-      expect(sidebar.getByRole("radio", { name: "Light" })).toBeChecked();
-      await user.click(sidebar.getByRole("radio", { name: "Dark" }));
+      expect(sidebar.queryByRole("radiogroup", { name: "Theme" })).not.toBeInTheDocument();
+      expect(sidebar.queryByRole("button", { name: /^Language/ })).not.toBeInTheDocument();
+      expect(sidebar.queryByRole("button", { name: /^About Paprika/ })).not.toBeInTheDocument();
+
+      expect(header.getByRole("radio", { name: "Light" })).toBeChecked();
+      await user.click(header.getByRole("radio", { name: "Dark" }));
       expect(onThemeChange).toHaveBeenCalledWith("dark");
       expect(document.documentElement).not.toHaveAttribute("data-theme");
-      const trigger = sidebar.getByRole("button", { name: "Language: EN" });
+      const trigger = header.getByRole("button", { name: "Language: EN" });
       expect(trigger).toHaveTextContent("EN");
       await user.click(trigger);
       expect(screen.getByRole("menuitemradio", { name: "English" })).toBeChecked();
@@ -620,6 +633,34 @@ describe("Overview", () => {
       expect(onLanguageChange).toHaveBeenCalledWith("pt-BR");
       expect(change).not.toHaveBeenCalled();
       change.mockRestore();
+    });
+
+    it("shows the team badge and version · MCP status with clickable About, Connect agent and Team actions", async () => {
+      const user = userEvent.setup();
+      const onOpenTeam = vi.fn();
+      const onOpenAbout = vi.fn();
+      const onOpenConnectAgent = vi.fn();
+      setup({
+        team: { name: "North studio", online: 2 },
+        onOpenTeam,
+        version: "2.2.0",
+        onOpenAbout,
+        mcpPath: "/mcp",
+        onOpenConnectAgent,
+      });
+      const header = within(screen.getByRole("banner", { name: "Overview header" }));
+      const teamButton = header.getByRole("button", { name: "Team North studio" });
+      expect(teamButton).toHaveTextContent("North studio · 2 online");
+      await user.click(teamButton);
+      expect(onOpenTeam).toHaveBeenCalledOnce();
+
+      await user.click(header.getByRole("button", { name: "About Paprika 2.2.0" }));
+      expect(onOpenAbout).toHaveBeenCalledOnce();
+
+      const mcpButton = header.getByRole("button", { name: "Connect agent over MCP at /mcp" });
+      expect(mcpButton).toHaveTextContent("MCP at /mcp");
+      await user.click(mcpButton);
+      expect(onOpenConnectAgent).toHaveBeenCalledOnce();
     });
 
     it("moves between the language options with the keyboard and closes on Escape returning focus to the trigger", async () => {

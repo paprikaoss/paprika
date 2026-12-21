@@ -1,29 +1,32 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectAgentDialog } from "@/components/frontends/connect-agent";
-import { Overview, type OverviewImportInput, type OverviewView } from "@/components/frontends/overview";
+import { Overview, type OverviewImportInput, type OverviewTeam, type OverviewView } from "@/components/frontends/overview";
 import { initialsOf } from "@/components/frontends/settings";
 import { BrandPattern } from "@/components/ui/brand-pattern";
 import { SuggestionDialog, type SuggestionEnvironment } from "@/components/frontends/suggestion";
 import { AboutDialog, shownUpdate, UpdateDialog } from "@/components/frontends/update-notice";
+import { headerTeam, toTeamStatus } from "@/adapters/team";
 import { toVersionInfo } from "@/adapters/version";
 import { toLibraryEntries } from "@/adapters/libraries";
 import { toProjectEntries, toWorkspaceEntries } from "@/adapters/workspaces";
 import { errorText } from "@/data/api";
 import { showStatusToast } from "@/lib/notify";
-import { useLiveClient, type LiveClient } from "@/data/live";
+import { useLive, useLiveClient, type LiveClient } from "@/data/live";
 import { useLibraries, useLibraryActions } from "@/data/queries/libraries";
 import { fetchRawWorkspace, openWorkspace, useWorkspaceActions, useWorkspaces, useWorkspacesFollow, type PreviewShape } from "@/data/queries/workspaces";
 import { useVersion, useVersionActions } from "@/data/queries/version";
 import { useDesktopUpdater } from "@/data/desktop-updater";
-import { isOwnerSignedIn, mcpEndpoint, useAuthState, useBackupActions, useSettingsActions } from "@/data/queries/auth";
+import { defaultMcpPath, isOwnerSignedIn, mcpEndpoint, settingsTeamQuery, teamStatusKey, useAuthState, useBackupActions, useSettingsActions } from "@/data/queries/auth";
 import { paprikaRepository } from "@/lib/issue-url";
 import { prefersReducedMotion } from "@/lib/reduced-motion";
 import { usePersistedState } from "@/lib/use-persisted-state";
 import { agentParts } from "@/lib/user-agent";
 import { useThemePreference } from "@/lib/use-theme-preference";
 import { RegionProfiler } from "@/perf";
+import { readDesktopChrome } from "@/routes/-desktop-frame";
 import { ConsentDialog, ExplorePage, FederationsPage } from "@/components/frontends/community";
 import { toCommunityStatus, toExploreAnnounced, toExploreCards, toExploreInfo, toFederationInfo, toPublishableLibraries } from "@/adapters/community";
 import { useCommunity, useCommunityActions, useExplore, type CommunityFeature } from "@/data/queries/community";
@@ -305,6 +308,21 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
     () => void navigate({ to: "/settings", search: owner ? {} : { section: "team" } }),
     [navigate, owner],
   );
+  const onOpenTeam = useCallback(() => void navigate({ to: "/settings", search: { section: "team" } }), [navigate]);
+  const queryClient = useQueryClient();
+  const teamQuery = useQuery(settingsTeamQuery());
+  const liveTeam = useLive((s) => s.team);
+  useEffect(() => {
+    if (liveTeam !== undefined) {
+      queryClient.setQueryData(teamStatusKey, liveTeam);
+    }
+  }, [liveTeam, queryClient]);
+  const rawTeam = teamQuery.isSuccess ? teamQuery.data : liveTeam;
+  const team = useMemo<OverviewTeam | null>(() => {
+    const chip = headerTeam(toTeamStatus(rawTeam, { docId: "" }));
+    return chip ? { name: chip.name, online: chip.online } : null;
+  }, [rawTeam]);
+  const hasDesktopChrome = readDesktopChrome() !== null;
   const onOpenAgentTokens = useCallback(() => void navigate({ to: "/settings", search: { section: "agents" } }), [navigate]);
   const settingsActions = useSettingsActions();
   const signingOut = useRef(false);
@@ -369,6 +387,10 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
           onLanguageChange={onLanguageChange}
           theme={theme}
           onThemeChange={setTheme}
+          showBrand={!hasDesktopChrome}
+          team={team}
+          onOpenTeam={team ? onOpenTeam : undefined}
+          mcpPath={versionInfo ? (versionInfo.mcpPath ?? defaultMcpPath) : undefined}
           version={versionInfo?.version}
           onOpenAbout={versionInfo ? onOpenAbout : undefined}
           newVersion={newVersion}

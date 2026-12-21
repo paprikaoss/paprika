@@ -29,6 +29,40 @@ func (p StdioProxy) client() *http.Client {
 	return &http.Client{Timeout: 10 * time.Minute}
 }
 
+func (p StdioProxy) streamClient() *http.Client {
+	base := p.client()
+	cp := *base
+	cp.Timeout = 0 // long-lived SSE streams must not hit the default request timeout
+	return &cp
+}
+
+func proxyHeaderName(method string, params *jsonv.Object) (string, bool) {
+	if params == nil {
+		return "", false
+	}
+	var key string
+	switch method {
+	case "tools/call", "prompts/get", "events/poll", "events/stream", "events/subscribe", "events/unsubscribe":
+		key = "name"
+	case "resources/read":
+		key = "uri"
+	case "tasks/get", "tasks/update", "tasks/cancel":
+		key = "taskId"
+	default:
+		return "", false
+	}
+	if v, ok := params.Get(key); ok {
+		if s, isStr := v.(string); isStr && s != "" {
+			return s, true
+		}
+	}
+	return "", false
+}
+
+func idMapKey(id any) string {
+	return jsonv.Stringify(id, "")
+}
+
 func (p StdioProxy) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 64*1024), maxBody+1024)
@@ -37,12 +71,27 @@ func (p StdioProxy) Serve(ctx context.Context, in io.Reader, out io.Writer) erro
 		session       string
 		legacyVersion string
 		initLine      []byte
+
+		smu     sync.Mutex
+		streams = map[string]context.CancelFunc{}
+		wg      sync.WaitGroup
 	)
 	write := func(data []byte) {
 		wmu.Lock()
 		defer wmu.Unlock()
 		_, _ = out.Write(append(bytes.TrimSpace(data), '\n'))
 	}
+
+	defer func() {
+		smu.Lock()
+		for k, cancel := range streams {
+			cancel()
+			delete(streams, k)
+		}
+		smu.Unlock()
+		wg.Wait()
+	}()
+
 	for sc.Scan() {
 		line := bytes.TrimSpace(sc.Bytes())
 		if len(line) == 0 {
@@ -55,13 +104,31 @@ func (p StdioProxy) Serve(ctx context.Context, in io.Reader, out io.Writer) erro
 		}
 		var (
 			id       any
+			method   string
 			isInit   bool
 			isModern bool
 		)
 		extra := map[string]string{}
 		if o, ok := raw.(*jsonv.Object); ok {
 			id, _ = o.Get("id")
-			method := o.Str("method")
+			method = o.Str("method")
+			// Intercept stdio cancellation of an active HTTP stream (events/stream, subscriptions/listen).
+			if method == "notifications/cancelled" {
+				if reqID, has := o.Obj("params").Get("requestId"); has && reqID != nil {
+					k := idMapKey(reqID)
+					smu.Lock()
+					cancel, found := streams[k]
+					if found {
+						delete(streams, k)
+					}
+					smu.Unlock()
+					if found {
+						cancel()
+						continue
+					}
+				}
+			}
+
 			isInit = method == "initialize"
 			if !isInit {
 				if mv, has := o.Obj("params").Obj("_meta").Get(metaProtocolVersion); has {
@@ -71,12 +138,8 @@ func (p StdioProxy) Serve(ctx context.Context, in io.Reader, out io.Writer) erro
 						if method != "" {
 							extra["Mcp-Method"] = method
 						}
-						if method == "tools/call" {
-							if name, ok := o.Obj("params").Get("name"); ok {
-								if ns, isStr := name.(string); isStr && ns != "" {
-									extra["Mcp-Name"] = encodeHeaderValue(ns)
-								}
-							}
+						if name, hasName := proxyHeaderName(method, o.Obj("params")); hasName {
+							extra["Mcp-Name"] = encodeHeaderValue(name)
 						}
 					}
 				}
@@ -93,6 +156,33 @@ func (p StdioProxy) Serve(ctx context.Context, in io.Reader, out io.Writer) erro
 		if isInit {
 			initLine = append([]byte(nil), line...)
 		}
+
+		// Long-lived streaming requests run concurrently so stdin can still deliver
+		// notifications/cancelled or other requests while SSE frames stream to stdout.
+		if isModern && isLongLivedStreamMethod(method) && id != nil {
+			sctx, cancel := context.WithCancel(ctx)
+			key := idMapKey(id)
+			smu.Lock()
+			streams[key] = cancel
+			smu.Unlock()
+			lineCopy := append([]byte(nil), line...)
+			wg.Go(func() {
+				defer func() {
+					smu.Lock()
+					delete(streams, key)
+					smu.Unlock()
+					cancel()
+				}()
+				_, _, err := p.postStream(sctx, lineCopy, extra, func(frame []byte) {
+					write(frame)
+				})
+				if err != nil && sctx.Err() == nil {
+					write([]byte(jsonv.Stringify(rpcError(id, -32603, err.Error()), "")))
+				}
+			})
+			continue
+		}
+
 		body, sid, status, err := p.post(ctx, line, extra)
 		if err == nil && status == http.StatusNotFound && !isModern && !isInit && session != "" && initLine != nil {
 			if fresh, ok := p.reinitialize(ctx, initLine); ok {
@@ -148,10 +238,10 @@ func (p StdioProxy) reinitialize(ctx context.Context, initLine []byte) (string, 
 	return sid, true
 }
 
-func (p StdioProxy) post(ctx context.Context, body []byte, extra map[string]string) ([]byte, string, int, error) {
+func (p StdioProxy) newRequest(ctx context.Context, body []byte, extra map[string]string) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.URL, bytes.NewReader(body))
 	if err != nil {
-		return nil, "", 0, err
+		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
@@ -162,18 +252,87 @@ func (p StdioProxy) post(ctx context.Context, body []byte, extra map[string]stri
 	for k, v := range extra {
 		req.Header.Set(k, v)
 	}
+	return req, nil
+}
+
+func (p StdioProxy) postStream(ctx context.Context, body []byte, extra map[string]string, onFrame func([]byte)) (string, int, error) {
+	req, err := p.newRequest(ctx, body, extra)
+	if err != nil {
+		return "", 0, err
+	}
+	res, err := p.streamClient().Do(req)
+	if err != nil {
+		return "", 0, fmt.Errorf("the Paprika server at %s is not answering: %w", p.URL, err)
+	}
+	defer res.Body.Close()
+	sid := res.Header.Get("Mcp-Session-Id")
+
+	if strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {
+		sc := bufio.NewScanner(res.Body)
+		sc.Buffer(make([]byte, 64*1024), maxBody+1024)
+		for sc.Scan() {
+			line := bytes.TrimRight(sc.Bytes(), "\r")
+			if rest, ok := bytes.CutPrefix(line, []byte("data:")); ok {
+				frame := bytes.TrimSpace(rest)
+				if len(frame) > 0 {
+					onFrame(frame)
+				}
+			}
+		}
+		if serr := sc.Err(); serr != nil && ctx.Err() == nil {
+			return sid, res.StatusCode, serr
+		}
+		return sid, res.StatusCode, nil
+	}
+
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
+	if err != nil {
+		return sid, res.StatusCode, err
+	}
+	if res.StatusCode == http.StatusAccepted {
+		return sid, res.StatusCode, nil
+	}
+	if res.StatusCode >= 400 && !jsonRPCBody(data) {
+		return sid, res.StatusCode, fmt.Errorf("the Paprika server answered %s", res.Status)
+	}
+	if len(bytes.TrimSpace(data)) > 0 {
+		onFrame(data)
+	}
+	return sid, res.StatusCode, nil
+}
+
+func (p StdioProxy) post(ctx context.Context, body []byte, extra map[string]string) ([]byte, string, int, error) {
+	req, err := p.newRequest(ctx, body, extra)
+	if err != nil {
+		return nil, "", 0, err
+	}
 	res, err := p.client().Do(req)
 	if err != nil {
 		return nil, "", 0, fmt.Errorf("the Paprika server at %s is not answering: %w", p.URL, err)
 	}
 	defer res.Body.Close()
+	sid := res.Header.Get("Mcp-Session-Id")
+	if strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {
+		var frames [][]byte
+		sc := bufio.NewScanner(res.Body)
+		sc.Buffer(make([]byte, 64*1024), maxBody+1024)
+		for sc.Scan() {
+			line := bytes.TrimRight(sc.Bytes(), "\r")
+			if rest, ok := bytes.CutPrefix(line, []byte("data:")); ok {
+				frame := bytes.TrimSpace(rest)
+				if len(frame) > 0 {
+					frames = append(frames, append([]byte(nil), frame...))
+				}
+			}
+		}
+		if serr := sc.Err(); serr != nil {
+			return nil, sid, res.StatusCode, serr
+		}
+		return bytes.Join(frames, []byte("\n")), sid, res.StatusCode, nil
+	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
 	if err != nil {
 		return nil, "", res.StatusCode, err
-	}
-	sid := res.Header.Get("Mcp-Session-Id")
-	if strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {
-		data = sseData(data)
 	}
 	if res.StatusCode == http.StatusAccepted {
 		return nil, sid, res.StatusCode, nil

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"io"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/paprikaoss/paprika/server/internal/core"
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
@@ -173,5 +175,98 @@ func TestStdioProxyLegacyEndToEnd(t *testing.T) {
 	}
 	if !strings.Contains(lines[2], `"id":3`) || strings.Contains(lines[2], `"isError":true`) {
 		t.Fatalf("get_document_outline: %s", lines[2])
+	}
+}
+
+func TestStdioProxyExtensionMcpNameAndSSEStream(t *testing.T) {
+	origHB := eventMinHeartbeatMs
+	eventMinHeartbeatMs = 50
+	defer func() { eventMinHeartbeatMs = origHB }()
+
+	c, s := startMCPHTTP(t)
+
+	// 1. Verify resources/read, skills/list, events/poll, and tasks/get work end-to-end through StdioProxy (Mcp-Name forwarding).
+	in := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"skill://paprika/design-workflow/SKILL.md",` + modernMeta + `}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"events/poll","params":{"name":"pin.activity","cursor":null,` + modernMeta + `}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tasks/get","params":{"taskId":"task_missing",` + tasksMeta + `}}`,
+	}, "\n") + "\n"
+	var out strings.Builder
+	if err := (StdioProxy{URL: c.url + "/mcp"}).Serve(context.Background(), strings.NewReader(in), &out); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("want 3 lines, got %d:\n%s", len(lines), out.String())
+	}
+	if !strings.Contains(lines[0], "# Paprika Design Workflow") {
+		t.Fatalf("resources/read via proxy failed: %s", lines[0])
+	}
+	if !strings.Contains(lines[1], `"nextPollMs"`) {
+		t.Fatalf("events/poll via proxy failed: %s", lines[1])
+	}
+	// tasks/get should reach handler (-32602 Task not found), NOT header mismatch (-32020)!
+	if !strings.Contains(lines[2], `"code":-32602`) {
+		t.Fatalf("tasks/get via proxy should return -32602 (not -32020): %s", lines[2])
+	}
+
+	// 2. Verify live incremental SSE streaming for events/stream + cancellation via notifications/cancelled.
+	pr, pw := io.Pipe()
+	outR, outW := io.Pipe()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- (StdioProxy{URL: c.url + "/mcp"}).Serve(ctx, pr, outW)
+		_ = outW.Close()
+	}()
+
+	frames := make(chan *jsonv.Object, 32)
+	go func() {
+		sc := bufio.NewScanner(outR)
+		for sc.Scan() {
+			if v, err := jsonv.Parse([]byte(sc.Text())); err == nil {
+				if o, ok := v.(*jsonv.Object); ok {
+					frames <- o
+				}
+			}
+		}
+		close(frames)
+	}()
+
+	waitFrame := func(desc string, pred func(*jsonv.Object) bool) {
+		deadline := time.After(3 * time.Second)
+		for {
+			select {
+			case o, ok := <-frames:
+				if !ok {
+					t.Fatalf("proxy stdout closed while waiting for %s", desc)
+				}
+				if pred(o) {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("timed out waiting for %s", desc)
+			}
+		}
+	}
+
+	_, _ = io.WriteString(pw, `{"jsonrpc":"2.0","id":42,"method":"events/stream","params":{"name":"pin.activity","cursor":null,"heartbeatMs":50,`+modernMeta+`}}`+"\n")
+	waitFrame("active", func(o *jsonv.Object) bool {
+		return o.Str("method") == "notifications/events/active" && o.Obj("params").Obj("_meta").Num("io.modelcontextprotocol/subscriptionId") == 42
+	})
+
+	if _, err := s.CreatePin(s.DocID(), NewPin{Text: "proxied sse pin", Region: PinRegion{X: 0, Y: 0, Width: 5, Height: 5}}, "user"); err != nil {
+		t.Fatal(err)
+	}
+	waitFrame("event", func(o *jsonv.Object) bool {
+		return o.Str("method") == "notifications/events/event" && o.Obj("params").Obj("data").Str("textPreview") == "proxied sse pin"
+	})
+
+	_, _ = io.WriteString(pw, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":42}}`+"\n")
+	_ = pw.Close()
+	if err := <-done; err != nil {
+		t.Fatalf("proxy stream Serve err: %v", err)
 	}
 }

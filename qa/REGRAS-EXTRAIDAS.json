@@ -666,7 +666,10 @@
       "regra": "Conexão MCP recomendada por HTTP em http://127.0.0.1:4777/mcp com header Authorization: Bearer <PAPRIKA_AGENT_TOKEN> (e ponte stdio via paprika mcp)",
       "fonte": "docs/en-US/mcp.md — Conectando um agente",
       "desde": "1.8",
-      "bdd": ["qa/features/agente-mcp-canvas.feature"],
+      "bdd": [
+        "qa/features/agente-mcp-canvas.feature",
+        "qa/features/distribuicao-cli.feature"
+      ],
       "e2e": ["packages/e2e/test/e2e/connect-agent.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -717,7 +720,10 @@
       "regra": "GET /api/health permanece aberto sem auth e responde apenas {\"ok\": true}; log de startup nunca imprime credenciais; desbloqueio headless usa --key-file (0600) / PAPRIKA_KEY_FILE sem sobrescrever arquivo existente",
       "fonte": "docs/en-US/mcp.md / docs/en-US/docker.md",
       "desde": "2.0",
-      "bdd": ["qa/features/seguranca-acesso.feature"],
+      "bdd": [
+        "qa/features/seguranca-acesso.feature",
+        "qa/features/distribuicao-cli.feature"
+      ],
       "e2e": ["packages/e2e/test/e2e/access-token.e2e.test.ts"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -831,7 +837,11 @@
       "bdd": ["qa/features/agente-mcp-canvas.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
-      "unit": ["server/internal/server/mcp_strict_test.go"],
+      "unit": [
+        "server/internal/server/mcp_strict_test.go",
+        "server/internal/zod/zod_test.go",
+        "server/internal/opgen/opgen_test.go"
+      ],
       "status": "coberta"
     },
     {
@@ -884,7 +894,9 @@
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
         "server/internal/server/mcp_place_test.go",
-        "packages/core/test/placement.test.ts"
+        "packages/core/test/placement.test.ts",
+        "server/internal/opgen/opgen_test.go",
+        "server/internal/zod/zod_test.go"
       ],
       "status": "coberta"
     },
@@ -1168,7 +1180,7 @@
       "regra": "Bibliotecas externas importadas trazem readOnly: true e origin, e toda escrita nelas é recusada (PAP-A-168)",
       "fonte": "docs/en-US/mcp.md — Bibliotecas",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/federation-explore.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
@@ -1629,7 +1641,7 @@
       "regra": "Proteção contra DNS-rebinding: o servidor só aceita requisições cujo Host ou Origin seja localhost:4777, 127.0.0.1:4777 ou [::1]:4777; publicar -p 8080:4777 resulta em 403",
       "fonte": "docs/en-US/docker.md — Exposição",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/distribuicao-cli.feature"],
       "e2e": [".github/scripts/docker-smoke.sh"],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": ["server/internal/server/http_test.go"],
@@ -1642,7 +1654,10 @@
       "regra": "Dentro do container o bind é 0.0.0.0 para port forwarding (publicar em 127.0.0.1:4777:4777), com login de owner e criptografia SQLite sempre ativos desde v2.0; publicar além de loopback exige TLS na frente",
       "fonte": "docs/en-US/docker.md — Exposição",
       "desde": "2.0",
-      "bdd": [],
+      "bdd": [
+        "qa/features/distribuicao-cli.feature",
+        "qa/features/federation-explore.feature"
+      ],
       "e2e": [".github/scripts/docker-smoke.sh"],
       "api": [],
       "unit": ["server/cmd/paprika/login_test.go"],
@@ -1668,7 +1683,7 @@
       "regra": "HEALTHCHECK executa /app/paprika health (substituiu /app/healthcheck em PAP-A-091) sondando GET /api/health na porta 4777 (PAPRIKA_HEALTH_PORT ou --port); docker stop com SIGTERM encerra com exit code 0 em menos de 1 s (smoke test exige < 8 s)",
       "fonte": "docs/en-US/docker.md — Health/Shutdown",
       "desde": "2.2",
-      "bdd": [],
+      "bdd": ["qa/features/distribuicao-cli.feature"],
       "e2e": [".github/scripts/docker-smoke.sh"],
       "api": [],
       "unit": [
@@ -1685,7 +1700,7 @@
       "regra": "Import por path usa PAPRIKA_IMPORT_DIRS (compose monta ./import como /import read-only); paths fora das pastas permitidas são recusados; data URLs funcionam sem mount até 3.500.000 bytes",
       "fonte": "docs/en-US/docker.md — Import",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/distribuicao-cli.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": ["server/internal/server/imageimport_test.go"],
@@ -1956,7 +1971,7 @@
       "regra": "A imagem empacota servidor Go, web app, renderer WASM, paprika-render e paprika-sync sem Chrome nem instalação no host; entrypoint é a CLI paprika, então import/export/list e MCP stdio (paprika mcp) rodam sobre o mesmo volume",
       "fonte": "docs/en-US/docker.md",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/distribuicao-cli.feature"],
       "e2e": [".github/scripts/docker-smoke.sh"],
       "api": [],
       "unit": ["server/cmd/paprika/cli_test.go"],
@@ -2155,7 +2170,10 @@
       "regra": "Subcomando paprika health [port] (PAP-A-091): sonda loopback em GET /api/health (porta padrão 4777, configurável via posicional, --port/-p ou PAPRIKA_HEALTH_PORT), retornando exit 0 em 200 OK e non-zero em falha; usado no HEALTHCHECK do Docker sem curl nem binário separado",
       "fonte": "docs/en-US/docker.md — Shutdown and health check / CHANGELOG Unreleased (PAP-A-091)",
       "desde": "2.2",
-      "bdd": ["qa/features/seguranca-acesso.feature"],
+      "bdd": [
+        "qa/features/seguranca-acesso.feature",
+        "qa/features/distribuicao-cli.feature"
+      ],
       "e2e": [".github/scripts/docker-smoke.sh"],
       "api": [],
       "unit": [
@@ -2229,13 +2247,14 @@
       "api": [],
       "unit": [
         "apps/desktop/src-tauri/src/updater.rs",
+        "apps/desktop/src-tauri/src/main.rs",
         "apps/desktop/scripts/make-updater-manifest.test.mjs",
         ".github/scripts/test/updater-contract.test.mjs",
         "apps/web/src/data/desktop-updater.test.ts",
         "apps/web/src/components/frontends/update-notice/update-notice.test.tsx"
       ],
       "status": "parcial",
-      "nota": "Lógica Rust, manifesto e contrato CI cobertos; cenários BDD em atualizador-ota.feature ficam @todo por exigirem build assinada com pubkey real"
+      "nota": "Lógica Rust (11 testes em updater.rs + guardas em main.rs na CI Desktop shell), manifesto e contrato CI cobertos; cenários BDD em atualizador-ota.feature ficam @todo por exigirem build assinada com pubkey real"
     },
     {
       "id": "R-141",
@@ -2358,10 +2377,12 @@
       "api": [],
       "unit": [
         "apps/web/src/components/frontends/canvas/wasm/native-gpu.test.ts",
-        "apps/web/src/editor/desktop-gpu-transport.test.ts"
+        "apps/web/src/editor/desktop-gpu-transport.test.ts",
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src-tauri/src/native_gpu.rs"
       ],
       "status": "parcial",
-      "nota": "Transporte JS coberto por unitários; cenários BDD em superficies-2-0.feature ficam @todo (exigem shell Tauri e GPU Vulkan)"
+      "nota": "Transporte JS e lógica Rust (is_allowed_navigation com about:srcdoc em main.rs + padrão Vulkan/fallback em native_gpu.rs, rodando na CI Desktop shell) cobertos por unitários; cenários BDD em superficies-2-0.feature ficam @todo (exigem janela WebView Tauri e GPU Vulkan reais)"
     },
     {
       "id": "R-148",
@@ -2374,11 +2395,14 @@
       "e2e": [],
       "api": [],
       "unit": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src-tauri/src/native_gpu.rs",
+        "apps/desktop/src-tauri/src/updater.rs",
+        "apps/desktop/src-tauri/src/keychain.rs",
         "apps/web/src/components/frontends/desktop-chrome/desktop-chrome.test.tsx",
         "server/cmd/paprika/desktop_test.go"
       ],
-      "status": "gap",
-      "nota": "Gap G10: sem teste E2E automatizado no WebView Tauri (apenas unitários de chrome/sidecar e runbook manual em qa/DESKTOP-QA.md)"
+      "status": "coberta"
     },
     {
       "id": "R-149",
@@ -2387,7 +2411,7 @@
       "regra": "Community (Explore & Federation) 100% opt-in pela UI em Settings › Community (sem env vars em v2.0), com consentimento explícito humano, conteúdo externo marcado readOnly + untrusted: true para agentes e pacotes .paprika-lib assinados",
       "fonte": "SECURITY.md / CHANGELOG.md — 2.0.0 (ADR 0028)",
       "desde": "2.0",
-      "bdd": [],
+      "bdd": ["qa/features/federation-explore.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [

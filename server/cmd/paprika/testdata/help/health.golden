@@ -1,0 +1,9 @@
+Sonda GET /api/health em localhost e sai com 0 quando recebe HTTP 200 (usado no HEALTHCHECK do Docker).
+A porta vem do argumento, de --port, de $PAPRIKA_HEALTH_PORT ou 4777.
+
+Uso:
+  paprika health [porta] [flags]
+
+Opções:
+  -h, --help       Mostra a ajuda
+  -p, --port int   Porta HTTP do servidor (padrão: $PAPRIKA_HEALTH_PORT ou 4777) (default 4777)

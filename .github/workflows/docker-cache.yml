@@ -23,6 +23,9 @@ on:
       - pnpm-workspace.yaml
       - tsconfig.base.json
       - .github/workflows/docker-cache.yml
+  # Keep the 7-day GitHub Actions layer cache warm across quiet weeks without image-input pushes.
+  schedule:
+    - cron: "41 3 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -54,7 +57,9 @@ jobs:
             exit 0
           fi
           git fetch --no-tags --depth=1 origin "$BEFORE"
-          plan=$(node .github/scripts/ci-plan.mjs "$BEFORE" HEAD)
+          # Unset GITHUB_OUTPUT so ci-plan.mjs writes the key=value plan to stdout instead of
+          # appending unrelated plan keys to this step's outputs (GITHUB_STEP_SUMMARY stays active).
+          plan=$(GITHUB_OUTPUT= node .github/scripts/ci-plan.mjs "$BEFORE" HEAD)
           echo "$plan"
           if printf '%s\n' "$plan" | grep -qx 'docker=true'; then
             echo "warm=true" >> "$GITHUB_OUTPUT"

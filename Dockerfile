@@ -76,10 +76,12 @@ RUN touch src/lib.rs \
  && wasm-bindgen --target web --out-dir /out \
       target/wasm32-unknown-unknown/release/paprika_render.wasm
 
-# ------------------------------------------------------------------ team sync sidecar (crates/sync)
-# Static musl binary, so it needs no libc next to it (ADR 0004). Symbols stripped and build paths
-# remapped through cargo's environment, so crates/sync/Cargo.toml stays as it is.
-FROM --platform=$BUILDPLATFORM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS sync
+# ------------------------------------------------------------------ Rust static musl toolchain
+# Shared base for the static musl sidecars (`sync` and `render`). Build-time apt packages are
+# pinned to Debian Trixie's frozen upstream versions (so hadolint needs no DL3008 ignore while
+# Debian security point revisions stay installable from deb.debian.org without snapshot.debian.org
+# rate limits). None of these packages ship in the final distroless image.
+FROM --platform=$BUILDPLATFORM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS rust-musl
 ARG SOURCE_DATE_EPOCH=0
 ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH} \
     CARGO_PROFILE_RELEASE_STRIP=symbols \
@@ -87,25 +89,35 @@ ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH} \
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG TARGETARCH
 ARG BUILDARCH
+ARG MUSL_TOOLS_VERSION=1.2.5-*
+ARG GCC_CROSS_VERSION=4:14.2.0-*
+ARG LIBC_CROSS_VERSION=2.41-*
 # /cargo-target.env names the musl target of $TARGETARCH and, when it differs from the build machine,
 # points cargo and the cc crate (ring, blake3) at the Debian cross gcc for it.
-# hadolint ignore=DL3008,SC2086
-RUN case "$TARGETARCH" in amd64) arch=x86_64 deb=amd64 ;; arm64) arch=aarch64 deb=arm64 ;; *) echo "unsupported TARGETARCH=$TARGETARCH"; exit 1 ;; esac; \
+RUN case "$TARGETARCH" in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; *) echo "unsupported TARGETARCH=$TARGETARCH"; exit 1 ;; esac; \
     triple="$arch-unknown-linux-musl"; \
     echo "TRIPLE=$triple" > /cargo-target.env; \
-    if [ "$TARGETARCH" = "$BUILDARCH" ]; then \
-      pkgs=musl-tools; \
-    else \
-      gcc="$(echo "$arch" | tr _ -)-linux-gnu-gcc"; \
-      pkgs="gcc-$(echo "$arch" | tr _ -)-linux-gnu libc6-dev-$deb-cross"; \
-      under="$(echo "$triple" | tr - _)"; \
-      upper="$(echo "$under" | tr '[:lower:]' '[:upper:]')"; \
-      printf 'export CC_%s=%s\nexport CARGO_TARGET_%s_LINKER=%s\n' "$under" "$gcc" "$upper" "$gcc" >> /cargo-target.env; \
-    fi; \
     apt-get update; \
-    apt-get install -y --no-install-recommends $pkgs; \
+    if [ "$TARGETARCH" = "$BUILDARCH" ]; then \
+      apt-get install -y --no-install-recommends "musl-tools=${MUSL_TOOLS_VERSION}"; \
+    elif [ "$TARGETARCH" = "arm64" ]; then \
+      apt-get install -y --no-install-recommends \
+        "gcc-aarch64-linux-gnu=${GCC_CROSS_VERSION}" \
+        "libc6-dev-arm64-cross=${LIBC_CROSS_VERSION}"; \
+      printf 'export CC_aarch64_unknown_linux_musl=aarch64-linux-gnu-gcc\nexport CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-gnu-gcc\n' >> /cargo-target.env; \
+    else \
+      apt-get install -y --no-install-recommends \
+        "gcc-x86-64-linux-gnu=${GCC_CROSS_VERSION}" \
+        "libc6-dev-amd64-cross=${LIBC_CROSS_VERSION}"; \
+      printf 'export CC_x86_64_unknown_linux_musl=x86_64-linux-gnu-gcc\nexport CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=x86_64-linux-gnu-gcc\n' >> /cargo-target.env; \
+    fi; \
     rm -rf /var/lib/apt/lists/*; \
     rustup target add "$triple"
+
+# ------------------------------------------------------------------ team sync sidecar (crates/sync)
+# Static musl binary, so it needs no libc next to it (ADR 0004). Symbols stripped and build paths
+# remapped through cargo's environment, so crates/sync/Cargo.toml stays as it is.
+FROM rust-musl AS sync
 WORKDIR /src/crates/sync
 COPY crates/sync/Cargo.toml crates/sync/Cargo.lock ./
 RUN . /cargo-target.env \
@@ -122,33 +134,7 @@ RUN . /cargo-target.env \
 # ------------------------------------------------------------------ render sidecar (crates/render, ADR 0012)
 # paprika-render: the vello_cpu painter behind an internal gRPC API on a Unix socket. Static musl
 # binary like paprika-sync; build.rs compiles proto/render/v1/render.proto with protox (no protoc).
-FROM --platform=$BUILDPLATFORM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS render
-ARG SOURCE_DATE_EPOCH=0
-ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH} \
-    CARGO_PROFILE_RELEASE_STRIP=symbols \
-    RUSTFLAGS="--remap-path-prefix=/usr/local/cargo=/cargo --remap-path-prefix=/src=/src"
-SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
-ARG TARGETARCH
-ARG BUILDARCH
-# /cargo-target.env names the musl target of $TARGETARCH and, when it differs from the build machine,
-# points cargo and the cc crate (ring, blake3) at the Debian cross gcc for it.
-# hadolint ignore=DL3008,SC2086
-RUN case "$TARGETARCH" in amd64) arch=x86_64 deb=amd64 ;; arm64) arch=aarch64 deb=arm64 ;; *) echo "unsupported TARGETARCH=$TARGETARCH"; exit 1 ;; esac; \
-    triple="$arch-unknown-linux-musl"; \
-    echo "TRIPLE=$triple" > /cargo-target.env; \
-    if [ "$TARGETARCH" = "$BUILDARCH" ]; then \
-      pkgs=musl-tools; \
-    else \
-      gcc="$(echo "$arch" | tr _ -)-linux-gnu-gcc"; \
-      pkgs="gcc-$(echo "$arch" | tr _ -)-linux-gnu libc6-dev-$deb-cross"; \
-      under="$(echo "$triple" | tr - _)"; \
-      upper="$(echo "$under" | tr '[:lower:]' '[:upper:]')"; \
-      printf 'export CC_%s=%s\nexport CARGO_TARGET_%s_LINKER=%s\n' "$under" "$gcc" "$upper" "$gcc" >> /cargo-target.env; \
-    fi; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends $pkgs; \
-    rm -rf /var/lib/apt/lists/*; \
-    rustup target add "$triple"
+FROM rust-musl AS render
 COPY proto/ /src/proto/
 COPY server/internal/export/fonts/*.ttf /src/server/internal/export/fonts/
 WORKDIR /src/crates/render
@@ -236,7 +222,6 @@ ARG VERSION=dev
 RUN --mount=type=cache,target=/root/.cache/go-build,from=go-deps,source=/root/.cache/go-build \
     v="${VERSION}"; if [ "$v" = dev ]; then v="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' /src/package.json)+src"; fi; \
     go build -ldflags="-s -w -X github.com/paprikaoss/paprika/server/internal/server.Version=${v}" -o /out/paprika ./cmd/paprika \
- && go build -ldflags="-s -w" -o /out/healthcheck ./cmd/paprika-healthcheck \
  && mkdir -p /out/data /out/import
 
 # ------------------------------------------------------------------ the image
@@ -254,7 +239,6 @@ LABEL org.opencontainers.image.title="Paprika" \
       io.modelcontextprotocol.server.name="io.github.paprikaoss/paprika"
 COPY --link --chmod=0555 --from=sync /out/paprika-sync /app/paprika-sync
 COPY --link --chmod=0555 --from=render /out/paprika-render /app/paprika-render
-COPY --link --chmod=0555 --from=server /out/healthcheck /app/healthcheck
 COPY --link --from=web /src/apps/web/dist/client/ /app/web/
 COPY --link --chmod=0555 --from=server /out/paprika /app/paprika
 COPY --link --from=server --chown=65532:65532 --chmod=0700 /out/data /data
@@ -265,7 +249,7 @@ WORKDIR /data
 VOLUME ["/data"]
 EXPOSE 4777
 STOPSIGNAL SIGTERM
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/app/healthcheck"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/app/paprika", "health"]
 ENTRYPOINT ["/app/paprika"]
 # 0.0.0.0 inside the container only; publish on loopback (-p 127.0.0.1:4777:4777) or behind HTTPS.
 # Login and encryption at rest are always on; run `docker compose exec paprika /app/paprika setup-link` for first setup.

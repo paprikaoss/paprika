@@ -10,6 +10,7 @@ Comandos:
   explore     Liga, desliga e anuncia bibliotecas no Explorar (Comunidade, gossip P2P, opt-in)
   export      Exporta o documento como .paprika.json
   federation  Liga, desliga e publica bibliotecas na federação ActivityPub (F2P, opt-in)
+  health      Verifica se o servidor responde em /api/health
   help        Mostra a ajuda de um comando
   import      Importa um documento .paprika.json para o banco
   key-file    Grava o arquivo de chave para o servidor subir destravado (serve --key-file)

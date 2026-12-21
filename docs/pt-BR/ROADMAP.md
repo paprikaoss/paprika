@@ -15,7 +15,7 @@ Para onde o Paprika vai, em três horizontes. Esta página é a versão curta: c
 100% do backlog P0/P1/P2, das Trilhas P3 2–4 e do polimento do Overview (incluindo `PAP-A-076`) foram entregues. Trilhas 2.x ativas restantes no [backlog](backlog.md):
 
 - **Assinatura, OTA assinado e distribuição do desktop (credenciais do mantenedor):** provisionar `TAURI_SIGNING_PRIVATE_KEY` + `PAPRIKA_UPDATER_PUBKEY` para manifestos OTA assinados (sobra do PAP-A-161); notarização macOS, assinatura Windows, Windows ARM, tap do Homebrew e winget (sobra do PAP-A-141); verificação de GPU no WebKit Linux (PAP-A-139).
-- **Polimento opcional de infra:** refinamentos de Docker/CI (PAP-A-091) e runner GPU próprio/nuvem opcional para `test:gpu` na CI (PAP-A-106). *(Cabeçalho superior do overview PAP-A-076 ✅.)*
+- **Runner GPU de hardware na CI (infraestrutura do mantenedor):** registro opcional de um runner GPU próprio/em nuvem via `PAPRIKA_GPU_RUNNER` para o job `gpu-hardware` já conectado na CI (sobra do PAP-A-106). *(Cabeçalho superior do overview PAP-A-076 ✅; pendências de Docker e CI PAP-A-091 ✅.)*
 
 ## Próximo (2.x — fila de capacidades P3)
 

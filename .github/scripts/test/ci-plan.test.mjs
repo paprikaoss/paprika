@@ -778,6 +778,12 @@ describe("the published interface", () => {
     assert.deepEqual([...read].sort(), [...PLAN_KEYS].sort());
   });
 
+  it("docker-cache.yml keeps a weekly schedule and unsets GITHUB_OUTPUT when reading ci-plan stdout", () => {
+    const yml = readFileSync(join(repoRoot, ".github", "workflows", "docker-cache.yml"), "utf8");
+    assert.match(yml, /^\s*schedule:\s*\n\s*-\s*cron:\s*"[^"]+"/m);
+    assert.match(yml, /GITHUB_OUTPUT=\s+node\s+\.github\/scripts\/ci-plan\.mjs/);
+  });
+
   it("the lines are the booleans and JSON strings GitHub expects", () => {
     const lines = planLines(plan(["docs/en-US/ci.md"]));
     assert.equal(

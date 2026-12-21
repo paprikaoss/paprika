@@ -877,13 +877,63 @@ fn main() {
 mod tests {
     use super::*;
 
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    struct EnvGuard {
+        key: &'static str,
+        prev: Option<std::ffi::OsString>,
+    }
+
+    impl EnvGuard {
+        fn set(key: &'static str, value: &str) -> Self {
+            let prev = std::env::var_os(key);
+            std::env::set_var(key, value);
+            Self { key, prev }
+        }
+
+        fn unset(key: &'static str) -> Self {
+            let prev = std::env::var_os(key);
+            std::env::remove_var(key);
+            Self { key, prev }
+        }
+    }
+
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            match &self.prev {
+                Some(v) => std::env::set_var(self.key, v),
+                None => std::env::remove_var(self.key),
+            }
+        }
+    }
+
+    fn temp_test_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "paprika-desktop-main-{tag}-{}-{}",
+            std::process::id(),
+            unix_timestamp_iso()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
     #[test]
     fn validates_server_url_is_loopback_http_with_port() {
         assert!(validate_server_url("http://127.0.0.1:4777").is_ok());
         assert!(validate_server_url("http://127.0.0.1:12345/").is_ok());
+        assert!(validate_server_url("http://127.0.0.1:65535/w/ws-1").is_ok());
         assert!(validate_server_url("https://evil.example:4777").is_err());
+        assert!(validate_server_url("https://127.0.0.1:4777").is_err());
         assert!(validate_server_url("http://localhost:4777").is_err());
+        assert!(validate_server_url("http://[::1]:4777").is_err());
+        assert!(validate_server_url("http://0.0.0.0:4777").is_err());
         assert!(validate_server_url("http://127.0.0.1").is_err());
+        assert!(validate_server_url("http://127.0.0.1.evil.com:4777").is_err());
+        assert!(validate_server_url("http://127.0.0.1:4777@evil.example/").is_err());
+        assert!(validate_server_url("file:///etc/passwd").is_err());
+        assert!(validate_server_url("javascript:alert(1)").is_err());
+        assert!(validate_server_url("").is_err());
+        assert!(validate_server_url("not-a-url").is_err());
     }
 
     #[test]
@@ -894,7 +944,19 @@ mod tests {
             &allowed
         ));
         assert!(is_allowed_navigation(
+            &Url::parse("http://127.0.0.1:4777/w/abc?desktop=secret").unwrap(),
+            &allowed
+        ));
+        assert!(is_allowed_navigation(
             &Url::parse("tauri://localhost/index.html").unwrap(),
+            &allowed
+        ));
+        assert!(is_allowed_navigation(
+            &Url::parse("asset://localhost/logo.png").unwrap(),
+            &allowed
+        ));
+        assert!(is_allowed_navigation(
+            &Url::parse("http://tauri.localhost/index.html").unwrap(),
             &allowed
         ));
         assert!(is_allowed_navigation(
@@ -905,21 +967,62 @@ mod tests {
             &Url::parse("about:srcdoc").unwrap(),
             &allowed
         ));
-        assert!(!is_allowed_navigation(
-            &Url::parse("about:config").unwrap(),
-            &allowed
+
+        let localhost_allowed = Some("http://localhost:4777".to_string());
+        assert!(is_allowed_navigation(
+            &Url::parse("http://localhost:4777/w/abc").unwrap(),
+            &localhost_allowed
+        ));
+
+        for blocked in [
+            "about:config",
+            "about:srcdoc#extra",
+            "data:text/html,<h1>hi</h1>",
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "blob:https://evil.example/1234",
+            "https://evil.example/phish",
+            "https://127.0.0.1:4777/",
+            "http://127.0.0.1:9999/other",
+            "http://localhost:4777/",
+            "http://127.0.0.1.evil.com:4777/",
+            "http://127.0.0.1:4777@evil.example/",
+            "http://tauri.localhost.evil.com/index.html",
+            "https://tauri.localhost/index.html",
+        ] {
+            assert!(
+                !is_allowed_navigation(&Url::parse(blocked).unwrap(), &allowed),
+                "navigation should reject {blocked}"
+            );
+        }
+    }
+
+    #[test]
+    fn navigation_before_server_ready_allows_only_splash_and_safe_about() {
+        let none: Option<String> = None;
+        assert!(is_allowed_navigation(
+            &Url::parse("about:blank").unwrap(),
+            &none
+        ));
+        assert!(is_allowed_navigation(
+            &Url::parse("about:srcdoc").unwrap(),
+            &none
+        ));
+        assert!(is_allowed_navigation(
+            &Url::parse("tauri://localhost/index.html").unwrap(),
+            &none
+        ));
+        assert!(is_allowed_navigation(
+            &Url::parse("http://tauri.localhost/index.html").unwrap(),
+            &none
         ));
         assert!(!is_allowed_navigation(
-            &Url::parse("data:text/html,<h1>hi</h1>").unwrap(),
-            &allowed
+            &Url::parse("http://127.0.0.1:4777/").unwrap(),
+            &none
         ));
         assert!(!is_allowed_navigation(
-            &Url::parse("https://evil.example/phish").unwrap(),
-            &allowed
-        ));
-        assert!(!is_allowed_navigation(
-            &Url::parse("http://127.0.0.1:9999/other").unwrap(),
-            &allowed
+            &Url::parse("https://evil.example/").unwrap(),
+            &none
         ));
     }
 
@@ -927,6 +1030,7 @@ mod tests {
     fn resolves_sibling_sidecars_in_exe_dir() {
         let dir = Path::new("/opt/paprika");
         let suffix = if cfg!(windows) { ".exe" } else { "" };
+        assert_eq!(sidecar_filename("paprika"), format!("paprika{suffix}"));
         assert_eq!(
             sidecar_path_in(dir, "paprika"),
             dir.join(format!("paprika{suffix}"))
@@ -943,6 +1047,7 @@ mod tests {
 
     #[test]
     fn desktop_chrome_script_exposes_platform_config() {
+        let _lock = ENV_LOCK.lock().unwrap();
         let script = desktop_chrome_init_script();
         assert!(script.contains("__PAPRIKA_DESKTOP_CHROME__"));
         assert!(script.contains("customTitlebar:true"));
@@ -964,6 +1069,27 @@ mod tests {
             assert!(script.contains(r#"platform:"linux""#));
             assert!(script.contains(r#"controls:"custom""#));
             assert!(script.contains("resizeEdges:true"));
+        }
+    }
+
+    #[test]
+    fn software_rendering_honors_libgl_env_override() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        #[cfg(target_os = "linux")]
+        {
+            for val in ["1", "true"] {
+                let _g = EnvGuard::set("LIBGL_ALWAYS_SOFTWARE", val);
+                assert!(
+                    software_rendering(),
+                    "LIBGL_ALWAYS_SOFTWARE={val} must force software rendering on Linux"
+                );
+                assert!(desktop_chrome_init_script().contains("softwareRendering:true"));
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _g = EnvGuard::set("LIBGL_ALWAYS_SOFTWARE", "1");
+            assert!(!software_rendering());
         }
     }
 
@@ -1002,14 +1128,380 @@ mod tests {
         assert!(is_external_browser_url(
             &Url::parse("https://paprikaspice.org/docs").unwrap()
         ));
-        assert!(!is_external_browser_url(
-            &Url::parse("http://evil.example/phish").unwrap()
-        ));
-        assert!(!is_external_browser_url(
-            &Url::parse("file:///etc/passwd").unwrap()
-        ));
-        assert!(!is_external_browser_url(
-            &Url::parse("javascript:alert(1)").unwrap()
-        ));
+        for blocked in [
+            "http://evil.example/phish",
+            "http://127.0.0.1.evil.com/phish",
+            "http://localhost.evil.com/phish",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "data:text/html,<h1>hi</h1>",
+            "tauri://localhost/index.html",
+            "ftp://example.com/file",
+            "mailto:security@example.com",
+        ] {
+            assert!(
+                !is_external_browser_url(&Url::parse(blocked).unwrap()),
+                "external browser opener should reject {blocked}"
+            );
+        }
+    }
+
+    #[test]
+    fn start_url_allows_same_origin_override_and_blocks_origin_escape() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        let base = Url::parse("http://127.0.0.1:4777/").unwrap();
+
+        {
+            let _g = EnvGuard::unset("PAPRIKA_DESKTOP_PATH");
+            assert_eq!(start_url(base.clone()), base);
+        }
+
+        #[cfg(debug_assertions)]
+        {
+            let _g = EnvGuard::set("PAPRIKA_DESKTOP_PATH", "/w/ws-42?tab=design");
+            assert_eq!(
+                start_url(base.clone()).as_str(),
+                "http://127.0.0.1:4777/w/ws-42?tab=design"
+            );
+
+            for escape in [
+                "https://evil.example/phish",
+                "//evil.example/phish",
+                "http://127.0.0.1:9999/other",
+                "http://localhost:4777/w/ws-42",
+                "javascript:alert(1)",
+            ] {
+                let _g = EnvGuard::set("PAPRIKA_DESKTOP_PATH", escape);
+                assert_eq!(
+                    start_url(base.clone()),
+                    base,
+                    "PAPRIKA_DESKTOP_PATH={escape} must not escape server origin"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn with_window_appends_desktop_query_param() {
+        let url = with_window(
+            Url::parse("http://127.0.0.1:4777/w/ws-1?mode=edit").unwrap(),
+            "tok123",
+        );
+        assert_eq!(
+            url.as_str(),
+            "http://127.0.0.1:4777/w/ws-1?mode=edit&desktop=tok123"
+        );
+    }
+
+    #[test]
+    fn timings_enabled_respects_env_flag() {
+        let _lock = ENV_LOCK.lock().unwrap();
+        {
+            let _g = EnvGuard::unset("PAPRIKA_DESKTOP_TIMINGS");
+            assert!(!timings_enabled());
+        }
+        for off in ["0", "false", "yes", ""] {
+            let _g = EnvGuard::set("PAPRIKA_DESKTOP_TIMINGS", off);
+            assert!(
+                !timings_enabled(),
+                "value '{off}' should not enable timings"
+            );
+        }
+        for on in ["1", "true"] {
+            let _g = EnvGuard::set("PAPRIKA_DESKTOP_TIMINGS", on);
+            assert!(timings_enabled(), "value '{on}' should enable timings");
+        }
+    }
+
+    #[test]
+    fn unix_timestamp_iso_returns_parseable_epoch_seconds() {
+        let ts = unix_timestamp_iso();
+        let secs: u64 = ts.parse().expect("timestamp should parse as u64");
+        assert!(secs > 1_700_000_000, "unexpected epoch seconds: {secs}");
+    }
+
+    #[test]
+    fn new_token_generates_unique_64_char_hex_secrets() {
+        let a = new_token().expect("first token");
+        let b = new_token().expect("second token");
+        assert_eq!(a.len(), 64);
+        assert_eq!(b.len(), 64);
+        assert!(a
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+        assert!(b
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn private_dir_and_files_enforce_permissions_and_atomic_overwrite() {
+        let dir = temp_test_dir("private-files");
+        let nested = dir.join("nested");
+        ensure_private_dir(&nested).expect("ensure_private_dir");
+        assert!(nested.is_dir());
+
+        let file = nested.join("secret.txt");
+        write_private(&file, "first-secret").expect("write_private");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "first-secret");
+
+        // write_private uses create_new(true) and must never clobber an existing file.
+        let err = write_private(&file, "clobber").expect_err("must reject existing file");
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "first-secret");
+
+        // write_private_overwrite replaces atomically without leaving .tmp files behind.
+        write_private_overwrite(&file, "http://127.0.0.1:4777/mcp\n")
+            .expect("write_private_overwrite");
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "http://127.0.0.1:4777/mcp\n"
+        );
+        let entries: Vec<_> = std::fs::read_dir(&nested)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec!["secret.txt"]);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let dir_mode = std::fs::metadata(&nested).unwrap().permissions().mode() & 0o777;
+            let file_mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+            assert_eq!(dir_mode, 0o700);
+            assert_eq!(file_mode, 0o600);
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn port_free_detects_occupied_loopback_port() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind ephemeral port");
+        let port = listener.local_addr().unwrap().port();
+        assert!(!port_free(port));
+        drop(listener);
+    }
+
+    #[test]
+    fn updater_busy_guard_prevents_concurrent_updates_and_respects_disarm() {
+        let flag = Arc::new(AtomicBool::new(false));
+        {
+            let guard = UpdaterBusyGuard::acquire(&flag).expect("first acquire");
+            assert!(flag.load(Ordering::SeqCst));
+            let err = UpdaterBusyGuard::acquire(&flag)
+                .err()
+                .expect("concurrent acquire must fail");
+            assert!(err.contains("already in progress"));
+            drop(guard);
+        }
+        assert!(
+            !flag.load(Ordering::SeqCst),
+            "dropping armed guard must clear busy flag"
+        );
+
+        let mut restarting = UpdaterBusyGuard::acquire(&flag).expect("re-acquire after drop");
+        restarting.disarm();
+        drop(restarting);
+        assert!(
+            flag.load(Ordering::SeqCst),
+            "disarmed guard must keep busy flag set during restart handoff"
+        );
+    }
+
+    #[test]
+    fn serde_json_string_escapes_quotes_backslashes_and_control_chars() {
+        for input in [
+            "simple error",
+            "quote \" and backslash \\",
+            "line1\nline2\r\t\0\x1f",
+            "</script><script>alert('xss')</script>",
+            "café — Paprika 🚀",
+        ] {
+            let encoded = serde_json_string(input);
+            let decoded: String = serde_json::from_str(&encoded)
+                .unwrap_or_else(|e| panic!("invalid JSON string {encoded}: {e}"));
+            assert_eq!(decoded, input);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stop_server_closes_stdin_for_graceful_exit() {
+        let mut child = Command::new("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn cat");
+        let stdin: Stdin = Arc::new(Mutex::new(child.stdin.take()));
+        let started = Instant::now();
+        stop_server(child, &stdin);
+        assert!(
+            stdin.lock().unwrap().is_none(),
+            "stop_server must drop child stdin pipe"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "graceful stdin-close shutdown should complete well before SHUTDOWN_GRACE"
+        );
+    }
+
+    #[test]
+    fn tauri_conf_enforces_csp_window_sidecar_and_updater_security_invariants() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json"))
+            .expect("valid tauri.conf.json");
+
+        assert_eq!(
+            conf["identifier"].as_str(),
+            Some("org.paprikaspice.desktop")
+        );
+        assert_eq!(conf["build"]["frontendDist"].as_str(), Some("../splash"));
+
+        let windows = conf["app"]["windows"].as_array().expect("windows array");
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0]["label"].as_str(), Some("main"));
+        assert_eq!(
+            windows[0]["create"].as_bool(),
+            Some(false),
+            "main window must be built in setup() with navigation guards, never auto-created"
+        );
+
+        let csp = conf["app"]["security"]["csp"]
+            .as_str()
+            .expect("app.security.csp must be set");
+        assert!(
+            csp.contains("default-src 'none'"),
+            "CSP must default-deny: {csp}"
+        );
+        assert!(
+            csp.contains("script-src 'self'"),
+            "CSP must restrict scripts to 'self': {csp}"
+        );
+        assert!(
+            !csp.contains("unsafe-eval"),
+            "CSP must forbid unsafe-eval: {csp}"
+        );
+        assert!(
+            !csp.contains('*'),
+            "CSP must not contain wildcard origins: {csp}"
+        );
+        assert!(
+            !csp.contains("http://"),
+            "CSP must not allow remote http origins: {csp}"
+        );
+        assert!(
+            !csp.contains("https://"),
+            "CSP must not allow remote https origins: {csp}"
+        );
+
+        let sidecars: Vec<&str> = conf["bundle"]["externalBin"]
+            .as_array()
+            .expect("externalBin array")
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        for required in [
+            "binaries/paprika",
+            "binaries/paprika-render",
+            "binaries/paprika-sync",
+        ] {
+            assert!(
+                sidecars.contains(&required),
+                "bundle.externalBin missing {required}"
+            );
+        }
+        assert_eq!(
+            conf["bundle"]["resources"]["../../web/dist/client/"].as_str(),
+            Some("web/")
+        );
+
+        let endpoints = conf["plugins"]["updater"]["endpoints"]
+            .as_array()
+            .expect("updater endpoints");
+        assert!(!endpoints.is_empty());
+        for ep in endpoints {
+            let url = ep.as_str().expect("endpoint string");
+            assert!(
+                url.starts_with("https://"),
+                "updater endpoint must use HTTPS: {url}"
+            );
+        }
+    }
+
+    #[test]
+    fn capabilities_permissions_and_manifest_preserve_security_boundaries() {
+        let cap: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/default.json"))
+                .expect("valid capabilities/default.json");
+
+        assert_eq!(cap["windows"], serde_json::json!(["main"]));
+        assert_eq!(cap["local"].as_bool(), Some(true));
+        let remote_urls: Vec<&str> = cap["remote"]["urls"]
+            .as_array()
+            .expect("remote.urls")
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert_eq!(
+            remote_urls,
+            vec!["http://127.0.0.1:*/*"],
+            "remote IPC capability must be restricted strictly to loopback 127.0.0.1"
+        );
+
+        let perms: Vec<&str> = cap["permissions"]
+            .as_array()
+            .expect("permissions")
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert!(perms.contains(&"allow-desktop-commands"));
+        for chrome_perm in [
+            "core:window:allow-minimize",
+            "core:window:allow-toggle-maximize",
+            "core:window:allow-close",
+            "core:window:allow-start-dragging",
+            "core:window:allow-start-resize-dragging",
+        ] {
+            assert!(
+                perms.contains(&chrome_perm),
+                "capabilities/default.json missing chrome permission {chrome_perm}"
+            );
+        }
+
+        let cmd_toml = include_str!("../permissions/desktop-commands.toml");
+        for cmd in [
+            "desktop_open_data_folder",
+            "desktop_retry_start",
+            "desktop_quit",
+            "desktop_gpu_info",
+            "desktop_gpu_set_scene",
+            "desktop_gpu_render_view",
+            "desktop_gpu_add_image",
+            "desktop_gpu_remove_image",
+            "desktop_gpu_add_font",
+            "desktop_gpu_timings",
+            "desktop_gpu_reset",
+            "desktop_updater_capabilities",
+            "desktop_updater_check",
+            "desktop_updater_install",
+        ] {
+            assert!(
+                cmd_toml.contains(&format!("\"{cmd}\"")),
+                "desktop-commands.toml missing registered IPC command {cmd}"
+            );
+        }
+
+        let cargo_toml = include_str!("../Cargo.toml");
+        assert!(
+            !cargo_toml.contains("devtools"),
+            "release builds must not enable tauri/devtools feature"
+        );
+        assert!(
+            cargo_toml.contains("native-gpu"),
+            "Linux desktop shell must wire paprika-render native-gpu feature (ADR 0026)"
+        );
     }
 }

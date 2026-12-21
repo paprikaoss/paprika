@@ -8,11 +8,12 @@ import { useCanvasRuntime } from "../runtime";
 import type { LinkUi } from "../vector/ui";
 import { UI_LINK } from "../vector/ui";
 import { HintLabel, useHandleHint, type HintBinding } from "./handle-hint";
-import { ring } from "./stroke";
+import { screenBoxStyle } from "./place";
+import { screenRing } from "./stroke";
 import { useDocVersion } from "./use-doc-version";
 
-const size = "calc(10px / var(--view-zoom, 1))";
-const EDGE = ring(2, "var(--color-select-brand)");
+const HANDLE_SIZE = "10px";
+const EDGE = screenRing(2, "var(--color-select-brand)");
 const stroke = (n: number) => ({ strokeWidth: `calc(${n}px / var(--view-zoom, 1))` });
 
 type HandleKind = "from" | "to" | "curve";
@@ -30,7 +31,7 @@ function Handle({ kind, x, y, label, hot, events }: HandleProps) {
       data-hot={hot || undefined}
       {...events}
       className="pointer-events-auto absolute cursor-move rounded-full bg-panel data-hot:bg-select-brand"
-      style={{ left: x, top: y, width: size, height: size, ...EDGE, transform: "translate(-50%, -50%)" }}
+      style={{ left: x, top: y, width: HANDLE_SIZE, height: HANDLE_SIZE, ...EDGE, transform: "translate(-50%, -50%) scale(calc(1 / var(--view-zoom, 1)))" }}
     />
   );
 }
@@ -83,12 +84,8 @@ function ConnectorHandlesShown() {
           data-testid="connector-target"
           className="pointer-events-none absolute"
           style={{
-            left: targetBox.x,
-            top: targetBox.y,
-            width: targetBox.width,
-            height: targetBox.height,
-            transform: targetBox.rotation ? `rotate(${targetBox.rotation}deg)` : undefined,
-            ...ring(2, "var(--color-select-brand)"),
+            ...screenBoxStyle(targetBox),
+            ...screenRing(2, "var(--color-select-brand)"),
           }}
         />
       ) : null}

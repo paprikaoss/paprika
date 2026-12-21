@@ -416,4 +416,13 @@ describe("pixel edit mode", () => {
       HTMLCanvasElement.prototype.getContext = orig;
     }
   });
+
+  it("draws the pixel-edit frame border in counter-scaled screen pixels so WebKit does not drop it at high zoom", () => {
+    const m = mount(edit());
+    const border = m.container.querySelector<HTMLElement>("[data-pixel-border]");
+    expect(border).not.toBeNull();
+    expect(border!.style.boxShadow).toContain("1.5px");
+    expect(border!.style.boxShadow).not.toContain("--view-zoom");
+    expect(border!.style.transform).toContain("scale(calc(1 / var(--view-zoom, 1)))");
+  });
 });

@@ -3,6 +3,7 @@
 //! Uses `wgpu` on Vulkan + `vello` outside WebKitGTK, caching the compiled `vello::Scene`
 //! across camera pan/zoom frames and reusing a pooled offscreen texture + staging buffer.
 
+use crate::gpu_effects::{self, GpuEffects};
 use crate::scene;
 use crate::text::Fonts;
 use std::collections::HashMap;
@@ -332,7 +333,10 @@ impl TargetPool {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC,
+            usage: wgpu::TextureUsages::STORAGE_BINDING
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
             format: wgpu::TextureFormat::Rgba8Unorm,
             view_formats: &[],
         });
@@ -359,6 +363,7 @@ struct GpuState {
     device: wgpu::Device,
     queue: wgpu::Queue,
     renderer: vello::Renderer,
+    effects: Option<GpuEffects>,
     pool: Option<TargetPool>,
     info: NativeGpuInfo,
     failure: Arc<Mutex<String>>,
@@ -431,6 +436,7 @@ impl GpuState {
             device,
             queue,
             renderer,
+            effects: None,
             pool: None,
             info,
             failure,
@@ -579,12 +585,15 @@ impl NativeGpuRenderer {
             .map(|id| self.pictures.get(id).cloned())
             .collect();
         self.cached_vello_scene.reset();
-        scene::encode_gpu(
-            &mut self.cached_vello_scene,
-            &self.scene,
-            &self.fonts,
-            Affine::IDENTITY,
-        );
+        if !gpu_effects::has_effects(&self.scene) {
+            scene::encode_gpu_with_options(
+                &mut self.cached_vello_scene,
+                &self.scene,
+                &self.fonts,
+                Affine::IDENTITY,
+                false,
+            );
+        }
         self.scene_dirty = false;
     }
 
@@ -650,11 +659,16 @@ impl NativeGpuRenderer {
             self.rebuild_cached_scene();
         }
 
-        let t_append = Instant::now();
-        self.frame_scene.reset();
-        self.frame_scene
-            .append(&self.cached_vello_scene, Some(view));
-        let append_us = t_append.elapsed().as_micros() as u64;
+        let has_effects = gpu_effects::has_effects(&self.scene);
+        let append_us = if has_effects {
+            0
+        } else {
+            let t_append = Instant::now();
+            self.frame_scene.reset();
+            self.frame_scene
+                .append(&self.cached_vello_scene, Some(view));
+            t_append.elapsed().as_micros() as u64
+        };
 
         let t_submit = Instant::now();
         let params = RenderParams {
@@ -667,12 +681,32 @@ impl NativeGpuRenderer {
         let result = {
             self.ensure_gpu()?;
             let gpu = self.gpu.as_mut().unwrap();
-            let frame_scene = &self.frame_scene;
             gpu.ensure_pool(width, height);
             let pool = gpu.pool.as_ref().unwrap();
-            gpu.renderer
-                .render_to_texture(&gpu.device, &gpu.queue, frame_scene, &pool.view, &params)
-                .map_err(|e| format!("vello render_to_texture failed: {e}"))?;
+            if has_effects {
+                let fx = gpu
+                    .effects
+                    .get_or_insert_with(|| GpuEffects::new(&gpu.device));
+                gpu_effects::render_scene_with_effects(
+                    fx,
+                    &mut gpu.renderer,
+                    &gpu.device,
+                    &gpu.queue,
+                    &self.scene,
+                    &self.fonts,
+                    view,
+                    width,
+                    height,
+                    background,
+                    &pool.texture,
+                    &pool.view,
+                )?;
+            } else {
+                let frame_scene = &self.frame_scene;
+                gpu.renderer
+                    .render_to_texture(&gpu.device, &gpu.queue, frame_scene, &pool.view, &params)
+                    .map_err(|e| format!("vello render_to_texture failed: {e}"))?;
+            }
 
             let mut enc = gpu
                 .device
@@ -969,7 +1003,7 @@ mod tests {
 
         // Now picture 1 arrives without a second set_scene call; render_view must rebuild and paint it.
         let mut rgba = vec![0u8; 32 * 32 * 4];
-        for px in rgba.chunks_exact_mut(4) {
+        for px in rgba.as_chunks_mut::<4>().0 {
             px[0] = 250;
             px[1] = 120;
             px[2] = 20;
@@ -987,6 +1021,127 @@ mod tests {
             .filter(|p| p[0] > 200 && p[1] > 100 && p[3] > 200)
             .count();
         assert_eq!(orange, 32 * 32);
+    }
+
+    #[test]
+    fn vulkan_renders_filters_and_backdrop_blur_with_cpu_parity_at_zoom() {
+        let mut gpu = NativeGpuRenderer::new(false);
+        let info = gpu.info();
+        if !info.supported {
+            eprintln!("skipping Vulkan filter/backdrop test: {}", info.reason);
+            return;
+        }
+
+        let make_filter = |blur: f32, cf: Option<[f32; 6]>| -> [f32; scene::STRIDE] {
+            let mut c = [0.0f32; scene::STRIDE];
+            c[0] = 9.0; // Kind::Filter
+            c[7] = 1.0;
+            c[19] = blur;
+            if let Some([sat, gray, bright, sep, inv, hue]) = cf {
+                c[12] = 1.0;
+                c[13] = sat;
+                c[14] = gray;
+                c[15] = bright;
+                c[16] = sep;
+                c[17] = inv;
+                c[18] = hue;
+            }
+            c
+        };
+        let make_pop = || -> [f32; scene::STRIDE] {
+            let mut c = [0.0f32; scene::STRIDE];
+            c[0] = 3.0; // Kind::PopClip
+            c
+        };
+        let make_backdrop = |rect: [f32; 4], blur: f32, opacity: f32| -> [f32; scene::STRIDE] {
+            let mut c = [0.0f32; scene::STRIDE];
+            c[0] = 10.0; // Kind::Backdrop
+            c[1] = rect[0];
+            c[2] = rect[1];
+            c[3] = rect[2];
+            c[4] = rect[3];
+            c[5] = 6.0;
+            c[7] = opacity;
+            c[19] = blur;
+            c[25] = -1.0;
+            c[26] = -1.0;
+            c[27] = -1.0;
+            c
+        };
+        let make_push_clip = |rect: [f32; 4], rgba: [f32; 4]| -> [f32; scene::STRIDE] {
+            let mut c = rect_item(rect, rgba);
+            c[0] = 2.0; // Kind::PushClip
+            c
+        };
+
+        let mut data = Vec::new();
+        // 1. Background split stripes so backdrop blur visibly mixes colors.
+        data.extend_from_slice(&rect_item(
+            [10.0, 10.0, 40.0, 60.0],
+            [0.95, 0.15, 0.15, 1.0],
+        ));
+        data.extend_from_slice(&rect_item([50.0, 10.0, 40.0, 60.0], [0.15, 0.3, 0.95, 1.0]));
+        // 2. Backdrop blur glass panel crossing the red/blue seam.
+        data.extend_from_slice(&make_backdrop([30.0, 20.0, 40.0, 40.0], 3.0, 1.0));
+        // 3. Color-filtered layer (grayscale + brightness).
+        data.extend_from_slice(&make_filter(0.0, Some([1.0, 1.0, 1.2, 0.0, 0.0, 0.0])));
+        data.extend_from_slice(&rect_item([100.0, 15.0, 40.0, 40.0], [0.9, 0.2, 0.1, 1.0]));
+        data.extend_from_slice(&make_pop());
+        // 4. Layer blur + sepia inside a clipped frame.
+        data.extend_from_slice(&make_push_clip(
+            [10.0, 80.0, 70.0, 40.0],
+            [0.95, 0.95, 0.95, 1.0],
+        ));
+        data.extend_from_slice(&make_filter(2.0, Some([1.0, 0.0, 1.0, 0.8, 0.0, 0.0])));
+        data.extend_from_slice(&rect_item([25.0, 90.0, 40.0, 20.0], [0.1, 0.7, 0.3, 1.0]));
+        data.extend_from_slice(&make_pop());
+        data.extend_from_slice(&make_pop());
+
+        assert!(gpu.set_scene(&data, "", "", "", &[]).unwrap());
+        let bg = [1.0, 1.0, 1.0, 1.0];
+        let parsed = scene::Scene::parse(&data, "");
+        let fonts = Fonts::default();
+
+        for (label, tx, ty, zoom, w, h) in [
+            ("1x", 0.0, 0.0, 1.0, 160u32, 140u32),
+            ("4x", -40.0, -40.0, 4.0, 240u32, 200u32),
+        ] {
+            let got = gpu.render_view(tx, ty, zoom, w, h, bg).unwrap();
+            let mut cpu = CpuRenderer::new(w as u16, h as u16);
+            let expected = cpu.render(
+                &parsed,
+                &fonts,
+                Affine::translate((tx, ty)) * Affine::scale(zoom),
+                bg,
+            );
+            let mut max_diff = 0u8;
+            let mut over_12 = 0usize;
+            for (a, b) in got
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(expected.as_chunks::<4>().0.iter())
+            {
+                let d = a
+                    .iter()
+                    .zip(b.iter())
+                    .map(|(&x, &y)| x.abs_diff(y))
+                    .max()
+                    .unwrap_or(0);
+                if d > max_diff {
+                    max_diff = d;
+                }
+                if d > 12 {
+                    over_12 += 1;
+                }
+            }
+            let ratio = over_12 as f64 / f64::from(w * h);
+            assert!(
+                ratio < 0.02,
+                "{label}: Vulkan filter/backdrop diverged from CPU: {over_12} px >12/255 ({:.2}%), max_diff={max_diff}",
+                ratio * 100.0
+            );
+        }
     }
 
     #[test]

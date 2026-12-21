@@ -123,6 +123,7 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
   /** How far the viewport's top-left corner lies past the device pixel the canvas starts on, in device pixels (0 ≤ x, y < 1). */
   let offset = { x: 0, y: 0 };
   let placed = "";
+  let sizedDpr = 0;
 
   /**
    * The canvas covers the viewport with whole device pixels: it starts on the device pixel under the viewport's top-left corner
@@ -145,6 +146,7 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     const width = Math.max(1, Math.ceil(grid((rect.left + rect.width) * k)) - x0);
     const height = Math.max(1, Math.ceil(grid((rect.top + rect.height) * k)) - y0);
     offset = { x: left - x0, y: top - y0 };
+    sizedDpr = k;
     if (renderer?.setTargetSize) {
       return renderer.setTargetSize(width, height, { left: -offset.x / k, top: -offset.y / k, width: width / k, height: height / k });
     }
@@ -171,6 +173,7 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     renderer = null;
     rendererMode = null;
     placed = "";
+    sizedDpr = 0;
     pictures.clear();
     decoding.clear();
     undecodable.clear();
@@ -275,6 +278,7 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
     if (!r) return false;
     const v = rt.view.get();
     const k = dpr();
+    if (k !== sizedDpr) sizeCanvas();
     try {
       r.render(v.x * k + offset.x, v.y * k + offset.y, v.zoom * k);
       if (r.backend === "webgpu" || r.backend === "native-gpu") {
@@ -325,7 +329,7 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
       const hidden = new Set<string>();
       if (editing) hidden.add(editing);
       if (pixelSpriteId) hidden.add(pixelSpriteId);
-      const blur = renderer.backend !== "webgpu" && renderer.backend !== "native-gpu";
+      const blur = renderer.backend !== "webgpu";
       const deviceScale = dpr();
       list = displayList(doc, boxes, pageId, { text: fontsReady, hidden, blur, deviceScale, geometricText: true });
       const waiting = waitingImages(doc, list.images);
@@ -376,6 +380,32 @@ export function createWasmLayer({ rt, loader, onStatus, onError }: WasmLayerOpti
       });
       observer.observe(vp);
       offs.push(() => observer.disconnect());
+    }
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+      // Moving the window across displays or changing OS scale changes `devicePixelRatio` without firing a viewport ResizeObserver.
+      let mql: MediaQueryList | null = null;
+      let listener: (() => void) | null = null;
+      const watchDpr = () => {
+        const current = dpr();
+        const next = window.matchMedia(`(resolution: ${current}dppx)`);
+        const onChange = () => {
+          mql?.removeEventListener("change", onChange);
+          mql = null;
+          listener = null;
+          if (sizeCanvas()) draw();
+          schedule();
+          watchDpr();
+        };
+        next.addEventListener("change", onChange, { once: true });
+        mql = next;
+        listener = onChange;
+      };
+      watchDpr();
+      offs.push(() => {
+        if (mql && listener) mql.removeEventListener("change", listener);
+        mql = null;
+        listener = null;
+      });
     }
     if (typeof document !== "undefined" && document.fonts?.addEventListener) {
       document.fonts.addEventListener("loadingdone", schedule);

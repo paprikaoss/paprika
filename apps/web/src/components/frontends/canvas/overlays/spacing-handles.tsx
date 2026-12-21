@@ -8,11 +8,10 @@ import { useCanvasRuntime } from "../runtime";
 import { gridGapHandles, paddingBand, paddingHandles, spacingHandles, type LocalBox, type Pad, type SpacingHandle } from "../vector/spacing";
 import { axisCursor, HintLabel, useHandleHint } from "./handle-hint";
 import { placeBox } from "./place";
-import { ring } from "./stroke";
+import { screenRing } from "./stroke";
 import { useDocVersion } from "./use-doc-version";
 
-const EDGE = ring(1.5, "var(--color-select-brand)");
-const px = (n: number) => `calc(${n}px / var(--view-zoom, 1))`;
+const EDGE = screenRing(1.5, "var(--color-select-brand)");
 
 type Model = { w: number; h: number; rotation: number; grid: boolean; padding: Pad; handles: SpacingHandle[]; values: Record<string, number> };
 
@@ -146,19 +145,19 @@ function SpacingHandlesShown() {
             style={{
               left: h.x,
               top: h.y,
-              width: px(vertical ? 8 : 22),
-              height: px(vertical ? 22 : 8),
-              borderRadius: px(4),
+              width: `${vertical ? 8 : 22}px`,
+              height: `${vertical ? 22 : 8}px`,
+              borderRadius: "4px",
               ...EDGE,
               cursor: axisCursor(h.axis, model.rotation),
-              transform: "translate(-50%, -50%)",
+              transform: "translate(-50%, -50%) scale(calc(1 / var(--view-zoom, 1)))",
             }}
           >
             {h.kind === "gap" ? (
               <span
                 aria-hidden="true"
                 className={hot ? "bg-on-select-brand" : "bg-select-brand"}
-                style={{ width: px(vertical ? 2 : 12), height: px(vertical ? 12 : 2), borderRadius: px(1) }}
+                style={{ width: `${vertical ? 2 : 12}px`, height: `${vertical ? 12 : 2}px`, borderRadius: "1px" }}
               />
             ) : null}
           </div>

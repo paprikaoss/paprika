@@ -1,4 +1,4 @@
-use crate::scene::{ColorFilter, Item, Kind, Scene};
+use crate::scene::{ColorFilter, Item, Kind, Scene, matching_pop};
 use crate::text::Fonts;
 use vello_cpu::{
     Pixmap, RenderContext, ResetOptions, Resources,
@@ -243,25 +243,6 @@ fn cpu_blend_mode(code: u8) -> vello_cpu::peniko::BlendMode {
         _ => Mix::Normal,
     };
     BlendMode::new(mix, Compose::SrcOver)
-}
-
-fn matching_pop(items: &[Item], start: usize) -> usize {
-    let mut depth = 1usize;
-    let mut i = start + 1;
-    while i < items.len() {
-        match items[i].kind {
-            Kind::PushClip | Kind::Filter | Kind::Blend => depth += 1,
-            Kind::PopClip => {
-                depth -= 1;
-                if depth == 0 {
-                    return i;
-                }
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    items.len()
 }
 
 impl Painter<'_> {

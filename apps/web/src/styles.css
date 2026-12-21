@@ -337,6 +337,18 @@
   }
 }
 
+/*
+ * WebKitGTK promotes elements with running opacity/transform animations or transitions inside the zoomed
+ * `[data-canvas-overlays]` layer into accelerated compositing layers, which can trigger overlap promotion and
+ * 1x rasterization on sibling overlays while zooming. Keep overlay chrome static on WebKit.
+ */
+[data-canvas-overlays][data-webkit] *,
+[data-canvas-overlays][data-webkit] *::before,
+[data-canvas-overlays][data-webkit] *::after {
+  animation: none !important;
+  transition-property: color, background-color, border-color, box-shadow !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-fast: 0ms;

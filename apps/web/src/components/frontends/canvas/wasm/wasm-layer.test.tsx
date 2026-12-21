@@ -813,4 +813,100 @@ describe("what a gesture shows", () => {
     await elapse();
     expect(spriteCanvas().style.opacity).toBe("0");
   });
+
+  it("native-gpu keeps nodes with CSS filter and backdropFilter.blur on the GPU instead of falling back to the DOM", async () => {
+    const doc = applyOps(everyKindDocument(), [
+      {
+        op: "create",
+        parentId: "page",
+        node: { type: "rect", id: "fx-box", name: "Fx", x: 900, y: 100, width: 80, height: 60, fill: "#2255cc", filter: { blur: 4, saturate: 1.4 } },
+      },
+      {
+        op: "create",
+        parentId: "page",
+        node: { type: "frame", id: "glass-box", name: "Glass", x: 920, y: 120, width: 80, height: 60, fill: "#ffffff44", backdropFilter: { blur: 8 }, children: [] },
+      },
+    ] as unknown as Op[]).doc;
+    const { world } = mount({ doc, renderer: "native-gpu" });
+    await elapse();
+    const items = records(fakeWasm.last!.scenes.at(-1)!.data);
+    // Kind::Filter = 9, Kind::Backdrop = 10
+    expect(items.some((r) => r[0] === 9)).toBe(true);
+    expect(items.some((r) => r[0] === 10)).toBe(true);
+    expect(domPaints(node(world, "fx-box"))).toBe(false);
+    expect(domPaints(node(world, "glass-box"))).toBe(false);
+  });
+
+  it("updates target dimensions when window.devicePixelRatio changes via matchMedia or before draw", async () => {
+    const origDpr = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+    const origMatchMedia = window.matchMedia;
+    let currentDpr = 1;
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => currentDpr });
+    const listeners = new Map<string, Set<() => void>>();
+    window.matchMedia = ((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addEventListener: (_type: string, cb: () => void) => {
+        const set = listeners.get(query) ?? new Set<() => void>();
+        set.add(cb);
+        listeners.set(query, set);
+      },
+      removeEventListener: (_type: string, cb: () => void) => {
+        listeners.get(query)?.delete(cb);
+      },
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => true,
+    })) as unknown as typeof window.matchMedia;
+
+    const targetSizes: Array<{ w: number; h: number }> = [];
+    const loader = async () => ({
+      createRenderer: async () => ({
+        backend: "native-gpu",
+        adapterInfo: "fake Vulkan",
+        fallbackReason: "",
+        deviceError: "",
+        finish: async () => undefined,
+        setBackground: () => undefined,
+        setScene: () => undefined,
+        addImage: () => undefined,
+        removeImage: () => undefined,
+        addFont: () => undefined,
+        resize: () => undefined,
+        setTargetSize: (w: number, h: number) => {
+          targetSizes.push({ w, h });
+          return true;
+        },
+        render: () => undefined,
+        free: () => undefined,
+      }),
+    });
+
+    try {
+      const { viewport } = mount({ renderer: "native-gpu", loader });
+      await elapse();
+      const at1x = targetSizes.at(-1)!;
+      expect(at1x.w).toBeGreaterThan(0);
+
+      // Simulate moving to a 2x HiDPI display.
+      currentDpr = 2;
+      for (const cb of [...(listeners.get("(resolution: 1dppx)") ?? [])]) cb();
+      await elapse();
+      const at2x = targetSizes.at(-1)!;
+      expect(at2x.w).toBe(at1x.w * 2);
+      expect(at2x.h).toBe(at1x.h * 2);
+
+      // Even without matchMedia firing, the next pan/zoom frame catches a DPR change in draw().
+      currentDpr = 1.5;
+      fireEvent.wheel(viewport, { deltaY: 10 });
+      await elapse();
+      const at15x = targetSizes.at(-1)!;
+      expect(at15x.w).toBe(Math.ceil(at1x.w * 1.5));
+    } finally {
+      if (origDpr) Object.defineProperty(window, "devicePixelRatio", origDpr);
+      else Reflect.deleteProperty(window, "devicePixelRatio");
+      window.matchMedia = origMatchMedia;
+    }
+  });
 });

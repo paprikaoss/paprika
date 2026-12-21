@@ -303,7 +303,7 @@ jobs:
         working-directory: server
         env:
           CGO_ENABLED: "1"
-        run: go test -race -timeout 12m -tags nodynamic ./internal/server ./internal/team ./internal/render ./internal/federation/ap ./internal/fonts ./internal/explore ./internal/keystore ./cmd/paprika-healthcheck
+        run: go test -race -timeout 12m -tags nodynamic ./internal/server ./internal/team ./internal/render ./internal/federation/ap ./internal/fonts ./internal/explore ./internal/keystore ./cmd/paprika
 
   # ---------------------------------------------------------------- Rust
 
@@ -541,6 +541,50 @@ jobs:
           name: gpu-report
           retention-days: 7
           path: ${{ runner.temp }}/gpu-report
+
+  gpu-hardware:
+    name: WebGPU in the browser (hardware GPU)
+    needs: [plan, build]
+    # Opt-in hardware GPU parity (PAP-A-106): runs only on same-repo, non-Dependabot PRs when
+    # repository variable `PAPRIKA_GPU_RUNNER` names a self-hosted or cloud runner with a real GPU
+    # (a single label like `paprika-gpu` or a JSON label array like `["self-hosted","linux","gpu"]`).
+    if: >-
+      needs.plan.outputs.gpu_browser == 'true' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      vars.PAPRIKA_GPU_RUNNER != ''
+    runs-on: ${{ vars.PAPRIKA_GPU_RUNNER != '' && (startsWith(vars.PAPRIKA_GPU_RUNNER, '[') && fromJSON(vars.PAPRIKA_GPU_RUNNER) || vars.PAPRIKA_GPU_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build
+      - name: Make the Go binary executable
+        run: chmod +x server/bin/paprika
+      - uses: ./.github/actions/setup-playwright
+      # Headed Chromium against a hardware WebGPU adapter (no PAPRIKA_GPU_HEADLESS). On a cloud GPU
+      # runner without a desktop session, xvfb-run supplies the X display when installed.
+      - name: test:gpu (hardware)
+        env:
+          PAPRIKA_SERVER_BIN: ${{ github.workspace }}/server/bin/paprika
+          PAPRIKA_GPU_REPORT: ${{ runner.temp }}/gpu-hardware-report
+        run: |
+          if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && command -v xvfb-run >/dev/null 2>&1; then
+            xvfb-run -a pnpm --filter @paprika/e2e run test:gpu
+          else
+            pnpm --filter @paprika/e2e run test:gpu
+          fi
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gpu-hardware-report
+          retention-days: 7
+          path: ${{ runner.temp }}/gpu-hardware-report
 
   # ---------------------------------------------------------------- CodeQL
 
@@ -896,7 +940,7 @@ jobs:
     name: CI OK
     # The one check to require in branch protection: green when every job that ran passed and
     # the skipped ones were skipped on purpose by the plan.
-    needs: [plan, build, unit, suites, golden, go-lint, govulncheck, go-test, go-race, rust, sync, desktop, team-browser, gpu-browser, codeql, docker, secrets, site]
+    needs: [plan, build, unit, suites, golden, go-lint, govulncheck, go-test, go-race, rust, sync, desktop, team-browser, gpu-browser, gpu-hardware, codeql, docker, secrets, site]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

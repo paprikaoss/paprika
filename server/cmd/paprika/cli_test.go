@@ -22,6 +22,7 @@ func fixedEnv(t *testing.T) {
 	t.Helper()
 	t.Setenv("PAPRIKA_DB", "")
 	t.Setenv("PAPRIKA_BACKUP_TO", "")
+	t.Setenv("PAPRIKA_HEALTH_PORT", "")
 	t.Setenv("USER", "tester")
 }
 
@@ -120,6 +121,7 @@ type recorded struct {
 func recordingHandlers(rec *recorded) handlers {
 	return handlers{
 		serve:      func(o serveOptions) error { *rec = recorded{"serve", o}; return nil },
+		health:     func(o healthOptions) error { *rec = recorded{"health", o}; return nil },
 		mcp:        func(o mcpOptions) error { *rec = recorded{"mcp", o}; return nil },
 		importFile: func(o importOptions) error { *rec = recorded{"import", o}; return nil },
 		export:     func(o exportOptions) error { *rec = recorded{"export", o}; return nil },
@@ -254,6 +256,21 @@ func TestExistingInvocationsParseToTheSameOptions(t *testing.T) {
 			name: "lib rotate-key with port",
 			args: []string{"lib", "rotate-key", "--db", "x.db", "-p", "4888"},
 			want: recorded{"lib rotate-key", libRotateOptions{DB: "x.db", Port: 4888}},
+		},
+		{
+			name: "Dockerfile HEALTHCHECK",
+			args: []string{"health"},
+			want: recorded{"health", healthOptions{Port: 4777}},
+		},
+		{
+			name: "health with positional port",
+			args: []string{"health", "5000"},
+			want: recorded{"health", healthOptions{Port: 5000}},
+		},
+		{
+			name: "health with short port flag",
+			args: []string{"health", "-p", "5001"},
+			want: recorded{"health", healthOptions{Port: 5001}},
 		},
 		{
 			name: "restore",

@@ -121,6 +121,9 @@
 [paprika federation withdraw]
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"
+[paprika health]
+--help	-h	bool	"false"
+--port	-p	int	"4777"
 [paprika import]
 --db	-	string	"paprika.db"
 --help	-h	bool	"false"

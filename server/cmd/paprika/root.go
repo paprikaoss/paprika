@@ -48,6 +48,7 @@ func flagUsages(fs *pflag.FlagSet) string {
 
 type handlers struct {
 	serve         func(serveOptions) error
+	health        func(healthOptions) error
 	mcp           func(mcpOptions) error
 	importFile    func(importOptions) error
 	export        func(exportOptions) error
@@ -71,6 +72,7 @@ type handlers struct {
 func defaultHandlers() handlers {
 	return handlers{
 		serve:      runServe,
+		health:     runHealth,
 		mcp:        runMCP,
 		importFile: func(o importOptions) error { return runImport(o, os.Stdin, os.Stderr) },
 		export:     func(o exportOptions) error { return runExport(o, os.Stdin, os.Stderr) },
@@ -174,6 +176,7 @@ func newRootCmd(h handlers) *cobra.Command {
 	})
 	root.AddCommand(
 		newServeCmd(h),
+		newHealthCmd(h),
 		newMCPCmd(h),
 		newImportCmd(h),
 		newExportCmd(h),

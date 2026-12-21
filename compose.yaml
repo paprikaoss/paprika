@@ -43,7 +43,7 @@ services:
     cpus: 2
     # The image's own HEALTHCHECK (GET /api/health) applies; this only tightens its timing.
     healthcheck:
-      test: ["CMD", "/app/healthcheck"]
+      test: ["CMD", "/app/paprika", "health"]
       interval: 30s
       timeout: 5s
       start_period: 10s

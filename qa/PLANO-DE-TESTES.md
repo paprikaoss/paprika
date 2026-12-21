@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Produto | Paprika — ferramenta de design local (canvas web + servidor Go/MCP + app desktop Tauri) |
-| Versão do produto | 1.8.0 (2026-12-18) + Unreleased |
-| Versão do plano | 1.0 — 2026-12-18 |
+| Versão do produto | 2.2.0 (2026-12-21) + Unreleased (`OverviewHeader` PAP-A-076, `paprika health` PAP-A-091) |
+| Versão do plano | 1.2 — 2026-12-21 |
 | Autoria | QA (perfil Hermes `qa`), com varredura de código + documentação |
 | Ferramentas-alvo | Playwright, Cucumber (camada BDD nova), app desktop instrumentado para debug |
 | Escopo | Comportamento de software (regras de negócio) **e** interface gráfica |
@@ -31,7 +31,7 @@ Princípio orientador (extraído do próprio repositório): o Paprika é uma **f
 | App desktop | Tauri 2, roda o Go como sidecar; updater OTA; menu nativo | `apps/desktop/` |
 | `paprika-sync` | Sidecar de sync de time (Iroh QUIC, Loro CRDT, chaves) | `crates/sync/` |
 | Núcleo compartilhado | Modelo zod, `applyOps`, History, nodeStyle, lint, export | `packages/core/` |
-| MCP | 87 ferramentas servidas verbatim de `server/contract/mcp.json` | `server/internal/server/mcp.go` |
+| MCP | 89 ferramentas servidas verbatim de `server/contract/mcp.json` | `server/internal/server/mcp.go` |
 
 Invariantes do repositório que os testes devem preservar (AGENTS.md):
 
@@ -47,10 +47,10 @@ Invariantes do repositório que os testes devem preservar (AGENTS.md):
 
 | Camada | Ferramenta | Volume atual | Comando |
 |---|---|---|---|
-| Unit Go | `go test` | **255 arquivos** `_test.go` (server: internal/server 132, internal/core 37 + goldens, team 13, export 7, backup 4, fonts 4, cmd 18…) | `pnpm go:test` / `go test ./...` |
-| Unit TS | Vitest | **210 arquivos** em `apps/web/src` + `packages/core` | `pnpm test` |
-| API/integração | Vitest + cliente MCP | `packages/e2e/test/api.test.ts` (5.437 linhas): MCP over HTTP e stdio, HTTP API, WebSocket, "duas eras" de protocolo | `pnpm test:api` |
-| E2E browser | **Playwright 1.66** (Chromium + WebKit) | **56 suítes** em `packages/e2e/test/e2e/*.e2e.test.ts` | `pnpm test:e2e`, `test:e2e:webkit` |
+| Unit Go | `go test` | **264 arquivos** `_test.go` (server: internal/server 136, internal/core 40 + goldens, team 13, export 8, vision 15, backup 4, fonts 4, cmd 20…) | `pnpm go:test` / `go test ./...` |
+| Unit TS | Vitest | **276 arquivos** (64 em `packages/core/test` + 212 em `apps/web/src`) | `pnpm test` |
+| API/integração | Vitest + cliente MCP | `packages/e2e/test/api.test.ts` (6.088 linhas): MCP over HTTP e stdio, HTTP API, WebSocket, "duas eras" de protocolo | `pnpm test:api` |
+| E2E browser | **Playwright 1.66** (Chromium + WebKit) | **58 suítes** em `packages/e2e/test/e2e/*.e2e.test.ts` | `pnpm test:e2e`, `test:e2e:webkit` |
 | Paridade render | Vitest + Playwright | `wasm.e2e.test.ts` (WASM vs DOM pixel a pixel, incluindo overlap); `gpu-parity.test.ts` (WebGPU vs vello_cpu vs DOM, SwiftShader) | `test:parity:webkit`, `test:gpu` |
 | Performance | suite `perf` | `packages/e2e/test/perf/` — worst-case sintético com budgets (`enforce`), relatório JSON | `pnpm test:perf` |
 | Time/sync | Vitest + Playwright | `test/team/team.e2e.test.ts` (dois servidores em team mode, dois browsers) | `pnpm test:team` (gate `PAPRIKA_TEAM=1`) |
@@ -336,17 +336,30 @@ Gaps: [P1] testes do updater OTA (§RF-09); [P2] matriz de fallback de renderiza
 
 ## 7. Rastreabilidade regra → teste
 
-Formato da matriz (exemplos; a matriz completa viva deve ser gerada a partir das ~125 regras extraídas — inventário em `qa/REGRAS-EXTRAIDAS.json`):
+A matriz viva completa de rastreabilidade está gerada em **`qa/MATRIZ-COBERTURA.md`** a partir do inventário estruturado **`qa/REGRAS-EXTRAIDAS.json`** (**149 regras**, `R-001`…`R-149`, cobrindo v1.8…v2.2.0 + Unreleased) e da varredura automática de `qa/features/*.feature`.
 
-| Regra (fonte) | Suíte | Camada | Cobertura hoje |
-|---|---|---|---|
-| Atalhos não disparam em campos de texto (canvas.md) | RF-01 | e2e Playwright | parcial (`canvas`, unit shortcuts) → completar em BDD |
-| Undo por autor só desfaz passos do humano (canvas.md) | RF-02 | e2e + BDD | `history-undo` → cenários de conflito em BDD |
-| `delete_workspace` exige token de uso único (mcp.md) | RF-04 | api.test.ts | verificar cenário; caso ausente → BDD |
-| Token de agente viewer só read tools (SECURITY.md) | RF-06/09 | BDD (novo) | gaps |
-| Convite expira e é uso único (team-sync.md) | RF-07 | team e2e | parcial → BDD |
-| Health aberto responde só `{"ok":true}` (mcp.md) | RF-09 | api.test.ts | existir |
-| Budget de hot path (performance.md) | RF-11 | suite perf | existir (fora da CI) |
+Ferramenta determinística (Node ESM, zero dependências):
+
+```bash
+node qa/coverage-report.mjs          # valida caminhos de teste no disco e imprime resumo por RF
+node qa/coverage-report.mjs --write  # regenera qa/MATRIZ-COBERTURA.md
+node qa/coverage-report.mjs --check  # falha (exit != 0) se algum arquivo referenciado sumiu ou a matriz está defasada
+node qa/coverage-report.mjs --json   # resumo estruturado em JSON
+```
+
+Cada regra em `qa/REGRAS-EXTRAIDAS.json` carrega `id` (`R-001`…), `rf` (`RF-01`…`RF-12` + `RF-VV`), `area`, `regra`, `fonte`, `desde`, arrays verificados por camada (`bdd`, `e2e`, `api`, `unit`) e `status` (`coberta` | `parcial` | `manual` | `gap`).
+
+Snapshot em `origin/main` (v2.2.0, 2026-12-21 — atualizar com `--write` após merge das novas features BDD):
+
+| Indicador | Valor |
+|---|---|
+| Total de regras mapeadas | **149** (`R-001`…`R-149`) |
+| Cobertas (automação completa) | **135** (90,6%) |
+| Parciais (automação parcial / BDD `@todo`) | **12** (8,1%) |
+| Com alguma automação (`coberta` + `parcial`) | **147** (98,7%) |
+| Manuais (fora de escopo de CI) | **1** (0,7% — `R-111`, verificação cosign/SBOM pós-release) |
+| Gaps (sem teste automatizado) | **1** (0,7% — `R-148`, Gap G10 shell desktop Tauri) |
+| Cenários BDD (`qa/features/*.feature`) | **55** executáveis, **16** `@todo`, **1** `@todo-ui` (72 total em 13 features) |
 
 ## 8. Ambientes, dados e execução
 
@@ -407,6 +420,8 @@ Fixtures em `packages/e2e/fixtures/`: `demo.paprika.json` (canonical), `brand`, 
 - **Sprites/Animação (Fase 1 de cobertura, 2026-12-20)**: `qa/features/sprites-animacao.feature` — 8 cenários `@sprites` contra o servidor real: modo de pixels + ferramentas (B/E/G), cels e linque p/ frame (frame precisa de conteúdo — o servidor recusa cel vazia), timeline, paleta e `get_pixels` lido de `structuredContent.rows` (fallback ao bloco legível pulando o cabeçalho). Steps em `packages/bdd/src/steps/sprites.ts`; comportamento ancorado em `sprite-edit.e2e.test.ts` e `legendAlphabet` (índice 1 = "1").
 - **Exportação + Verificação Visual (Fase 2 de cobertura, 2026-12-20)**: `qa/features/exportacao.feature` (4 cenários `@exportacao`: os 8 formatos de `export_code` com bezel de device frame fora do export; `fonts` link vs none; `import_html` computed com `var()`/rem/`:hover` sem Chromium — o cenário ancora em `display:flex` porque, fora de flex, o importador achata descendentes inline textuais no estilo do contêiner (`htmlimport.go` l.744 + `htmlInline`), comportamento intencional documentado no próprio feature) e `qa/features/verificacao-visual.feature` (2 cenários `@verificacao` executáveis via CLI real com `server/bin/paprika`: `verify refs --write` positivo + board adulterado 390→391 como negativo determinístico de `frameHash`; o cenário `verify loop` fica `@todo` — exige scenario de captura registrado cuja tela bata com o board, fora do alcance das fixtures do repo). Suíte canônica 2026-12-20: **55/55 cenários, 527/527 passos verdes** (antes 49/49; +8 sprites, +6 exportação/verificação).
 
+- **Rastreabilidade e atualização v2.2.0 (2026-12-21)**: inventário `qa/REGRAS-EXTRAIDAS.json` expandido de 124 para **149 regras** (`R-001`…`R-149`) com IDs, áreas RF, mapeamento verificado por camada (`bdd`/`e2e`/`api`/`unit`) e `status`, incorporando as superfícies v2.0/v2.1/v2.2 (`fills[]`/blend modes PAP-A-102, image/pattern/noise fills PAP-A-103, 3D transforms & perspective PAP-A-104/ADR 0029, tipografia avançada `fontAxes`/`fontFeatures`, pixel art pós-MVP/`transform_pixels`/`edit_sprite_meta`/`.ase` round-trip/sprites em grupos e componentes PAP-A-116, `OverviewHeader` PAP-A-076, `paprika health` PAP-A-091, related pins & snapshots PAP-A-044, `snapshotCache`/`layers-5k` PAP-A-074/085 e Profile Sign out PAP-A-228). Script determinístico `qa/coverage-report.mjs` e matriz gerada `qa/MATRIZ-COBERTURA.md` adicionados; CI (`ci-plan-lib.mjs` linha 527) já roteia toda mudança sob `qa/` para o job `bdd` (124/124 testes de `.github/scripts/test/` verdes).
+
 Riscos do próprio plano: (a) suítes de browser pulam silenciosamente sem build — sempre verificar `pnpm build`; (b) WASM E2E depende de toolchain Rust — gates condicionais já existem; (c) Cucumber não deve duplicar api.test.ts — specs BDD cobrem **comportamento de produto**, não contrato de protocolo.
 
 ## 10. Roadmap de implementação
@@ -419,7 +434,7 @@ Riscos do próprio plano: (a) suítes de browser pulam silenciosamente sem build
 **Fase 2 — Camada BDD (Cucumber + Playwright)** — *implementada e validada em 2026-12-19*
 1. ~~Criar `packages/bdd` com `@cucumber/cucumber`, world reutilizando `startServer`/`openSeededCanvas`/`closeSeededCanvas` e cliente MCP.~~ **Feito**: `packages/bdd` (cucumber-js 13 + tsx) com `PaprikaWorld`, hooks de sessão por cenário e steps de overview + agente MCP; harness de `packages/e2e` reutilizado por import dinâmico. Rodar: `pnpm test:bdd`.
 2. Escrever features dos domínios RF-01…RF-06 a partir das ~125 regras. **Parcial**: **55 cenários executáveis** (run canônico 2026-12-20: **55/55 verdes, 527/527 passos** — inclui os 8 de `sprites-animacao.feature` e os 6 de `exportacao.feature`/`verificacao-visual.feature`; ver "Atualização 2026-12-20" na §9); features de editor/histórico/spacing convertidas de `@todo` para `@smoke`; 1 cenário `@todo-ui` restante (card Damaged) é **manual** — corrupção só injetável pelo store Go (ver comentário no cenário e cobertura em `store_invalid_test.go` + `overview-container.test.tsx`).
-3. Job CI: **Feito** — a suíte `bdd` entrou na matrix do job `suites` (`pnpm test:bdd`, bloqueante junto com e2e/api). Roteamento em `ci-plan-lib.mjs`: `packages/bdd`, `qa/`, os helpers/fixtures que as specs importam (`harness.ts`, `browser.ts`, `seededCanvas.ts`, `locale.ts`, `demo.paprika.json`), lockfile do importer `packages/bdd` (agora em `KNOWN_LOCKFILE_IMPORTERS`) e as actions de setup; código de `packages/bdd` também dispara o tscheck (o `pnpm typecheck` da raiz já o cobre via `pnpm -r`). Testes de `.github/scripts/test/` verdes em 123/123 (ci-plan + contrato do updater OTA; a CI roda a pasta inteira via `node --test`) e docs `ci.md` EN/pt-BR na mesma mudança. Métricas de cobertura de regras: *pendente*.
+3. Job CI & métricas de cobertura de regras: **Feito** — a suíte `bdd` entrou na matrix do job `suites` (`pnpm test:bdd`, bloqueante junto com e2e/api). Roteamento em `ci-plan-lib.mjs`: `packages/bdd`, `qa/`, os helpers/fixtures que as specs importam (`harness.ts`, `browser.ts`, `seededCanvas.ts`, `locale.ts`, `demo.paprika.json`), lockfile do importer `packages/bdd` (agora em `KNOWN_LOCKFILE_IMPORTERS`) e as actions de setup; código de `packages/bdd` também dispara o tscheck (o `pnpm typecheck` da raiz já o cobre via `pnpm -r`). Testes de `.github/scripts/test/` verdes em 124/124 (ci-plan + server.json + contrato do updater OTA; a CI roda a pasta inteira via `node --test`) e docs `ci.md` EN/pt-BR na mesma mudança. **Métricas de cobertura de regras: feito (2026-12-21)** — `qa/coverage-report.mjs` valida os caminhos reais em `qa/REGRAS-EXTRAIDAS.json` (149 regras `R-001`…`R-149`), contabiliza cenários executáveis vs `@todo`/`@todo-ui` em `qa/features/*.feature` e gera/verifica `qa/MATRIZ-COBERTURA.md` (`--write` / `--check`). Snapshot baseline em `origin/main` (v2.2.0): **135/149 cobertas (90,6%)**, **12 parciais (8,1%)**, **1 manual**, **1 gap** (**98,7%** com alguma automação); **55 cenários BDD executáveis**, **16 `@todo`**, **1 `@todo-ui`** (pronto para refresh de contagem com `node qa/coverage-report.mjs --write` assim que as novas suítes BDD de a11y, design system, segurança e superfícies v2.2 forem integradas).
 
 **Fase 3 — Desktop instrumentado e segurança ponta a ponta**
 1. Devtools em build de debug + captura de logs de sidecars + matriz de renderizador (G10, RF-12). — **Runbook entregue** (`qa/DESKTOP-QA.md`, 2026-12-19): arquitetura dos sidecars (Tauri 2.13, `main.rs:306-331`), métricas opt-in `PAPRIKA_DESKTOP_TIMINGS=*** matriz de renderizadores (WASM / sidecar nativo `native-gpu` / GPU-no-browser WIP), devtools = padrão do Tauri v2 em debug builds (pendente de verificação em execução real por SO), checklist manual de UI do desktop.
@@ -428,4 +443,4 @@ Riscos do próprio plano: (a) suítes de browser pulam silenciosamente sem build
 
 ---
 
-*Anexos desta pasta: `README.md` (como usar a pasta e conectar o Cucumber), `features/*.feature` (primeiras specs BDD), `REGRAS-EXTRAIDAS.json` (inventário das ~125 regras testáveis com fonte).*
+*Anexos desta pasta: `README.md` (como usar a pasta e conectar o Cucumber), `features/*.feature` (specs BDD), `REGRAS-EXTRAIDAS.json` (inventário estruturado de 149 regras testáveis `R-001`…`R-149`), `coverage-report.mjs` (validador e gerador da matriz) e `MATRIZ-COBERTURA.md` (matriz de rastreabilidade gerada).*

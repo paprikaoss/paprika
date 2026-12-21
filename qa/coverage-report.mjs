@@ -389,6 +389,7 @@ export function computeSummary(data, features) {
 
 function escapeMdCell(text) {
   return String(text ?? "")
+    .replace(/\\/g, "\\\\")
     .replace(/\|/g, "\\|")
     .replace(/\r?\n/g, " ")
     .trim();

@@ -212,6 +212,65 @@ func TestOutboxOverflowCloses(t *testing.T) {
 	}
 }
 
+func TestOutboxPushNodesBypassesByteCapAndDropsOnNewerDoc(t *testing.T) {
+	oldBytes, oldMsgs := wsBacklogBytes, wsBacklogMessages
+	wsBacklogBytes = 64
+	wsBacklogMessages = 3
+	defer func() {
+		wsBacklogBytes = oldBytes
+		wsBacklogMessages = oldMsgs
+	}()
+
+	closed := false
+	o := newOutbox(func() { closed = true })
+	big := strings.Repeat("n", 256)
+	if !o.pushNodes(big, "w1", 1) || closed {
+		t.Fatal("pushNodes overflowed on byte size")
+	}
+	if !o.push("ack") || closed {
+		t.Fatal("follow-up ack overflowed after pushNodes")
+	}
+	ctx := context.Background()
+	if m, ok := o.next(ctx); !ok || m != big {
+		t.Fatalf("first next: ok=%v len=%d", ok, len(m))
+	}
+	if m, ok := o.next(ctx); !ok || m != "ack" {
+		t.Fatalf("second next: ok=%v got=%q", ok, m)
+	}
+
+	// A newer snapshot for the same workspace supersedes queued nodes frames.
+	if !o.pushNodes("stale-nodes", "w1", 2) {
+		t.Fatal("pushNodes failed")
+	}
+	if !o.pushDoc("snap-v3", "w1", 3) {
+		t.Fatal("pushDoc failed")
+	}
+	if m, ok := o.next(ctx); !ok || m != "snap-v3" {
+		t.Fatalf("expected snap-v3 after dropping stale nodes, got ok=%v %q", ok, m)
+	}
+
+	// Switching workspaces drops queued nodes frames of the previous workspace.
+	if !o.pushNodes("w1-nodes", "w1", 5) {
+		t.Fatal("pushNodes w1 failed")
+	}
+	if !o.pushDoc("w2-snap", "w2", 1) {
+		t.Fatal("pushDoc w2 failed")
+	}
+	if m, ok := o.next(ctx); !ok || m != "w2-snap" {
+		t.Fatalf("expected w2-snap after dropping w1 nodes, got ok=%v %q", ok, m)
+	}
+
+	// Message-count cap still protects against unbounded pushNodes spam.
+	for i := range 3 {
+		if !o.pushNodes(fmt.Sprintf("p%d", i), "w2", 1) {
+			t.Fatalf("early message-count overflow at %d", i)
+		}
+	}
+	if o.pushNodes("overflow", "w2", 1) || !closed {
+		t.Fatal("pushNodes did not respect wsBacklogMessages")
+	}
+}
+
 func TestInitialSnapshotIsSingleWhenViewArrives(t *testing.T) {
 	s, srv := startWS(t)
 	other, err := s.CreateWorkspace("Outro", "user")

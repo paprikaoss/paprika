@@ -395,7 +395,7 @@ func (pv *pageView) deltaLocked(e ChangeEvent, canUndo, canRedo bool, memo map[s
 	return jsonv.Stringify(o, ""), c
 }
 
-func (pv *pageView) loadLocked(doc *core.Document, version int64, pageID string) string {
+func (pv *pageView) loadLocked(doc *core.Document, version int64, pageID string) (string, pageClosure) {
 	c := computeClosure(doc, append(slices.Clone(pv.loaded), pageID))
 	nodes, assets := core.Nodes(doc), core.Assets(doc)
 	setNodes := jsonv.NewObject()
@@ -414,13 +414,12 @@ func (pv *pageView) loadLocked(doc *core.Document, version int64, pageID string)
 			}
 		}
 	}
-	pv.commitLocked(c)
 	o := jsonv.NewObject("type", "nodes", "id", doc.Str("id"), "version", float64(version), "pageId", pageID,
 		"loaded", loadedList(c.loaded), "nodes", setNodes)
 	if setAssets.Len() > 0 {
 		o.Set("assets", setAssets)
 	}
-	return jsonv.Stringify(o, "")
+	return jsonv.Stringify(o, ""), c
 }
 
 type pageLoad struct {
@@ -458,8 +457,10 @@ func loadPage(store *Store, pv *pageView, out *outbox, view, pageID, nodeID stri
 	} else if !isPage(core.Nodes(doc).Obj(pageID)) {
 		return pageLoad{}, fmt.Errorf("page %q does not exist", pageID)
 	}
-	if !out.push(pv.loadLocked(doc, version, pageID)) {
+	msg, c := pv.loadLocked(doc, version, pageID)
+	if !out.pushNodes(msg, doc.Str("id"), version) {
 		return pageLoad{}, errors.New("connection closed")
 	}
+	pv.commitLocked(c)
 	return pageLoad{version: version, pageID: pageID}, nil
 }

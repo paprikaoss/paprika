@@ -389,7 +389,7 @@ func localReadArg(tool string, rawArgs any) string {
 			continue
 		}
 		if tool == "compare_reference" && field == "reference" {
-			if isSVGReference(s) || looksLikeBase64(s) || !strings.ContainsAny(s, `/\.:`) {
+			if isInlineSVGReference(s) || looksLikeBase64(s) || !strings.ContainsAny(s, `/\.:`) {
 				continue
 			}
 		}

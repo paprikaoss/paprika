@@ -172,10 +172,17 @@ func (out *loadedReference) hideNode(d *core.Document) error {
 	return nil
 }
 
-func isSVGReference(ref string) bool {
+func isInlineSVGReference(ref string) bool {
 	low := strings.ToLower(strings.TrimSpace(ref))
-	return strings.HasPrefix(low, "data:image/svg+xml") || strings.HasPrefix(low, "<svg") || strings.HasPrefix(low, "<?xml") ||
-		(!strings.HasPrefix(low, "data:") && strings.HasSuffix(low, ".svg"))
+	return strings.HasPrefix(low, "data:image/svg+xml") || strings.HasPrefix(low, "<svg") || strings.HasPrefix(low, "<?xml")
+}
+
+func isSVGReference(ref string) bool {
+	if isInlineSVGReference(ref) {
+		return true
+	}
+	low := strings.ToLower(strings.TrimSpace(ref))
+	return !strings.HasPrefix(low, "data:") && strings.HasSuffix(low, ".svg")
 }
 
 func (out *loadedReference) loadSVG(d *core.Document, rootID, ref string) error {
@@ -223,7 +230,7 @@ func (m *MCP) compareReference(ctx context.Context, a *jsonv.Object, head Worksp
 		return nil, fmt.Errorf("node %q not found", rootID)
 	}
 	ref := strings.TrimSpace(a.Str("reference"))
-	if m.scope != "" && m.scope != ScopeEditor && ref != "" && !isSVGReference(ref) && !strings.HasPrefix(strings.ToLower(ref), "data:") && !looksLikeBase64(ref) && core.GetNode(d, ref) == nil {
+	if m.scope != "" && m.scope != ScopeEditor && ref != "" && !isInlineSVGReference(ref) && !strings.HasPrefix(strings.ToLower(ref), "data:") && !looksLikeBase64(ref) && core.GetNode(d, ref) == nil {
 		return nil, fmt.Errorf("this agent's token is %s: it can run compare_reference with a nodeId or data URI, not read local files from disk via reference; the owner can raise the scope in Settings › Agents", m.scope)
 	}
 	loaded, err := loadReference(d, rootID, ref, "compare_reference")

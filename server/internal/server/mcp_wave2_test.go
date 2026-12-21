@@ -450,16 +450,38 @@ func TestWave2SecurityLocalReadRefusalAndOpenPinsJSON(t *testing.T) {
 		if msg := scopeRefusalWithArgs(scope, "compare_reference", obj("rootId", "f1", "reference", "secret.png")); !strings.Contains(msg, "local files") {
 			t.Errorf("scope=%s compare_reference relative path not refused: %q", scope, msg)
 		}
+		if msg := scopeRefusalWithArgs(scope, "compare_reference", obj("rootId", "f1", "reference", "/etc/secret.svg")); !strings.Contains(msg, "local files") {
+			t.Errorf("scope=%s compare_reference absolute .svg path not refused: %q", scope, msg)
+		}
+		if msg := scopeRefusalWithArgs(scope, "compare_reference", obj("rootId", "f1", "reference", "secret.svg")); !strings.Contains(msg, "local files") {
+			t.Errorf("scope=%s compare_reference relative .svg path not refused: %q", scope, msg)
+		}
 		if msg := scopeRefusalWithArgs(scope, "render_screenshot", obj("compare", "/etc/passwd")); !strings.Contains(msg, "local files") {
 			t.Errorf("scope=%s render_screenshot compare path not refused: %q", scope, msg)
 		}
-		// Data URI and bare node ID remain allowed for viewer/commenter
+		// Inline SVG, data URI, and bare node ID remain allowed for viewer/commenter
+		if msg := scopeRefusalWithArgs(scope, "compare_reference", obj("rootId", "f1", "reference", `<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>`)); msg != "" {
+			t.Errorf("scope=%s compare_reference inline svg unexpectedly refused: %q", scope, msg)
+		}
+		if msg := scopeRefusalWithArgs(scope, "compare_reference", obj("rootId", "f1", "reference", "data:image/svg+xml;base64,PHN2Zy8+")); msg != "" {
+			t.Errorf("scope=%s compare_reference data:image/svg+xml unexpectedly refused: %q", scope, msg)
+		}
 		if msg := scopeRefusalWithArgs(scope, "compare_reference", obj("rootId", "f1", "reference", "refNode1")); msg != "" {
 			t.Errorf("scope=%s compare_reference nodeId unexpectedly refused: %q", scope, msg)
 		}
 		if msg := scopeRefusalWithArgs(scope, "render_screenshot", obj("compare", "data:image/png;base64,iVBORw0KGgo=")); msg != "" {
 			t.Errorf("scope=%s render_screenshot data URI unexpectedly refused: %q", scope, msg)
 		}
+	}
+	// End-to-end CallTool check: viewer token refused on local .svg file path, allowed past scope guard on inline <svg>.
+	callText(t, m, "create_nodes", obj("nodes", []any{obj("type", "frame", "id", "f_svg", "width", 20.0, "height", 20.0)}))
+	viewer := NewMCP(s, "agent:viewer", failShot{})
+	viewer.SetAgentToken("agent:viewer", ScopeViewer)
+	if out, isErr := callText(t, viewer, "compare_reference", obj("rootId", "f_svg", "reference", "/tmp/secret.svg")); !isErr || !strings.Contains(out, "local files") {
+		t.Fatalf("viewer CallTool compare_reference .svg path not refused: %v %q", isErr, out)
+	}
+	if out, _ := callText(t, viewer, "compare_reference", obj("rootId", "f_svg", "reference", `<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>`)); strings.Contains(out, "token is viewer") {
+		t.Fatalf("viewer CallTool compare_reference inline <svg> refused by scope: %q", out)
 	}
 
 	// 2. withOpenPins keeps content[0].text as valid JSON containing openPins + notice in content[1].

@@ -9,6 +9,7 @@ import {
   type SpriteNode,
 } from "./schema.js";
 import { round4 } from "./num.js";
+import { modeOf, resolveLength } from "./style.js";
 
 export type ComponentNode = FrameNode | SpriteNode;
 export type InstanceNode = ComponentNode & { instanceOf: string };
@@ -100,11 +101,21 @@ export function setOverride(inst: ComponentNode, srcId: string, key: string, v: 
   else delete inst.overrides;
 }
 
-export function scaleGeometry(n: Record<string, unknown>, s: number, withPosition: boolean) {
+export function scaleGeometry(n: Record<string, unknown>, s: number, withPosition: boolean, doc?: Document, mode?: string) {
   if (s === 1) return;
-  const sc = (v: unknown) => (typeof v === "number" ? round4(v * s) : v);
-  if (n.type === "path" && !n.viewBox && typeof n.width === "number" && typeof n.height === "number")
-    n.viewBox = [0, 0, n.width, n.height];
+  const sc = (v: unknown) => {
+    if (typeof v === "number") return round4(v * s);
+    if (doc && typeof v === "string" && v.startsWith("$")) {
+      const r = resolveLength(doc, v, mode);
+      if (r !== undefined) return round4(r * s);
+    }
+    return v;
+  };
+  if (n.type === "path" && !n.viewBox) {
+    const w = typeof n.width === "number" ? n.width : doc ? resolveLength(doc, n.width as string | number | undefined, mode) : undefined;
+    const h = typeof n.height === "number" ? n.height : doc ? resolveLength(doc, n.height as string | number | undefined, mode) : undefined;
+    if (w !== undefined && h !== undefined) n.viewBox = [0, 0, w, h];
+  }
   if (withPosition && n.type !== "sprite_layer") {
     n.x = sc(n.x);
     n.y = sc(n.y);
@@ -525,7 +536,8 @@ function materialize(doc: Document, inst: InstanceNode): { root: NodeT; nodes: N
     if (k in src) root[k] = structuredClone(src[k]);
     else delete root[k];
   }
-  scaleGeometry(root, s, false);
+  const instMode = modeOf(doc, inst);
+  scaleGeometry(root, s, false, doc, instMode);
   if (overrides[comp.id] && "fill" in overrides[comp.id]!) root.fill = overrides[comp.id]!.fill;
   const parsedRoot = Node.safeParse(root);
   if (!parsedRoot.success) throw new InstanceError(`instance "${inst.id}": invalid override on the root: ${formatIssues(parsedRoot.error)}`);
@@ -537,20 +549,21 @@ function materialize(doc: Document, inst: InstanceNode): { root: NodeT; nodes: N
     if (existing && (existing.type === "page" || nodeSource(existing) !== srcId || !ownedBy(doc, existing.parentId, inst.id)))
       throw new InstanceError(`instance "${inst.id}": the generated id "${id}" is already used by another node`);
   };
-  const copy = (srcId: string, parentId: string): string | undefined => {
+  const copy = (srcId: string, parentId: string, mode: string | undefined): string | undefined => {
     const srcNode = doc.nodes[srcId];
     if (!srcNode || nodeSource(srcNode)) return undefined;
     if (!variantShows(nodeBind(srcNode), values)) return undefined;
     const id = copyId(inst.id, srcId);
     claim(id, srcId);
     if (isInstance(srcNode)) return nest(srcNode, srcId, id, parentId);
+    const curMode = srcNode.type === "frame" && srcNode.mode ? srcNode.mode : mode;
     const n = structuredClone(srcNode) as Record<string, unknown>;
     n.id = id;
     n.parentId = parentId;
     n.sourceId = srcId;
     delete n.component;
     delete n.componentProps;
-    scaleGeometry(n, s, true);
+    scaleGeometry(n, s, true, doc, curMode);
     if (n.type === "connector") {
       for (const k of ["from", "to"] as const) n[k] = copyEnd(n[k] as ConnectorEnd, inst.id, inComp, s);
       if (s !== 1 && n.control && typeof n.control === "object") {
@@ -563,11 +576,11 @@ function materialize(doc: Document, inst: InstanceNode): { root: NodeT; nodes: N
     const slot = want.length;
     want.push(undefined as unknown as NodeT);
     const slotName = nodeSlot(srcNode);
-    if (slotName && inst.type === "frame" && inst.slots && Object.hasOwn(inst.slots, slotName)) n.children = cloneSlot(srcId, id, inst.slots[slotName] ?? []);
+    if (slotName && inst.type === "frame" && inst.slots && Object.hasOwn(inst.slots, slotName)) n.children = cloneSlot(srcId, id, inst.slots[slotName] ?? [], curMode);
     else if (isContainer(srcNode) || srcNode.type === "sprite") {
       const kids: string[] = [];
       for (const c of srcNode.children) {
-        const cid = copy(c, id);
+        const cid = copy(c, id, curMode);
         if (cid) kids.push(cid);
       }
       n.children = kids;
@@ -615,7 +628,7 @@ function materialize(doc: Document, inst: InstanceNode): { root: NodeT; nodes: N
     want.push(innerTree.root, ...innerTree.nodes);
     return innerTree.root.id;
   }
-  function cloneSlot(slotFrameId: string, parentId: string, ids: readonly string[]): string[] {
+  function cloneSlot(slotFrameId: string, parentId: string, ids: readonly string[], mode: string | undefined): string[] {
     const map = new Map<string, string>();
     const index = (nid: string) => {
       const node = doc.nodes[nid];
@@ -624,20 +637,21 @@ function materialize(doc: Document, inst: InstanceNode): { root: NodeT; nodes: N
       if ((isContainer(node) || node.type === "sprite") && !isInstance(node)) for (const c of node.children) index(c);
     };
     for (const id of ids) index(id);
-    const walk = (nid: string, parent: string): string => {
+    const walk = (nid: string, parent: string, walkMode: string | undefined): string => {
       const srcNode = doc.nodes[nid];
       if (!srcNode || srcNode.type === "page") throw new InstanceError(`instance "${inst.id}": slot node "${nid}" does not exist`);
       const path = `${slotFrameId}/${nid}`;
       const id = map.get(nid)!;
       claim(id, path);
       if (isInstance(srcNode)) return nest(srcNode, path, id, parent);
+      const curMode = srcNode.type === "frame" && srcNode.mode ? srcNode.mode : walkMode;
       const n = structuredClone(srcNode) as Record<string, unknown>;
       n.id = id;
       n.parentId = parent;
       n.sourceId = path;
       delete n.component;
       delete n.componentProps;
-      scaleGeometry(n, s, true);
+      scaleGeometry(n, s, true, doc, curMode);
       if (n.type === "connector") {
         for (const k of ["from", "to"] as const) {
           const end = { ...(n[k] as ConnectorEnd) };
@@ -656,17 +670,17 @@ function materialize(doc: Document, inst: InstanceNode): { root: NodeT; nodes: N
       for (const [k, v] of Object.entries(overrides[path] ?? {})) n[k] = structuredClone(v);
       const slot = want.length;
       want.push(undefined as unknown as NodeT);
-      if (isContainer(srcNode) || srcNode.type === "sprite") n.children = srcNode.children.map((c) => walk(c, id));
+      if (isContainer(srcNode) || srcNode.type === "sprite") n.children = srcNode.children.map((c) => walk(c, id, curMode));
       const parsed = Node.safeParse(n);
       if (!parsed.success) throw new InstanceError(`instance "${inst.id}": invalid override on "${path}": ${formatIssues(parsed.error)}`);
       want[slot] = parsed.data;
       return id;
     };
-    return ids.filter((id) => doc.nodes[id] && doc.nodes[id].type !== "page").map((id) => walk(id, parentId));
+    return ids.filter((id) => doc.nodes[id] && doc.nodes[id].type !== "page").map((id) => walk(id, parentId, mode));
   }
   const children: string[] = [];
   for (const c of comp.children) {
-    const cid = copy(c, inst.id);
+    const cid = copy(c, inst.id, instMode);
     if (cid) children.push(cid);
   }
   const nextRoot = { ...parsedRoot.data, children } as NodeT;

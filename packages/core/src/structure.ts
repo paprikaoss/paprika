@@ -5,6 +5,7 @@ import { newId } from "./id.js";
 import { defaultPageName } from "./names.js";
 import { copyOwner, scaleGeometry } from "./component.js";
 import { layout } from "./layout.js";
+import { modeOf } from "./style.js";
 import { firstPage, isContainer, isScene, treeChildren, type Document, type Node as NodeT, type SceneNode } from "./schema.js";
 
 function siblingsOf(doc: Document, parentId: string | null): string[] {
@@ -480,7 +481,7 @@ export function duplicateOps(doc: Document, ids: readonly string[], opts: Duplic
       delete input.width;
       delete input.height;
     }
-    if (!isInstance) scaleGeometry(input, scale, false);
+    if (!isInstance) scaleGeometry(input, scale, false, doc, modeOf(doc, src));
     if (!isConnector && src.type !== "sprite_layer") {
       const factor = isRoot ? 1 : scale;
       input.x = round4((num(rec.x) ?? 0) * factor + (isRoot ? offset : 0));

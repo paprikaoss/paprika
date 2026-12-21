@@ -626,4 +626,39 @@ func TestGoldenSpriteTransformsAndBlends(t *testing.T) {
 		gotRampArr[i] = jsonv.NewObject("color", e.Color, "name", e.Name, "hex", e.Hex, "luminance", e.Luminance)
 	}
 	eq(t, "paletteRampFromTokens", jsonv.Stringify(gotRampArr, ""), jsonv.Stringify(cases.Arr("ramp"), ""))
+
+	// Tileset extraction + tilemap raster parity
+	te, err := ExtractTilesetFromLayer(docs["sprites"], "hero", "hero-base", 0, 2, 2, ExtractTilesetOptions{})
+	if err != nil {
+		t.Fatalf("ExtractTilesetFromLayer: %v", err)
+	}
+	tiledDoc, err := ApplyOps(docs["sprites"], te.Ops)
+	if err != nil {
+		t.Fatalf("ApplyOps tileExtract: %v", err)
+	}
+	tiledRaster, err := SpriteRaster(tiledDoc.Doc, "hero", 0)
+	if err != nil {
+		t.Fatalf("SpriteRaster tiled: %v", err)
+	}
+	wantTE := cases.Obj("tileExtract")
+	eq(t, "tileExtract uniqueTiles", jsonv.FormatNumber(float64(te.UniqueTiles)), jsonv.FormatNumber(wantTE.Num("uniqueTiles")))
+	eq(t, "tileExtract tileset", jsonv.Stringify(te.Tileset, ""), jsonv.Stringify(wantTE.Obj("tileset"), ""))
+	eq(t, "tileExtract tilemap", jsonv.Stringify(te.Tilemap, ""), jsonv.Stringify(wantTE.Obj("tilemap"), ""))
+	eq(t, "tileExtract raster", jsonv.Stringify(intsOf(tiledRaster.Data), ""), jsonv.Stringify(wantTE.Arr("raster"), ""))
+
+	// Hidden layer group parity
+	groupedDoc, err := ApplyOps(docs["sprites"], []any{
+		jsonv.NewObject("op", "update", "id", "hero", "props", jsonv.NewObject("layerGroups", []any{
+			jsonv.NewObject("id", "g1", "name", "InkGroup", "parentId", nil, "visible", false),
+		})),
+		jsonv.NewObject("op", "update", "id", "hero-ink", "props", jsonv.NewObject("groupId", "g1")),
+	})
+	if err != nil {
+		t.Fatalf("ApplyOps group hide: %v", err)
+	}
+	groupedRaster, err := SpriteRaster(groupedDoc.Doc, "hero", 0)
+	if err != nil {
+		t.Fatalf("SpriteRaster grouped: %v", err)
+	}
+	eq(t, "groupedHiddenRaster", jsonv.Stringify(intsOf(groupedRaster.Data), ""), jsonv.Stringify(cases.Arr("groupedHiddenRaster"), ""))
 }

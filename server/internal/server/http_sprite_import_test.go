@@ -30,7 +30,10 @@ func TestHTTPSpriteImport(t *testing.T) {
 	if node.Str("type") != "sprite" || node.Str("name") != "Knight" || node.Num("gridWidth") != 4 || node.Num("width") != 128 || len(node.Arr("frames")) != 2 {
 		t.Fatalf("node %v", node)
 	}
-	if w := strings.Join(res.Strings("warnings"), "\n"); !strings.Contains(w, "groups flattened (gear)") {
+	if groups := node.Arr("layerGroups"); len(groups) != 1 || groups[0].(*jsonv.Object).Str("name") != "gear" {
+		t.Fatalf("layerGroups %v", groups)
+	}
+	if w := strings.Join(res.Strings("warnings"), "\n"); !strings.Contains(w, "tilemap layers skipped (map)") {
 		t.Fatalf("warnings %q", w)
 	}
 	if _, err := s.Apply([]any{jsonv.NewObject("op", "create", "parentId", nil, "node", node)}, "user", "import"); err != nil {

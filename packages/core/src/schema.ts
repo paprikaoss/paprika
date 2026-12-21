@@ -858,6 +858,76 @@ export const SpriteRig = z.object({
   rotationFilter: SpriteRigRotationFilter.optional(),
 });
 
+export const SPRITE_MAX_GROUPS = 32;
+export const SPRITE_MAX_SLICES = 128;
+export const SPRITE_MAX_TILESETS = 16;
+export const SPRITE_MAX_TILES = 512;
+
+export const SpriteLayerGroup = z.object({
+  id: BoneId,
+  name: z.string().min(1).max(100),
+  parentId: BoneId.nullable().default(null),
+  visible: z.boolean().default(true),
+  collapsed: z.boolean().optional(),
+});
+export type SpriteLayerGroup = z.infer<typeof SpriteLayerGroup>;
+
+export const SpriteSliceKind = z.enum(["slice", "hitbox", "hurtbox", "anchor"]);
+export type SpriteSliceKind = z.infer<typeof SpriteSliceKind>;
+
+export const SpriteSlice = z.object({
+  id: BoneId,
+  name: z.string().min(1).max(100),
+  x: spriteInt(-SPRITE_MAX_GRID, SPRITE_MAX_GRID),
+  y: spriteInt(-SPRITE_MAX_GRID, SPRITE_MAX_GRID),
+  w: spriteInt(1, SPRITE_MAX_GRID),
+  h: spriteInt(1, SPRITE_MAX_GRID),
+  pivot: z
+    .object({
+      x: spriteInt(-SPRITE_MAX_GRID, SPRITE_MAX_GRID),
+      y: spriteInt(-SPRITE_MAX_GRID, SPRITE_MAX_GRID),
+    })
+    .optional(),
+  nineSlice: z
+    .object({
+      x: spriteInt(0, SPRITE_MAX_GRID),
+      y: spriteInt(0, SPRITE_MAX_GRID),
+      w: spriteInt(1, SPRITE_MAX_GRID),
+      h: spriteInt(1, SPRITE_MAX_GRID),
+    })
+    .optional(),
+  kind: SpriteSliceKind.optional(),
+  color: ColorValue.optional(),
+});
+export type SpriteSlice = z.infer<typeof SpriteSlice>;
+
+export const SpriteTileset = z.object({
+  id: BoneId,
+  name: z.string().min(1).max(100),
+  tileWidth: spriteInt(1, 256),
+  tileHeight: spriteInt(1, 256),
+  tiles: z.array(z.string().max(SPRITE_MAX_LAYER_DATA)).max(SPRITE_MAX_TILES).default([]),
+});
+export type SpriteTileset = z.infer<typeof SpriteTileset>;
+
+export const SpriteTilemap = z
+  .object({
+    tilesetId: BoneId,
+    cols: spriteInt(1, 256),
+    rows: spriteInt(1, 256),
+    cells: z.array(spriteInt(0, SPRITE_MAX_TILES - 1)).max(256 * 256),
+  })
+  .superRefine((tm, ctx) => {
+    if (tm.cells.length !== tm.cols * tm.rows) {
+      ctx.addIssue({
+        code: "custom",
+        message: `tilemap cells has ${tm.cells.length} entries; expected ${tm.cols * tm.rows} (${tm.cols}×${tm.rows})`,
+        path: ["cells"],
+      });
+    }
+  });
+export type SpriteTilemap = z.infer<typeof SpriteTilemap>;
+
 export const SpriteNode = z
   .object({
     ...Base,
@@ -872,6 +942,9 @@ export const SpriteNode = z
     frames: z.array(SpriteFrame).min(1).max(SPRITE_MAX_FRAMES).default([{ duration: 100 }]),
     tags: z.array(SpriteTag).max(256).default([]),
     rig: SpriteRig.optional(),
+    layerGroups: z.array(SpriteLayerGroup).max(SPRITE_MAX_GROUPS).optional(),
+    slices: z.array(SpriteSlice).max(SPRITE_MAX_SLICES).optional(),
+    tilesets: z.array(SpriteTileset).max(SPRITE_MAX_TILESETS).optional(),
   })
   .superRefine((node, ctx) => {
     node.tags.forEach((t, k) => {
@@ -917,6 +990,44 @@ export const SpriteNode = z
         }
       }
     }
+    if (node.layerGroups) {
+      const byId = new Map<string, (typeof node.layerGroups)[number]>();
+      node.layerGroups.forEach((g, k) => {
+        if (byId.has(g.id)) ctx.addIssue({ code: "custom", message: `duplicate layer group id "${g.id}"`, path: ["layerGroups", k, "id"] });
+        else byId.set(g.id, g);
+      });
+      node.layerGroups.forEach((g, k) => {
+        if (g.parentId !== null && !byId.has(g.parentId)) {
+          ctx.addIssue({ code: "custom", message: `layer group "${g.id}" references missing parent group "${g.parentId}"`, path: ["layerGroups", k, "parentId"] });
+        } else if (g.parentId !== null) {
+          const seen = new Set<string>([g.id]);
+          let cur: string | null = g.parentId;
+          while (cur !== null) {
+            if (cur === g.id) {
+              ctx.addIssue({ code: "custom", message: `layer group "${g.id}" is part of a cycle`, path: ["layerGroups", k, "parentId"] });
+              break;
+            }
+            if (seen.has(cur)) break;
+            seen.add(cur);
+            cur = byId.get(cur)?.parentId ?? null;
+          }
+        }
+      });
+    }
+    if (node.slices) {
+      const seen = new Set<string>();
+      node.slices.forEach((sl, k) => {
+        if (seen.has(sl.id)) ctx.addIssue({ code: "custom", message: `duplicate slice id "${sl.id}"`, path: ["slices", k, "id"] });
+        else seen.add(sl.id);
+      });
+    }
+    if (node.tilesets) {
+      const seen = new Set<string>();
+      node.tilesets.forEach((ts, k) => {
+        if (seen.has(ts.id)) ctx.addIssue({ code: "custom", message: `duplicate tileset id "${ts.id}"`, path: ["tilesets", k, "id"] });
+        else seen.add(ts.id);
+      });
+    }
   });
 
 export const SpriteLayerNode = z.object({
@@ -930,6 +1041,8 @@ export const SpriteLayerNode = z.object({
   locked: Base.locked,
   reference: z.boolean().optional(),
   boneId: BoneId.optional(),
+  groupId: BoneId.optional(),
+  tilemap: SpriteTilemap.optional(),
   cels: z.record(SpriteFrameKey, SpriteCel).default({}),
 });
 

@@ -9,7 +9,7 @@ import {
   type EditorPixelTab,
 } from "../editor-store";
 import { Activity } from "./activity";
-import { PixelPaletteRegion, PixelRigRegion } from "./pixel";
+import { PixelMetaRegion, PixelPaletteRegion, PixelRigRegion } from "./pixel";
 import { Properties, usePanelLibrary } from "./properties";
 
 function PixelRightTabs({ value }: { value: EditorPixelTab }) {
@@ -52,6 +52,10 @@ export function RightPanel() {
           {pixelTab === "rig" ? (
             <RegionProfiler id="pixel-rig">
               <PixelRigRegion />
+            </RegionProfiler>
+          ) : pixelTab === "meta" ? (
+            <RegionProfiler id="pixel-meta">
+              <PixelMetaRegion />
             </RegionProfiler>
           ) : (
             <RegionProfiler id="pixel-palette">

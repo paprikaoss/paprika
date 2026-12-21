@@ -15,7 +15,7 @@ export type EditorTool = (typeof editorTools)[number];
 export const editorRightTabs = ["properties", "team"] as const;
 export type EditorRightTab = (typeof editorRightTabs)[number];
 
-export const editorPixelTabs = ["palette", "rig"] as const;
+export const editorPixelTabs = ["palette", "rig", "meta"] as const;
 export type EditorPixelTab = (typeof editorPixelTabs)[number];
 
 /** `cpu` and `gpu` are the WASM renderer with that backend forced; `native-gpu` is the Linux desktop Vulkan backend (ADR 0026). */

@@ -290,7 +290,7 @@ func shapeFromFrame(doc *Document, node *Node, shape string, radius any, hasRadi
 }
 
 func shapeInverse(node *Node) *jsonv.Object {
-	op := jsonv.NewObject("op", "convert_to_shape", "id", node.Str("id"), "shape", node.Str("type"))
+	op := jsonv.NewObject("op", "convert", "to", "shape", "id", node.Str("id"), "shape", node.Str("type"))
 	if node.Str("type") == "path" {
 		vb, ok := node.Get("viewBox")
 		if !ok {
@@ -369,55 +369,71 @@ func adoptPlan(doc *Document, shape *Node, adopt []string, frame *jsonv.Object) 
 	return ops, nil
 }
 
-func convertToFrame(doc *Document, op *jsonv.Object, i int, created *[]string) (any, error) {
-	id := op.Str("id")
+func convertToFrame(doc *Document, op *jsonv.Object, i int, ctx *applyCtx) (any, *jsonv.Object, error) {
+	id, err := ctx.resolveRef(op.Str("id"), i, op.Str("op"), "id")
+	if err != nil {
+		return nil, nil, err
+	}
+	adopt, err := ctx.resolveRefList(op.Strings("adopt"), i, op.Str("op"), "adopt")
+	if err != nil {
+		return nil, nil, err
+	}
 	node := GetNode(doc, id)
 	if node == nil {
-		return nil, opErr(i, `node "%s" does not exist`, id)
+		return nil, nil, opErrMeta(i, op.Str("op"), id, "id", "not_found", "", `node "%s" does not exist`, id)
 	}
 	next, err := frameFromShape(doc, node)
 	if err != nil {
-		return nil, opErr(i, "%s", err.Error())
+		return nil, nil, opErrMeta(i, op.Str("op"), id, "", "invalid_conversion", "", "%s", err.Error())
 	}
-	plan, err := adoptPlan(doc, node, op.Strings("adopt"), next)
+	plan, err := adoptPlan(doc, node, adopt, next)
 	if err != nil {
-		return nil, opErr(i, "%s", err.Error())
+		return nil, nil, opErrMeta(i, op.Str("op"), id, "adopt", "invalid_conversion", "", "%s", err.Error())
 	}
 	parsed, perr := z.Parse(NodeSchema, next)
 	if perr != nil {
-		return nil, opErr(i, `invalid conversion of "%s": %s`, id, formatZod(perr))
+		return nil, nil, opErrMeta(i, op.Str("op"), id, "", "invalid_conversion", "", `invalid conversion of "%s": %s`, id, formatZod(perr))
 	}
 	inverse := []any{shapeInverse(node)}
 	Nodes(doc).Set(id, parsed)
 	for _, sub := range plan {
 		subOp, serr := z.Parse(OpSchema, sub)
 		if serr != nil {
-			return nil, opErr(i, "invalid operation: %s", formatZod(serr))
+			return nil, nil, opErr(i, "invalid operation: %s", formatZod(serr))
 		}
-		inv, aerr := applyOne(doc, subOp.(*jsonv.Object), i, created)
+		inv, _, aerr := applyOne(doc, subOp.(*jsonv.Object), i, ctx, nil, nil)
 		if aerr != nil {
-			return nil, aerr
+			return nil, nil, aerr
 		}
 		inverse = append(flatten(inv), inverse...)
 	}
-	return inverse, nil
+	resolved := jsonv.NewObject("op", "convert_to_frame", "id", id)
+	if op.Has("adopt") {
+		resolved.Set("adopt", stringsToAny(adopt))
+	}
+	return inverse, resolved, nil
 }
 
-func convertToShape(doc *Document, op *jsonv.Object, i int) (any, error) {
-	id := op.Str("id")
+func convertToShape(doc *Document, op *jsonv.Object, i int, ctx *applyCtx) (any, *jsonv.Object, error) {
+	id, err := ctx.resolveRef(op.Str("id"), i, op.Str("op"), "id")
+	if err != nil {
+		return nil, nil, err
+	}
 	node := GetNode(doc, id)
 	if node == nil {
-		return nil, opErr(i, `node "%s" does not exist`, id)
+		return nil, nil, opErrMeta(i, op.Str("op"), id, "id", "not_found", "", `node "%s" does not exist`, id)
 	}
 	radius, hasRadius := op.Get("radius")
 	next, err := shapeFromFrame(doc, node, op.Str("shape"), radius, hasRadius, op.Obj("props"))
 	if err != nil {
-		return nil, opErr(i, "%s", err.Error())
+		return nil, nil, opErrMeta(i, op.Str("op"), id, "", "invalid_conversion", "", "%s", err.Error())
 	}
 	parsed, perr := z.Parse(NodeSchema, next)
 	if perr != nil {
-		return nil, opErr(i, `invalid conversion of "%s": %s`, id, formatZod(perr))
+		return nil, nil, opErrMeta(i, op.Str("op"), id, "", "invalid_conversion", "", `invalid conversion of "%s": %s`, id, formatZod(perr))
 	}
 	Nodes(doc).Set(id, parsed)
-	return jsonv.NewObject("op", "convert_to_frame", "id", id), nil
+	resolved := op.Spread()
+	resolved.Set("id", id)
+	return jsonv.NewObject("op", "convert", "to", "frame", "id", id), resolved, nil
 }

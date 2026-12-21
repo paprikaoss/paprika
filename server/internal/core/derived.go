@@ -490,7 +490,7 @@ func paintOnlyDelta(prev, draft *Document, ids []string) bool {
 	return true
 }
 
-func (d *derivedScope) afterSync(last int, first []any) ([]any, error) {
+func (d *derivedScope) afterSync(last int, first []any, lastOpByNode map[string]int) ([]any, error) {
 	d.refresh()
 	for _, id := range d.ids {
 		if n := GetNode(d.draft, id); n != nil && n.Str("type") == "connector" {
@@ -502,13 +502,13 @@ func (d *derivedScope) afterSync(last int, first []any) ([]any, error) {
 	second := d.fitGroups()
 	inverse := append(second, first...)
 	if msg := d.lengthTokenError(); msg != "" {
-		return nil, opErr(last, "%s", msg)
+		return nil, opErrMeta(blameOpIndex(msg, lastOpByNode, last), "", "", "", "token_error", "", "%s", msg)
 	}
 	if msg := d.webSemanticsError(); msg != "" {
-		return nil, opErr(last, "%s", msg)
+		return nil, opErrMeta(blameOpIndex(msg, lastOpByNode, last), "", "", "", "web_semantics", "", "%s", msg)
 	}
 	if msg := d.nestingError(); msg != "" {
-		return nil, opErr(last, "%s", msg)
+		return nil, opErrMeta(blameOpIndex(msg, lastOpByNode, last), "", "", "", "nesting_limit", "", "%s", msg)
 	}
 	if len(d.next.connectors) > 0 && !paintOnlyDelta(d.prev, d.draft, d.ids) {
 		cids := make([]string, 0, len(d.next.connectors))
@@ -519,7 +519,7 @@ func (d *derivedScope) afterSync(last int, first []any) ([]any, error) {
 		for _, cid := range cids {
 			if c := GetNode(d.draft, cid); c != nil && c.Str("type") == "connector" {
 				if err := RouteConnector(d.draft, c); err != nil {
-					return nil, opErr(last, "%s", err.Error())
+					return nil, opErrMeta(blameOpIndex(err.Error(), lastOpByNode, last), "", "", "", "connector_error", "", "%s", err.Error())
 				}
 			}
 		}

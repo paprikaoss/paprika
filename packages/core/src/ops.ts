@@ -72,9 +72,47 @@ import {
   syncInstances,
   type ComponentNode,
 } from "./component.js";
+import {
+  MAX_COLLECTED_ERRORS,
+  MAX_CREATED_NODES,
+  MAX_EXPANDED_OPS,
+  MAX_OPS,
+  REF_NAME_RE,
+  REF_PREFIX,
+  blameOpIndex,
+  formatUnknownFieldError,
+  isRefString,
+  resolveRefPath,
+  resolveRefValue,
+  type OpErrorDetail,
+} from "./opHints.js";
 export { round4 } from "./num.js";
 
-export type NodeInput = { type: z.infer<typeof NodeType>; id?: string; children?: NodeInput[] } & Record<
+export const CANONICAL_OPS = [
+  "create",
+  "update",
+  "delete",
+  "move",
+  "restore",
+  "set_tokens",
+  "update_document",
+  "group",
+  "arrange",
+  "detach",
+  "convert",
+  "add_page",
+  "reveal",
+  "combine_paths",
+  "paint",
+  "sprite_frames",
+] as const;
+
+export const RefName = z
+  .string()
+  .regex(REF_NAME_RE, "ref must be [A-Za-z0-9_-]{1,64}")
+  .refine((v) => v !== "__proto__", "ref cannot be __proto__");
+
+export type NodeInput = { type: z.infer<typeof NodeType>; id?: string; ref?: string; children?: NodeInput[] } & Record<
   string,
   unknown
 >;
@@ -84,6 +122,7 @@ export const NodeInputSchema: z.ZodType<NodeInput> = z.lazy(() =>
     .object({
       type: NodeType,
       id: z.string().optional(),
+      ref: RefName.optional(),
       children: z.array(NodeInputSchema).optional(),
     })
     .catchall(z.unknown()),
@@ -95,15 +134,22 @@ export const CreateOp = z.object({
   parentId: z.string().nullable().default(null),
   index: z.number().int().min(0).optional(),
   place: PlaceSpecSchema.optional(),
+  ref: RefName.optional(),
 });
 
 export const UpdateOp = z.object({
   op: z.literal("update"),
-  id: z.string(),
+  id: z.string().optional(),
+  ids: z.array(z.string().min(1)).min(1).max(500).optional(),
   props: z.record(z.string(), z.unknown()),
 });
 
-export const DeleteOp = z.object({ op: z.literal("delete"), id: z.string() });
+export const DeleteOp = z.object({
+  op: z.literal("delete"),
+  id: z.string().optional(),
+  ids: z.array(z.string().min(1)).min(1).max(500).optional(),
+  ignoreMissing: z.boolean().optional(),
+});
 
 const Z_STEPS = ["front", "back", "forward", "backward"] as const;
 type ZStep = (typeof Z_STEPS)[number];
@@ -137,13 +183,23 @@ export const SetTokensOp = z.object({
   library: LibraryTokenSource.nullable().optional(),
 });
 
+export const UpdateDocumentOp = z.object({
+  op: z.literal("update_document"),
+  name: z.string().min(1).max(200).optional(),
+  assets: z.record(AssetName, AssetSrc.nullable()).optional(),
+  fonts: z.record(FontAssetName, FontAsset.nullable()).optional(),
+  designSystem: DesignSystem.nullable().optional(),
+});
+
 export const RenameDocumentOp = z.object({ op: z.literal("rename_document"), name: z.string().min(1).max(200) });
 
 export const GroupOp = z.object({
   op: z.literal("group"),
+  action: z.enum(["group", "wrap", "ungroup"]).optional(),
   ids: z.array(z.string()).min(1).max(500),
   id: z.string().optional(),
   name: z.string().max(200).optional(),
+  ref: RefName.optional(),
 });
 
 export const UngroupOp = z.object({ op: z.literal("ungroup"), ids: z.array(z.string()).min(1).max(500) });
@@ -154,16 +210,30 @@ export const AddPageOp = z.object({
   name: z.string().max(200).optional(),
   firstId: z.string().optional(),
   firstName: z.string().max(200).optional(),
+  ref: RefName.optional(),
 });
 
-export const DetachOp = z.object({ op: z.literal("detach"), ids: z.array(z.string()).min(1).max(500) });
-
 const TokenField = z.string().regex(/^[a-zA-Z][a-zA-Z.]{0,39}$/, "field must be a token field name");
+
+export const DetachOp = z.object({
+  op: z.literal("detach"),
+  target: z.enum(["instances", "tokens"]).optional(),
+  ids: z.array(z.string()).min(1).max(500),
+  fields: z.array(TokenField).max(20).optional(),
+});
 
 export const DetachTokensOp = z.object({
   op: z.literal("detach_tokens"),
   ids: z.array(z.string()).min(1).max(500),
   fields: z.array(TokenField).max(20).optional(),
+});
+
+export const ArrangeOp = z.object({
+  op: z.literal("arrange"),
+  action: z.enum(["align", "distribute"]),
+  ids: z.array(z.string()).min(2).max(500),
+  edge: z.enum(["left", "center", "right", "top", "middle", "bottom"]).optional(),
+  axis: z.enum(["horizontal", "vertical"]).optional(),
 });
 
 export const AlignOp = z.object({
@@ -183,11 +253,12 @@ export const WrapOp = z.object({
   ids: z.array(z.string()).min(1).max(500),
   id: z.string().optional(),
   name: z.string().max(200).optional(),
+  ref: RefName.optional(),
 });
 
 export const RevealOp = z.object({
   op: z.literal("reveal"),
-  kind: z.enum(["hidden", "locked"]),
+  kind: z.enum(["hidden", "locked", "all"]),
   pageId: z.string().optional(),
 });
 
@@ -224,6 +295,18 @@ export const CombinePathsOp = z.object({
   style: CombineStyleSchema.optional(),
   id: z.string().optional(),
   name: z.string().max(200).optional(),
+  ref: RefName.optional(),
+});
+
+export const ConvertOp = z.object({
+  op: z.literal("convert"),
+  to: z.enum(["path", "frame", "shape"]),
+  id: z.string().optional(),
+  ids: z.array(z.string()).min(1).max(500).optional(),
+  adopt: z.array(z.string()).max(500).optional(),
+  shape: z.enum(["rect", "ellipse", "path"]).optional(),
+  radius: z.union([z.number(), z.string()]).optional(),
+  props: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const ConvertToPathOp = z.object({
@@ -299,46 +382,103 @@ export const Op = z.discriminatedUnion("op", [
   UpdateOp,
   DeleteOp,
   MoveOp,
-  SetTokensOp,
-  RenameDocumentOp,
   RestoreOp,
+  SetTokensOp,
+  UpdateDocumentOp,
   GroupOp,
-  UngroupOp,
-  AddPageOp,
+  ArrangeOp,
   DetachOp,
-  DetachTokensOp,
+  ConvertOp,
+  AddPageOp,
+  RevealOp,
   CombinePathsOp,
+  PaintOp,
+  SpriteFramesOp,
+  // Legacy op aliases (preserved for persisted SQLite history & backwards compat)
+  RenameDocumentOp,
+  UngroupOp,
+  DetachTokensOp,
   AlignOp,
   DistributeOp,
   WrapOp,
-  RevealOp,
   ConvertToPathOp,
   ConvertToFrameOp,
   ConvertToShapeOp,
   SetAssetsOp,
   SetFontsOp,
   SetDesignSystemOp,
-  PaintOp,
-  SpriteFramesOp,
 ]);
 
 export type Op = z.input<typeof Op>;
 type ParsedOp = z.output<typeof Op>;
 
+export interface OpErrorInit {
+  op?: string;
+  nodeId?: string;
+  field?: string;
+  code?: string;
+  suggestion?: string;
+  errors?: OpErrorDetail[];
+}
+
 export class OpError extends Error {
+  readonly op?: string;
+  readonly nodeId?: string;
+  readonly field?: string;
+  readonly code: string;
+  readonly rawMessage: string;
+  readonly suggestion?: string;
+  readonly errors?: OpErrorDetail[];
+
   constructor(
     message: string,
     readonly opIndex: number,
+    init?: OpErrorInit,
   ) {
     super(`op[${opIndex}]: ${message}`);
     this.name = "OpError";
+    this.rawMessage = message;
+    this.op = init?.op;
+    this.nodeId = init?.nodeId;
+    this.field = init?.field;
+    this.code = init?.code ?? "op_error";
+    this.suggestion = init?.suggestion;
+    this.errors = init?.errors;
   }
+
+  details(): OpErrorDetail[] {
+    if (this.errors && this.errors.length > 0) return this.errors;
+    return [
+      {
+        opIndex: this.opIndex,
+        ...(this.op !== undefined ? { op: this.op } : {}),
+        ...(this.nodeId !== undefined ? { nodeId: this.nodeId } : {}),
+        ...(this.field !== undefined ? { field: this.field } : {}),
+        code: this.code,
+        message: this.rawMessage,
+        ...(this.suggestion !== undefined ? { suggestion: this.suggestion } : {}),
+      },
+    ];
+  }
+}
+
+export interface ApplyOpsOptions {
+  dryRun?: boolean;
+  mode?: "atomic" | "best_effort";
+  enforceLimits?: boolean;
+  maxOps?: number;
+  maxExpandedOps?: number;
+  maxCreatedNodes?: number;
 }
 
 export interface ApplyResult {
   doc: DocumentT;
   inverse: Op[];
   created: string[];
+  refs?: Record<string, string>;
+  resolvedOps?: Op[];
+  failed?: OpErrorDetail[];
+  succeeded?: number;
 }
 
 function formatZod(err: z.ZodError): string {
@@ -403,10 +543,13 @@ function updatePlain(doc: DocumentT, node: NodeT, props: Record<string, unknown>
   const next: Record<string, unknown> = { ...node };
   const prev: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(props)) {
-    if (IMMUTABLE_KEYS.has(k)) throw new OpError(`field "${k}" cannot be changed by update (use move/create)`, i);
-    if (!allowed.has(k)) throw new OpError(`unknown field for ${node.type}: ${k}`, i);
-    if (node.type === "group" && (k === "width" || k === "height")) throw new OpError(GROUP_SIZE, i);
-    if (node.type === "connector" && CONNECTOR_DERIVED.has(k)) throw new OpError(CONNECTOR_GEOMETRY, i);
+    if (IMMUTABLE_KEYS.has(k)) throw new OpError(`field "${k}" cannot be changed by update (use move/create)`, i, { op: "update", nodeId: node.id, field: k, code: "immutable_field" });
+    if (!allowed.has(k)) {
+      const hint = formatUnknownFieldError(node.type, [k], false);
+      throw new OpError(hint.message, i, { op: "update", nodeId: node.id, field: k, code: "unknown_field", suggestion: hint.suggestion });
+    }
+    if (node.type === "group" && (k === "width" || k === "height")) throw new OpError(GROUP_SIZE, i, { op: "update", nodeId: node.id, field: k, code: "derived_field" });
+    if (node.type === "connector" && CONNECTOR_DERIVED.has(k)) throw new OpError(CONNECTOR_GEOMETRY, i, { op: "update", nodeId: node.id, field: k, code: "derived_field" });
     prev[k] = k in node ? (node as Record<string, unknown>)[k] : null;
     if (v === null) delete next[k];
     else next[k] = v;
@@ -453,7 +596,10 @@ function updateOverride(doc: DocumentT, inst: ComponentNode, node: NodeT, srcId:
   const prev: Record<string, unknown> = {};
   const allowed = knownKeys(node.type);
   const unknown = Object.keys(props).filter((k) => !allowed.has(k));
-  if (unknown.length) throw new OpError(`unknown field for ${node.type}: ${unknown.join(", ")}`, i);
+  if (unknown.length) {
+    const hint = formatUnknownFieldError(node.type, unknown, false);
+    throw new OpError(hint.message, i, { op: "update", nodeId: node.id, field: unknown[0], code: "unknown_field", suggestion: hint.suggestion });
+  }
   for (const [k, v] of Object.entries(props)) setOverride(inst, srcId, k, v, src);
   const next: Record<string, unknown> = { ...doc.nodes[node.id] };
   for (const [k, v] of Object.entries(props)) {
@@ -475,16 +621,154 @@ const GROUP_SIZE = "a group's width/height follow its children; move or resize t
 const CONNECTOR_DERIVED = new Set(["x", "y", "width", "height", "d"]);
 const CONNECTOR_GEOMETRY = "a connector's x, y, width, height and d follow its ends; change from/to (nodeId, side, or x/y of a free end)";
 
+interface ApplyCtx {
+  created: string[];
+  refs: Record<string, string>;
+  maxCreatedNodes: number;
+  anyRef: boolean;
+}
+
+function declareRef(ctx: ApplyCtx, refName: string, actualId: string, i: number, opName: string): void {
+  if (refName === "__proto__" || !REF_NAME_RE.test(refName)) {
+    throw new OpError(`invalid ref "${refName}": ref name must be [A-Za-z0-9_-]{1,64}`, i, { op: opName, field: "ref", code: "invalid_ref" });
+  }
+  if (Object.hasOwn(ctx.refs, refName)) {
+    throw new OpError(`ref "${refName}" is already declared in this batch`, i, { op: opName, field: "ref", code: "duplicate_ref" });
+  }
+  ctx.refs[refName] = actualId;
+  ctx.anyRef = true;
+}
+
+function resolveRef(ctx: ApplyCtx, v: string, i: number, opName: string, field: string): string {
+  if (!isRefString(v)) return v;
+  ctx.anyRef = true;
+  return resolveRefValue(v, ctx.refs, (code, message, suggestion) => {
+    throw new OpError(message, i, { op: opName, field, code, suggestion });
+  });
+}
+
+function resolveRefList(ctx: ApplyCtx, list: readonly string[], i: number, opName: string, field: string): string[] {
+  return list.map((item) => resolveRef(ctx, item, i, opName, field));
+}
+
+function resolveNodeRefs(ctx: ApplyCtx, props: Record<string, unknown>, i: number, opName: string): void {
+  const err = (field: string) => (code: string, message: string, suggestion?: string): never => {
+    throw new OpError(message, i, { op: opName, field, code, suggestion });
+  };
+  for (const endKey of ["from", "to"] as const) {
+    const end = props[endKey];
+    if (end && typeof end === "object" && !Array.isArray(end)) {
+      const rec = end as Record<string, unknown>;
+      if (isRefString(rec.nodeId)) {
+        ctx.anyRef = true;
+        props[endKey] = { ...rec, nodeId: resolveRefValue(rec.nodeId, ctx.refs, err(`${endKey}.nodeId`)) };
+      }
+    }
+    const dotKey = `${endKey}.nodeId`;
+    if (isRefString(props[dotKey])) {
+      ctx.anyRef = true;
+      props[dotKey] = resolveRefValue(props[dotKey] as string, ctx.refs, err(dotKey));
+    }
+  }
+  if (isRefString(props.instanceOf)) {
+    ctx.anyRef = true;
+    props.instanceOf = resolveRefValue(props.instanceOf, ctx.refs, err("instanceOf"));
+  }
+  if (props.slots && typeof props.slots === "object" && !Array.isArray(props.slots)) {
+    const nextSlots: Record<string, unknown> = {};
+    let changed = false;
+    for (const [slotName, val] of Object.entries(props.slots as Record<string, unknown>)) {
+      if (Array.isArray(val) && val.some(isRefString)) {
+        ctx.anyRef = true;
+        changed = true;
+        nextSlots[slotName] = val.map((v) => (isRefString(v) ? resolveRefValue(v, ctx.refs, err(`slots.${slotName}`)) : v));
+      } else {
+        nextSlots[slotName] = val;
+      }
+    }
+    if (changed) props.slots = nextSlots;
+  }
+  for (const k of Object.keys(props)) {
+    if (k.startsWith("slots.") && Array.isArray(props[k]) && (props[k] as unknown[]).some(isRefString)) {
+      ctx.anyRef = true;
+      props[k] = (props[k] as unknown[]).map((v) => (isRefString(v) ? resolveRefValue(v, ctx.refs, err(k)) : v));
+    }
+  }
+  if (props.overrides && typeof props.overrides === "object" && !Array.isArray(props.overrides)) {
+    const ov = props.overrides as Record<string, unknown>;
+    if (Object.keys(ov).some((k) => k.includes(REF_PREFIX))) {
+      ctx.anyRef = true;
+      const nextOv: Record<string, unknown> = {};
+      for (const [ok, oval] of Object.entries(ov)) {
+        nextOv[resolveRefPath(ok, ctx.refs, err(`overrides.${ok}`))] = oval;
+      }
+      props.overrides = nextOv;
+    }
+  }
+  for (const k of Object.keys(props)) {
+    if (k.startsWith("overrides.") && k.includes(REF_PREFIX)) {
+      ctx.anyRef = true;
+      const sub = k.slice("overrides.".length);
+      const resolvedKey = `overrides.${resolveRefPath(sub, ctx.refs, err(k))}`;
+      const val = props[k];
+      delete props[k];
+      props[resolvedKey] = val;
+    }
+  }
+  if (Array.isArray(props.interactions)) {
+    let changed = false;
+    const next = (props.interactions as unknown[]).map((it) => {
+      if (it && typeof it === "object" && !Array.isArray(it)) {
+        const rec = it as Record<string, unknown>;
+        if (isRefString(rec.targetId)) {
+          ctx.anyRef = true;
+          changed = true;
+          return { ...rec, targetId: resolveRefValue(rec.targetId, ctx.refs, err("interactions.targetId")) };
+        }
+      }
+      return it;
+    });
+    if (changed) props.interactions = next;
+  }
+  if (props.animation && typeof props.animation === "object" && !Array.isArray(props.animation)) {
+    const anim = props.animation as Record<string, unknown>;
+    if (Array.isArray(anim.tracks)) {
+      let changed = false;
+      const nextTracks = (anim.tracks as unknown[]).map((tr) => {
+        if (tr && typeof tr === "object" && !Array.isArray(tr)) {
+          const rec = tr as Record<string, unknown>;
+          if (isRefString(rec.nodeId)) {
+            ctx.anyRef = true;
+            changed = true;
+            return { ...rec, nodeId: resolveRefValue(rec.nodeId, ctx.refs, err("animation.tracks.nodeId")) };
+          }
+        }
+        return tr;
+      });
+      if (changed) props.animation = { ...anim, tracks: nextTracks };
+    }
+  }
+}
+
 function createNode(
   doc: DocumentT,
   input: NodeInput,
   parentId: string | null,
   index: number | undefined,
   i: number,
-  created: string[],
-): string {
-  const { children, ...restIn } = input;
+  ctx: ApplyCtx,
+  topRef?: string,
+): { id: string; resolved: NodeInput } {
+  if (ctx.maxCreatedNodes > 0 && ctx.created.length >= ctx.maxCreatedNodes) {
+    throw new OpError(`batch would create more than ${ctx.maxCreatedNodes} nodes`, i, { op: "create", code: "limit_exceeded" });
+  }
+  const { children, ref: nodeRef, ...restIn } = input;
+  if (topRef !== undefined && nodeRef !== undefined && topRef !== nodeRef) {
+    throw new OpError(`conflicting refs "${topRef}" and "${nodeRef}" on the same create op`, i, { op: "create", field: "ref", code: "conflicting_ref" });
+  }
+  const effectiveRef = topRef ?? nodeRef;
   const rest: Record<string, unknown> = { ...restIn };
+  resolveNodeRefs(ctx, rest, i, "create");
   let doNormalize = input.type === "path" && rest.width === undefined && rest.height === undefined && rest.viewBox === undefined;
   if ("normalize" in rest) {
     if (input.type !== "path") {
@@ -508,13 +792,16 @@ function createNode(
     delete rest.preset;
   }
   const id = input.id ?? newId();
-  if (id === "__proto__") throw new OpError(`id "__proto__" is reserved`, i);
-  if (nodeAt(doc, id)) throw new OpError(`id "${id}" already exists`, i);
+  if (id === "__proto__") throw new OpError(`id "__proto__" is reserved`, i, { op: "create", field: "id", code: "reserved_id" });
+  if (nodeAt(doc, id)) throw new OpError(`id "${id}" already exists`, i, { op: "create", nodeId: id, field: "id", code: "duplicate_id" });
   if (children && !CONTAINER_TYPES.has(input.type) && !isFlatShape(input.type))
     throw new OpError(`only frame, group, page and sprite take children, and a rect, ellipse or path with children becomes a frame with that contour (got ${input.type})`, i);
   const allowed = knownKeys(input.type);
   const unknown = Object.keys(rest).filter((k) => !allowed.has(k));
-  if (unknown.length) throw new OpError(`unknown fields for ${input.type}: ${unknown.join(", ")}`, i);
+  if (unknown.length) {
+    const hint = formatUnknownFieldError(input.type, unknown, true);
+    throw new OpError(hint.message, i, { op: "create", nodeId: id, field: unknown[0], code: "unknown_field", suggestion: hint.suggestion });
+  }
   if ("parentId" in rest) throw new OpError(`use the operation's parentId, not the node's`, i);
   if (input.type === "group" && ("width" in rest || "height" in rest)) throw new OpError(GROUP_SIZE, i);
   if (input.type === "connector" && Object.keys(rest).some((k) => CONNECTOR_DERIVED.has(k))) throw new OpError(CONNECTOR_GEOMETRY, i);
@@ -572,7 +859,7 @@ function createNode(
     }
   }
   let parsed = Node.safeParse({ ...props, id, parentId, children: CONTAINER_TYPES.has(input.type) ? [] : undefined });
-  if (!parsed.success) throw new OpError(`invalid node: ${formatZod(parsed.error)}`, i);
+  if (!parsed.success) throw new OpError(`invalid node: ${formatZod(parsed.error)}`, i, { op: "create", nodeId: id, code: "invalid_node" });
   if (children && isFlatShape(input.type)) {
     let framed: Record<string, unknown>;
     try {
@@ -581,13 +868,17 @@ function createNode(
       throw new OpError((e as Error).message, i);
     }
     parsed = Node.safeParse(framed);
-    if (!parsed.success) throw new OpError(`invalid node: ${formatZod(parsed.error)}`, i);
+    if (!parsed.success) throw new OpError(`invalid node: ${formatZod(parsed.error)}`, i, { op: "create", nodeId: id, code: "invalid_node" });
   }
   doc.nodes[id] = parsed.data;
   insertAt(list, id, index);
-  created.push(id);
-  for (const child of children ?? []) createNode(doc, child, id, undefined, i, created);
-  return id;
+  ctx.created.push(id);
+  if (effectiveRef !== undefined) declareRef(ctx, effectiveRef, id, i, "create");
+  const resolvedNode: NodeInput = { ...rest, type: input.type, id };
+  if (children) {
+    resolvedNode.children = children.map((child) => createNode(doc, child, id, undefined, i, ctx).resolved);
+  }
+  return { id, resolved: resolvedNode };
 }
 
 function gradientColorProblem(input: unknown, path: string[] = []): string | undefined {
@@ -653,123 +944,241 @@ function patchInverse(inverse: Op[], id: string, fields: Map<string, PatchedFiel
   });
 }
 
-function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): Op[] {
-  if (op.op === "update" && Object.keys(op.props).some((k) => k.includes("."))) {
-    const node = nodeAt(doc, op.id);
-    if (!node) throw new OpError(`node "${op.id}" does not exist`, i);
-    const { props, fields } = expandPatch(node, op.props, i);
-    return patchInverse(applyOne(doc, { ...op, props }, i, created), op.id, fields);
+function applyUpdateDocument(
+  doc: DocumentT,
+  fields: {
+    name?: string;
+    assets?: Record<string, string | null>;
+    fonts?: Record<string, FontAssetT | null>;
+    designSystem?: DocumentT["designSystem"] | null;
+  },
+  i: number,
+  opName: string,
+): Op[] {
+  const { name, assets, fonts, designSystem } = fields;
+  if (name === undefined && assets === undefined && fonts === undefined && designSystem === undefined) {
+    throw new OpError("update_document requires at least one of name, assets, fonts or designSystem", i, {
+      op: opName,
+      code: "empty_update",
+    });
   }
-  if (op.op === "create" || op.op === "update") {
-    const bad = gradientColorProblem(op.op === "create" ? op.node : op.props);
-    if (bad) throw new OpError(`invalid ${op.op === "create" ? "node" : "props"}: ${bad}`, i);
+  const prev: Record<string, unknown> = { op: "update_document" };
+  if (name !== undefined) {
+    prev.name = doc.name;
+    doc.name = name;
+  }
+  if (assets !== undefined) {
+    const prevAssets: Record<string, string | null> = {};
+    const target = (doc.assets ??= {});
+    for (const [k, v] of Object.entries(assets)) {
+      if (k === "__proto__") continue;
+      prevAssets[k] = Object.hasOwn(target, k) ? target[k]! : null;
+      if (v === null) delete target[k];
+      else target[k] = v;
+    }
+    if (Object.keys(target).length === 0) delete doc.assets;
+    prev.assets = prevAssets;
+  }
+  if (fonts !== undefined) {
+    const prevFonts: Record<string, FontAssetT | null> = {};
+    const target = (doc.fonts ??= {});
+    for (const [k, v] of Object.entries(fonts)) {
+      if (k === "__proto__") continue;
+      prevFonts[k] = Object.hasOwn(target, k) ? structuredClone(target[k]!) : null;
+      if (v === null) delete target[k];
+      else target[k] = structuredClone(v);
+    }
+    if (Object.keys(target).length === 0) delete doc.fonts;
+    prev.fonts = prevFonts;
+  }
+  if (designSystem !== undefined) {
+    prev.designSystem = doc.designSystem ? structuredClone(doc.designSystem) : null;
+    if (designSystem && !designSystemEmpty(designSystem)) doc.designSystem = structuredClone(designSystem);
+    else delete doc.designSystem;
+  }
+  return [prev as Op];
+}
+
+function applyOne(doc: DocumentT, op: ParsedOp, i: number, ctx: ApplyCtx, origDoc?: DocumentT, deleted?: Set<string>): { inverse: Op[]; resolved: Op } {
+  if (op.op === "update") {
+    if (op.id !== undefined && op.ids !== undefined) {
+      throw new OpError(`update cannot set both "id" and "ids"`, i, { op: "update", code: "invalid_op" });
+    }
+    if (op.id === undefined && op.ids === undefined) {
+      throw new OpError(`update requires "id" or "ids"`, i, { op: "update", code: "invalid_op" });
+    }
+    if (op.ids !== undefined) {
+      const ids = resolveRefList(ctx, op.ids, i, "update", "ids");
+      const propsCopy = { ...op.props };
+      resolveNodeRefs(ctx, propsCopy, i, "update");
+      const inverse: Op[] = [];
+      for (const id of ids) {
+        inverse.unshift(...applyOne(doc, { op: "update", id, props: propsCopy }, i, ctx, origDoc, deleted).inverse);
+      }
+      return { inverse, resolved: { op: "update", ids, props: propsCopy } };
+    }
+    const id = resolveRef(ctx, op.id!, i, "update", "id");
+    const propsIn = { ...op.props };
+    resolveNodeRefs(ctx, propsIn, i, "update");
+    if (Object.keys(propsIn).some((k) => k.includes("."))) {
+      const node = nodeAt(doc, id);
+      if (!node) throw new OpError(`node "${id}" does not exist`, i, { op: "update", nodeId: id, code: "not_found" });
+      const { props, fields } = expandPatch(node, propsIn, i);
+      const res = applyOne(doc, { op: "update", id, props }, i, ctx, origDoc, deleted);
+      return { inverse: patchInverse(res.inverse, id, fields), resolved: { op: "update", id, props: propsIn } };
+    }
+    const bad = gradientColorProblem(propsIn);
+    if (bad) throw new OpError(`invalid props: ${bad}`, i, { op: "update", nodeId: id, code: "invalid_props" });
+    const node = nodeAt(doc, id);
+    if (!node) throw new OpError(`node "${id}" does not exist`, i, { op: "update", nodeId: id, code: "not_found" });
+    let props = propsIn;
+    const reorder: Op[] = [];
+    if ("index" in props) {
+      const v = props.index;
+      if (!isValidZIndex(v)) throw new OpError(`${Z_INDEX_HINT} (got ${JSON.stringify(v)})`, i, { op: "update", nodeId: id, field: "index", code: "invalid_value" });
+      const ownerCopy = copyOwner(doc, node);
+      if (ownerCopy) throw new OpError(copyRule(id, ownerCopy.id), i, { op: "update", nodeId: id, code: "instance_copy" });
+      const list = container(doc, node.parentId, i);
+      const fromIndex = list.indexOf(id);
+      list.splice(fromIndex, 1);
+      insertAt(list, id, zStepToIndex(v, fromIndex));
+      reorder.push({ op: "move", id, parentId: node.parentId, index: fromIndex });
+      props = { ...props };
+      delete props.index;
+    }
+    const target = copyOverrideTarget(doc, node);
+    if (target) {
+      if (node.type === "sprite_layer") throw new OpError(inInstance(target.inst.id), i, { op: "update", nodeId: id, code: "instance_copy" });
+      const allowed = new Set<string>(overrideFields(node));
+      const badKeys = Object.keys(props).filter((k) => !allowed.has(k));
+      if (badKeys.length) throw new OpError(`${copyRule(id, target.inst.id)} (got ${badKeys.join(", ")})`, i, { op: "update", nodeId: id, field: badKeys[0], code: "instance_copy" });
+      return { inverse: [...[updateOverride(doc, target.inst, node, target.key, props, i)], ...reorder], resolved: { op: "update", id, props: propsIn } };
+    }
+    if ("sourceId" in props && instanceOwner(doc, node.parentId)) throw new OpError(SOURCE_ID, i, { op: "update", nodeId: id, field: "sourceId", code: "immutable_field" });
+    if (node.type === "sprite" && "colorMode" in props && props.colorMode !== node.colorMode && spriteHasPixels(doc, node))
+      throw new OpError(`sprite "${node.id}" has pixels; colorMode can change only while its layers are empty`, i, { op: "update", nodeId: id, field: "colorMode", code: "invalid_state" });
+    if (!isInstance(node)) return { inverse: [updatePlain(doc, node, renormalizeUpdate(node, props, i), i), ...reorder], resolved: { op: "update", id, props: propsIn } };
+    const derived = Object.keys(props).filter((k) => isRootDerived(k, node.type) && k !== "fill");
+    if (derived.length)
+      throw new OpError(`${derived.join(", ")} of "${id}" come from the component "${node.instanceOf}"; edit the component, change scale or detach it`, i, { op: "update", nodeId: id, field: derived[0], code: "instance_derived" });
+    const { fill, ...rest } = props;
+    const inverse: Op[] = [];
+    if (Object.keys(rest).length) inverse.push(updatePlain(doc, node, rest, i));
+    if ("fill" in props) {
+      const cur = nodeAt(doc, id)!;
+      inverse.unshift(isInstance(cur) ? updateOverride(doc, cur, cur, cur.instanceOf, { fill }, i) : updatePlain(doc, cur, { fill }, i));
+    }
+    return { inverse: [...inverse, ...reorder], resolved: { op: "update", id, props: propsIn } };
+  }
+  if (op.op === "create") {
+    const bad = gradientColorProblem(op.node);
+    if (bad) throw new OpError(`invalid node: ${bad}`, i, { op: "create", code: "invalid_node" });
   }
   switch (op.op) {
     case "create": {
-      let parentId = op.parentId;
+      let parentId = op.parentId !== null ? resolveRef(ctx, op.parentId, i, "create", "parentId") : null;
+      let place = op.place;
+      if (place && typeof place === "object" && isRefString(place.near)) {
+        place = { ...place, near: resolveRef(ctx, place.near, i, "create", "place.near") };
+      }
       const node = op.node;
-      if (op.place && op.place !== "none") {
+      if (place && place !== "none") {
         try {
-          parentId = resolvePlace(doc, parentId, node, op.place);
+          parentId = resolvePlace(doc, parentId, node, place);
         } catch (e) {
-          throw new OpError(e instanceof Error ? e.message : String(e), i);
+          throw new OpError(e instanceof Error ? e.message : String(e), i, { op: "create", field: "place", code: "invalid_place" });
         }
       }
-      const id = createNode(doc, node, parentId, op.index, i, created);
-      return [{ op: "delete", id }];
-    }
-    case "update": {
-      const node = nodeAt(doc, op.id);
-      if (!node) throw new OpError(`node "${op.id}" does not exist`, i);
-      let props = op.props;
-      const reorder: Op[] = [];
-      if ("index" in props) {
-        const v = props.index;
-        if (!isValidZIndex(v)) throw new OpError(`${Z_INDEX_HINT} (got ${JSON.stringify(v)})`, i);
-        const ownerCopy = copyOwner(doc, node);
-        if (ownerCopy) throw new OpError(copyRule(op.id, ownerCopy.id), i);
-        const list = container(doc, node.parentId, i);
-        const fromIndex = list.indexOf(op.id);
-        list.splice(fromIndex, 1);
-        insertAt(list, op.id, zStepToIndex(v, fromIndex));
-        reorder.push({ op: "move", id: op.id, parentId: node.parentId, index: fromIndex });
-        props = { ...props };
-        delete props.index;
-      }
-      const target = copyOverrideTarget(doc, node);
-      if (target) {
-        if (node.type === "sprite_layer") throw new OpError(inInstance(target.inst.id), i);
-        const allowed = new Set<string>(overrideFields(node));
-        const bad = Object.keys(props).filter((k) => !allowed.has(k));
-        if (bad.length) throw new OpError(`${copyRule(op.id, target.inst.id)} (got ${bad.join(", ")})`, i);
-        return [...[updateOverride(doc, target.inst, node, target.key, props, i)], ...reorder];
-      }
-      if ("sourceId" in props && instanceOwner(doc, node.parentId)) throw new OpError(SOURCE_ID, i);
-      if (node.type === "sprite" && "colorMode" in props && props.colorMode !== node.colorMode && spriteHasPixels(doc, node))
-        throw new OpError(`sprite "${node.id}" has pixels; colorMode can change only while its layers are empty`, i);
-      if (!isInstance(node)) return [updatePlain(doc, node, renormalizeUpdate(node, props, i), i), ...reorder];
-      const derived = Object.keys(props).filter((k) => isRootDerived(k, node.type) && k !== "fill");
-      if (derived.length)
-        throw new OpError(`${derived.join(", ")} of "${op.id}" come from the component "${node.instanceOf}"; edit the component, change scale or detach it`, i);
-      const { fill, ...rest } = props;
-      const inverse: Op[] = [];
-      if (Object.keys(rest).length) inverse.push(updatePlain(doc, node, rest, i));
-      if ("fill" in props) {
-        const cur = nodeAt(doc, op.id)!;
-        inverse.unshift(isInstance(cur) ? updateOverride(doc, cur, cur, cur.instanceOf, { fill }, i) : updatePlain(doc, cur, { fill }, i));
-      }
-      return [...inverse, ...reorder];
+      const { id, resolved: resolvedNode } = createNode(doc, node, parentId, op.index, i, ctx, op.ref);
+      const resolvedOp: Op = {
+        op: "create",
+        node: resolvedNode,
+        parentId,
+        ...(op.index !== undefined ? { index: op.index } : {}),
+        ...(place !== undefined ? { place } : {}),
+      };
+      return { inverse: [{ op: "delete", id }], resolved: resolvedOp };
     }
     case "delete": {
-      const node = nodeAt(doc, op.id);
-      if (!node) throw new OpError(`node "${op.id}" does not exist`, i);
+      if (op.id !== undefined && op.ids !== undefined) {
+        throw new OpError(`delete cannot set both "id" and "ids"`, i, { op: "delete", code: "invalid_op" });
+      }
+      if (op.id === undefined && op.ids === undefined) {
+        throw new OpError(`delete requires "id" or "ids"`, i, { op: "delete", code: "invalid_op" });
+      }
+      if (op.ids !== undefined) {
+        const ids = resolveRefList(ctx, op.ids, i, "delete", "ids");
+        const inverse: Op[] = [];
+        for (const id of ids) {
+          if (deleted && !doc.nodes[id] && origDoc?.nodes[id]?.type === "connector" && !deleted.has(id)) {
+            deleted.add(id);
+            continue;
+          }
+          if (deleted) deleted.add(id);
+          inverse.unshift(...applyOne(doc, { op: "delete", id, ...(op.ignoreMissing ? { ignoreMissing: true } : {}) }, i, ctx, origDoc, deleted).inverse);
+        }
+        return { inverse, resolved: { op: "delete", ids, ...(op.ignoreMissing ? { ignoreMissing: true } : {}) } };
+      }
+      const id = resolveRef(ctx, op.id!, i, "delete", "id");
+      const node = nodeAt(doc, id);
+      if (!node) {
+        if (op.ignoreMissing) return { inverse: [], resolved: { op: "delete", id, ignoreMissing: true } };
+        throw new OpError(`node "${id}" does not exist`, i, { op: "delete", nodeId: id, code: "not_found" });
+      }
       const owner = copyOwner(doc, node);
-      if (owner) throw new OpError(`${copyRule(op.id, owner.id)}; to hide it, use visible: false`, i);
-      const attached = connectorsAttachedTo(doc, new Set(subtree(doc, op.id).map((n) => n.id))).filter((id) => !copyOwner(doc, doc.nodes[id]!));
+      if (owner) throw new OpError(`${copyRule(id, owner.id)}; to hide it, use visible: false`, i, { op: "delete", nodeId: id, code: "instance_copy" });
+      const attached = connectorsAttachedTo(doc, new Set(subtree(doc, id).map((n) => n.id))).filter((cid) => !copyOwner(doc, doc.nodes[cid]!));
       if (attached.length) {
         const inverse: Op[] = [];
-        for (const id of attached) inverse.unshift(...applyOne(doc, { op: "delete", id }, i, created));
-        return [...applyOne(doc, op, i, created), ...inverse];
+        for (const cid of attached) inverse.unshift(...applyOne(doc, { op: "delete", id: cid }, i, ctx).inverse);
+        return { inverse: [...applyOne(doc, { op: "delete", id }, i, ctx).inverse, ...inverse], resolved: { op: "delete", id } };
       }
-      const nodes = subtree(doc, op.id);
+      const nodes = subtree(doc, id);
       const list = container(doc, node.parentId, i);
-      const index = list.indexOf(op.id);
+      const index = list.indexOf(id);
       list.splice(index, 1);
       for (const n of nodes) delete doc.nodes[n.id];
-      return [{ op: "restore", nodes: structuredClone(nodes), rootId: op.id, parentId: node.parentId, index }];
+      return {
+        inverse: [{ op: "restore", nodes: structuredClone(nodes), rootId: id, parentId: node.parentId, index }],
+        resolved: { op: "delete", id, ...(op.ignoreMissing ? { ignoreMissing: true } : {}) },
+      };
     }
     case "restore": {
+      const rootId = resolveRef(ctx, op.rootId, i, "restore", "rootId");
+      const parentId = op.parentId !== null ? resolveRef(ctx, op.parentId, i, "restore", "parentId") : null;
       for (const n of op.nodes) {
         if (n.id === "__proto__") throw new OpError(`id "__proto__" is reserved`, i);
         if (nodeAt(doc, n.id)) throw new OpError(`id "${n.id}" already exists`, i);
       }
-      const list = container(doc, op.parentId, i);
-      const root = op.nodes.find((n) => n.id === op.rootId);
-      if (root) checkPlacement(doc, root.type, op.parentId, i);
+      const list = container(doc, parentId, i);
+      const root = op.nodes.find((n) => n.id === rootId);
+      if (root) checkPlacement(doc, root.type, parentId, i);
       for (const n of op.nodes) doc.nodes[n.id] = structuredClone(n);
-      insertAt(list, op.rootId, op.index);
-      return [{ op: "delete", id: op.rootId }];
+      insertAt(list, rootId, op.index);
+      return { inverse: [{ op: "delete", id: rootId }], resolved: { ...op, rootId, parentId } };
     }
     case "move": {
-      const node = nodeAt(doc, op.id);
-      if (!node) throw new OpError(`node "${op.id}" does not exist`, i);
-      if (op.parentId === op.id || (op.parentId && isDescendant(doc, op.parentId, op.id))) {
-        throw new OpError(`moving "${op.id}" into itself would create a cycle`, i);
+      const id = resolveRef(ctx, op.id, i, "move", "id");
+      const parentId = op.parentId !== null ? resolveRef(ctx, op.parentId, i, "move", "parentId") : null;
+      const node = nodeAt(doc, id);
+      if (!node) throw new OpError(`node "${id}" does not exist`, i, { op: "move", nodeId: id, code: "not_found" });
+      if (parentId === id || (parentId && isDescendant(doc, parentId, id))) {
+        throw new OpError(`moving "${id}" into itself would create a cycle`, i, { op: "move", nodeId: id, code: "cycle" });
       }
       const owner = copyOwner(doc, node);
-      if (owner) throw new OpError(copyRule(op.id, owner.id), i);
-      const target = instanceOwner(doc, op.parentId);
-      if (target) throw new OpError(inInstance(target.id), i);
+      if (owner) throw new OpError(copyRule(id, owner.id), i, { op: "move", nodeId: id, code: "instance_copy" });
+      const target = instanceOwner(doc, parentId);
+      if (target) throw new OpError(inInstance(target.id), i, { op: "move", nodeId: id, code: "instance_copy" });
       const from = container(doc, node.parentId, i);
-      const fromIndex = from.indexOf(op.id);
-      const to = container(doc, op.parentId, i);
-      checkPlacement(doc, node.type, op.parentId, i);
-      if (node.type === "sprite_layer" && op.parentId !== node.parentId) throw new OpError(`a sprite_layer cannot leave its sprite "${node.parentId}"`, i);
+      const fromIndex = from.indexOf(id);
+      const to = container(doc, parentId, i);
+      checkPlacement(doc, node.type, parentId, i);
+      if (node.type === "sprite_layer" && parentId !== node.parentId) throw new OpError(`a sprite_layer cannot leave its sprite "${node.parentId}"`, i, { op: "move", nodeId: id, code: "invalid_placement" });
       from.splice(fromIndex, 1);
-      insertAt(to, op.id, zStepToIndex(op.index, fromIndex));
+      insertAt(to, id, zStepToIndex(op.index, fromIndex));
       const oldParent = node.parentId;
-      node.parentId = op.parentId;
-      return [{ op: "move", id: op.id, parentId: oldParent, index: fromIndex }];
+      node.parentId = parentId;
+      return { inverse: [{ op: "move", id, parentId: oldParent, index: fromIndex }], resolved: { ...op, id, parentId } };
     }
     case "set_tokens": {
       if (op.mode === "__proto__") throw new Error("mode name cannot be __proto__");
@@ -798,15 +1207,15 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
         const type = doc.tokenMeta?.[k]?.type;
         if (!type) continue;
         const problem = tokenAssignProblem(doc, k, v, type, op.mode);
-        if (problem) throw new OpError(problem, i);
+        if (problem) throw new OpError(problem, i, { op: "set_tokens", field: k, code: "invalid_token" });
       }
       if (op.mode && doc.modes) {
         if (Object.keys(target).length === 0) delete doc.modes[op.mode];
         if (Object.keys(doc.modes).length === 0) delete doc.modes;
       }
       const split = metaTouched || entries.some(([k]) => prevMeta[k]);
-      if (!split) return [op.mode ? { op: "set_tokens", tokens: prev, mode: op.mode } : { op: "set_tokens", tokens: prev }];
-      return entries.map(([k]) => {
+      if (!split) return { inverse: [op.mode ? { op: "set_tokens", tokens: prev, mode: op.mode } : { op: "set_tokens", tokens: prev }], resolved: op };
+      const inv = entries.map(([k]) => {
         const was = prevMeta[k];
         const died = !tokenAlive(doc, k);
         const extra: {
@@ -819,118 +1228,212 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
         if (op.library !== undefined || (died && was?.library)) extra.library = was?.library ?? null;
         return { op: "set_tokens" as const, tokens: { [k]: prev[k] ?? null }, ...(op.mode ? { mode: op.mode } : {}), ...extra };
       });
+      return { inverse: inv, resolved: op };
     }
+    case "update_document":
+      return { inverse: applyUpdateDocument(doc, op, i, "update_document"), resolved: op };
+    case "rename_document":
+      return { inverse: applyUpdateDocument(doc, { name: op.name }, i, "rename_document"), resolved: op };
+    case "set_assets":
+      return { inverse: applyUpdateDocument(doc, { assets: op.assets }, i, "set_assets"), resolved: op };
+    case "set_fonts":
+      return { inverse: applyUpdateDocument(doc, { fonts: op.fonts }, i, "set_fonts"), resolved: op };
+    case "set_design_system":
+      return { inverse: applyUpdateDocument(doc, { designSystem: op.designSystem }, i, "set_design_system"), resolved: op };
     case "detach_tokens": {
+      const ids = resolveRefList(ctx, op.ids, i, "detach_tokens", "ids");
       const inverse: Op[] = [];
       let changed = 0;
       let skippedAny = false;
-      for (const id of op.ids) {
+      for (const id of ids) {
         const node = nodeAt(doc, id);
-        if (!node) throw new OpError(`node "${id}" does not exist`, i);
+        if (!node) throw new OpError(`node "${id}" does not exist`, i, { op: "detach_tokens", nodeId: id, code: "not_found" });
         const plan = detachTokenPlan(doc, node, op.fields, i);
         if (plan.skipped.length) skippedAny = true;
         if (!plan.props) continue;
         changed++;
-        inverse.unshift(...applyOne(doc, Op.parse({ op: "update", id, props: plan.props }), i, created));
+        inverse.unshift(...applyOne(doc, Op.parse({ op: "update", id, props: plan.props }), i, ctx).inverse);
       }
-      if (!changed && !skippedAny) throw new OpError(`no token to detach on ${op.ids.map((id) => `"${id}"`).join(", ")}`, i);
-      return inverse;
+      if (!changed && !skippedAny) throw new OpError(`no token to detach on ${ids.map((id) => `"${id}"`).join(", ")}`, i, { op: "detach_tokens", code: "noop" });
+      return { inverse, resolved: { ...op, ids } };
     }
-    case "rename_document": {
-      const prev = doc.name;
-      doc.name = op.name;
-      return [{ op: "rename_document", name: prev }];
-    }
-    case "set_assets": {
-      const prev: Record<string, string | null> = {};
-      const target = (doc.assets ??= {});
-      for (const [k, v] of Object.entries(op.assets)) {
-        if (k === "__proto__") continue;
-        prev[k] = Object.hasOwn(target, k) ? target[k]! : null;
-        if (v === null) delete target[k];
-        else target[k] = v;
+    case "detach": {
+      const target = op.target ?? "instances";
+      const ids = resolveRefList(ctx, op.ids, i, "detach", "ids");
+      if (target === "tokens") {
+        const res = applyOne(doc, Op.parse({ op: "detach_tokens", ids, ...(op.fields ? { fields: op.fields } : {}) }), i, ctx);
+        return { inverse: res.inverse, resolved: { op: "detach", target: "tokens", ids, ...(op.fields ? { fields: op.fields } : {}) } };
       }
-      if (Object.keys(target).length === 0) delete doc.assets;
-      return [{ op: "set_assets", assets: prev }];
-    }
-    case "set_fonts": {
-      const prev: Record<string, FontAssetT | null> = {};
-      const target = (doc.fonts ??= {});
-      for (const [k, v] of Object.entries(op.fonts)) {
-        if (k === "__proto__") continue;
-        prev[k] = Object.hasOwn(target, k) ? structuredClone(target[k]!) : null;
-        if (v === null) delete target[k];
-        else target[k] = structuredClone(v);
+      if (op.fields !== undefined) {
+        throw new OpError(`fields is only valid with target "tokens"`, i, { op: "detach", field: "fields", code: "invalid_op" });
       }
-      if (Object.keys(target).length === 0) delete doc.fonts;
-      return [{ op: "set_fonts", fonts: prev }];
+      let plan: Op[];
+      try {
+        syncInstances(doc);
+        plan = detachOps(doc, ids);
+      } catch (e) {
+        throw e instanceof OpError ? e : new OpError((e as Error).message, i, { op: "detach" });
+      }
+      const inverse: Op[] = [];
+      for (const sub of plan) inverse.unshift(...applyOne(doc, Op.parse(sub), i, ctx).inverse);
+      return { inverse, resolved: { op: "detach", ...(op.target ? { target: op.target } : {}), ids } };
     }
-    case "set_design_system": {
-      const prev = doc.designSystem ? structuredClone(doc.designSystem) : null;
-      if (op.designSystem && !designSystemEmpty(op.designSystem)) doc.designSystem = structuredClone(op.designSystem);
-      else delete doc.designSystem;
-      return [{ op: "set_design_system", designSystem: prev }];
+    case "convert": {
+      if (op.to === "path") {
+        if (op.adopt !== undefined || op.shape !== undefined || op.radius !== undefined || op.props !== undefined) {
+          throw new OpError(`adopt, shape, radius and props are not valid with convert to "path"`, i, { op: "convert", code: "invalid_op" });
+        }
+        const rawIds = op.ids ?? (op.id !== undefined ? [op.id] : undefined);
+        if (!rawIds) throw new OpError(`convert to "path" requires id or ids`, i, { op: "convert", code: "invalid_op" });
+        const ids = resolveRefList(ctx, rawIds, i, "convert", "ids");
+        const res = applyOne(doc, Op.parse({ op: "convert_to_path", ids }), i, ctx);
+        return { inverse: res.inverse, resolved: { op: "convert", to: "path", ids } };
+      }
+      if (op.to === "frame") {
+        if (op.ids !== undefined || op.shape !== undefined || op.radius !== undefined || op.props !== undefined) {
+          throw new OpError(`ids, shape, radius and props are not valid with convert to "frame"`, i, { op: "convert", code: "invalid_op" });
+        }
+        if (op.id === undefined) throw new OpError(`convert to "frame" requires id`, i, { op: "convert", field: "id", code: "invalid_op" });
+        const id = resolveRef(ctx, op.id, i, "convert", "id");
+        const adopt = op.adopt ? resolveRefList(ctx, op.adopt, i, "convert", "adopt") : undefined;
+        const res = applyOne(doc, Op.parse({ op: "convert_to_frame", id, ...(adopt ? { adopt } : {}) }), i, ctx);
+        return { inverse: res.inverse, resolved: { op: "convert", to: "frame", id, ...(adopt ? { adopt } : {}) } };
+      }
+      // to === "shape"
+      if (op.ids !== undefined || op.adopt !== undefined) {
+        throw new OpError(`ids and adopt are not valid with convert to "shape"`, i, { op: "convert", code: "invalid_op" });
+      }
+      if (op.id === undefined) throw new OpError(`convert to "shape" requires id`, i, { op: "convert", field: "id", code: "invalid_op" });
+      if (op.shape === undefined) throw new OpError(`convert to "shape" requires shape ("rect", "ellipse" or "path")`, i, { op: "convert", field: "shape", code: "invalid_op" });
+      const id = resolveRef(ctx, op.id, i, "convert", "id");
+      const res = applyOne(
+        doc,
+        Op.parse({
+          op: "convert_to_shape",
+          id,
+          shape: op.shape,
+          ...(op.radius !== undefined ? { radius: op.radius } : {}),
+          ...(op.props !== undefined ? { props: op.props } : {}),
+        }),
+        i,
+        ctx,
+      );
+      return {
+        inverse: res.inverse,
+        resolved: {
+          op: "convert",
+          to: "shape",
+          id,
+          shape: op.shape,
+          ...(op.radius !== undefined ? { radius: op.radius } : {}),
+          ...(op.props !== undefined ? { props: op.props } : {}),
+        },
+      };
     }
     case "convert_to_frame": {
-      const node = nodeAt(doc, op.id);
-      if (!node) throw new OpError(`node "${op.id}" does not exist`, i);
+      const id = resolveRef(ctx, op.id, i, "convert_to_frame", "id");
+      const adopt = op.adopt ? resolveRefList(ctx, op.adopt, i, "convert_to_frame", "adopt") : [];
+      const node = nodeAt(doc, id);
+      if (!node) throw new OpError(`node "${id}" does not exist`, i, { op: "convert_to_frame", nodeId: id, code: "not_found" });
       let next: Record<string, unknown>;
       let plan: Op[];
       try {
         next = frameFromShape(doc, node);
-        plan = adoptPlan(doc, node as Extract<NodeT, { type: FlatShape }>, op.adopt ?? [], next);
+        plan = adoptPlan(doc, node as Extract<NodeT, { type: FlatShape }>, adopt, next);
       } catch (e) {
-        throw new OpError((e as Error).message, i);
+        throw new OpError((e as Error).message, i, { op: "convert_to_frame", nodeId: id });
       }
       const parsed = Node.safeParse(next);
-      if (!parsed.success) throw new OpError(`invalid conversion of "${op.id}": ${formatZod(parsed.error)}`, i);
+      if (!parsed.success) throw new OpError(`invalid conversion of "${id}": ${formatZod(parsed.error)}`, i, { op: "convert_to_frame", nodeId: id });
       const inverse: Op[] = [shapeInverse(node)];
-      doc.nodes[op.id] = parsed.data;
-      for (const sub of plan) inverse.unshift(...applyOne(doc, Op.parse(sub), i, created));
-      return inverse;
-    }
-    case "paint": {
-      const layer = nodeAt(doc, op.id);
-      if (layer) {
-        const owner = copyOwner(doc, layer) ?? instanceOwner(doc, layer.parentId);
-        if (owner) throw new OpError(inInstance(owner.id), i);
-      }
-      try {
-        return applyPaint(doc, op) as Op[];
-      } catch (e) {
-        throw new OpError((e as Error).message, i);
-      }
-    }
-    case "sprite_frames": {
-      const sp = nodeAt(doc, op.id);
-      if (sp) {
-        const owner = isInstance(sp) ? sp : copyOwner(doc, sp);
-        if (owner) throw new OpError(inInstance(owner.id), i);
-      }
-      try {
-        return applySpriteFrames(doc, op) as Op[];
-      } catch (e) {
-        throw new OpError((e as Error).message, i);
-      }
+      doc.nodes[id] = parsed.data;
+      for (const sub of plan) inverse.unshift(...applyOne(doc, Op.parse(sub), i, ctx).inverse);
+      return { inverse, resolved: { op: "convert_to_frame", id, ...(op.adopt ? { adopt } : {}) } };
     }
     case "convert_to_shape": {
-      const node = nodeAt(doc, op.id);
-      if (!node) throw new OpError(`node "${op.id}" does not exist`, i);
+      const id = resolveRef(ctx, op.id, i, "convert_to_shape", "id");
+      const node = nodeAt(doc, id);
+      if (!node) throw new OpError(`node "${id}" does not exist`, i, { op: "convert_to_shape", nodeId: id, code: "not_found" });
       let next: Record<string, unknown>;
       try {
         next = shapeFromFrame(doc, node, op.shape, op.radius, op.props);
       } catch (e) {
-        throw new OpError((e as Error).message, i);
+        throw new OpError((e as Error).message, i, { op: "convert_to_shape", nodeId: id });
       }
       const parsed = Node.safeParse(next);
-      if (!parsed.success) throw new OpError(`invalid conversion of "${op.id}": ${formatZod(parsed.error)}`, i);
-      doc.nodes[op.id] = parsed.data;
-      return [{ op: "convert_to_frame", id: op.id }];
+      if (!parsed.success) throw new OpError(`invalid conversion of "${id}": ${formatZod(parsed.error)}`, i, { op: "convert_to_shape", nodeId: id });
+      doc.nodes[id] = parsed.data;
+      return { inverse: [{ op: "convert", to: "frame", id }], resolved: { ...op, id } };
     }
-    case "group":
+    case "paint": {
+      const id = resolveRef(ctx, op.id, i, "paint", "id");
+      const layer = nodeAt(doc, id);
+      if (layer) {
+        const owner = copyOwner(doc, layer) ?? instanceOwner(doc, layer.parentId);
+        if (owner) throw new OpError(inInstance(owner.id), i, { op: "paint", nodeId: id, code: "instance_copy" });
+      }
+      try {
+        return { inverse: applyPaint(doc, { ...op, id }) as Op[], resolved: { ...op, id } };
+      } catch (e) {
+        throw new OpError((e as Error).message, i, { op: "paint", nodeId: id });
+      }
+    }
+    case "sprite_frames": {
+      const id = resolveRef(ctx, op.id, i, "sprite_frames", "id");
+      const sp = nodeAt(doc, id);
+      if (sp) {
+        const owner = isInstance(sp) ? sp : copyOwner(doc, sp);
+        if (owner) throw new OpError(inInstance(owner.id), i, { op: "sprite_frames", nodeId: id, code: "instance_copy" });
+      }
+      try {
+        return { inverse: applySpriteFrames(doc, { ...op, id }) as Op[], resolved: { ...op, id } };
+      } catch (e) {
+        throw new OpError((e as Error).message, i, { op: "sprite_frames", nodeId: id });
+      }
+    }
+    case "arrange": {
+      const ids = resolveRefList(ctx, op.ids, i, "arrange", "ids");
+      if (op.action === "align") {
+        if (op.axis !== undefined) throw new OpError(`axis goes with action "distribute", not "align"`, i, { op: "arrange", field: "axis", code: "invalid_op" });
+        if (op.edge === undefined) throw new OpError(`action "align" requires edge`, i, { op: "arrange", field: "edge", code: "invalid_op" });
+        const res = applyOne(doc, Op.parse({ op: "align", ids, edge: op.edge }), i, ctx);
+        return { inverse: res.inverse, resolved: { op: "arrange", action: "align", ids, edge: op.edge } };
+      }
+      if (op.edge !== undefined) throw new OpError(`edge goes with action "align", not "distribute"`, i, { op: "arrange", field: "edge", code: "invalid_op" });
+      if (op.axis === undefined) throw new OpError(`action "distribute" requires axis`, i, { op: "arrange", field: "axis", code: "invalid_op" });
+      if (ids.length < 3) throw new OpError(`distribute requires at least 3 ids`, i, { op: "arrange", field: "ids", code: "invalid_op" });
+      const res = applyOne(doc, Op.parse({ op: "distribute", ids, axis: op.axis }), i, ctx);
+      return { inverse: res.inverse, resolved: { op: "arrange", action: "distribute", ids, axis: op.axis } };
+    }
+    case "group": {
+      const action = op.action ?? "group";
+      const ids = resolveRefList(ctx, op.ids, i, "group", "ids");
+      if (action === "ungroup") {
+        if (op.id !== undefined || op.name !== undefined || op.ref !== undefined) {
+          throw new OpError(`id, name and ref are only used with action "group" or "wrap"`, i, { op: "group", code: "invalid_op" });
+        }
+        const res = applyOne(doc, Op.parse({ op: "ungroup", ids }), i, ctx);
+        return { inverse: res.inverse, resolved: { op: "group", action: "ungroup", ids } };
+      }
+      let plan: { ops: Op[]; id: string };
+      try {
+        plan =
+          action === "wrap"
+            ? wrapOps(doc, ids, { id: op.id, name: op.name })
+            : groupOps(doc, ids, { id: op.id, name: op.name });
+      } catch (e) {
+        throw e instanceof OpError ? e : new OpError((e as Error).message, i, { op: "group" });
+      }
+      const inverse: Op[] = [];
+      for (const sub of plan.ops) inverse.unshift(...applyOne(doc, Op.parse(sub), i, ctx).inverse);
+      if (op.ref !== undefined) declareRef(ctx, op.ref, plan.id, i, "group");
+      return {
+        inverse,
+        resolved: { op: "group", ...(op.action ? { action: op.action } : {}), ids, id: plan.id, ...(op.name !== undefined ? { name: op.name } : {}) },
+      };
+    }
     case "ungroup":
     case "add_page":
-    case "detach":
     case "combine_paths":
     case "align":
     case "distribute":
@@ -938,33 +1441,66 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
     case "reveal":
     case "convert_to_path": {
       let plan: Op[];
+      let createdId: string | undefined;
+      let resolvedOp: Op = op;
       try {
-        plan =
-          op.op === "group"
-            ? groupOps(doc, op.ids, { id: op.id, name: op.name }).ops
-            : op.op === "ungroup"
-              ? ungroupOps(doc, op.ids).ops
-              : op.op === "detach"
-                ? (syncInstances(doc), detachOps(doc, op.ids))
-                : op.op === "combine_paths"
-                  ? combinePathsOps(doc, op).ops
-                  : op.op === "align"
-                    ? alignOps(doc, op.ids, op.edge).ops
-                    : op.op === "distribute"
-                      ? distributeOps(doc, op.ids, op.axis).ops
-                      : op.op === "wrap"
-                        ? wrapOps(doc, op.ids, { id: op.id, name: op.name }).ops
-                        : op.op === "reveal"
-                          ? revealOps(doc, op.kind, op.pageId).ops
-                          : op.op === "convert_to_path"
-                            ? convertToPathOps(doc, op.ids).ops
-                            : addPageOps(doc, op).ops;
+        if (op.op === "ungroup") {
+          const ids = resolveRefList(ctx, op.ids, i, "ungroup", "ids");
+          plan = ungroupOps(doc, ids).ops;
+          resolvedOp = { op: "ungroup", ids };
+        } else if (op.op === "combine_paths") {
+          const nextOp = { ...op };
+          if (nextOp.ids) nextOp.ids = resolveRefList(ctx, nextOp.ids, i, "combine_paths", "ids");
+          if (nextOp.operations) {
+            nextOp.operations = nextOp.operations.map((st) => ({ ...st, ids: resolveRefList(ctx, st.ids, i, "combine_paths", "operations.ids") }));
+          }
+          if (nextOp.style && typeof nextOp.style === "object" && isRefString(nextOp.style.from)) {
+            nextOp.style = { ...nextOp.style, from: resolveRef(ctx, nextOp.style.from, i, "combine_paths", "style.from") };
+          }
+          const cp = combinePathsOps(doc, nextOp);
+          plan = cp.ops;
+          createdId = cp.id;
+          const { ref: _r, ...restCp } = nextOp;
+          resolvedOp = { ...restCp, id: cp.id };
+        } else if (op.op === "align") {
+          const ids = resolveRefList(ctx, op.ids, i, "align", "ids");
+          plan = alignOps(doc, ids, op.edge).ops;
+          resolvedOp = { op: "align", ids, edge: op.edge };
+        } else if (op.op === "distribute") {
+          const ids = resolveRefList(ctx, op.ids, i, "distribute", "ids");
+          plan = distributeOps(doc, ids, op.axis).ops;
+          resolvedOp = { op: "distribute", ids, axis: op.axis };
+        } else if (op.op === "wrap") {
+          const ids = resolveRefList(ctx, op.ids, i, "wrap", "ids");
+          const wp = wrapOps(doc, ids, { id: op.id, name: op.name });
+          plan = wp.ops;
+          createdId = wp.id;
+          resolvedOp = { op: "wrap", ids, id: wp.id, ...(op.name !== undefined ? { name: op.name } : {}) };
+        } else if (op.op === "reveal") {
+          const pageId = op.pageId !== undefined ? resolveRef(ctx, op.pageId, i, "reveal", "pageId") : undefined;
+          plan = revealOps(doc, op.kind, pageId).ops;
+          resolvedOp = { op: "reveal", kind: op.kind, ...(pageId !== undefined ? { pageId } : {}) };
+        } else if (op.op === "convert_to_path") {
+          const ids = resolveRefList(ctx, op.ids, i, "convert_to_path", "ids");
+          plan = convertToPathOps(doc, ids).ops;
+          resolvedOp = { op: "convert_to_path", ids };
+        } else {
+          // add_page
+          const ap = addPageOps(doc, op);
+          plan = ap.ops;
+          createdId = ap.id;
+          const { ref: _r, ...restAp } = op;
+          resolvedOp = { ...restAp, id: ap.id };
+        }
       } catch (e) {
-        throw e instanceof OpError ? e : new OpError((e as Error).message, i);
+        throw e instanceof OpError ? e : new OpError((e as Error).message, i, { op: op.op });
       }
       const inverse: Op[] = [];
-      for (const sub of plan) inverse.unshift(...applyOne(doc, Op.parse(sub), i, created));
-      return inverse;
+      for (const sub of plan) inverse.unshift(...applyOne(doc, Op.parse(sub), i, ctx).inverse);
+      if ("ref" in op && op.ref !== undefined && createdId !== undefined) {
+        declareRef(ctx, op.ref, createdId, i, op.op);
+      }
+      return { inverse, resolved: resolvedOp };
     }
   }
 }
@@ -1353,61 +1889,288 @@ function nodeAt(doc: DocumentT, id: string | null | undefined): NodeT | undefine
   return doc.nodes[id];
 }
 
-export function applyOps(doc: DocumentT, ops: readonly Op[]): ApplyResult {
+function expandedOpCount(op: ParsedOp): number {
+  if ((op.op === "update" || op.op === "delete") && op.ids) return op.ids.length;
+  return 1;
+}
+
+function recordOpTouched(
+  draft: DocumentT,
+  op: ParsedOp,
+  i: number,
+  touched: string[],
+  restored: Set<string>,
+  lastOpByNode: Map<string, number>,
+): void {
+  if (op.op === "update") {
+    if (op.id !== undefined) {
+      touched.push(op.id);
+      lastOpByNode.set(op.id, i);
+    }
+    if (op.ids !== undefined) {
+      for (const id of op.ids) {
+        touched.push(id);
+        lastOpByNode.set(id, i);
+      }
+    }
+  } else if (op.op === "move" || op.op === "sprite_frames" || op.op === "convert_to_frame" || op.op === "convert_to_shape") {
+    touched.push(op.id);
+    lastOpByNode.set(op.id, i);
+  } else if (op.op === "convert") {
+    if (op.id !== undefined) {
+      touched.push(op.id);
+      lastOpByNode.set(op.id, i);
+    }
+    if (op.ids !== undefined) {
+      for (const id of op.ids) {
+        touched.push(id);
+        lastOpByNode.set(id, i);
+      }
+    }
+  } else if (op.op === "restore") {
+    for (const n of op.nodes) {
+      touched.push(n.id);
+      restored.add(n.id);
+      lastOpByNode.set(n.id, i);
+    }
+  } else if (op.op === "paint") {
+    lastOpByNode.set(op.id, i);
+    const layer = nodeAt(draft, op.id);
+    if (layer?.parentId) touched.push(layer.parentId);
+  } else if (op.op === "delete") {
+    if (op.id !== undefined) lastOpByNode.set(op.id, i);
+    if (op.ids !== undefined) for (const id of op.ids) lastOpByNode.set(id, i);
+  }
+}
+
+function runPostTxChecks(
+  doc: DocumentT,
+  draft: DocumentT,
+  inverse: Op[],
+  touched: string[],
+  created: string[],
+  restored: Set<string>,
+  lastOpByNode: Map<string, number>,
+  last: number,
+): void {
+  checkPages(draft, last, lastOpByNode);
+  applyConstraints(doc, draft);
+  inverse.unshift(...fitGroups(draft));
+  try {
+    syncInstances(draft, { prev: doc, restored });
+  } catch (e) {
+    if (e instanceof InstanceError) {
+      const idx = blameOpIndex(e.message, lastOpByNode, last);
+      throw new OpError(e.message, idx, { code: "instance_error" });
+    }
+    throw e;
+  }
+  inverse.unshift(...fitGroups(draft));
+  const lengthErr = lengthTokenError(draft);
+  if (lengthErr) throw new OpError(lengthErr, blameOpIndex(lengthErr, lastOpByNode, last), { code: "token_error" });
+  const webErr = webSemanticsError(draft);
+  if (webErr) throw new OpError(webErr, blameOpIndex(webErr, lastOpByNode, last), { code: "web_semantics" });
+  const nestErr = nestingError(doc, draft);
+  if (nestErr) throw new OpError(nestErr, blameOpIndex(nestErr, lastOpByNode, last), { code: "nesting_limit" });
+  const spriteErr = spriteError(draft, [...touched, ...created]);
+  if (spriteErr) throw new OpError(spriteErr, blameOpIndex(spriteErr, lastOpByNode, last), { code: "sprite_error" });
+  try {
+    routeConnectors(draft);
+  } catch (e) {
+    if (e instanceof ConnectorError) {
+      throw new OpError(e.message, blameOpIndex(e.message, lastOpByNode, last), { code: "connector_error" });
+    }
+    throw e;
+  }
+}
+
+function toDetail(err: unknown, opIndex: number, opName?: string): OpErrorDetail {
+  if (err instanceof OpError) {
+    return err.details()[0]!;
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  return { opIndex, ...(opName ? { op: opName } : {}), code: "op_error", message };
+}
+
+export function applyOps(doc: DocumentT, ops: readonly Op[], opts?: ApplyOpsOptions): ApplyResult {
+  const enforce = opts?.enforceLimits === true;
+  const maxOps = enforce ? (opts?.maxOps && opts.maxOps > 0 ? opts.maxOps : MAX_OPS) : 0;
+  const maxExpanded = enforce ? (opts?.maxExpandedOps && opts.maxExpandedOps > 0 ? opts.maxExpandedOps : MAX_EXPANDED_OPS) : 0;
+  const maxCreated = enforce ? (opts?.maxCreatedNodes && opts.maxCreatedNodes > 0 ? opts.maxCreatedNodes : MAX_CREATED_NODES) : 0;
+  const mode = opts?.mode ?? "atomic";
+  if (maxOps > 0 && ops.length > maxOps) {
+    throw new OpError(`too many operations: ${ops.length} (limit ${maxOps})`, 0, { code: "limit_exceeded" });
+  }
+
+  if (mode === "best_effort") {
+    let cur = structuredClone(doc);
+    const inverse: Op[] = [];
+    const created: string[] = [];
+    const deleted = new Set<string>();
+    const touched: string[] = [];
+    const restored = new Set<string>();
+    const lastOpByNode = new Map<string, number>();
+    let refs: Record<string, string> = {};
+    let anyRef = false;
+    const resolvedOps: Op[] = [];
+    const failed: OpErrorDetail[] = [];
+    let succeeded = 0;
+    let expandedTotal = 0;
+    let lastSucceededIdx = 0;
+
+    for (let i = 0; i < ops.length; i++) {
+      const raw = ops[i]!;
+      const rawOpName = raw && typeof raw === "object" && "op" in raw && typeof raw.op === "string" ? raw.op : undefined;
+      const parsed = Op.safeParse(raw);
+      if (!parsed.success) {
+        failed.push({ opIndex: i, ...(rawOpName ? { op: rawOpName } : {}), code: "invalid_op", message: `invalid operation: ${formatZod(parsed.error)}` });
+        continue;
+      }
+      const op = parsed.data;
+      expandedTotal += expandedOpCount(op);
+      if (maxExpanded > 0 && expandedTotal > maxExpanded) {
+        failed.push({ opIndex: i, op: op.op, code: "limit_exceeded", message: `too many expanded operations: ${expandedTotal} (limit ${maxExpanded})` });
+        break;
+      }
+      const stepDoc = structuredClone(cur);
+      const stepRefs = { ...refs };
+      const stepDeleted = new Set(deleted);
+      const stepCreated: string[] = [];
+      const stepCtx: ApplyCtx = { created: [...created], refs: stepRefs, maxCreatedNodes: maxCreated, anyRef };
+      const beforeCreatedLen = stepCtx.created.length;
+      try {
+        let stepInv: Op[] = [];
+        let stepResolved: Op = op;
+        let skipped = false;
+        if (op.op === "delete" && op.id !== undefined && !isRefString(op.id)) {
+          if (!stepDoc.nodes[op.id] && doc.nodes[op.id]?.type === "connector" && !stepDeleted.has(op.id)) {
+            stepDeleted.add(op.id);
+            skipped = true;
+          } else {
+            stepDeleted.add(op.id);
+          }
+        }
+        if (!skipped) {
+          const res = applyOne(stepDoc, op, i, stepCtx, doc, stepDeleted);
+          stepInv = res.inverse;
+          stepResolved = res.resolved;
+        }
+        for (let k = beforeCreatedLen; k < stepCtx.created.length; k++) {
+          const cid = stepCtx.created[k]!;
+          stepCreated.push(cid);
+          lastOpByNode.set(cid, i);
+        }
+        cur = stepDoc;
+        refs = stepCtx.refs;
+        anyRef = stepCtx.anyRef;
+        for (const d of stepDeleted) deleted.add(d);
+        created.push(...stepCreated);
+        inverse.unshift(...stepInv);
+        resolvedOps.push(stepResolved);
+        recordOpTouched(cur, Op.safeParse(stepResolved).success ? Op.parse(stepResolved) : op, i, touched, restored, lastOpByNode);
+        succeeded++;
+        lastSucceededIdx = i;
+      } catch (e) {
+        failed.push(toDetail(e, i, op.op));
+      }
+    }
+
+    if (succeeded === 0 && failed.length > 0) {
+      const first = failed[0]!;
+      throw new OpError(first.message, first.opIndex, { ...first, errors: failed });
+    }
+    if (succeeded > 0) {
+      runPostTxChecks(doc, cur, inverse, touched, created, restored, lastOpByNode, lastSucceededIdx);
+    }
+    return {
+      doc: cur,
+      inverse,
+      created,
+      ...(Object.keys(refs).length ? { refs } : {}),
+      ...(anyRef ? { resolvedOps } : {}),
+      failed,
+      succeeded,
+    };
+  }
+
+  // Atomic mode: pre-parse all ops to collect up to MAX_COLLECTED_ERRORS static schema errors in one pass
+  const parsedOps: ParsedOp[] = new Array(ops.length);
+  const schemaErrors: OpErrorDetail[] = [];
+  let expandedTotal = 0;
+  for (let i = 0; i < ops.length; i++) {
+    const raw = ops[i]!;
+    const parsed = Op.safeParse(raw);
+    if (!parsed.success) {
+      const rawOpName = raw && typeof raw === "object" && "op" in raw && typeof raw.op === "string" ? raw.op : undefined;
+      schemaErrors.push({
+        opIndex: i,
+        ...(rawOpName ? { op: rawOpName } : {}),
+        code: "invalid_op",
+        message: `invalid operation: ${formatZod(parsed.error)}`,
+      });
+      if (schemaErrors.length >= MAX_COLLECTED_ERRORS) break;
+      continue;
+    }
+    parsedOps[i] = parsed.data;
+    expandedTotal += expandedOpCount(parsed.data);
+  }
+  if (schemaErrors.length > 0) {
+    const first = schemaErrors[0]!;
+    throw new OpError(first.message, first.opIndex, { ...first, errors: schemaErrors });
+  }
+  if (maxExpanded > 0 && expandedTotal > maxExpanded) {
+    throw new OpError(`too many expanded operations: ${expandedTotal} (limit ${maxExpanded})`, 0, { code: "limit_exceeded" });
+  }
+
   const draft = structuredClone(doc);
   const inverse: Op[] = [];
   const created: string[] = [];
   const deleted = new Set<string>();
   const touched: string[] = [];
   const restored = new Set<string>();
-  ops.forEach((raw, i) => {
-    const parsed = Op.safeParse(raw);
-    if (!parsed.success) throw new OpError(`invalid operation: ${formatZod(parsed.error)}`, i);
-    const op = parsed.data;
-    if (op.op === "update" || op.op === "move") touched.push(op.id);
-    if (op.op === "restore") {
-      touched.push(...op.nodes.map((n) => n.id));
-      for (const n of op.nodes) restored.add(n.id);
-    }
-    if (op.op === "sprite_frames") touched.push(op.id);
-    if (op.op === "paint") {
-      const layer = nodeAt(draft, op.id);
-      if (layer?.parentId) touched.push(layer.parentId);
-    }
-    if (op.op === "delete") {
-      if (!draft.nodes[op.id] && doc.nodes[op.id]?.type === "connector" && !deleted.has(op.id)) return void deleted.add(op.id);
+  const lastOpByNode = new Map<string, number>();
+  const ctx: ApplyCtx = { created, refs: {}, maxCreatedNodes: maxCreated, anyRef: false };
+  const resolvedOps: Op[] = [];
+
+  for (let i = 0; i < parsedOps.length; i++) {
+    const op = parsedOps[i]!;
+    const beforeCreated = created.length;
+    if (op.op === "delete" && op.id !== undefined && !isRefString(op.id)) {
+      if (!draft.nodes[op.id] && doc.nodes[op.id]?.type === "connector" && !deleted.has(op.id)) {
+        deleted.add(op.id);
+        resolvedOps.push(op);
+        continue;
+      }
       deleted.add(op.id);
     }
-    inverse.unshift(...applyOne(draft, op, i, created));
-  });
-  if (ops.length) {
-    const last = ops.length - 1;
-    checkPages(draft, last);
-    applyConstraints(doc, draft);
-    inverse.unshift(...fitGroups(draft));
-    try {
-      syncInstances(draft, { prev: doc, restored });
-    } catch (e) {
-      if (e instanceof InstanceError) throw new OpError(e.message, last);
-      throw e;
+    const res = applyOne(draft, op, i, ctx, doc, deleted);
+    inverse.unshift(...res.inverse);
+    resolvedOps.push(res.resolved);
+    for (let k = beforeCreated; k < created.length; k++) {
+      lastOpByNode.set(created[k]!, i);
     }
-    inverse.unshift(...fitGroups(draft));
-    const lengthErr = lengthTokenError(draft);
-    if (lengthErr) throw new OpError(lengthErr, last);
-    const webErr = webSemanticsError(draft);
-    if (webErr) throw new OpError(webErr, last);
-    const nestErr = nestingError(doc, draft);
-    if (nestErr) throw new OpError(nestErr, last);
-    const spriteErr = spriteError(draft, [...touched, ...created]);
-    if (spriteErr) throw new OpError(spriteErr, last);
-    try {
-      routeConnectors(draft);
-    } catch (e) {
-      if (e instanceof ConnectorError) throw new OpError(e.message, last);
-      throw e;
-    }
+    recordOpTouched(draft, Op.safeParse(res.resolved).success ? Op.parse(res.resolved) : op, i, touched, restored, lastOpByNode);
   }
-  return { doc: draft, inverse, created };
+  if (ops.length) {
+    runPostTxChecks(doc, draft, inverse, touched, created, restored, lastOpByNode, ops.length - 1);
+  }
+  return {
+    doc: draft,
+    inverse,
+    created,
+    ...(Object.keys(ctx.refs).length ? { refs: ctx.refs } : {}),
+    ...(ctx.anyRef ? { resolvedOps } : {}),
+  };
+}
+
+export function validateOps(doc: DocumentT, ops: readonly Op[]): { valid: true; result: ApplyResult } | { valid: false; errors: OpErrorDetail[] } {
+  try {
+    const result = applyOps(doc, ops, { dryRun: true });
+    return { valid: true, result };
+  } catch (e) {
+    if (e instanceof OpError) return { valid: false, errors: e.details() };
+    return { valid: false, errors: [{ opIndex: 0, code: "op_error", message: e instanceof Error ? e.message : String(e) }] };
+  }
 }
 
 export function createDocument(name = defaultUntitledName(), id = newId()): DocumentT {
@@ -1493,14 +2256,26 @@ function webSemanticsError(doc: DocumentT): string | null {
   return null;
 }
 
-function checkPages(doc: DocumentT, i: number) {
+function checkPages(doc: DocumentT, fallback: number, lastOpByNode?: ReadonlyMap<string, number>) {
   if (!doc.rootIds.some((id) => doc.nodes[id]?.type === "page")) return;
   const loose = doc.rootIds.filter((id) => doc.nodes[id]?.type !== "page");
-  if (loose.length)
+  if (loose.length) {
+    let idx = fallback;
+    if (lastOpByNode) {
+      for (const id of loose) {
+        const hit = lastOpByNode.get(id);
+        if (hit !== undefined) {
+          idx = hit;
+          break;
+        }
+      }
+    }
     throw new OpError(
       `the document has pages, but ${loose.map((id) => `"${id}"`).join(", ")} is at the canvas level; move it to a page (parentId = the page id)`,
-      i,
+      idx,
+      { nodeId: loose[0], code: "page_required" },
     );
+  }
 }
 
 

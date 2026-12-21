@@ -1642,6 +1642,31 @@ opCases.push(
       { id: "r8", text: "Escala por lista.", check: { kind: "scale", props: ["strokeWidth", "radius", "fontSize"], tokens: ["space.4", "space.8", "nope"] } },
     ] }),
   ]],
+  // Unified canonical ops + $ref + field hints parity cases
+  ["empty", [{ op: "update_document", name: "Unified", assets: { logo: "data:image/png;base64,iVBORw0KGgo=" }, designSystem: { pages: ["p1"] } }]],
+  ["empty", [{ op: "update_document" }]],
+  ["free", [{ op: "group", id: "grouped", ids: ["r1", "t1"] }, { op: "group", action: "ungroup", ids: ["grouped"] }]],
+  ["free", [{ op: "group", action: "wrap", id: "wrapped", ids: ["r1", "t1"] }]],
+  ["free", [{ op: "arrange", action: "align", ids: ["r1", "t1"], edge: "left" }]],
+  ["free", [{ op: "arrange", action: "align", ids: ["r1", "t1"], axis: "horizontal" }]],
+  ["free", [{ op: "arrange", action: "distribute", ids: ["r1", "t1"], axis: "horizontal" }]],
+  ["themed", [{ op: "detach", target: "tokens", ids: ["box"], fields: ["fill"] }]],
+  ["free", [{ op: "convert", to: "frame", id: "r1" }, { op: "convert", to: "shape", id: "r1", shape: "rect" }]],
+  ["free", [{ op: "convert", to: "path", ids: ["r1"] }]],
+  ["free", [{ op: "update", ids: ["r1", "t1"], props: { opacity: 0.5 } }]],
+  ["free", [{ op: "delete", ids: ["r1", "missing_id"], ignoreMissing: true }]],
+  ["free", [{ op: "update", id: "r1", props: { visible: false } }, { op: "update", id: "t1", props: { locked: true } }, { op: "reveal", kind: "all" }]],
+  ["empty", [
+    { op: "create", ref: "card", node: { type: "frame", id: "c_id", width: 200, height: 100, children: [{ type: "rect", id: "b_id", ref: "box", width: 40, height: 40 }] } },
+    { op: "create", parentId: "$ref:card", ref: "lbl", node: { type: "text", id: "t_id", text: "Hi" } },
+    { op: "update", ids: ["$ref:box", "$ref:lbl"], props: { opacity: 0.8 } },
+    { op: "create", parentId: "$ref:card", node: { type: "connector", id: "conn_id", from: { nodeId: "$ref:box" }, to: { nodeId: "$ref:lbl" } } },
+  ]],
+  ["empty", [{ op: "update", id: "$ref:missing", props: { opacity: 0.5 } }]],
+  ["empty", [{ op: "create", ref: "dup", node: { type: "rect", id: "a", width: 10, height: 10 } }, { op: "create", ref: "dup", node: { type: "rect", id: "b", width: 10, height: 10 } }]],
+  ["empty", [{ op: "create", node: { type: "rect", id: "r_bad", width: 10, height: 10, cornerRadius: 8 } }]],
+  ["empty", [{ op: "create", node: { type: "frame", id: "f_bad", width: 10, height: 10, align: "center" } }]],
+  ["free", [{ op: "update", id: "r1", props: { opacit: 0.5 } }]],
 );
 
 const opResults = opCases.map(([docName, ops]) => {
@@ -1657,7 +1682,9 @@ const zodCases = [{ op: "x" }, { op: "update", id: 1, props: {} }, 5, { op: "cre
   { op: "add_page", name: 3 }, { op: "move", id: "a", parentId: null, index: "sideways" }, { op: "move", id: "a", parentId: null, index: 1.5 },
   { op: "move", id: "a", parentId: null, index: 0 }, { op: "move", id: "a", parentId: null, index: "front" },
   { op: "set_design_system" }, { op: "set_design_system", designSystem: { rules: [{ id: "r", text: "t", check: { kind: "scale", props: [] } }] } },
-  { op: "set_design_system", designSystem: { groups: [{ name: "", components: [1] }], pages: "x" } }];
+  { op: "set_design_system", designSystem: { groups: [{ name: "", components: [1] }], pages: "x" } },
+  { op: "update_document", name: "" }, { op: "arrange", action: "bogus", ids: ["a", "b"] }, { op: "convert", to: "bogus", id: "a" },
+  { op: "create", ref: "__proto__", node: { type: "rect" } }, { op: "create", ref: "bad ref!", node: { type: "rect" } }];
 const diagramCases = [
   ["empty", { nodes: [{ id: "a", text: "A" }, { id: "b", shape: "note" }, { id: "c", shape: "diamond", width: 100, height: 100 }], edges: [{ from: "a", to: "b" }, { from: "a", to: "c" }, { from: "a", to: "c" }, { from: "c", to: "a", id: "back" }] }],
   ["empty", { nodes: [{ id: "p", shape: "parallelogram", x: 0, y: 0, width: 160, height: 80 }, { id: "e", shape: "ellipse", x: 300, y: 0, width: 160, height: 80 }, { id: "cy", shape: "cylinder", x: 0, y: 200 }, { id: "cl", shape: "cloud", x: 300, y: 200 }], edges: [{ from: "p", to: "e", route: "straight" }] }],

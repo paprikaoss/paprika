@@ -339,13 +339,17 @@ func detachScalar(doc *Document, id, field string, value any, mode, kind string,
 	return resolved, true, nil
 }
 
-func applyDetachTokens(doc *Document, op *jsonv.Object, i int, created *[]string) (any, error) {
+func applyDetachTokens(doc *Document, op *jsonv.Object, i int, ctx *applyCtx) (any, *jsonv.Object, error) {
+	ids, rerr := ctx.resolveRefList(op.Strings("ids"), i, "detach_tokens", "ids")
+	if rerr != nil {
+		return nil, nil, rerr
+	}
 	var picked map[string]bool
 	if op.Has("fields") {
 		picked = map[string]bool{}
 		for _, f := range op.Strings("fields") {
 			if !tokenFields[f] {
-				return nil, opErr(i, "field %q cannot hold a token", f)
+				return nil, nil, opErrMeta(i, "detach_tokens", "", "fields", "invalid_field", "", "field %q cannot hold a token", f)
 			}
 			picked[f] = true
 		}
@@ -353,14 +357,14 @@ func applyDetachTokens(doc *Document, op *jsonv.Object, i int, created *[]string
 	var inverse []any
 	changed := 0
 	skippedAny := false
-	for _, id := range op.Strings("ids") {
+	for _, id := range ids {
 		node := GetNode(doc, id)
 		if node == nil {
-			return nil, opErr(i, "node %q does not exist", id)
+			return nil, nil, opErrMeta(i, "detach_tokens", id, "", "not_found", "", "node %q does not exist", id)
 		}
 		props, skipped, err := detachTokenPlan(doc, node, picked, i)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if len(skipped) > 0 {
 			skippedAny = true
@@ -371,23 +375,28 @@ func applyDetachTokens(doc *Document, op *jsonv.Object, i int, created *[]string
 		changed++
 		parsed, perr := z.Parse(OpSchema, jsonv.NewObject("op", "update", "id", id, "props", props))
 		if perr != nil {
-			return nil, opErr(i, "invalid operation: %s", formatZod(perr))
+			return nil, nil, opErr(i, "invalid operation: %s", formatZod(perr))
 		}
-		inv, aerr := applyOne(doc, parsed.(*jsonv.Object), i, created)
+		inv, _, aerr := applyOne(doc, parsed.(*jsonv.Object), i, ctx, nil, nil)
 		if aerr != nil {
-			return nil, aerr
+			return nil, nil, aerr
 		}
 		inverse = append(flatten(inv), inverse...)
 	}
 	if changed == 0 && !skippedAny {
-		ids := op.Strings("ids")
 		quoted := make([]string, len(ids))
 		for n, id := range ids {
 			quoted[n] = fmt.Sprintf("%q", id)
 		}
-		return nil, opErr(i, "no token to detach on %s", strings.Join(quoted, ", "))
+		return nil, nil, opErrMeta(i, "detach_tokens", "", "", "noop", "", "no token to detach on %s", strings.Join(quoted, ", "))
 	}
-	return inverse, nil
+	resolved := op.Spread()
+	idAny := make([]any, len(ids))
+	for k, id := range ids {
+		idAny[k] = id
+	}
+	resolved.Set("ids", idAny)
+	return inverse, resolved, nil
 }
 
 func detachTokenPlan(doc *Document, node *Node, fields map[string]bool, opIndex int) (*jsonv.Object, []string, error) {

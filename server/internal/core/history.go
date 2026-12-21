@@ -115,25 +115,29 @@ func (h *History) LastJournal() *Journal { return h.journal }
 
 func (h *History) LastDerivedScoped() (scoped, plain bool) { return h.derived, h.plain }
 
-func (h *History) run(ops []any) (*ApplyResult, error) {
+func (h *History) runWithOptions(ops []any, opts ApplyOpsOptions) (*ApplyResult, error) {
 	h.touched, h.scoped, h.journal, h.derived, h.plain = nil, false, nil, false, false
 	if !h.legacy && !isShared(h.current) {
 		jsonv.Freeze(h.current)
 	}
-	if h.settled {
+	if h.settled && !opts.DryRun && opts.Mode != "best_effort" {
 		if h.scope == nil {
 			h.scope = BuildScopeIndex(h.current)
 		}
-		if r, ok := ApplyScoped(h.current, ops, h.scope); ok {
+		maxOps, maxExpanded, _ := opts.limits()
+		if r, ok := applyScopedWithLimits(h.current, ops, h.scope, maxOps, maxExpanded); ok {
 			h.touched, h.scoped, h.journal = r.Touched, true, r.Journal
 			return r, nil
 		}
 	}
-	r, err := applyOps(h.current, ops, h.settled, h.scope)
+	r, err := applyOpsWithOpts(h.current, ops, h.settled, h.scope, opts)
 	if err != nil {
 		return nil, err
 	}
-	if len(ops) > 0 {
+	if opts.DryRun {
+		return r, nil
+	}
+	if len(ops) > 0 && (opts.Mode != "best_effort" || r.Succeeded > 0) {
 		h.settled = true
 	}
 	h.scope = r.Scope
@@ -161,22 +165,38 @@ func (h *History) Apply(ops []any, actor, label string) (*ApplyResult, error) {
 }
 
 func (h *History) ApplyBatch(ops []any, actor, label, batch string) (*ApplyResult, error) {
-	r, err := h.run(ops)
+	return h.ApplyBatchWithOptions(ops, actor, label, batch, ApplyOpsOptions{})
+}
+
+func (h *History) ApplyBatchWithOptions(ops []any, actor, label, batch string, opts ApplyOpsOptions) (*ApplyResult, error) {
+	if opts.DryRun {
+		if !h.legacy && !isShared(h.current) {
+			jsonv.Freeze(h.current)
+		}
+		return applyOpsWithOpts(h.current, ops, h.settled, h.scope, opts)
+	}
+	r, err := h.runWithOptions(ops, opts)
 	if err != nil {
 		return nil, err
 	}
 	h.current = r.Doc
-	keys, wide := Footprint(ops, r.Inverse, r.Doc)
+	storedOps := ops
+	if len(r.ResolvedOps) > 0 {
+		storedOps = r.ResolvedOps
+	} else if opts.Mode == "best_effort" {
+		storedOps = r.ResolvedOps
+	}
+	keys, wide := Footprint(storedOps, r.Inverse, r.Doc)
 	if n := len(h.undo); batch != "" && n > 0 && h.open && h.undo[n-1].Batch == batch && h.undo[n-1].Actor == actor {
 		top := h.undo[n-1]
 		top.Label = batch
-		top.Ops = append(append([]any(nil), top.Ops...), ops...)
+		top.Ops = append(append([]any(nil), top.Ops...), storedOps...)
 		top.Inverse = append(append([]any(nil), r.Inverse...), top.Inverse...)
 		top.Keys, top.Wide = mergeKeys(top.Keys, keys), top.Wide || wide
 		h.undo = append(h.undo[:n-1:n-1], top)
 	} else {
 		h.counter++
-		h.undo = append(h.undo, HistoryEntry{Actor: actor, Label: label, Ops: ops, Inverse: r.Inverse, At: h.Now(), Batch: batch, Ord: h.counter, Keys: keys, Wide: wide})
+		h.undo = append(h.undo, HistoryEntry{Actor: actor, Label: label, Ops: storedOps, Inverse: r.Inverse, At: h.Now(), Batch: batch, Ord: h.counter, Keys: keys, Wide: wide})
 		if len(h.undo) > h.limit {
 			h.undo = h.undo[1:]
 		}
@@ -262,7 +282,7 @@ func (h *History) undoAt(i int, by string) (Outcome, error) {
 			return Outcome{Entry: e}, &ConflictError{Step: e, With: l}
 		}
 	}
-	r, err := h.run(e.Inverse)
+	r, err := h.runWithOptions(e.Inverse, ApplyOpsOptions{})
 	if err != nil {
 		if len(later) > 0 {
 			return Outcome{Entry: e}, &ConflictError{Step: e, With: later[len(later)-1]}
@@ -302,7 +322,7 @@ func (h *History) redoAt(j int, by string) (Outcome, error) {
 			}
 		}
 	}
-	r, err := h.run(e.Inverse)
+	r, err := h.runWithOptions(e.Inverse, ApplyOpsOptions{})
 	if err != nil {
 		if len(above) > 0 || later {
 			return Outcome{Entry: e}, &ConflictError{Step: e}

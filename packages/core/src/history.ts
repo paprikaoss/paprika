@@ -1,4 +1,4 @@
-import { applyOps, type ApplyResult, type Op } from "./ops.js";
+import { applyOps, type ApplyOpsOptions, type ApplyResult, type Op } from "./ops.js";
 import type { Document } from "./schema.js";
 
 export interface HistoryEntry {
@@ -36,16 +36,18 @@ export class History {
     return this.undoStack;
   }
 
-  apply(ops: Op[], actor = "user", label = "", batch?: string): ApplyResult {
-    const result = applyOps(this.current, ops);
+  apply(ops: Op[], actor = "user", label = "", batch?: string, opts?: ApplyOpsOptions): ApplyResult {
+    const result = applyOps(this.current, ops, opts);
+    if (opts?.dryRun) return result;
     this.current = result.doc;
+    const storedOps = result.resolvedOps ?? ops;
     const top = this.undoStack[this.undoStack.length - 1];
     if (batch !== undefined && top && top === this.open && top.batch === batch && top.actor === actor) {
-      const merged: HistoryEntry = { ...top, label: batch, ops: [...top.ops, ...ops], inverse: [...result.inverse, ...top.inverse] };
+      const merged: HistoryEntry = { ...top, label: batch, ops: [...top.ops, ...storedOps], inverse: [...result.inverse, ...top.inverse] };
       this.undoStack[this.undoStack.length - 1] = merged;
       this.open = merged;
     } else {
-      const entry: HistoryEntry = { actor, label, ops, inverse: result.inverse, at: Date.now(), ...(batch !== undefined ? { batch } : {}) };
+      const entry: HistoryEntry = { actor, label, ops: storedOps, inverse: result.inverse, at: Date.now(), ...(batch !== undefined ? { batch } : {}) };
       this.undoStack.push(entry);
       this.open = entry;
       if (this.undoStack.length > this.limit) this.undoStack.shift();

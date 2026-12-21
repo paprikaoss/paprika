@@ -151,7 +151,7 @@ export function shapeFromFrame(
 }
 
 export function shapeInverse(node: Node): Op {
-  const op: Record<string, unknown> = { op: "convert_to_shape", id: node.id, shape: node.type };
+  const op: Record<string, unknown> = { op: "convert", to: "shape", id: node.id, shape: node.type };
   if (node.type === "path") {
     const props: Record<string, unknown> = { viewBox: node.viewBox ?? null };
     if (node.stroke) props.stroke = node.stroke;

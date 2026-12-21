@@ -376,6 +376,9 @@ var WASMFallbackRules = []WASMRule{
 	{"stroke-position", "WASM strokes a path on its centre line only; an inside or outside path stroke is clipped by SVG", func(doc *Document, n *Node) bool {
 		return n.Str("type") == "path" && n.Obj("stroke") != nil && strokeWidthOf(doc, n) > 0 && StrokePositionOf(n) != "center"
 	}},
+	{"hand-drawn", "a hand-drawn path is sketched into organic cubic curves on the DOM", func(_ *Document, n *Node) bool {
+		return n.Str("type") == "path" && n.Bool("handDrawn")
+	}},
 }
 
 func WASMFallbackRule(doc *Document, n *Node) *WASMRule {

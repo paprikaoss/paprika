@@ -677,6 +677,8 @@ export const PathNode = z.object({
     .tuple([z.number(), z.number(), z.number().positive(), z.number().positive()])
     .optional(),
   preserveAspectRatio: z.enum(["xMidYMid meet", "none"]).optional(),
+  handDrawn: z.boolean().optional(),
+  roughness: z.number().min(0.2).max(3).optional(),
 });
 
 export const ShapeKind = z.enum(["rect", "ellipse", "diamond", "triangle", "cylinder", "parallelogram", "cloud", "note"]);
@@ -697,6 +699,8 @@ export const ShapeNode = z.object({
   fontAxes: FontAxes.optional(),
   fontFeatures: FontFeatures.optional(),
   textAlign: z.enum(["left", "center", "right"]).default("center"),
+  handDrawn: z.boolean().optional(),
+  roughness: z.number().min(0.2).max(3).optional(),
 });
 
 export const ConnectorSide = z.enum(["auto", "top", "right", "bottom", "left"]);
@@ -736,6 +740,8 @@ export const ConnectorNode = z.object({
   dashed: z.boolean().default(false),
   label: z.string().max(200).optional(),
   d: z.string().max(10_000).default(""),
+  handDrawn: z.boolean().optional(),
+  roughness: z.number().min(0.2).max(3).optional(),
   bind: Bind.optional(),
 });
 

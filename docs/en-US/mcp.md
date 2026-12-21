@@ -234,7 +234,7 @@ Angles are measured in degrees clockwise from 12 o'clock. `x` and `y` specify th
 
 #### `draw_diagram`
 
-Draws a flowchart, architecture diagram, or mind map from shapes and edges. It arranges shapes in layers (`direction`: down or right, placed to the right of existing content) and connects them with arrows that follow the shapes. Edges accept `label` and `route` (`straight`, `elbow`, `rounded`, `curve`) with optional `radius` and `control`. Elbow and rounded routes bend around other shapes in the same parent; straight and curve routes do not. With `relayout: true`, it accepts existing shape ids, applies any provided `x`/`y`, and reroutes their connectors in one undo step.
+Draws a flowchart, architecture diagram, or mind map from shapes and edges. It arranges shapes in layers (`direction`: down or right, placed to the right of existing content) and connects them with arrows that follow the shapes. Edges accept `label` and `route` (`straight`, `elbow`, `rounded`, `curve`) with optional `radius` and `control`. Elbow and rounded routes bend around other shapes in the same parent; straight and curve routes do not. Pass `handDrawn: true` and optional `roughness` (`0.2`–`3`, default `1`) at the diagram, node, or edge level to sketch shapes and connectors in a deterministic hand-drawn style (also available on `shape`, `connector`, and `path` nodes). With `relayout: true`, it accepts existing shape ids, applies any provided `x`/`y`, and reroutes their connectors in one undo step.
 
 ### Components, tokens, and design system
 

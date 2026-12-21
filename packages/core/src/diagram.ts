@@ -794,6 +794,8 @@ export interface DiagramEdge {
   stroke?: unknown;
   name?: string;
   label?: string;
+  handDrawn?: boolean;
+  roughness?: number;
 }
 
 export interface DiagramInput {
@@ -803,6 +805,8 @@ export interface DiagramInput {
   x?: number;
   y?: number;
   relayout?: boolean;
+  handDrawn?: boolean;
+  roughness?: number;
   nodes: DiagramNode[];
   edges?: DiagramEdge[];
 }
@@ -810,7 +814,7 @@ export interface DiagramInput {
 export interface DiagramPlan {
   ops: (
     | { op: "create"; parentId: string | null; node: Record<string, unknown> & { type: "shape" | "connector" } }
-    | { op: "update"; id: string; props: Record<string, number> }
+    | { op: "update"; id: string; props: Record<string, unknown> }
   )[];
   nodes: string[];
   edges: string[];
@@ -927,9 +931,13 @@ export function diagramOps(doc: Document, input: DiagramInput): DiagramPlan {
   for (const n of input.nodes) {
     const prev = existing.get(n.id);
     if (prev) {
-      const props: Record<string, number> = {};
+      const props: Record<string, unknown> = {};
       if (typeof n.x === "number") props.x = n.x;
       if (typeof n.y === "number") props.y = n.y;
+      if (input.handDrawn !== undefined && n.handDrawn === undefined) props.handDrawn = input.handDrawn;
+      else if (typeof n.handDrawn === "boolean") props.handDrawn = n.handDrawn;
+      if (input.roughness !== undefined && n.roughness === undefined) props.roughness = input.roughness;
+      else if (typeof n.roughness === "number") props.roughness = n.roughness;
       if (!Object.keys(props).length) props.x = prev.x;
       plan.ops.push({ op: "update", id: n.id, props });
       plan.nodes.push(n.id);
@@ -937,6 +945,8 @@ export function diagramOps(doc: Document, input: DiagramInput): DiagramPlan {
     }
     const p = pos.get(n.id);
     const node: Record<string, unknown> & { type: "shape" } = { ...n, type: "shape" };
+    if (input.handDrawn !== undefined && node.handDrawn === undefined) node.handDrawn = input.handDrawn;
+    if (input.roughness !== undefined && node.roughness === undefined) node.roughness = input.roughness;
     if (p) {
       node.x = p.x;
       node.y = p.y;
@@ -958,8 +968,10 @@ export function diagramOps(doc: Document, input: DiagramInput): DiagramPlan {
       to: end(e.to, e.toSide),
       route: e.route ?? "elbow",
     };
-    for (const k of ["name", "startArrow", "endArrow", "dashed", "stroke", "label", "radius", "control"] as const)
+    for (const k of ["name", "startArrow", "endArrow", "dashed", "stroke", "label", "radius", "control", "handDrawn", "roughness"] as const)
       if (e[k] !== undefined) node[k] = e[k];
+    if (input.handDrawn !== undefined && node.handDrawn === undefined) node.handDrawn = input.handDrawn;
+    if (input.roughness !== undefined && node.roughness === undefined) node.roughness = input.roughness;
     plan.ops.push({ op: "create", parentId, node });
     plan.edges.push(id);
   }

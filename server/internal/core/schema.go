@@ -621,6 +621,8 @@ func shapeSchema() *z.ObjectSchema {
 		z.Field{Name: "fontAxes", Schema: z.Optional(fontAxesSchema())},
 		z.Field{Name: "fontFeatures", Schema: z.Optional(fontFeaturesSchema())},
 		z.Field{Name: "textAlign", Schema: z.Default(z.Enum("left", "center", "right"), "center")},
+		z.Field{Name: "handDrawn", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "roughness", Schema: z.Optional(z.Number().Min(0.2).Max(3))},
 	)
 	return z.Object(fields...)
 }
@@ -657,6 +659,8 @@ func connectorSchema() *z.ObjectSchema {
 		z.Field{Name: "dashed", Schema: z.Default(z.Bool(), false)},
 		z.Field{Name: "label", Schema: z.Optional(z.String().Max(200))},
 		z.Field{Name: "d", Schema: z.Default(z.String().Max(10_000), "")},
+		z.Field{Name: "handDrawn", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "roughness", Schema: z.Optional(z.Number().Min(0.2).Max(3))},
 		z.Field{Name: "bind", Schema: z.Optional(bindSchema())},
 	)
 }
@@ -856,6 +860,8 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "strokeJoin", Schema: z.Default(z.Enum("miter", "round", "bevel"), "round")},
 		z.Field{Name: "viewBox", Schema: z.Optional(z.Tuple(z.Number(), z.Number(), z.Number().Positive(), z.Number().Positive()))},
 		z.Field{Name: "preserveAspectRatio", Schema: z.Optional(z.Enum("xMidYMid meet", "none"))},
+		z.Field{Name: "handDrawn", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "roughness", Schema: z.Optional(z.Number().Min(0.2).Max(3))},
 	),
 	"group":        groupSchema(),
 	"page":         pageSchema(),

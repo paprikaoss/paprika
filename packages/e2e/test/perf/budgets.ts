@@ -97,9 +97,9 @@ export const BUDGETS: Record<string, Budget> = {
     unit: "ms",
     kind: "relative",
     limit: 50,
-    today: "enforced via COW apply_ops batch engine",
+    today: "4 ms (enforced via COW apply_ops batch engine)",
     enforce: true,
-    ticket: "MCP-HARDENING",
+    ticket: "PAP-A-060",
   },
   serverDryRun200Ms: {
     id: "serverDryRun200Ms",
@@ -108,9 +108,9 @@ export const BUDGETS: Record<string, Budget> = {
     unit: "ms",
     kind: "relative",
     limit: 30,
-    today: "enforced via COW dryRun without seal/persist",
+    today: "21 ms (enforced via COW dryRun without seal/persist)",
     enforce: true,
-    ticket: "MCP-HARDENING",
+    ticket: "PAP-A-060",
   },
   slowTabVersionLag: {
     id: "slowTabVersionLag",

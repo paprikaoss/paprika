@@ -8,7 +8,7 @@ import {
   type SpriteOnionOptions,
   type SpriteRaster,
 } from "@paprika/core";
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { useOverlayValue } from "../overlay-bus";
 import {
   UI_PIXEL,
@@ -19,8 +19,8 @@ import {
 import { selectionOutlinePath } from "../pixel/stroke";
 import { useCanvasState } from "../region";
 import { useCanvasRuntime } from "../runtime";
-import { placeBox } from "./place";
-import { ring } from "./stroke";
+import { placeBox, placeScreenBox } from "./place";
+import { screenRing } from "./stroke";
 import { useDocVersion } from "./use-doc-version";
 
 const LAYER_CSS: CSSProperties = {
@@ -165,6 +165,7 @@ export function PixelEditOverlay() {
   );
   const version = useDocVersion();
   const box = useRef<HTMLDivElement>(null);
+  const border = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLCanvasElement>(null);
   const onion = useRef<HTMLCanvasElement>(null);
   const live = useRef<Live | null>(null);
@@ -176,9 +177,14 @@ export function PixelEditOverlay() {
       ? { w: sprite.gridWidth, h: sprite.gridHeight }
       : null;
 
-  useLayoutEffect(() => {
-    placeBox(box.current, pixel ? rt.measure(pixel.spriteId) : null);
+  const place = useCallback(() => {
+    const measured = pixel ? rt.measure(pixel.spriteId) : null;
+    placeBox(box.current, measured);
+    placeScreenBox(border.current, measured);
   }, [rt, pixel, version]);
+
+  useLayoutEffect(place, [place]);
+  useEffect(place, [place]);
 
   useLayoutEffect(() => {
     if (!pixel || !grid) return;
@@ -269,6 +275,7 @@ export function PixelEditOverlay() {
   const rJoint = Math.max(0.28, Math.min(grid.w, grid.h) * 0.024);
   const rTip = rJoint * 0.85;
   return (
+    <>
     <div
       ref={box}
       data-testid="pixel-edit"
@@ -521,9 +528,14 @@ export function PixelEditOverlay() {
           })}
         </svg>
       )}
-      <div
-        style={{ ...LAYER_CSS, ...ring(1.5, "var(--color-select-brand)") }}
-      />
     </div>
+    <div
+      ref={border}
+      data-pixel-border=""
+      aria-hidden
+      className="pointer-events-none absolute hidden"
+      style={screenRing(1.5, "var(--color-select-brand)")}
+    />
+    </>
   );
 }

@@ -42,8 +42,18 @@ export function placeScreenBox(el: HTMLElement | null, box: NodeBox | null) {
   }
 }
 
-/** Inline style form of `placeScreenBox` for unrotated overlays rendered through React. */
-export function screenBoxStyle(box: Box): CSSProperties {
+/** Inline style form of `placeScreenBox` for overlays rendered through React. */
+export function screenBoxStyle(box: Box & { rotation?: number }): CSSProperties {
+  if (box.rotation) {
+    return {
+      left: `${box.x + box.width / 2}px`,
+      top: `${box.y + box.height / 2}px`,
+      width: `calc(${box.width}px * var(--view-zoom, 1))`,
+      height: `calc(${box.height}px * var(--view-zoom, 1))`,
+      transformOrigin: "0 0",
+      transform: `rotate(${box.rotation}deg) scale(calc(1 / var(--view-zoom, 1))) translate(-50%, -50%)`,
+    };
+  }
   return {
     left: `${box.x}px`,
     top: `${box.y}px`,

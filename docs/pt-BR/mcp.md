@@ -240,7 +240,7 @@ Desenha fluxogramas, diagramas de arquitetura ou mapas mentais a partir de forma
 
 | Ferramenta | O que faz |
 |---|---|
-| `create_component` | Marca um frame como componente reutilizável com props opcionais de texto, booleano ou variante. |
+| `create_component` | Marca um frame ou sprite como componente reutilizável (frames também aceitam props opcionais de texto, booleano ou variante). |
 | `create_instance` | Insere uma instância de componente local ou de biblioteca com escala, overrides, props e slots. |
 | `detach` | Converte instâncias em frames comuns ou substitui referências `$token` pelos valores resolvidos. |
 | `propose_tokens` | Converte variáveis CSS, temas Tailwind ou tokens JSON em operações `set_tokens`. |
@@ -251,7 +251,7 @@ Desenha fluxogramas, diagramas de arquitetura ou mapas mentais a partir de forma
 
 #### `create_component`, `create_instance` e `detach`
 
-- `create_component` marca um frame como componente com `props` opcionais (text, boolean, variant). Como referências `bind` são validadas ao fim da transação, um único `create_nodes` pode levar filhos com `bind` e `component: true` no frame pai juntos.
+- `create_component` marca um frame ou sprite como componente (frames também aceitam `props` opcionais: text, boolean, variant). Como referências `bind` são validadas ao fim da transação, um único `create_nodes` pode levar filhos com `bind` e `component: true` no frame pai juntos. Sprites também podem ficar dentro de frames componentes ou agrupados neles; pixels e camadas nas instâncias seguem o componente (somente leitura) até o `detach`.
 - `create_instance` insere uma cópia com `scale`, `place`, `overrides`, `propValues`, `slots`, `slotNodes` (cria árvores inline de conteúdo de slot em `slotParentId`, por padrão o pai do componente, e liga tudo nos slots no mesmo passo de desfazer) e `compact: true` (omite `created` completo e cópias internas fora dos slots, devolvendo `totalCopies`), retornando cada id criado (incluindo `slot/id` e caminhos aninhados). Para componentes de biblioteca, veja `create_instance {libraryId}` em [Bibliotecas de componentes e Explorar](#bibliotecas-de-componentes-e-explorar).
 - `detach` recebe `target`: `"instances"` transforma instâncias em frames comuns e descarta `bind`s de cópias cujos valores resolvidos já estão no nó; `"tokens"` troca `$nome` pelo valor literal resolvido no modo de tema de cada nó, opcionalmente restrito a `fields`, registrando em `skipped` os campos herdados do componente em instâncias e cópias em vez de falhar.
 

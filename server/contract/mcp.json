@@ -3744,13 +3744,13 @@
     {
       "name": "create_component",
       "title": "Create component",
-      "description": "Marks an existing frame as a reusable component (setting component: true and overwriting componentProps when props is passed) in one undo step.\n\nUse create_instance to place instances, detach (target: \"instances\") to convert instances back to plain nodes, or create_nodes/update_nodes when creating a component and bound children in a single call.",
+      "description": "Marks an existing frame or sprite as a reusable component (setting component: true and overwriting componentProps on frames when props is passed) in one undo step.\n\nUse create_instance to place instances, detach (target: \"instances\") to convert instances back to plain nodes, or create_nodes/update_nodes when creating a component and bound children in a single call.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "id": {
-            "description": "Id of the frame to mark as a component.",
+            "description": "Id of the frame or sprite to mark as a component.",
             "type": "string"
           },
           "props": {
@@ -3881,7 +3881,7 @@
     {
       "name": "create_instance",
       "title": "Create instance",
-      "description": "Creates an instance of a component (a frame with instanceOf). By default it goes in the component's parent, 40px to its right (or pass place: \"free\"/\"below\"/\"right\"/{near,side}/\"none\"). propValues set text, boolean and variant props; slots map a slot name to existing node ids cloned into it; slotNodes creates inline slot content trees (placed in slotParentId, defaulting to the component's parent) and wires them into slots in the same atomic undo step — ideal for an App Shell component with active-item prop + content slot. Pass compact: true on large components to omit internal copies/created and keep only slot copy entries plus totalCopies. Returns the instance id and copies map so update_nodes can override them. A nested copy is overridden by the path instance/copy.",
+      "description": "Creates an instance of a component (a frame or sprite with instanceOf). By default it goes in the component's parent, 40px to its right (or pass place: \"free\"/\"below\"/\"right\"/{near,side}/\"none\"). On frame components, propValues set text, boolean and variant props; slots map a slot name to existing node ids cloned into it; slotNodes creates inline slot content trees (placed in slotParentId, defaulting to the component's parent) and wires them into slots in the same atomic undo step — ideal for an App Shell component with active-item prop + content slot. Pass compact: true on large components to omit internal copies/created and keep only slot copy entries plus totalCopies. Returns the instance id and copies map so update_nodes can override them. A nested copy is overridden by the path instance/copy.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -4183,13 +4183,13 @@
     {
       "name": "detach",
       "title": "Detach instances or tokens",
-      "description": "Detaches component instances or design token references in one atomic undo step.\n\n- target: \"instances\" converts instance ids into plain editable frames (dropping binds while preserving resolved values).\n- target: \"tokens\" replaces \"$token\" references on ids with their resolved literals in each node's active theme mode (optional fields limits which tokenable fields; inherited component fields on instances are skipped and listed in skipped).\n\nFails if no target node is an instance / has tokens to detach. Undoable via step_history.",
+      "description": "Detaches component instances or design token references in one atomic undo step.\n\n- target: \"instances\" converts instance ids into plain editable frames or sprites (dropping binds while preserving resolved values and layers).\n- target: \"tokens\" replaces \"$token\" references on ids with their resolved literals in each node's active theme mode (optional fields limits which tokenable fields; inherited component fields on instances are skipped and listed in skipped).\n\nFails if no target node is an instance / has tokens to detach. Undoable via step_history.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "target": {
-            "description": "\"instances\" to turn component instances into plain frames, or \"tokens\" to inline \"$token\" values.",
+            "description": "\"instances\" to turn component instances into plain frames or sprites, or \"tokens\" to inline \"$token\" values.",
             "type": "string",
             "enum": [
               "instances",

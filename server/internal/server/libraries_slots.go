@@ -70,7 +70,7 @@ func slotContent(doc *core.Document, roots []string) []string {
 func enclosingComponent(doc *core.Document, id string) string {
 	out := ""
 	for n := core.GetNode(doc, id); n != nil; {
-		if n.Str("type") == "frame" && n.Bool("component") && !n.Has("sourceId") {
+		if core.IsComponent(n) && !n.Has("sourceId") {
 			out = n.Str("id")
 		}
 		p, _ := n.Get("parentId")

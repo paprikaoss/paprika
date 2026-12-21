@@ -188,4 +188,33 @@ describe("selection ops", () => {
       label: "stepFontWeight",
     });
   });
+
+  it("groups sprites and preserves sprite layers on duplicate while omitting children on sprite instances", () => {
+    let seq = 0;
+    const withSprites = {
+      ...doc,
+      nodes: {
+        ...doc.nodes,
+        p: { ...doc.nodes.p, children: ["f", "g", "sp1", "sp2", "spInst"] },
+        sp1: n("sp1", "sprite", "p", { x: 0, y: 0, width: 32, height: 32, component: true, children: ["sl1"] }),
+        sl1: { id: "sl1", type: "sprite_layer", name: "Base", parentId: "sp1", opacity: 1, visible: true, locked: false, cels: {} },
+        sp2: n("sp2", "sprite", "p", { x: 40, y: 0, width: 32, height: 32, children: ["sl2"] }),
+        sl2: { id: "sl2", type: "sprite_layer", name: "Base", parentId: "sp2", opacity: 1, visible: true, locked: false, cels: {} },
+        spInst: n("spInst", "sprite", "p", { x: 80, y: 0, width: 32, height: 32, instanceOf: "sp1", children: ["slCopy"] }),
+        slCopy: { id: "slCopy", type: "sprite_layer", name: "Base", parentId: "spInst", sourceId: "sl1", opacity: 1, visible: true, locked: false, cels: {} },
+      },
+    } as unknown as Document;
+    expect(groupPlan(withSprites, ["sp1", "sp2"], () => "gSprites")).toEqual({
+      ops: [{ op: "group", ids: ["sp1", "sp2"], id: "gSprites" }],
+      label: "group",
+      select: ["gSprites"],
+    });
+    const dupSprite = duplicatePlan(withSprites, ["sp2"], () => `copy${++seq}`);
+    expect(dupSprite).toMatchObject({
+      ops: [{ op: "create", parentId: "p", node: { type: "sprite", id: "copy1", children: [{ type: "sprite_layer", id: "copy2" }] } }],
+      select: ["copy1"],
+    });
+    const dupInst = duplicatePlan(withSprites, ["spInst"], () => `inst${++seq}`);
+    expect(dupInst && "ops" in dupInst && dupInst.ops[0]?.op === "create" ? (dupInst.ops[0].node as { children?: unknown }).children : "missing").toBeUndefined();
+  });
 });

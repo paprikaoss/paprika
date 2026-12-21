@@ -1,4 +1,4 @@
-import { isInstance, type Document, type FrameNode } from "@paprika/core";
+import { isInstance, type Document, type InstanceNode } from "@paprika/core";
 import { useTranslation } from "react-i18next";
 import { PropertyRow } from "@/components/ui/property-row";
 import { ChoiceField } from "../fields/choice-field";
@@ -8,7 +8,7 @@ import type { SetProps } from "../types";
 
 export type InstanceValuesSectionProps = {
   doc: Document;
-  instance: FrameNode & { instanceOf: string };
+  instance: InstanceNode;
   set: SetProps;
 };
 
@@ -31,8 +31,8 @@ function slotFrames(doc: Document, componentId: string): string[] {
 export function InstanceValuesSection({ doc, instance, set }: InstanceValuesSectionProps) {
   const { t } = useTranslation();
   const component = doc.nodes[instance.instanceOf];
-  const decls = component?.type === "frame" ? (component.componentProps ?? []) : [];
-  const slots = slotFrames(doc, instance.instanceOf);
+  const decls = instance.type === "frame" && component?.type === "frame" ? (component.componentProps ?? []) : [];
+  const slots = instance.type === "frame" ? slotFrames(doc, instance.instanceOf) : [];
   const overrides = Object.keys(instance.overrides ?? {});
   if (!decls.length && !slots.length && !overrides.length) return null;
   const label = t("frontends.propertiesPanel.ops.instanceProp");
@@ -40,12 +40,14 @@ export function InstanceValuesSection({ doc, instance, set }: InstanceValuesSect
     { value: "true", label: t("frontends.propertiesPanel.layout.values.true") },
     { value: "false", label: t("frontends.propertiesPanel.layout.values.false") },
   ];
+  const propValues = instance.type === "frame" ? instance.propValues : undefined;
+  const slotValues = instance.type === "frame" ? instance.slots : undefined;
   return (
     <PanelSection id="instance-props" title={t("frontends.propertiesPanel.instance.values")} defaultOpen>
       <PropertyRow title={t("frontends.propertiesPanel.instance.values")} hideTitle>
         {decls.map((decl) => {
-          const current = instance.propValues?.[decl.name];
-          const write = (value: string | boolean) => set({ propValues: { ...instance.propValues, [decl.name]: value } }, label);
+          const current = propValues?.[decl.name];
+          const write = (value: string | boolean) => set({ propValues: { ...propValues, [decl.name]: value } }, label);
           if (decl.type === "boolean") return <ChoiceField key={decl.name} label={decl.name} value={String(current === true)} options={yesNo} onValueChange={(value) => write(value === "true")} />;
           if (decl.type === "variant")
             return (
@@ -64,8 +66,8 @@ export function InstanceValuesSection({ doc, instance, set }: InstanceValuesSect
             key={slot}
             label={t("frontends.propertiesPanel.instance.slot", { name: slot })}
             placeholder={t("frontends.propertiesPanel.instance.slotHint")}
-            value={(instance.slots?.[slot] ?? []).join(" ")}
-            onCommit={(raw) => set({ slots: { ...instance.slots, [slot]: raw.trim() ? raw.trim().split(/[\s,]+/) : [] } }, t("frontends.propertiesPanel.ops.instanceSlot"))}
+            value={(slotValues?.[slot] ?? []).join(" ")}
+            onCommit={(raw) => set({ slots: { ...slotValues, [slot]: raw.trim() ? raw.trim().split(/[\s,]+/) : [] } }, t("frontends.propertiesPanel.ops.instanceSlot"))}
           />
         ))}
       </PropertyRow>

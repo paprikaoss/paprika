@@ -75,7 +75,11 @@ func dsSlotNames(doc *Document, compID string) []any {
 }
 
 func dsIsComponent(n *Node) bool {
-	if n == nil || n.Str("type") != "frame" || n.Has("sourceId") {
+	if n == nil || n.Has("sourceId") {
+		return false
+	}
+	t := n.Str("type")
+	if t != "frame" && t != "sprite" {
 		return false
 	}
 	v, _ := n.Get("component")

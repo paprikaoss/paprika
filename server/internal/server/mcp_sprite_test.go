@@ -440,3 +440,100 @@ func TestExportImportAsepriteRoundTripAndSpriteMeta(t *testing.T) {
 		t.Fatalf("expected 1 unique tile, got %v", tsRes.Obj("structuredContent"))
 	}
 }
+
+func TestSpriteGroupAndComponentMCP(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	sc := newSprite(t, m, "name", "Hero")
+	id, base := sc.Str("spriteId"), sc.Strings("layerIds")[0]
+	if r, text := callTool(t, m, "paint_pixels", obj("id", base, "frame", 0.0, "points", []any{[]any{0.0, 0.0, 1.0}})); r == nil {
+		t.Fatal(text)
+	}
+
+	// 1. Sprite itself as a component and direct sprite instance
+	if r, text := callTool(t, m, "create_component", obj("id", id)); r == nil {
+		t.Fatal(text)
+	}
+	instRes, text := callTool(t, m, "create_instance", obj("componentId", id, "id", "heroInst", "scale", 2.0))
+	if instRes == nil {
+		t.Fatal(text)
+	}
+	instNode := core.GetNode(s.Doc(), "heroInst")
+	if instNode == nil || instNode.Str("type") != "sprite" || instNode.Str("instanceOf") != id {
+		t.Fatalf("expected sprite instance, got %v", instNode)
+	}
+	if got, want := pixelRows(t, m, "heroInst", "frame", 0.0, "region", obj("x", 0.0, "y", 0.0, "w", 2.0, "h", 1.0)), pixelRows(t, m, id, "frame", 0.0, "region", obj("x", 0.0, "y", 0.0, "w", 2.0, "h", 1.0)); !slices.Equal(got, want) || !slices.Equal(got, []string{"0."}) {
+		t.Fatalf("instance pixels = %v, want %v", got, want)
+	}
+	// Master paint propagates to instance
+	if r, text := callTool(t, m, "paint_pixels", obj("id", base, "frame", 0.0, "points", []any{[]any{1.0, 0.0, 2.0}})); r == nil {
+		t.Fatal(text)
+	}
+	if got, want := pixelRows(t, m, "heroInst", "frame", 0.0, "region", obj("x", 0.0, "y", 0.0, "w", 2.0, "h", 1.0)), pixelRows(t, m, id, "frame", 0.0, "region", obj("x", 0.0, "y", 0.0, "w", 2.0, "h", 1.0)); !slices.Equal(got, want) || !slices.Equal(got, []string{"01"}) {
+		t.Fatalf("synced instance pixels = %v, want %v", got, want)
+	}
+	// Painting, transforming pixels, or editing frames on the sprite instance is refused
+	if r, text := callTool(t, m, "paint_pixels", obj("id", "heroInst", "frame", 0.0, "points", []any{[]any{0.0, 0.0, 2.0}})); r != nil || !strings.Contains(text, "is an instance") {
+		t.Fatalf("expected read-only instance error on paint_pixels, got %v / %q", r, text)
+	}
+	if r, text := callTool(t, m, "transform_pixels", obj("id", "heroInst", "frame", 0.0, "action", "shift", "dx", 1.0)); r != nil || !strings.Contains(text, "is an instance") {
+		t.Fatalf("expected read-only instance error on transform_pixels, got %v / %q", r, text)
+	}
+	if r, text := callTool(t, m, "edit_frames", obj("id", "heroInst", "action", "insert", "at", 0.0)); r != nil || !strings.Contains(text, "is an instance") {
+		t.Fatalf("expected read-only instance error on edit_frames, got %v / %q", r, text)
+	}
+	// Detach makes the sprite instance independently paintable
+	if r, text := callTool(t, m, "detach", obj("target", "instances", "ids", []any{"heroInst"})); r == nil {
+		t.Fatal(text)
+	}
+	if r, text := callTool(t, m, "paint_pixels", obj("id", core.CopyID("heroInst", base), "frame", 0.0, "points", []any{[]any{0.0, 0.0, 2.0}})); r == nil {
+		t.Fatal(text)
+	}
+	if rows := pixelRows(t, m, core.CopyID("heroInst", base), "frame", 0.0, "region", obj("x", 0.0, "y", 0.0, "w", 2.0, "h", 1.0)); !slices.Equal(rows, []string{"22"}) {
+		t.Fatalf("detached sprite layer pixels = %v", rows)
+	}
+
+	// 2. Grouping sprites + sprite inside a frame component
+	sc2 := newSprite(t, m, "name", "Coin")
+	coinID := sc2.Str("spriteId")
+	if r, text := callTool(t, m, "group_nodes", obj("action", "group", "ids", []any{"heroInst", coinID}, "id", "grpSprites", "name", "Sprites")); r == nil {
+		t.Fatal(text)
+	}
+	if g := core.GetNode(s.Doc(), "grpSprites"); g == nil || g.Str("type") != "group" || len(g.Strings("children")) != 2 {
+		t.Fatalf("group = %v", g)
+	}
+	if r, text := callTool(t, m, "group_nodes", obj("action", "wrap", "ids", []any{"grpSprites"}, "id", "hudFrame", "name", "HUD")); r == nil {
+		t.Fatal(text)
+	}
+	if r, text := callTool(t, m, "create_component", obj("id", "hudFrame")); r == nil {
+		t.Fatal(text)
+	}
+	if r, text := callTool(t, m, "create_instance", obj("componentId", "hudFrame", "id", "hudInst")); r == nil {
+		t.Fatal(text)
+	}
+	coinCopy := core.CopyID("hudInst", coinID)
+	if cn := core.GetNode(s.Doc(), coinCopy); cn == nil || cn.Str("type") != "sprite" || len(cn.Strings("children")) == 0 {
+		t.Fatalf("copied sprite inside frame instance = %v", cn)
+	}
+
+	// 3. Publish sprite component in a library and instantiate it in another workspace
+	libRes, text := callTool(t, m, "create_library", obj("name", "SpriteKit"))
+	if libRes == nil {
+		t.Fatal(text)
+	}
+	libID := libRes.Obj("structuredContent").Obj("library").Str("id")
+	lsRes := newSprite(t, m, "name", "Slime", "workspaceId", libID)
+	slimeID := lsRes.Str("spriteId")
+	if r, text := callTool(t, m, "create_component", obj("id", slimeID, "workspaceId", libID)); r == nil {
+		t.Fatal(text)
+	}
+	if r, text := callTool(t, m, "publish_library", obj("libraryId", libID)); r == nil {
+		t.Fatal(text)
+	}
+	if r, text := callTool(t, m, "create_instance", obj("libraryId", libID, "componentId", slimeID, "id", "slimeUse")); r == nil {
+		t.Fatal(text)
+	}
+	if su := core.GetNode(s.Doc(), "slimeUse"); su == nil || su.Str("type") != "sprite" || !su.Has("instanceOf") {
+		t.Fatalf("library sprite instance = %v", su)
+	}
+}

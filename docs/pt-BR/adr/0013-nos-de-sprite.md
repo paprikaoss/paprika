@@ -135,7 +135,7 @@ Uma linha de camada segue resolução last-writer-wins na sincronização de tim
 
 ### Notas da implementação
 
-No PAP-A-111, `isContainer` ficou como estava. Renderizadores e layout tratam o sprite como folha, enquanto os percursos estruturais (excluir, duplicar, aninhamento e sincronização de time) passam por `treeChildren`. Enquanto os overrides de componente não souberem lidar com cels, um sprite não pode ficar dentro de um componente ou de uma instância.
+No PAP-A-111, `isContainer` ficou como estava. Renderizadores e layout tratam o sprite como folha, enquanto os percursos estruturais (excluir, duplicar, aninhamento e sincronização de time) passam por `treeChildren`. Depois (2026-12-20), sprites ganharam suporte completo a grupos e componentes: podem ser agrupados, ficar dentro de frames componentes/instâncias (e slots) e ser marcados diretamente como componentes reutilizáveis (`component: true` / `instanceOf` em `sprite`). Pixels e camadas nas instâncias seguem o componente em modo somente leitura; overrides de cena (`fill`, `opacity`, `visible`) funcionam e `detach` libera a pintura independente.
 
 No PAP-A-123 (decidido em 2026-12-02), o delta do WS passou a evitar o reenvio de uma camada grande a cada traço. Quando uma linha de nó acima de 16 KB mantém o tipo e muda só algumas chaves, ela sai como `nodes.patch: {id: {set: {caminho: valor}, del: [caminho]}}`, em que o caminho é um campo (`"opacity"`) ou uma chave de um campo objeto (`"cels.3"`). O modelo do documento não muda, mas o SQLite ainda regrava a linha inteira da camada (PAP-A-124).
 

@@ -1646,4 +1646,49 @@ describe("boolean operations in MultiPanel (PAP-A-094) and layoutGrow in Positio
       "change selection color",
     );
   });
+
+  it("allows making a sprite a component, creating a sprite instance, and shows read-only pixel notice on sprite instances", async () => {
+    const doc = applyOps(buildDocument(), [
+      {
+        op: "create",
+        parentId: "p1",
+        node: {
+          type: "sprite",
+          id: "hero",
+          name: "Hero",
+          x: 0,
+          y: 0,
+          width: 64,
+          height: 64,
+          gridWidth: 8,
+          gridHeight: 8,
+          children: [{ type: "sprite_layer", id: "heroL0", name: "Base" }],
+        },
+      },
+    ] as Op[]).doc;
+
+    const first = setup({ doc, id: "hero", open: ["component"] });
+    await userEvent.click(screen.getByRole("button", { name: "Make component" }));
+    expect(first.onApply).toHaveBeenCalledWith([{ op: "update", id: "hero", props: { component: true } }], "make component");
+    first.unmount();
+
+    const compDoc = applyOps(doc, [
+      { op: "update", id: "hero", props: { component: true } },
+      { op: "create", parentId: "p1", node: { type: "sprite", id: "heroInst", name: "Hero copy", instanceOf: "hero", x: 104, y: 0 } },
+    ] as Op[]).doc;
+
+    const compView = setup({ doc: compDoc, id: "hero", open: ["component"] });
+    await userEvent.click(screen.getByRole("button", { name: "New instance" }));
+    expect(compView.onApply).toHaveBeenCalledWith(
+      [{ op: "create", parentId: "p1", node: expect.objectContaining({ type: "sprite", instanceOf: "hero", x: 104, y: 0 }) }],
+      "create instance",
+    );
+    expect(screen.queryByRole("button", { name: "New property" })).toBeNull();
+    compView.unmount();
+
+    setup({ doc: compDoc, id: "heroInst" });
+    expect(screen.getByTestId("instance-panel")).toBeInTheDocument();
+    expect(screen.getByText(/Pixels and layers follow the component/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Detach" })).toBeInTheDocument();
+  });
 });

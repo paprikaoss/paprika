@@ -59,12 +59,53 @@ func TestSpriteLayerStaysInItsSprite(t *testing.T) {
 		"a sprite only takes sprite_layer children (got rect)":   {jsonv.NewObject("op", "create", "parentId", "s", "node", jsonv.NewObject("type", "rect"))},
 		`sprite "s" has pixels; colorMode can change only while`: {jsonv.NewObject("op", "update", "id", "s", "props", jsonv.NewObject("colorMode", "rgba"))},
 		`cel 0 of "l1": data holds 1 pixels; it needs 2`:         {jsonv.NewObject("op", "update", "id", "l1", "props", jsonv.NewObject("cels", jsonv.NewObject("0", jsonv.NewObject("x", 0.0, "y", 0.0, "w", 2.0, "h", 1.0, "data", "AAE="))))},
-		`sprite "s" cannot be inside a component or an instance`: {jsonv.NewObject("op", "create", "node", jsonv.NewObject("type", "frame", "id", "f", "component", true)), jsonv.NewObject("op", "move", "id", "s", "parentId", "f")},
+		`"l0" is a sprite_layer`:                                 {jsonv.NewObject("op", "group", "ids", []any{"l0"})},
 	}
 	for want, ops := range cases {
 		_, err := ApplyOps(doc, ops)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want %q, got %v", want, err)
 		}
+	}
+}
+
+func TestSpriteComponentAndGroupSync(t *testing.T) {
+	doc := spriteDoc(t)
+	r, err := ApplyOps(doc, []any{
+		jsonv.NewObject("op", "update", "id", "s", "props", jsonv.NewObject("component", true)),
+		jsonv.NewObject("op", "create", "node", jsonv.NewObject("type", "sprite", "id", "si1", "instanceOf", "s", "x", 120.0, "y", 0.0, "scale", 2.0, "fill", "#112233")),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l0Copy := CopyID("si1", "l0")
+	if GetNode(r.Doc, l0Copy) == nil || GetNode(r.Doc, l0Copy).Str("sourceId") != "l0" {
+		t.Fatalf("expected copied layer %q, got %v", l0Copy, GetNode(r.Doc, l0Copy))
+	}
+	// Painting master sprite updates instance copy (via COW / instanceDiff closure)
+	r2, err := ApplyOps(r.Doc, []any{
+		jsonv.NewObject("op", "paint", "id", "l0", "frame", 0.0, "runs", []any{jsonv.NewObject("x", 1.0, "y", 0.0, "values", []any{1.0})}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if GetNode(r2.Doc, l0Copy).Obj("cels").Obj("0").Str("data") != GetNode(r2.Doc, "l0").Obj("cels").Obj("0").Str("data") {
+		t.Fatalf("instance layer cels did not sync after master paint")
+	}
+	// Painting instance layer is rejected
+	if _, err := ApplyOps(r2.Doc, []any{
+		jsonv.NewObject("op", "paint", "id", l0Copy, "frame", 0.0, "runs", []any{jsonv.NewObject("x", 0.0, "y", 0.0, "values", []any{0.0})}),
+	}); err == nil || !strings.Contains(err.Error(), `"si1" is an instance`) {
+		t.Fatalf("expected instance guard on paint, got %v", err)
+	}
+	// Detaching unlocks independent painting
+	det, err := ApplyOps(r2.Doc, []any{jsonv.NewObject("op", "detach", "ids", []any{"si1"})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyOps(det.Doc, []any{
+		jsonv.NewObject("op", "paint", "id", l0Copy, "frame", 0.0, "runs", []any{jsonv.NewObject("x", 0.0, "y", 0.0, "values", []any{0.0})}),
+	}); err != nil {
+		t.Fatalf("detached sprite layer should be paintable: %v", err)
 	}
 }

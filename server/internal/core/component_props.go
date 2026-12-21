@@ -105,7 +105,7 @@ func checkCycles(doc *Document) error {
 	var comps []string
 	for _, id := range Nodes(doc).Keys() {
 		n := GetNode(doc, id)
-		if n != nil && n.Str("type") == "frame" && n.Bool("component") {
+		if IsComponent(n) {
 			comps = append(comps, id)
 			edges[id] = componentRefs(doc, id)
 		}
@@ -569,10 +569,7 @@ func definitionIDs(doc *Document, compID string) map[string]bool {
 	var walk func(string)
 	walk = func(id string) {
 		n := GetNode(doc, id)
-		if n == nil || !IsContainer(n.Str("type")) {
-			return
-		}
-		for _, c := range n.Strings("children") {
+		for _, c := range TreeChildren(n) {
 			ch := GetNode(doc, c)
 			if ch == nil || ch.Has("sourceId") {
 				continue
@@ -591,9 +588,17 @@ func overrideAllowed(doc *Document, comp *Node, srcID, key string) bool {
 	if srcID == comp.Str("id") {
 		return key == "fill"
 	}
+	leaf := srcID
+	if idx := strings.LastIndex(srcID, "/"); idx >= 0 {
+		leaf = srcID[idx+1:]
+	}
+	if ln := GetNode(doc, leaf); ln != nil && ln.Str("type") == "sprite_layer" {
+		return false
+	}
 	if key == "propValues" || key == "slots" {
 		head, _, _ := strings.Cut(srcID, "/")
-		return IsInstance(GetNode(doc, head))
+		hn := GetNode(doc, head)
+		return hn != nil && hn.Str("type") == "frame" && IsInstance(hn)
 	}
 	return inList(CopyOverrides, key)
 }
@@ -633,7 +638,12 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 	if overrides == nil {
 		overrides = jsonv.NewObject()
 	}
-	values := resolvedProps(comp, inst)
+	var values map[string]any
+	if comp.Str("type") == "frame" && inst.Str("type") == "frame" {
+		values = resolvedProps(comp, inst)
+	} else {
+		values = map[string]any{}
+	}
 	for _, srcID := range overrides.Keys() {
 		ov := overrides.Obj(srcID)
 		if ov == nil {
@@ -655,7 +665,11 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 		parsedRoot = inst.Spread()
 	} else {
 		root := inst.Spread()
-		for _, k := range RootDerived {
+		derivedKeys := RootDerived
+		if inst.Str("type") == "sprite" {
+			derivedKeys = SpriteRootDerived
+		}
+		for _, k := range derivedKeys {
 			if v, ok := comp.Get(k); ok {
 				root.Set(k, jsonv.Clone(v))
 			} else {
@@ -725,7 +739,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 			return nid, err == nil, err
 		}
 		srcType := src.Str("type")
-		isPlainLeaf := !IsContainer(srcType) && srcType != "connector" && src.Str("slot") == ""
+		isPlainLeaf := !IsContainer(srcType) && srcType != "sprite" && srcType != "connector" && src.Str("slot") == ""
 		if instUnchanged && isPlainLeaf && diff.same(srcID) && diff.same(id) {
 			if ex := GetNode(doc, id); ex != nil && ex.Str("sourceId") == srcID && ex.Str("parentId") == parentID {
 				want = append(want, ex)
@@ -792,13 +806,13 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 		}
 		slot := len(want)
 		want = append(want, nil)
-		if slotName := src.Str("slot"); slotName != "" && inst.Obj("slots") != nil && inst.Obj("slots").Has(slotName) {
+		if slotName := src.Str("slot"); slotName != "" && inst.Str("type") == "frame" && inst.Obj("slots") != nil && inst.Obj("slots").Has(slotName) {
 			kids, err := cloneSlot(srcID, id, inst.Obj("slots").Strings(slotName))
 			if err != nil {
 				return "", false, err
 			}
 			n.Set("children", kids)
-		} else if IsContainer(src.Str("type")) {
+		} else if IsContainer(src.Str("type")) || src.Str("type") == "sprite" {
 			kids := []any{}
 			for _, c := range src.Strings("children") {
 				cid, ok, err := copyFn(c, id)
@@ -849,7 +863,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 				if k == "fill" {
 					continue
 				}
-				if k == "propValues" || k == "slots" || inList(CopyOverrides, k) {
+				if ((k == "propValues" || k == "slots") && src.Str("type") == "frame") || inList(CopyOverrides, k) {
 					v, _ := own.Get(k)
 					n.Set(k, jsonv.Clone(v))
 				}
@@ -880,7 +894,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 		if err != nil {
 			return "", instErr(`instance "%s": invalid override on "%s": %s`, inst.Str("id"), srcID, formatZod(err))
 		}
-		if shell.Str("type") != "frame" || !IsInstance(shell) {
+		if !IsInstance(shell) {
 			return "", instErr(`instance "%s": invalid override on "%s": not an instance`, inst.Str("id"), srcID)
 		}
 		innerTree, err := materialize(doc, shell)
@@ -900,7 +914,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 				return
 			}
 			mapped[nid] = CopyID(inst.Str("id"), slotFrameID+"/"+nid)
-			if IsContainer(node.Str("type")) && !IsInstance(node) {
+			if (IsContainer(node.Str("type")) || node.Str("type") == "sprite") && !IsInstance(node) {
 				for _, c := range node.Strings("children") {
 					index(c)
 				}
@@ -973,7 +987,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 			}
 			slot := len(want)
 			want = append(want, nil)
-			if IsContainer(src.Str("type")) {
+			if IsContainer(src.Str("type")) || src.Str("type") == "sprite" {
 				kids := []any{}
 				for _, c := range src.Strings("children") {
 					cid, err := walk(c, id)
@@ -1174,11 +1188,11 @@ func validateInstances(doc *Document, check *slotCheck) error {
 		if n == nil || n.Str("type") == "page" {
 			continue
 		}
-		isComp := n.Str("type") == "frame" && n.Bool("component")
+		isComp := IsComponent(n)
 		if isComp && IsInstance(n) {
 			return instErr(`"%s" is an instance and cannot be a component`, id)
 		}
-		if n.Has("componentProps") && !isComp {
+		if n.Has("componentProps") && !(n.Str("type") == "frame" && n.Bool("component")) {
 			return instErr(`"%s" has componentProps but is not a component`, id)
 		}
 		if n.Has("propValues") && !IsInstance(n) {
@@ -1187,7 +1201,7 @@ func validateInstances(doc *Document, check *slotCheck) error {
 		if n.Has("slots") && !IsInstance(n) {
 			return instErr(`"%s" has slots but is not an instance`, id)
 		}
-		if isComp {
+		if n.Str("type") == "frame" && n.Bool("component") {
 			if err := checkPropDecls(n); err != nil {
 				return err
 			}
@@ -1201,11 +1215,16 @@ func validateInstances(doc *Document, check *slotCheck) error {
 			if c == nil {
 				return instErr(`instance "%s": component "%s" does not exist`, id, cid)
 			}
-			if c.Str("type") != "frame" || !c.Bool("component") {
-				return instErr(`instance "%s": "%s" is not a component (set component: true on a frame)`, id, cid)
+			if !IsComponent(c) {
+				return instErr(`instance "%s": "%s" is not a component (set component: true on a frame or sprite)`, id, cid)
 			}
-			if err := validateInstanceValues(doc, n, c, check); err != nil {
-				return err
+			if n.Str("type") != c.Str("type") {
+				return instErr(`instance "%s" is a %s, but component "%s" is a %s`, id, n.Str("type"), cid, c.Str("type"))
+			}
+			if n.Str("type") == "frame" && c.Str("type") == "frame" {
+				if err := validateInstanceValues(doc, n, c, check); err != nil {
+					return err
+				}
 			}
 		}
 		if n.Has("bind") && !n.Has("sourceId") && !isComp {
@@ -1274,7 +1293,10 @@ func buildInstanceWith(doc *Document, inst *Node, cache *syncCache) ([]string, e
 }
 
 func OverrideFields(node *Node) []string {
-	if IsInstance(node) {
+	if node.Str("type") == "sprite_layer" {
+		return nil
+	}
+	if node.Str("type") == "frame" && IsInstance(node) {
 		return append(append([]string{}, CopyOverrides...), "propValues", "slots")
 	}
 	return CopyOverrides

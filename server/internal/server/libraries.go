@@ -472,7 +472,7 @@ func sharedComponents(doc *core.Document) []string {
 	nodes := core.Nodes(doc)
 	for _, id := range nodes.Keys() {
 		n := nodes.Obj(id)
-		if n.Str("type") != "frame" || !n.Bool("component") || n.Bool("libraryHidden") || isLinkedCopy(n) || n.Has("sourceId") {
+		if !core.IsComponent(n) || n.Bool("libraryHidden") || isLinkedCopy(n) || n.Has("sourceId") {
 			continue
 		}
 		out = append(out, id)
@@ -565,7 +565,7 @@ func componentHash(doc *core.Document, root string) string {
 
 func specOf(doc *core.Document, key string) (ComponentSpec, bool) {
 	n := core.GetNode(doc, key)
-	if n == nil || n.Str("type") != "frame" || !n.Bool("component") {
+	if !core.IsComponent(n) {
 		return ComponentSpec{}, false
 	}
 	sp := ComponentSpec{
@@ -817,7 +817,7 @@ func lookalikeFrames(doc *core.Document) []ComponentChange {
 	nodes := core.Nodes(doc)
 	for _, id := range nodes.Keys() {
 		n := nodes.Obj(id)
-		if n.Str("type") != "frame" || n.Bool("component") || n.Has("instanceOf") || n.Has("sourceId") {
+		if (n.Str("type") != "frame" && n.Str("type") != "sprite") || n.Bool("component") || n.Has("instanceOf") || n.Has("sourceId") {
 			continue
 		}
 		p, _ := n.Get("parentId")

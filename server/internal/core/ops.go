@@ -728,7 +728,7 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 			}
 		}
 	}
-	if typ == "frame" {
+	if typ == "frame" || typ == "sprite" {
 		if compID, isStr := props.Get("instanceOf"); isStr && props.Has("fill") {
 			if cid, ok := compID.(string); ok {
 				fill, _ := props.Get("fill")
@@ -1045,6 +1045,9 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 			props.Delete("index")
 		}
 		if inst, key, ok := CopyOverrideTarget(doc, node); ok {
+			if node.Str("type") == "sprite_layer" {
+				return nil, opErr(i, "%s", inInstance(inst.Str("id")))
+			}
 			var bad []string
 			for _, k := range props.Keys() {
 				if !inList(OverrideFields(node), k) {
@@ -1081,7 +1084,7 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 		}
 		var derived []string
 		for _, k := range props.Keys() {
-			if inList(RootDerived, k) && k != "fill" {
+			if isRootDerivedFor(k, node.Str("type")) && k != "fill" {
 				derived = append(derived, k)
 			}
 		}
@@ -1325,6 +1328,28 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 		return convertToShape(doc, op, i)
 
 	case "paint", "sprite_frames":
+		if op.Str("op") == "paint" {
+			if layer := GetNode(doc, op.Str("id")); layer != nil {
+				owner := CopyOwner(doc, layer)
+				if owner == nil {
+					p, _ := layer.Get("parentId")
+					owner = InstanceOwner(doc, p)
+				}
+				if owner != nil {
+					return nil, opErr(i, "%s", inInstance(owner.Str("id")))
+				}
+			}
+		} else {
+			if sp := GetNode(doc, op.Str("id")); sp != nil {
+				owner := CopyOwner(doc, sp)
+				if IsInstance(sp) {
+					owner = sp
+				}
+				if owner != nil {
+					return nil, opErr(i, "%s", inInstance(owner.Str("id")))
+				}
+			}
+		}
 		var inv []any
 		var err error
 		if op.Str("op") == "paint" {

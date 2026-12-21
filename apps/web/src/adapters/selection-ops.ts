@@ -6,6 +6,7 @@ import {
   isFlatNode,
   groupOps,
   isContainer,
+  isInstance,
   isScene,
   modeOf,
   newId,
@@ -144,9 +145,9 @@ export function ungroupPlan(doc: Document, ids: readonly string[]): SelectionRes
 
 function toInput(doc: Document, id: string, makeId: () => string): NodeInput {
   const node = doc.nodes[id] as Node;
-  const { id: _id, parentId: _parent, ...rest } = node as Record<string, unknown> & { id: string; parentId: string | null };
+  const { id: _id, parentId: _parent, sourceId: _source, ...rest } = node as Record<string, unknown> & { id: string; parentId: string | null; sourceId?: string };
   const input: NodeInput = { ...(rest as Omit<NodeInput, "id">), type: node.type, id: makeId() };
-  if (isContainer(node)) input.children = node.children.map((child) => toInput(doc, child, makeId));
+  if ((isContainer(node) || node.type === "sprite") && !isInstance(node)) input.children = node.children.map((child) => toInput(doc, child, makeId));
   else delete input.children;
   if (node.type === "group") {
     delete input.width;

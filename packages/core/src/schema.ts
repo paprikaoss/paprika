@@ -945,6 +945,12 @@ export const SpriteNode = z
     layerGroups: z.array(SpriteLayerGroup).max(SPRITE_MAX_GROUPS).optional(),
     slices: z.array(SpriteSlice).max(SPRITE_MAX_SLICES).optional(),
     tilesets: z.array(SpriteTileset).max(SPRITE_MAX_TILESETS).optional(),
+    component: z.boolean().optional(),
+    instanceOf: z.string().optional(),
+    scale: z.number().min(0.01).max(100).optional(),
+    overrides: Overrides.optional(),
+    libraryHidden: z.boolean().optional(),
+    libraryRef: LibraryRef.optional(),
   })
   .superRefine((node, ctx) => {
     node.tags.forEach((t, k) => {
@@ -1039,6 +1045,7 @@ export const SpriteLayerNode = z.object({
   blendMode: Base.blendMode,
   visible: Base.visible,
   locked: Base.locked,
+  sourceId: Base.sourceId,
   reference: z.boolean().optional(),
   boneId: BoneId.optional(),
   groupId: BoneId.optional(),

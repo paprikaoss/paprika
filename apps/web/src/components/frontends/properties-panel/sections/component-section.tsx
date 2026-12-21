@@ -1,4 +1,4 @@
-import { newId, type FrameNode, type Op } from "@paprika/core";
+import { newId, type ComponentNode, type FrameNode, type Op } from "@paprika/core";
 import { Plus, Trash2 } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,7 +13,7 @@ import type { SetProps } from "../types";
 type PropDecl = NonNullable<FrameNode["componentProps"]>[number];
 
 export type ComponentSectionProps = {
-  node: FrameNode;
+  node: ComponentNode;
   set: SetProps;
   onApply: (ops: Op[], label: string) => void;
   onSelect: (ids: string[]) => void;
@@ -29,7 +29,7 @@ function resetFor(type: PropDecl["type"]): Pick<PropDecl, "default"> & { options
 
 export function ComponentSection({ node, set, onApply, onSelect }: ComponentSectionProps) {
   const { t } = useTranslation();
-  const list = node.componentProps ?? [];
+  const list = node.type === "frame" ? (node.componentProps ?? []) : [];
   const addButton = useRef<HTMLButtonElement>(null);
   const write = (next: PropDecl[]) => set({ componentProps: next }, t("frontends.propertiesPanel.ops.componentProps"));
   const replace = (index: number, patch: Partial<PropDecl>) => write(list.map((item, i) => (i === index ? { ...item, ...patch } : item)));
@@ -37,7 +37,7 @@ export function ComponentSection({ node, set, onApply, onSelect }: ComponentSect
   const createInstance = () => {
     const id = newId();
     const width = typeof node.width === "number" ? node.width : 0;
-    onApply([{ op: "create", parentId: node.parentId, node: { type: "frame", id, name: node.name, instanceOf: node.id, x: node.x + width + 40, y: node.y } }], t("frontends.propertiesPanel.ops.createInstance"));
+    onApply([{ op: "create", parentId: node.parentId, node: { type: node.type, id, name: node.name, instanceOf: node.id, x: node.x + width + 40, y: node.y } }], t("frontends.propertiesPanel.ops.createInstance"));
     onSelect([id]);
   };
 
@@ -59,7 +59,7 @@ export function ComponentSection({ node, set, onApply, onSelect }: ComponentSect
           </Button>
         )}
       </div>
-      {node.component ? (
+      {node.type === "frame" && node.component ? (
         <>
           <ul className="flex flex-col gap-2">
             {list.map((decl, index) => (

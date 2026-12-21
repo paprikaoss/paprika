@@ -59,8 +59,12 @@ func GroupOps(doc *Document, ids []string, id, name string) ([]any, string, erro
 		return nil, "", fmt.Errorf("nodes do not exist: %s", strings.Join(missing, ", "))
 	}
 	for _, v := range unique {
-		if GetNode(doc, v).Str("type") == "page" {
+		typ := GetNode(doc, v).Str("type")
+		if typ == "page" {
 			return nil, "", fmt.Errorf(`"%s" is a page; pages cannot be grouped`, v)
+		}
+		if typ == "sprite_layer" {
+			return nil, "", fmt.Errorf(`"%s" is a sprite_layer; sprite layers stay inside their sprite`, v)
 		}
 	}
 	first := GetNode(doc, unique[0])

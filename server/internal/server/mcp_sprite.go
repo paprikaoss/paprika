@@ -202,6 +202,9 @@ func registerSpriteTools(k spriteToolKit) {
 		if err != nil {
 			return nil, err
 		}
+		if owner := core.InstanceOwner(doc, t.layer.Str("id")); owner != nil {
+			return nil, fmt.Errorf(`"%s" is an instance: its content comes from the component; edit the component, use overrides or detach it`, owner.Str("id"))
+		}
 		if !a.Has("shapes") && !a.Has("rows") && !a.Has("points") {
 			return nil, fmt.Errorf("nothing to paint: pass rows (+ legend), points or shapes")
 		}
@@ -710,6 +713,9 @@ func registerSpriteEditTools(k spriteToolKit) {
 		if err != nil {
 			return nil, err
 		}
+		if owner := core.InstanceOwner(doc, t.layer.Str("id")); owner != nil {
+			return nil, fmt.Errorf(`"%s" is an instance: its content comes from the component; edit the component, use overrides or detach it`, owner.Str("id"))
+		}
 		action := a.Str("action")
 		tr := core.SpritePixelTransform{Kind: action}
 		switch action {
@@ -938,6 +944,9 @@ func registerSpriteEditTools(k spriteToolKit) {
 		sprite, err := spriteOf(doc, a.Str("id"))
 		if err != nil {
 			return nil, err
+		}
+		if owner := core.InstanceOwner(doc, sprite.Str("id")); owner != nil {
+			return nil, fmt.Errorf(`"%s" is an instance: its content comes from the component; edit the component, use overrides or detach it`, owner.Str("id"))
 		}
 		if !a.Has("layerGroups") && !a.Has("assignLayers") && !a.Has("slices") && !a.Has("extractTileset") && !a.Has("stampTiles") {
 			return nil, fmt.Errorf("nothing to change: pass layerGroups, assignLayers, slices, extractTileset or stampTiles")

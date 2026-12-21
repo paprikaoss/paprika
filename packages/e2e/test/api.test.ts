@@ -1771,6 +1771,40 @@ describe("API: MCP", () => {
     await call(client, "delete_nodes", { ids: [spriteId, rtId] });
   });
 
+  it("pixel art: sprites podem ser agrupados e virar componentes (diretos ou dentro de frame)", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const s1 = (await call(client, "create_sprite", { name: "Hero", gridWidth: 2, gridHeight: 1, palette: ["#ee4a35", "#1f2937"] })) as WithStruct;
+    const { spriteId: heroId, layerIds: heroLayers } = s1.structuredContent as { spriteId: string; layerIds: string[] };
+    const s2 = (await call(client, "create_sprite", { name: "Coin", gridWidth: 2, gridHeight: 1, palette: ["#eab308"] })) as WithStruct;
+    const { spriteId: coinId } = s2.structuredContent as { spriteId: string };
+    expect((await call(client, "paint_pixels", { id: heroLayers[0], rows: ["a."], legend: { a: 1 } })).isError).toBeFalsy();
+
+    // Direct sprite component + instance + sync + read-only guard + detach
+    expect((await call(client, "create_component", { id: heroId })).isError).toBeFalsy();
+    const inst = (await call(client, "create_instance", { componentId: heroId, id: "heroInst", scale: 2 })) as WithStruct;
+    expect(inst.isError, textOf(inst)).toBeFalsy();
+    expect((await call(client, "paint_pixels", { id: heroLayers[0], rows: ["ab"], legend: { a: 1, b: 2 } })).isError).toBeFalsy();
+    const instRows = (await call(client, "get_pixels", { id: "heroInst" })) as WithStruct;
+    expect(instRows.structuredContent).toMatchObject({ rows: ["01"] });
+    const blocked = await call(client, "paint_pixels", { id: "heroInst", points: [[0, 0, 2]] });
+    expect(blocked.isError).toBe(true);
+    expect(textOf(blocked)).toContain("is an instance");
+    expect((await call(client, "detach", { target: "instances", ids: ["heroInst"] })).isError).toBeFalsy();
+    expect((await call(client, "paint_pixels", { id: "heroInst", points: [[0, 0, 2]] })).isError).toBeFalsy();
+
+    // Grouping sprites and making a frame component containing grouped sprites
+    const grp = (await call(client, "group_nodes", { action: "group", ids: ["heroInst", coinId], id: "spriteGroup", name: "Sprites" })) as WithStruct;
+    expect(grp.isError, textOf(grp)).toBeFalsy();
+    const wrapped = (await call(client, "group_nodes", { action: "wrap", ids: ["spriteGroup"], id: "hudComp", name: "HUD" })) as WithStruct;
+    expect(wrapped.isError, textOf(wrapped)).toBeFalsy();
+    expect((await call(client, "create_component", { id: "hudComp" })).isError).toBeFalsy();
+    const hudInst = (await call(client, "create_instance", { componentId: "hudComp", id: "hudInst" })) as WithStruct;
+    expect(hudInst.isError, textOf(hudInst)).toBeFalsy();
+    expect(Object.keys((hudInst.structuredContent.copies as Record<string, string>) ?? {})).toContain(coinId);
+
+    await call(client, "delete_nodes", { ids: [heroId, "hudComp", "hudInst"] });
+  });
+
   it("pixel art rigging: set_rig, pose_rig, get_rig, export_sprite com rig e bake_rig (ADR 0022)", async () => {
     type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
     const created = (await call(client, "create_sprite", {

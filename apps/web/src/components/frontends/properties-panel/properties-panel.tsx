@@ -1,4 +1,4 @@
-import { copyOwner, isInstance, type FrameNode, type Node, type SceneNode } from "@paprika/core";
+import { copyOwner, isInstance, type Node, type SceneNode } from "@paprika/core";
 import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -101,7 +101,7 @@ function PropertiesPanelView({
   } else if (linkedRoot) {
     body = <LinkedCopyPanel node={node} root={linkedRoot} library={library} />;
   } else if (copyOwner(doc, node as SceneNode)) {
-    body = <CopyPanel {...base} doc={doc} node={node as SceneNode} instance={copyOwner(doc, node as SceneNode) as FrameNode} set={setFor(node)} />;
+    body = <CopyPanel {...base} doc={doc} node={node as SceneNode} instance={copyOwner(doc, node as SceneNode)!} set={setFor(node)} />;
   } else if (node.type === "group") {
     body = <GroupPanel {...base} doc={doc} node={node} set={setFor(node)} />;
   } else if (node.type === "connector") {

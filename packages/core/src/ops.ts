@@ -70,6 +70,7 @@ import {
   overrideFields,
   setOverride,
   syncInstances,
+  type ComponentNode,
 } from "./component.js";
 export { round4 } from "./num.js";
 
@@ -446,7 +447,7 @@ function renormalizeUpdate(node: NodeT, props: Record<string, unknown>, i: numbe
   }
 }
 
-function updateOverride(doc: DocumentT, inst: FrameNode, node: NodeT, srcId: string, props: Record<string, unknown>, i: number): Op {
+function updateOverride(doc: DocumentT, inst: ComponentNode, node: NodeT, srcId: string, props: Record<string, unknown>, i: number): Op {
   const leaf = srcId.includes("/") ? srcId.slice(srcId.lastIndexOf("/") + 1) : srcId;
   const src = doc.nodes[leaf];
   const prev: Record<string, unknown> = {};
@@ -561,7 +562,7 @@ function createNode(
       for (const [k, v] of Object.entries(shapeDefaults(kind))) if (props[k] === undefined) props[k] = v;
     }
   }
-  if (input.type === "frame" && typeof props.instanceOf === "string" && "fill" in props) {
+  if ((input.type === "frame" || input.type === "sprite") && typeof props.instanceOf === "string" && "fill" in props) {
     const fill = props.fill;
     delete props.fill;
     const base = doc.nodes[props.instanceOf] as Record<string, unknown> | undefined;
@@ -697,6 +698,7 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
       }
       const target = copyOverrideTarget(doc, node);
       if (target) {
+        if (node.type === "sprite_layer") throw new OpError(inInstance(target.inst.id), i);
         const allowed = new Set<string>(overrideFields(node));
         const bad = Object.keys(props).filter((k) => !allowed.has(k));
         if (bad.length) throw new OpError(`${copyRule(op.id, target.inst.id)} (got ${bad.join(", ")})`, i);
@@ -706,7 +708,7 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
       if (node.type === "sprite" && "colorMode" in props && props.colorMode !== node.colorMode && spriteHasPixels(doc, node))
         throw new OpError(`sprite "${node.id}" has pixels; colorMode can change only while its layers are empty`, i);
       if (!isInstance(node)) return [updatePlain(doc, node, renormalizeUpdate(node, props, i), i), ...reorder];
-      const derived = Object.keys(props).filter((k) => isRootDerived(k) && k !== "fill");
+      const derived = Object.keys(props).filter((k) => isRootDerived(k, node.type) && k !== "fill");
       if (derived.length)
         throw new OpError(`${derived.join(", ")} of "${op.id}" come from the component "${node.instanceOf}"; edit the component, change scale or detach it`, i);
       const { fill, ...rest } = props;
@@ -887,13 +889,30 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
       for (const sub of plan) inverse.unshift(...applyOne(doc, Op.parse(sub), i, created));
       return inverse;
     }
-    case "paint":
-    case "sprite_frames":
+    case "paint": {
+      const layer = nodeAt(doc, op.id);
+      if (layer) {
+        const owner = copyOwner(doc, layer) ?? instanceOwner(doc, layer.parentId);
+        if (owner) throw new OpError(inInstance(owner.id), i);
+      }
       try {
-        return (op.op === "paint" ? applyPaint(doc, op) : applySpriteFrames(doc, op)) as Op[];
+        return applyPaint(doc, op) as Op[];
       } catch (e) {
         throw new OpError((e as Error).message, i);
       }
+    }
+    case "sprite_frames": {
+      const sp = nodeAt(doc, op.id);
+      if (sp) {
+        const owner = isInstance(sp) ? sp : copyOwner(doc, sp);
+        if (owner) throw new OpError(inInstance(owner.id), i);
+      }
+      try {
+        return applySpriteFrames(doc, op) as Op[];
+      } catch (e) {
+        throw new OpError((e as Error).message, i);
+      }
+    }
     case "convert_to_shape": {
       const node = nodeAt(doc, op.id);
       if (!node) throw new OpError(`node "${op.id}" does not exist`, i);

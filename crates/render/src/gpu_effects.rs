@@ -858,10 +858,7 @@ fn filter_device_bounds(
     let mut max_x = f64::NEG_INFINITY;
     let mut max_y = f64::NEG_INFINITY;
     let mut include = |rect: Rect| {
-        if rect.x0.is_finite()
-            && rect.y0.is_finite()
-            && rect.x1.is_finite()
-            && rect.y1.is_finite()
+        if rect.x0.is_finite() && rect.y0.is_finite() && rect.x1.is_finite() && rect.y1.is_finite()
         {
             min_x = min_x.min(rect.x0);
             min_y = min_y.min(rect.y0);
@@ -885,7 +882,8 @@ fn filter_device_bounds(
                     .texts
                     .get(it.path_index)
                     .map_or(0.0, |r| r.size as f64 * 0.5);
-                let bb = full.transform_rect_bbox(Rect::new(0.0, 0.0, it.w, it.h).inflate(pad, pad));
+                let bb =
+                    full.transform_rect_bbox(Rect::new(0.0, 0.0, it.w, it.h).inflate(pad, pad));
                 include(bb);
             }
             _ => {
@@ -1077,13 +1075,12 @@ fn render_range(
     let mut batch_has_items = false;
     let mut batch_open_layers = 0usize;
 
-    let start_batch = |batch: &mut vello::Scene,
-                       batch_open_layers: &mut usize,
-                       active_layers: &[ActiveLayer]| {
-        batch.reset();
-        push_active_layers(batch, &parsed.items, active_layers, view);
-        *batch_open_layers = active_layers.len();
-    };
+    let start_batch =
+        |batch: &mut vello::Scene, batch_open_layers: &mut usize, active_layers: &[ActiveLayer]| {
+            batch.reset();
+            push_active_layers(batch, &parsed.items, active_layers, view);
+            *batch_open_layers = active_layers.len();
+        };
 
     let flush_batch = |effects: &GpuEffects,
                        renderer: &mut vello::Renderer,

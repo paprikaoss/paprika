@@ -1076,7 +1076,10 @@ mod tests {
 
         let mut data = Vec::new();
         // 1. Background split stripes so backdrop blur visibly mixes colors.
-        data.extend_from_slice(&rect_item([10.0, 10.0, 40.0, 60.0], [0.95, 0.15, 0.15, 1.0]));
+        data.extend_from_slice(&rect_item(
+            [10.0, 10.0, 40.0, 60.0],
+            [0.95, 0.15, 0.15, 1.0],
+        ));
         data.extend_from_slice(&rect_item([50.0, 10.0, 40.0, 60.0], [0.15, 0.3, 0.95, 1.0]));
         // 2. Backdrop blur glass panel crossing the red/blue seam.
         data.extend_from_slice(&make_backdrop([30.0, 20.0, 40.0, 40.0], 3.0, 1.0));
@@ -1085,7 +1088,10 @@ mod tests {
         data.extend_from_slice(&rect_item([100.0, 15.0, 40.0, 40.0], [0.9, 0.2, 0.1, 1.0]));
         data.extend_from_slice(&make_pop());
         // 4. Layer blur + sepia inside a clipped frame.
-        data.extend_from_slice(&make_push_clip([10.0, 80.0, 70.0, 40.0], [0.95, 0.95, 0.95, 1.0]));
+        data.extend_from_slice(&make_push_clip(
+            [10.0, 80.0, 70.0, 40.0],
+            [0.95, 0.95, 0.95, 1.0],
+        ));
         data.extend_from_slice(&make_filter(2.0, Some([1.0, 0.0, 1.0, 0.8, 0.0, 0.0])));
         data.extend_from_slice(&rect_item([25.0, 90.0, 40.0, 20.0], [0.1, 0.7, 0.3, 1.0]));
         data.extend_from_slice(&make_pop());

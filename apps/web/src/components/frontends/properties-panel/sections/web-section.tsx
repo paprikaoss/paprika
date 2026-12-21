@@ -2,7 +2,7 @@ import { isRootFrame, type Document, type FrameNode } from "@paprika/core";
 import { useTranslation } from "react-i18next";
 import { PropertyRow } from "@/components/ui/property-row";
 import { CommitTextField } from "../fields/commit-text-field";
-import { NumericField } from "../fields/numeric-field";
+import { TokenNumberField } from "../fields/token-number-field";
 import { PanelSection } from "../panel-section";
 import type { SetProps } from "../types";
 
@@ -25,8 +25,8 @@ export function WebSection({ doc, node, set }: WebSectionProps) {
       />
       {isRootFrame(doc, node) ? (
         <PropertyRow title={t("frontends.propertiesPanel.web.title")} hideTitle>
-          <NumericField label={t("frontends.propertiesPanel.web.minWidth")} prefix="↤" unit="px" min={0} value={node.minWidth} onCommit={(minWidth) => set({ minWidth }, label)} onClear={() => set({ minWidth: null }, label)} />
-          <NumericField label={t("frontends.propertiesPanel.web.maxWidth")} prefix="↦" unit="px" min={0} value={node.maxWidth} onCommit={(maxWidth) => set({ maxWidth }, label)} onClear={() => set({ maxWidth: null }, label)} />
+          <TokenNumberField label={t("frontends.propertiesPanel.web.minWidth")} hint="320 / $container.sm" value={node.minWidth} onCommit={(minWidth) => set({ minWidth }, label)} onClear={() => set({ minWidth: null }, label)} />
+          <TokenNumberField label={t("frontends.propertiesPanel.web.maxWidth")} hint="1200 / $container.lg" value={node.maxWidth} onCommit={(maxWidth) => set({ maxWidth }, label)} onClear={() => set({ maxWidth: null }, label)} />
         </PropertyRow>
       ) : null}
     </PanelSection>

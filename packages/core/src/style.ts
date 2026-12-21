@@ -26,6 +26,7 @@ import {
   type GridPlace,
 } from "./schema.js";
 import { variantHidden } from "./component.js";
+import { resolveResponsiveNode } from "./responsive.js";
 import { NOTE_FOLD_FILL, shapeOutline, shapePadding } from "./diagram.js";
 import { dataUriDimensions, NOISE_TILE_SIZE, noiseDataURI } from "./noise.js";
 import { parseShadowToken } from "./shadowToken.js";
@@ -581,12 +582,14 @@ export function nodeTransformCSS(node: Node): string | undefined {
   return parts.length ? parts.join(" ") : undefined;
 }
 
-export function nodeStyle(doc: Document, node: Node, opts: { asRoot?: boolean; vars?: boolean } = {}): CSS {
-  if (node.type === "page" || node.type === "sprite_layer") return {};
+export function nodeStyle(doc: Document, rawNode: Node, opts: { asRoot?: boolean; vars?: boolean; responsiveBase?: boolean } = {}): CSS {
+  if (rawNode.type === "page" || rawNode.type === "sprite_layer") return {};
+  const node = opts.responsiveBase ? rawNode : resolveResponsiveNode(doc, rawNode);
   const mode = modeOf(doc, node);
   const vis = node.visible && !variantHidden(doc, node);
   const paint = (v: string | number) => paintValue(doc, v, mode, opts.vars);
-  const parent = node.parentId ? doc.nodes[node.parentId] : undefined;
+  const rawParent = node.parentId ? doc.nodes[node.parentId] : undefined;
+  const parent = rawParent ? (opts.responsiveBase ? rawParent : resolveResponsiveNode(doc, rawParent)) : undefined;
   const parentMode = parent?.type === "frame" && parent.layout && parent.layout.mode !== "none" ? parent.layout.mode : null;
   const absoluteChild = !!parentMode && !opts.asRoot && ignoresLayout(node);
   const css: CSS = { boxSizing: "border-box" };
@@ -773,6 +776,10 @@ function frameCSS(css: CSS, doc: Document, node: Node, mode: string | undefined,
           css.maskSize = "100% 100%";
           css.maskRepeat = "no-repeat";
         }
+      }
+      if (node.containerName || (node.responsive && node.responsive.length > 0)) {
+        css.containerType = "inline-size";
+        if (node.containerName) css.containerName = node.containerName;
       }
       const l = node.layout;
       if (l && l.mode === "grid") {
@@ -1261,14 +1268,17 @@ function fontWeightProblem(doc: Document, id: string, value: unknown, mode?: str
     return `node "${id}" fontWeight: token "${value}" is ${shown}, expected an integer >= 100 and <= 900`;
 }
 
-function typeMismatch(doc: Document, id: string, field: string, value: unknown, expected: TokenTypeName): string | undefined {
+function typeMismatch(doc: Document, id: string, field: string, value: unknown, expected: TokenTypeName | readonly TokenTypeName[]): string | undefined {
   if (typeof value !== "string" || !value.startsWith("$")) return;
   const declared = tokenTypeOf(doc, value.slice(1));
-  if (!declared || declared === expected) return;
-  return `node "${id}" ${field}: token "${value}" has type ${declared}, expected ${expected}`;
+  if (!declared) return;
+  const ok = Array.isArray(expected) ? expected.includes(declared) : declared === expected;
+  if (ok) return;
+  const want = Array.isArray(expected) ? expected.join(" | ") : expected;
+  return `node "${id}" ${field}: token "${value}" has type ${declared}, expected ${want}`;
 }
 
-function lengthProblem(doc: Document, id: string, field: string, value: unknown, bound: LengthBound, mode: string | undefined, expected: TokenTypeName): string | undefined {
+function lengthProblem(doc: Document, id: string, field: string, value: unknown, bound: LengthBound, mode: string | undefined, expected: TokenTypeName | readonly TokenTypeName[]): string | undefined {
   const mismatch = typeMismatch(doc, id, field, value, expected);
   if (mismatch) return mismatch;
   if (typeof value !== "string" || !value.startsWith("$")) return;
@@ -1327,7 +1337,7 @@ export function lengthTokenError(doc: Document): string | undefined {
       return;
     }
     const mode = modeOf(doc, n);
-    const check = (field: string, value: unknown, bound: LengthBound, expected: TokenTypeName) =>
+    const check = (field: string, value: unknown, bound: LengthBound, expected: TokenTypeName | readonly TokenTypeName[]) =>
       lengthProblem(doc, n.id, field, value, bound, mode, expected);
     let msg: string | undefined;
     if (n.type === "connector") {
@@ -1374,12 +1384,37 @@ export function lengthTokenError(doc: Document): string | undefined {
           }
         }
       }
-      if (n.type === "frame" && n.layout) {
-        msg = msg ?? check("layout.gap", n.layout.gap, { min: 0 }, "length");
-        const p = n.layout.padding;
-        if (Array.isArray(p)) {
-          for (let i = 0; i < p.length && !msg; i++) msg = check(`layout.padding.${i}`, p[i], { min: 0 }, "length");
-        } else msg = msg ?? check("layout.padding", p, { min: 0 }, "length");
+      if (n.type === "frame") {
+        const bpTypes = ["length", "container", "breakpoint"] as const;
+        if (n.minWidth !== undefined) msg = msg ?? check("minWidth", n.minWidth, { min: 0, max: 100_000 }, bpTypes);
+        if (n.maxWidth !== undefined) msg = msg ?? check("maxWidth", n.maxWidth, { min: 0, max: 100_000 }, bpTypes);
+        if (n.layout) {
+          msg = msg ?? check("layout.gap", n.layout.gap, { min: 0 }, "length");
+          const p = n.layout.padding;
+          if (Array.isArray(p)) {
+            for (let i = 0; i < p.length && !msg; i++) msg = check(`layout.padding.${i}`, p[i], { min: 0 }, "length");
+          } else msg = msg ?? check("layout.padding", p, { min: 0 }, "length");
+        }
+        if (n.responsive) {
+          for (let i = 0; i < n.responsive.length && !msg; i++) {
+            const r = n.responsive[i]!;
+            if (r.minWidth !== undefined) msg = msg ?? check(`responsive.${i}.minWidth`, r.minWidth, { min: 1, max: 100_000 }, bpTypes);
+            if (r.maxWidth !== undefined) msg = msg ?? check(`responsive.${i}.maxWidth`, r.maxWidth, { min: 1, max: 100_000 }, bpTypes);
+            if (r.layout) {
+              msg = msg ?? check(`responsive.${i}.layout.gap`, r.layout.gap, { min: 0 }, "length");
+              const rp = r.layout.padding;
+              if (Array.isArray(rp)) {
+                for (let j = 0; j < rp.length && !msg; j++) msg = check(`responsive.${i}.layout.padding.${j}`, rp[j], { min: 0 }, "length");
+              } else msg = msg ?? check(`responsive.${i}.layout.padding`, rp, { min: 0 }, "length");
+            }
+            if (r.children) {
+              for (const [cid, ov] of Object.entries(r.children)) {
+                if (msg) break;
+                if (ov.fontSize !== undefined) msg = check(`responsive.${i}.children.${cid}.fontSize`, ov.fontSize, { min: 1, max: 1000 }, "fontSize");
+              }
+            }
+          }
+        }
       }
       if (n.type === "text" || n.type === "shape") {
         msg = msg ?? check("fontSize", n.fontSize, { min: 1, max: 1000 }, "fontSize");

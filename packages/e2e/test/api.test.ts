@@ -6074,6 +6074,66 @@ describe("API: HTTP + WebSocket", () => {
     });
     expect(invalid.isError).toBe(true);
   });
+
+  it("suporta tokens container/breakpoint e frames responsivos com @container no export", async () => {
+    const t1 = await call(client, "set_tokens", { type: "container", tokens: { "cnt.sm": 320, "cnt.lg": 1200 } });
+    expect(t1.isError, textOf(t1)).toBeFalsy();
+    const t2 = await call(client, "set_tokens", { type: "breakpoint", tokens: { "bp.mobile": 640 } });
+    expect(t2.isError, textOf(t2)).toBeFalsy();
+
+    const created = await call(client, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "respBoard",
+          name: "RespBoard",
+          x: 0,
+          y: 0,
+          width: 1000,
+          height: "hug",
+          minWidth: "$cnt.sm",
+          maxWidth: "$cnt.lg",
+          containerName: "board",
+          layout: { mode: "row", gap: 20, padding: 20 },
+          responsive: [
+            {
+              name: "mobile",
+              maxWidth: "$bp.mobile",
+              layout: { mode: "column", gap: 8, padding: 12 },
+              children: { respSide: { visible: false } },
+            },
+          ],
+          children: [
+            { type: "rect", id: "respHero", width: 200, height: 80, fill: "#c43d27" },
+            { type: "rect", id: "respSide", width: 120, height: 80, fill: "#1e2336" },
+          ],
+        },
+      ],
+    });
+    expect(created.isError, textOf(created)).toBeFalsy();
+
+    // Desktop width (1000): both children placed side-by-side
+    const deskBounds = (await call(client, "get_bounds", { ids: ["respHero", "respSide"] })) as ToolResult & {
+      structuredContent?: { boxes?: Record<string, { x: number; y: number }> };
+    };
+    expect(deskBounds.structuredContent?.boxes?.respSide).toBeDefined();
+    expect(deskBounds.structuredContent?.boxes?.respSide?.x).toBeGreaterThan(deskBounds.structuredContent!.boxes!.respHero!.x);
+
+    // Resize below $bp.mobile (500 <= 640): respSide becomes hidden (unplaced)
+    await call(client, "update_nodes", { updates: [{ id: "respBoard", props: { width: 500 } }] });
+    const mobBounds = (await call(client, "get_bounds", { ids: ["respHero", "respSide"] })) as ToolResult & {
+      structuredContent?: { boxes?: Record<string, { x: number; y: number }> };
+    };
+    expect(mobBounds.structuredContent?.boxes?.respSide).toBeUndefined();
+
+    // HTML & Tailwind exports emit @container CSS
+    const html = textOf(await call(client, "export_code", { rootId: "respBoard", format: "html" }));
+    expect(html).toContain("@container board (max-width:640px)");
+    expect(html).toContain("min-width:320px");
+    const tw = textOf(await call(client, "export_code", { rootId: "respBoard", format: "tailwind" }));
+    expect(tw).toContain("@container/board");
+    expect(tw).toContain("responsiveCss");
+  });
 });
 
 function status(port: number, headers: Record<string, string>): Promise<number> {

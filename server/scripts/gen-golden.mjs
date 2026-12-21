@@ -296,6 +296,46 @@ const absflow = () =>
 const TINY_FILL_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAADklEQVR4nGP4z8DAwMAAABcAAwF+Q5q7AAAAAElFTkSuQmCC";
 
+const responsiveFrames = () =>
+  applyOps(base(), [
+    { op: "set_tokens", type: "container", tokens: { "container.sm": 360, "container.lg": 1200 } },
+    { op: "set_tokens", type: "breakpoint", tokens: { "bp.sm": 640, "bp.md": 900 } },
+    {
+      op: "create",
+      node: {
+        type: "frame",
+        id: "respShell",
+        name: "Responsive Shell",
+        x: 0,
+        y: 0,
+        width: 480,
+        height: "hug",
+        minWidth: "$container.sm",
+        maxWidth: "$container.lg",
+        containerName: "shell",
+        fill: "#ffffff",
+        layout: { mode: "row", gap: 24, padding: 20, align: "center", justify: "between" },
+        responsive: [
+          {
+            name: "mobile",
+            maxWidth: "$bp.sm",
+            layout: { mode: "column", gap: 12, padding: 12, align: "stretch", justify: "start" },
+            children: {
+              respAside: { visible: false },
+              respTitle: { fontSize: 18 },
+              respMain: { width: "fill" },
+            },
+          },
+        ],
+        children: [
+          { type: "text", id: "respTitle", text: "Dashboard", fontSize: 28, color: "#111111" },
+          { type: "rect", id: "respMain", width: 220, height: 60, fill: "#c43d27" },
+          { type: "rect", id: "respAside", width: 120, height: 60, fill: "#1e2336" },
+        ],
+      },
+    },
+  ]).doc;
+
 const spatial3d = () =>
   applyOps(base(), [
     {
@@ -787,6 +827,7 @@ const docs = {
   imageNoiseFills: imageNoiseFills(),
   advancedType: advancedType(),
   spatial3d: spatial3d(),
+  responsiveFrames: parseDocument(responsiveFrames()),
   wrapped: wrapped(),
   oval: oval(),
   contourPath: contourPath(),

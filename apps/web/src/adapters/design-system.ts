@@ -34,7 +34,7 @@ const colorLike = (v: unknown) => typeof v === "string" && /^(#|rgb|hsl|oklch|ok
 
 function kindOf(type: string | undefined, value: unknown): DsTokenKind {
   if (type === "color") return "color";
-  if (type === "length" || type === "letterSpacing" || type === "lineHeight") return "scale";
+  if (type === "length" || type === "letterSpacing" || type === "lineHeight" || type === "container" || type === "breakpoint") return "scale";
   if (type === "fontFamily" || type === "fontSize" || type === "fontWeight") return "type";
   if (type) return "other";
   if (colorLike(value)) return "color";

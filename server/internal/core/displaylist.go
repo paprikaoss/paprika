@@ -653,7 +653,8 @@ func BuildDisplayList(doc *Document, boxes map[string]LayoutBox, pageID string, 
 	return BuildDisplayListFrom(doc, boxes, roots, opts)
 }
 
-func BuildDisplayListFrom(doc *Document, boxes map[string]LayoutBox, roots []string, opts DisplayListOptions) DisplayList {
+func BuildDisplayListFrom(rawDoc *Document, boxes map[string]LayoutBox, roots []string, opts DisplayListOptions) DisplayList {
+	doc := ResolveResponsiveDoc(rawDoc)
 	var out []float64
 	var paths, texts, gradients, images []string
 	imageIndex := map[string]int{}

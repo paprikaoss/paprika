@@ -1,4 +1,5 @@
 import { variantHidden } from "./component.js";
+import { resolveResponsiveDoc } from "./responsive.js";
 import { AUTO_LINE_HEIGHT, modeOf, resolvedFontFamily, resolveLength, resolveValue, strokePositionOf } from "./style.js";
 import { contourPathOf, firstPage, ignoresLayout, isContainer, isScene, pageRoots, type Document, type Layout, type Node, type SceneNode, type Size } from "./schema.js";
 import { round4 } from "./num.js";
@@ -1063,7 +1064,8 @@ function pageIdOf(doc: Document, id: string): string | undefined {
   return firstPage(doc)?.id;
 }
 
-export function layout(doc: Document, opts: LayoutOptions = {}): Record<string, LayoutBox> {
+export function layout(rawDoc: Document, opts: LayoutOptions = {}): Record<string, LayoutBox> {
+  const doc = resolveResponsiveDoc(rawDoc);
   if (opts.rootId && !doc.nodes[opts.rootId]) throw new Error(`node "${opts.rootId}" does not exist`);
   const ctx: LayoutCtx | undefined = opts.measureWidth ? { measureWidth: opts.measureWidth, cache: new Map() } : undefined;
   const placed: Place[] = [];

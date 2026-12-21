@@ -4519,7 +4519,9 @@
                             "fontSize",
                             "lineHeight",
                             "letterSpacing",
-                            "shadow"
+                            "shadow",
+                            "container",
+                            "breakpoint"
                           ]
                         },
                         {
@@ -5455,7 +5457,9 @@
                   "fontSize",
                   "lineHeight",
                   "letterSpacing",
-                  "shadow"
+                  "shadow",
+                  "container",
+                  "breakpoint"
                 ]
               },
               {

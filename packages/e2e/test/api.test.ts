@@ -218,23 +218,20 @@ describe("API: MCP", () => {
     expect(tools).toEqual(contract.tools);
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
-        "act_on_pin", "analyze_image", "apply_ops", "arrange_nodes", "bake_rig",
-        "combine_paths", "compare_reference", "convert_to_path", "create_component", "create_instance",
-        "create_library", "create_nodes", "create_page", "create_shape_path", "create_sprite", "create_workspace",
-        "delete_nodes", "delete_workspace", "detach", "draw_diagram", "duplicate_nodes",
-        "edit_frames", "edit_path", "edit_sprite_meta", "export_code", "export_image", "export_sprite",
-        "find_nodes", "fit_to_reference", "follow_library",
-        "get_bounds", "get_component", "get_design_guide", "get_design_system", "get_document_outline",
-        "get_history", "get_nodes", "get_pixels", "get_rig", "group_nodes",
-        "import_document", "import_font", "import_html", "import_image", "import_sprite", "import_svg", "install_library", "interpolate_rig",
-        "lint_design", "list_libraries", "list_pins", "list_workspace_ops", "list_workspaces", "load_library",
-        "manage_folder", "manage_workspace", "move_nodes",
-        "normalize_paths", "outline_stroke",
-        "paint_pixels", "path_info", "pose_rig", "post_chat", "propose_tokens", "publish_library",
-        "read_chat", "reframe_sprite", "release_nodes", "render_screenshot", "repeat_nodes", "resize_image", "reveal_nodes", "round_path_corners",
-        "search_components", "search_explore", "set_assets", "set_design_rules", "set_palette", "set_rig", "set_tokens",
-        "set_workspace_cover", "step_history",
-        "trace_image", "transform_pixels", "unload_library", "update_library", "update_nodes", "wait_for_chat", "wait_for_pins",
+        "act_on_pin", "analyze_image", "apply_ops", "arrange_nodes", "combine_paths",
+        "compare_reference", "create_instance", "create_library", "create_nodes", "create_page",
+        "create_shape_path", "create_sprite", "create_workspace", "delete_nodes", "delete_workspace",
+        "detach", "draw_diagram", "duplicate_nodes", "edit_frames", "edit_path",
+        "edit_rig", "edit_sprite_meta", "export_code", "export_sprite", "find_nodes",
+        "fit_to_reference", "get_bounds", "get_component", "get_design_guide", "get_design_system",
+        "get_document_outline", "get_history", "get_nodes", "get_pixels", "get_rig",
+        "group_nodes", "import_document", "import_font", "import_image", "import_markup",
+        "import_sprite", "install_library", "lint_design", "list_libraries", "list_pins",
+        "list_workspace_ops", "list_workspaces", "manage_folder", "manage_library", "manage_workspace",
+        "move_nodes", "paint_pixels", "path_info", "post_chat", "propose_tokens",
+        "publish_library", "read_chat", "reframe_sprite", "release_nodes", "render_screenshot",
+        "reveal_nodes", "search_components", "search_explore", "set_design_rules", "set_palette",
+        "set_tokens", "step_history", "trace_image", "update_nodes", "wait_for_events",
       ].sort(),
     );
     for (const t of tools) {
@@ -251,9 +248,10 @@ describe("API: MCP", () => {
     expect(annOf("compare_reference")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true });
     expect(annOf("export_sprite")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true });
     expect(annOf("delete_workspace")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
-    expect(annOf("unload_library")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
-    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.readOnlyHint).length).toBe(25);
-    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.openWorldHint).length).toBe(16);
+    expect(annOf("manage_library")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
+    expect(annOf("import_markup")).toMatchObject({ readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
+    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.readOnlyHint).length).toBe(23);
+    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.openWorldHint).length).toBe(12);
     expect(client.getServerVersion()).toEqual(contract.serverInfo);
     expect(client.getInstructions()).toBe(contract.instructions);
   });
@@ -637,14 +635,14 @@ describe("API: MCP", () => {
     const bad = await call(c, "create_shape_path", { kind: "ring", radius: 10, thickness: 10 });
     expect(textOf(bad)).toMatch(/hole radius/);
 
-    const pure = (await call(c, "round_path_corners", { d: "M0 0 L100 0 L100 100 L0 100 Z", radius: 10 })) as ToolResult & { structuredContent?: { d: string } };
-    assertOutput("round_path_corners", pure.structuredContent);
+    const pure = (await call(c, "edit_path", { action: "round_corners", d: "M0 0 L100 0 L100 100 L0 100 Z", radius: 10 })) as ToolResult & { structuredContent?: { d: string } };
+    assertOutput("edit_path", pure.structuredContent);
     expect(pure.structuredContent?.d).toBe("M10 0 L90 0 A10 10 0 0 1 100 10 L100 90 A10 10 0 0 1 90 100 L10 100 A10 10 0 0 1 0 90 L0 10 A10 10 0 0 1 10 0 Z");
     await call(c, "create_nodes", { nodes: [{ type: "path", id: "sq", x: 500, y: 0, d: "M0 0 L40 0 L40 40 L0 40 Z", fill: "#000000" }] });
-    const rounded = (await call(c, "round_path_corners", { id: "sq", radius: 8 })) as ToolResult & { structuredContent?: unknown };
-    assertOutput("round_path_corners", rounded.structuredContent);
+    const rounded = (await call(c, "edit_path", { action: "round_corners", id: "sq", radius: 8 })) as ToolResult & { structuredContent?: unknown };
+    assertOutput("edit_path", rounded.structuredContent);
     expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["sq"] }))).nodes[0].d).toContain("A8 8 0 0 1");
-    expect(textOf(await call(c, "round_path_corners", { d: "M0 0 C1 1 2 2 3 3", radius: 2 }))).toMatch(/straight edges/);
+    expect(textOf(await call(c, "edit_path", { action: "round_corners", d: "M0 0 C1 1 2 2 3 3", radius: 2 }))).toMatch(/straight edges/);
   });
 
   it("outline_stroke troca o traço por um preenchimento e repeat_nodes cria cópias numa órbita", async () => {
@@ -660,22 +658,22 @@ describe("API: MCP", () => {
         },
       ],
     });
-    const rep = (await call(c, "repeat_nodes", { id: "tick", count: 12, mode: "radial", rotate: true })) as ToolResult & {
+    const rep = (await call(c, "duplicate_nodes", { ids: ["tick"], repeat: { count: 12, mode: "radial", rotate: true } })) as ToolResult & {
       structuredContent?: { copies: string[]; ids: string[] };
     };
-    assertOutput("repeat_nodes", rep.structuredContent);
+    assertOutput("duplicate_nodes", rep.structuredContent);
     expect(rep.structuredContent?.copies).toHaveLength(11);
     const third = JSON.parse(textOf(await call(c, "get_nodes", { ids: [rep.structuredContent!.copies[2]!] }))).nodes[0];
     expect(third).toMatchObject({ type: "rect", x: 350, y: 180, rotation: 90, parentId: "ring" });
-    expect(textOf(await call(c, "repeat_nodes", { id: "ring", count: 3, mode: "radial" }))).toMatch(/sized frame/);
+    expect(textOf(await call(c, "duplicate_nodes", { ids: ["ring"], repeat: { count: 3, mode: "radial" } }))).toMatch(/sized frame/);
 
-    const out = (await call(c, "outline_stroke", { id: "ln" })) as ToolResult & { structuredContent?: { id: string; bounds: { width: number; height: number } } };
-    assertOutput("outline_stroke", out.structuredContent);
+    const out = (await call(c, "edit_path", { action: "outline_stroke", id: "ln" })) as ToolResult & { structuredContent?: { id: string; bounds: { width: number; height: number } } };
+    assertOutput("edit_path", out.structuredContent);
     expect(out.structuredContent).toMatchObject({ id: "ln", bounds: { x: 100, y: 195, width: 100, height: 10 } });
     const ln = JSON.parse(textOf(await call(c, "get_nodes", { ids: ["ln"] }))).nodes[0];
     expect(ln).toMatchObject({ type: "path", fill: "#112233", d: "M0 10 L100 10 L100 0 L0 0 Z" });
     expect(ln.stroke).toBeUndefined();
-    expect(textOf(await call(c, "outline_stroke", { id: "ln" }))).toMatch(/no stroke/);
+    expect(textOf(await call(c, "edit_path", { action: "outline_stroke", id: "ln" }))).toMatch(/no stroke/);
   });
 
   it("design system: get_design_system lê tokens, componentes e regras; set_design_rules grava num passo de desfazer", async () => {
@@ -1551,15 +1549,16 @@ describe("API: MCP", () => {
 
   it("importar SVG/HTML e exportar SVG", async () => {
     const c = client;
-    const svg = await call(c, "import_svg", {
-      svg: '<svg viewBox="0 0 24 24" width="48" height="48"><title>Ícone</title><g fill="#c43d27" transform="rotate(10 12 12)"><rect x="2" y="2" width="20" height="20" rx="4"/><circle cx="12" cy="12" r="4" fill="#fff"/></g><style>a{}</style></svg>',
+    const svg = await call(c, "import_markup", {
+      format: "svg",
+      content: '<svg viewBox="0 0 24 24" width="48" height="48"><title>Ícone</title><g fill="#c43d27" transform="rotate(10 12 12)"><rect x="2" y="2" width="20" height="20" rx="4"/><circle cx="12" cy="12" r="4" fill="#fff"/></g><style>a{}</style></svg>',
       x: 10,
       y: 10,
     });
     const svgOut = jsonOf(svg);
     expect(svgOut.created).toHaveLength(3);
     expect(svgOut.roots).toHaveLength(1);
-    assertOutput("import_svg", svgOut);
+    assertOutput("import_markup", svgOut);
     expect(svgOut).toMatchObject({ version: 1, warnings: ['CSS in <style> is not applied; use attributes or style="" on the elements'] });
     const anon = (t: string) => t.replace(/#[0-9a-z]{10}\b/g, "#…").replace(/data-paprika-id="[^"]+"/g, 'data-paprika-id="…"');
     expect(anon(outlineText(await call(c, "get_document_outline", { rootId: svgOut.ids[0] })))).toMatchInlineSnapshot(`
@@ -1573,15 +1572,16 @@ describe("API: MCP", () => {
       content: x=12.0962 y=12.0962 w=44 h=44
       next: x=136.0962 y=12.0962"
     `);
-    const html = await call(c, "import_html", {
-      html: '<div style="display:flex; gap:8px; padding:12px; background:#fbf8f4; width:200px"><div style="width:40px; height:40px; background:#c43d27; border-radius:8px"></div><div style="flex:1; height:40px; border:2px solid #1d1a1f"></div></div>',
+    const html = await call(c, "import_markup", {
+      format: "html",
+      content: '<div style="display:flex; gap:8px; padding:12px; background:#fbf8f4; width:200px"><div style="width:40px; height:40px; background:#c43d27; border-radius:8px"></div><div style="flex:1; height:40px; border:2px solid #1d1a1f"></div></div>',
       x: 0,
       y: 100,
       historyLabel: "colar HTML",
     });
     expect(textOf(html)).toMatch(/"created": \[/);
     const htmlOut = jsonOf(html);
-    assertOutput("import_html", htmlOut);
+    assertOutput("import_markup", htmlOut);
     const root = htmlOut.ids[0];
     expect(anon(outlineText(await call(c, "get_document_outline", { rootId: root })))).toMatchInlineSnapshot(`
       "workspace ID "doc" v2 · 6 nodes
@@ -3442,7 +3442,8 @@ describe("API: MCP", () => {
   });
   it("apontamentos: o humano aponta pelo canvas, o agente lista, pega e resolve", async () => {
     type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
-    expect(client.getInstructions()).toContain("list_pins");
+    expect(client.getInstructions()).toContain("get_design_guide");
+    expect(textOf(await call(client, "get_design_guide", { language: "en" }))).toContain("list_pins");
     const post = await fetch(`${srv.url}/api/pins`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -3683,10 +3684,10 @@ describe("API: MCP", () => {
   });
 
   it("posiciona frames de topo sem sobreposição (PAP-B-061)", async () => {
-    expect(client.getInstructions()).toContain("Placement:");
+    expect(textOf(await call(client, "get_design_guide", { language: "en" }))).toContain("Placement:");
     expect(textOf(await call(client, "get_design_guide", { language: "pt-BR" }))).toContain("Posicionamento:");
     const { tools } = await client.listTools();
-    for (const name of ["create_nodes", "duplicate_nodes", "import_svg", "import_html", "import_image", "import_document"]) {
+    for (const name of ["create_nodes", "duplicate_nodes", "import_markup", "import_image", "import_document"]) {
       expect(tools.find((t) => t.name === name)?.description).toContain("place");
     }
     const other = new Client({ name: "parity-place", version: "0" });
@@ -3831,9 +3832,9 @@ describe("API: MCP", () => {
     const ws = (await call(client, "create_workspace", { name: "Usa o kit", page: "Tela" })) as Out<{ workspace: { id: string }; pageId: string }>;
     const wsId = ws.structuredContent.workspace.id;
 
-    const loaded = (await call(client, "load_library", { libraryId: lib, workspaceId: wsId })) as Out<{ version: number }>;
+    const loaded = (await call(client, "manage_library", { action: "load", libraryId: lib, workspaceId: wsId })) as Out<{ version: number }>;
     expect(loaded.isError, textOf(loaded)).toBeFalsy();
-    assertOutput("load_library", loaded.structuredContent);
+    assertOutput("manage_library", loaded.structuredContent);
     expect(loaded.structuredContent.version).toBe(1);
 
     const inst = (await call(client, "create_instance", { libraryId: lib, componentId: "kitBtn", workspaceId: wsId, id: "kitUse" })) as Out<{
@@ -3851,17 +3852,17 @@ describe("API: MCP", () => {
     const ups = (await call(client, "list_libraries", { includeUpdates: true, workspaceId: wsId })) as Out<{ updates: { available: boolean; latest: number }[] }>;
     assertOutput("list_libraries", ups.structuredContent);
     expect(ups.structuredContent.updates[0]).toMatchObject({ available: true, latest: 2 });
-    const upd = (await call(client, "update_library", { libraryId: lib, workspaceId: wsId })) as Out<{ to: number }>;
+    const upd = (await call(client, "manage_library", { action: "update", libraryId: lib, workspaceId: wsId })) as Out<{ to: number }>;
     expect(upd.isError, textOf(upd)).toBeFalsy();
-    assertOutput("update_library", upd.structuredContent);
+    assertOutput("manage_library", upd.structuredContent);
     const nodes = JSON.parse(textOf(await call(client, "get_nodes", { workspaceId: wsId, ids: ["kitUse"] }))).nodes;
     expect(nodes[0].height).toBe(48);
 
-    const ask = (await call(client, "unload_library", { libraryId: lib, workspaceId: wsId })) as Out<{ confirmToken: string; instances: number }>;
-    assertOutput("unload_library", ask.structuredContent);
+    const ask = (await call(client, "manage_library", { action: "unload", libraryId: lib, workspaceId: wsId })) as Out<{ confirmToken: string; instances: number }>;
+    assertOutput("manage_library", ask.structuredContent);
     expect(ask.structuredContent.instances).toBe(1);
-    const done = (await call(client, "unload_library", { libraryId: lib, workspaceId: wsId, confirmToken: ask.structuredContent.confirmToken })) as Out<{ unloaded: boolean }>;
-    assertOutput("unload_library", done.structuredContent);
+    const done = (await call(client, "manage_library", { action: "unload", libraryId: lib, workspaceId: wsId, confirmToken: ask.structuredContent.confirmToken })) as Out<{ unloaded: boolean }>;
+    assertOutput("manage_library", done.structuredContent);
     expect(done.structuredContent.unloaded).toBe(true);
 
     for (const id of [wsId, lib]) {
@@ -4281,7 +4282,15 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
   });
 
   it("2025-11-25: o caminho com initialize continua, sem lote e sem listChanged", async () => {
-    expect(client.getServerCapabilities()).toEqual({ tools: {} });
+    expect(client.getServerCapabilities()).toEqual({
+      tools: {},
+      resources: {},
+      extensions: {
+        "io.modelcontextprotocol/events": { listChanged: false },
+        "io.modelcontextprotocol/skills": { directoryRead: true },
+        "io.modelcontextprotocol/tasks": {},
+      },
+    });
     const res = await fetch(`${srv.url}/mcp`, {
       method: "POST",
       headers: { Accept: "application/json, text/event-stream", "Content-Type": "application/json", "MCP-Protocol-Version": "2025-11-25" },
@@ -4404,9 +4413,9 @@ describe("API: MCP nas duas eras (2025-11-25 e 2026-07-28)", () => {
     assertOutput("get_component", comp.structuredContent);
     expect("openPins" in comp.structuredContent).toBe(false);
 
-    const loaded = (await call(client, "load_library", { libraryId: libId })) as WithStruct;
+    const loaded = (await call(client, "manage_library", { action: "load", libraryId: libId })) as WithStruct;
     expect(loaded.isError, textOf(loaded)).toBeFalsy();
-    assertOutput("load_library", loaded.structuredContent);
+    assertOutput("manage_library", loaded.structuredContent);
     expect("openPins" in loaded.structuredContent).toBe(false);
   }, 60_000);
 
@@ -4761,7 +4770,12 @@ describe("API: HTTP + WebSocket", () => {
     const nodes = Array.from({ length: 2500 }, (_, i) => ({ type: "rect", id: `s${i}`, name: pad }));
     const post = (ops: unknown[]) =>
       fetch(`${srv.url}/api/ops`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ops, actor: "script" }) });
-    expect((await post(nodes.map((node) => ({ op: "create", node })))).status).toBe(200);
+    const allOps = nodes.map((node) => ({ op: "create", node }));
+    // POST /api/ops enforces core.MaxOps (1000) per batch; seed in chunks of 1000.
+    expect((await post(allOps)).status).toBe(400);
+    for (let offset = 0; offset < allOps.length; offset += 1000) {
+      expect((await post(allOps.slice(offset, offset + 1000))).status).toBe(200);
+    }
     const ws = new WebSocket(`${srv.url.replace("http", "ws")}/ws`, { headers: { origin: srv.url, Cookie: srv.cookie }, perMessageDeflate: false });
     let lastVersion = 0;
     let frames = 0;
@@ -5624,9 +5638,9 @@ describe("API: HTTP + WebSocket", () => {
       expect(schemaErrors(outputSchema("list_pins"), listed.structuredContent)).toEqual([]);
       expect(listed.content.filter((c) => c.type === "image").length).toBeGreaterThanOrEqual(2);
 
-      const waited = (await client.callTool({ name: "wait_for_pins", arguments: { workspaceId: ws.id, since: 0, timeoutMs: 0 } })) as ToolResult & { structuredContent?: any };
+      const waited = (await client.callTool({ name: "wait_for_events", arguments: { channels: ["pins"], workspaceId: ws.id, since: 0, timeoutMs: 0 } })) as ToolResult & { structuredContent?: any };
       expect(waited.isError).toBeFalsy();
-      expect(schemaErrors(outputSchema("wait_for_pins"), waited.structuredContent)).toEqual([]);
+      expect(schemaErrors(outputSchema("wait_for_events"), waited.structuredContent)).toEqual([]);
 
       const claimed = (await client.callTool({ name: "act_on_pin", arguments: { action: "claim", id: p2.id } })) as ToolResult & { structuredContent?: any };
       expect(claimed.isError).toBeFalsy();
@@ -5753,25 +5767,25 @@ describe("API: HTTP + WebSocket", () => {
     expect(contrastGroup?.ignoreHint).toContain('lintIgnore: ["contrast"]');
 
     // PAP-A-045 + PAP-A-048: path preserveAspectRatio="none" in SVG + structuredContent.svg populated.
-    const svgExp = (await call(client, "export_image", { rootId: "erPath", format: "svg" })) as ToolResult & { structuredContent?: any };
-    expect(schemaErrors(outputSchema("export_image"), svgExp.structuredContent)).toEqual([]);
+    const svgExp = (await call(client, "render_screenshot", { rootId: "erPath", format: "svg" })) as ToolResult & { structuredContent?: any };
+    expect(schemaErrors(outputSchema("render_screenshot"), svgExp.structuredContent)).toEqual([]);
     expect(svgExp.structuredContent.svg).toBe(svgExp.content[0]?.text);
     expect(svgExp.structuredContent.svg).toContain('preserveAspectRatio="none"');
 
-    // PAP-A-046: export_image grid contact sheet (PNG and SVG).
-    const gridPng = (await call(client, "export_image", { rootIds: ["erA", "erB"], layout: "grid", columns: 2, gap: 16, format: "png" })) as ToolResult & { structuredContent?: any };
-    expect(schemaErrors(outputSchema("export_image"), gridPng.structuredContent)).toEqual([]);
+    // PAP-A-046: render_screenshot grid contact sheet (PNG and SVG).
+    const gridPng = (await call(client, "render_screenshot", { rootIds: ["erA", "erB"], layout: "grid", columns: 2, gap: 16, format: "png" })) as ToolResult & { structuredContent?: any };
+    expect(schemaErrors(outputSchema("render_screenshot"), gridPng.structuredContent)).toEqual([]);
     expect(gridPng.structuredContent.items).toHaveLength(2);
     expect(gridPng.structuredContent.width).toBeGreaterThanOrEqual(400);
 
-    const gridSvg = (await call(client, "export_image", { rootIds: ["erA", "erB"], layout: "grid", columns: 2, gap: 16, format: "svg" })) as ToolResult & { structuredContent?: any };
-    expect(schemaErrors(outputSchema("export_image"), gridSvg.structuredContent)).toEqual([]);
+    const gridSvg = (await call(client, "render_screenshot", { rootIds: ["erA", "erB"], layout: "grid", columns: 2, gap: 16, format: "svg" })) as ToolResult & { structuredContent?: any };
+    expect(schemaErrors(outputSchema("render_screenshot"), gridSvg.structuredContent)).toEqual([]);
     expect(gridSvg.structuredContent.svg).toContain("<svg ");
     expect(gridSvg.structuredContent.items).toHaveLength(2);
 
-    // PAP-A-043: set_workspace_cover fit:"contain" stores a 2:1 cover without cropping.
+    // PAP-A-043: manage_workspace set_cover fit:"contain" stores a 2:1 cover without cropping.
     const doc = await srv.doc();
-    const cov = await call(client, "set_workspace_cover", { id: doc.id, rootId: "erA", fit: "contain", background: "#f4f4f5" });
+    const cov = await call(client, "manage_workspace", { action: "set_cover", id: doc.id, rootId: "erA", fit: "contain", background: "#f4f4f5" });
     expect(cov.isError).not.toBe(true);
     const covResp = await fetch(`${srv.url}/api/workspaces/${doc.id}/cover`);
     expect(covResp.status).toBe(200);
@@ -6073,6 +6087,301 @@ describe("API: HTTP + WebSocket", () => {
       updates: [{ id: "spatialStage", props: { perspective: 0 } }],
     });
     expect(invalid.isError).toBe(true);
+  });
+});
+
+describe("API: MCP Hardening (unified tools, batch, cursors, extensions)", () => {
+  const modernMeta = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": { name: "hardening-e2e", version: "1" },
+    "io.modelcontextprotocol/clientCapabilities": {},
+  };
+  const rpc2026 = async (
+    method: string,
+    params: Record<string, unknown> = {},
+    extraHeaders: Record<string, string> = {},
+    capabilities?: Record<string, unknown>,
+  ) => {
+    const _meta = capabilities ? { ...modernMeta, "io.modelcontextprotocol/clientCapabilities": capabilities } : modernMeta;
+    const headers: Record<string, string> = {
+      Accept: "application/json, text/event-stream",
+      "Content-Type": "application/json",
+      "MCP-Protocol-Version": "2026-07-28",
+      "Mcp-Method": method,
+      ...extraHeaders,
+    };
+    const res = await fetch(`${srv.url}/mcp`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: { ...params, _meta } }),
+    });
+    return { status: res.status, headers: res.headers, body: (await res.json()) as any };
+  };
+
+  it("batch execution: apply_ops $ref, dryRun, best_effort, compact, structured errors + field hints, delete_nodes ignoreMissing", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const dry = (await call(client, "apply_ops", {
+      ops: [
+        { op: "create", ref: "card", node: { type: "frame", width: 200, height: 100 } },
+        { op: "create", ref: "lbl", parentId: "$ref:card", node: { type: "text", text: "Dry" } },
+      ],
+      dryRun: true,
+    })) as WithStruct;
+    expect(dry.isError, textOf(dry)).toBeFalsy();
+    expect(dry.structuredContent.dryRun).toBe(true);
+    expect((dry.structuredContent.refs as Record<string, string>).card).toBeTruthy();
+    expect(Object.keys((await srv.doc()).nodes)).toHaveLength(0);
+
+    const applied = (await call(client, "apply_ops", {
+      ops: [
+        { op: "create", ref: "card", node: { type: "frame", width: 240, height: 120, children: [{ type: "rect", ref: "box", width: 40, height: 40 }] } },
+        { op: "create", ref: "title", parentId: "$ref:card", node: { type: "text", text: "Hello" } },
+        { op: "update", ids: ["$ref:box", "$ref:title"], props: { opacity: 0.8 } },
+        { op: "create", ref: "link", parentId: "$ref:card", node: { type: "connector", from: { nodeId: "$ref:box" }, to: { nodeId: "$ref:title" } } },
+        { op: "update_document", name: "Hardened Batch" },
+      ],
+      compact: true,
+    })) as WithStruct;
+    expect(applied.isError, textOf(applied)).toBeFalsy();
+    const refs = applied.structuredContent.refs as Record<string, string>;
+    expect(refs.card).toBeTruthy();
+    expect(refs.box).toBeTruthy();
+    expect(refs.title).toBeTruthy();
+    expect((await srv.doc()).name).toBe("Hardened Batch");
+
+    // best_effort: commits valid ops and returns structured failed[]
+    const partial = (await call(client, "apply_ops", {
+      mode: "best_effort",
+      ops: [
+        { op: "update", id: refs.box, props: { fill: "#123456" } },
+        { op: "update", id: "missing_node", props: { opacity: 0.5 } },
+      ],
+    })) as WithStruct;
+    expect(partial.isError, textOf(partial)).toBeFalsy();
+    expect(partial.structuredContent.succeeded).toBe(1);
+    expect((partial.structuredContent.failed as Array<{ opIndex: number; code: string }>)).toEqual([
+      expect.objectContaining({ opIndex: 1, code: "not_found" }),
+    ]);
+
+    // Structured error + unknown field hint (cornerRadius -> radius)
+    const hinted = (await call(client, "apply_ops", {
+      ops: [{ op: "create", node: { type: "rect", width: 20, height: 20, cornerRadius: 8 } }],
+    })) as WithStruct;
+    expect(hinted.isError).toBe(true);
+    const errs = hinted.structuredContent?.errors as Array<{ opIndex: number; field?: string; code?: string; suggestion?: string }> | undefined;
+    expect(errs?.[0]).toMatchObject({ opIndex: 0, field: "cornerRadius", code: "unknown_field" });
+    expect(errs?.[0]?.suggestion).toContain("radius");
+
+    // delete_nodes with ignoreMissing succeeds when some IDs are missing
+    const del = (await call(client, "delete_nodes", { ids: [refs.link!, "does_not_exist"], ignoreMissing: true })) as WithStruct;
+    expect(del.isError, textOf(del)).toBeFalsy();
+    expect((await srv.doc()).nodes[refs.link!]).toBeUndefined();
+  });
+
+  it("unified tools (wait_for_events, edit_rig, edit_path batch, paint_pixels transform/edits) + hidden legacy aliases", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    const listed = new Set((await client.listTools()).tools.map((t) => t.name));
+    const absorbed = [
+      "wait_for_pins", "wait_for_chat", "import_svg", "import_html", "create_component",
+      "export_image", "set_assets", "repeat_nodes", "convert_to_path", "transform_pixels",
+      "set_workspace_cover", "load_library", "update_library", "unload_library",
+      "set_rig", "pose_rig", "interpolate_rig", "bake_rig",
+      "round_path_corners", "outline_stroke", "normalize_paths", "resize_image", "follow_library",
+    ];
+    for (const old of absorbed) expect(listed.has(old), `${old} must stay hidden`).toBe(false);
+
+    // Unified edit_rig + paint_pixels (transform + edits[])
+    const sp = (await call(client, "create_sprite", { name: "Hero", gridWidth: 6, gridHeight: 6, frames: 2, palette: ["#111111", "#e06040"] })) as WithStruct;
+    expect(sp.isError, textOf(sp)).toBeFalsy();
+    const { spriteId, layerIds } = sp.structuredContent as { spriteId: string; layerIds: string[] };
+    const ppBatch = (await call(client, "paint_pixels", {
+      id: layerIds[0],
+      edits: [
+        { frame: 0, points: [[2, 2, 1]] },
+        { frame: 0, transform: { action: "outline", color: 2, connectivity: 4 } },
+      ],
+    })) as WithStruct;
+    expect(ppBatch.isError, textOf(ppBatch)).toBeFalsy();
+
+    for (const args of [
+      { action: "set", id: spriteId, bones: [{ id: "b0", name: "Root", parentId: null, x: 2, y: 2, rotation: 0, length: 2 }], bindings: { [layerIds[0]!]: "b0" } },
+      { action: "pose", id: spriteId, frame: 1, bones: { b0: { dx: 1 } } },
+      { action: "interpolate", id: spriteId, from: 0, to: 1 },
+      { action: "bake", id: spriteId, frames: [1], keepRig: true },
+    ]) {
+      const r = await call(client, "edit_rig", args);
+      expect(r.isError, `${args.action}: ${textOf(r)}`).toBeFalsy();
+    }
+
+    // Unified edit_path batch (from_shape + normalize)
+    await call(client, "create_nodes", {
+      nodes: [
+        { type: "rect", id: "ep1", x: 0, y: 0, width: 30, height: 20, fill: "#3355ff" },
+        { type: "rect", id: "ep2", x: 40, y: 0, width: 30, height: 20, fill: "#3355ff" },
+      ],
+    });
+    const toPath = await call(client, "edit_path", { action: "from_shape", ids: ["ep1", "ep2"] });
+    expect(toPath.isError, textOf(toPath)).toBeFalsy();
+    const norm = await call(client, "edit_path", { action: "normalize", ids: ["ep1", "ep2"] });
+    expect(norm.isError, textOf(norm)).toBeFalsy();
+
+    // Unified wait_for_events across pins + chat
+    const ev = (await call(client, "wait_for_events", { channels: ["pins", "chat"], since: 0, timeoutMs: 0 })) as WithStruct;
+    expect(ev.isError, textOf(ev)).toBeFalsy();
+    assertOutput("wait_for_events", ev.structuredContent);
+
+    // Hidden legacy aliases smoke checks
+    const tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    await call(client, "create_nodes", { nodes: [{ type: "frame", id: "legF", width: 50, height: 50 }, { type: "rect", id: "legR", width: 20, height: 20 }] });
+    for (const [name, args] of [
+      ["wait_for_pins", { since: 0, timeoutMs: 0 }],
+      ["wait_for_chat", { since: 0, timeoutMs: 0 }],
+      ["import_svg", { svg: '<svg width="10" height="10"><rect width="10" height="10"/></svg>' }],
+      ["create_component", { id: "legF" }],
+      ["export_image", { rootId: "legF", format: "svg" }],
+      ["set_assets", { assets: { legImg: tinyPng } }],
+      ["repeat_nodes", { id: "legR", count: 2, mode: "grid", columns: 2, gap: 10 }],
+      ["convert_to_path", { ids: ["legR"] }],
+      ["transform_pixels", { id: layerIds[0], action: "shift", dx: 1, dy: 0 }],
+    ] as const) {
+      const r = await call(client, name, args as Record<string, unknown>);
+      expect(r.isError, `legacy alias ${name}: ${textOf(r)}`).toBeFalsy();
+    }
+  });
+
+  it("opaque cursor pagination across find_nodes, get_history, list_workspaces and invalid cursor rejection", async () => {
+    type WithStruct = ToolResult & { structuredContent: Record<string, unknown> };
+    await call(client, "create_nodes", {
+      nodes: Array.from({ length: 5 }, (_, i) => ({ type: "rect", id: `pg_${i}`, width: 20, height: 20 })),
+    });
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < 5; page++) {
+      const r = (await call(client, "find_nodes", { type: "rect", limit: 2, ...(cursor ? { cursor } : {}) })) as WithStruct;
+      expect(r.isError, textOf(r)).toBeFalsy();
+      const ids = (r.structuredContent.nodes as Array<{ id: string }>).map((n) => n.id);
+      seen.push(...ids);
+      cursor = r.structuredContent.nextCursor as string | undefined;
+      if (!cursor) break;
+    }
+    expect(seen).toHaveLength(5);
+    expect(new Set(seen).size).toBe(5);
+
+    // Malformed cursor fails with clear error
+    const badFind = await call(client, "find_nodes", { type: "rect", cursor: "not-a-valid-cursor" });
+    expect(badFind.isError).toBe(true);
+
+    // get_history pagination
+    await call(client, "update_nodes", { updates: [{ id: "pg_0", props: { opacity: 0.5 } }] });
+    await call(client, "update_nodes", { updates: [{ id: "pg_1", props: { opacity: 0.5 } }] });
+    const h1 = (await call(client, "get_history", { limit: 1 })) as WithStruct;
+    expect(h1.isError, textOf(h1)).toBeFalsy();
+    expect(h1.structuredContent.nextCursor).toBeTruthy();
+    const h2 = (await call(client, "get_history", { limit: 1, cursor: h1.structuredContent.nextCursor })) as WithStruct;
+    expect(h2.isError, textOf(h2)).toBeFalsy();
+
+    // list_workspaces pagination
+    await call(client, "create_workspace", { name: "Cursor WS 2" });
+    const w1 = (await call(client, "list_workspaces", { limit: 1 })) as WithStruct;
+    expect(w1.isError, textOf(w1)).toBeFalsy();
+    expect(w1.structuredContent.nextCursor).toBeTruthy();
+    const w2 = (await call(client, "list_workspaces", { limit: 1, cursor: w1.structuredContent.nextCursor })) as WithStruct;
+    expect(w2.isError, textOf(w2)).toBeFalsy();
+    expect((w2.structuredContent.workspaces as Array<{ id: string }>)[0]?.id).not.toBe(
+      (w1.structuredContent.workspaces as Array<{ id: string }>)[0]?.id,
+    );
+  });
+
+  it("MCP 2026-07-28 extensions over HTTP /mcp: skills, resources, events (poll + SSE stream), and tasks", async () => {
+    // 1. Skills + resources + directory/read
+    const sl = await rpc2026("skills/list");
+    expect(sl.status).toBe(200);
+    expect(sl.body.result.skills).toHaveLength(6);
+    const firstSkill = sl.body.result.skills[0];
+    expect(firstSkill.uri).toMatch(/^skill:\/\/paprika\/.+\/SKILL\.md$/);
+    expect(firstSkill.resources[0].digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+
+    const sg = await rpc2026("skills/get", { uri: firstSkill.uri }, { "Mcp-Name": firstSkill.uri });
+    expect(sg.status).toBe(200);
+    expect(sg.body.result.skill.uri).toBe(firstSkill.uri);
+
+    const rr = await rpc2026("resources/read", { uri: firstSkill.uri }, { "Mcp-Name": firstSkill.uri });
+    expect(rr.status).toBe(200);
+    expect(rr.body.result.contents[0].text).toContain("---");
+
+    const wsId = (await srv.doc()).id;
+    const dsUri = `paprika://workspace/${wsId}/design-system`;
+    const dsRes = await rpc2026("resources/read", { uri: dsUri }, { "Mcp-Name": dsUri });
+    expect(dsRes.status).toBe(200);
+    expect(JSON.parse(dsRes.body.result.contents[0].text)).toHaveProperty("tokens");
+
+    const dirUri = "skill://paprika/design-workflow";
+    const dr = await rpc2026("resources/directory/read", { uri: dirUri }, { "Mcp-Name": dirUri });
+    expect(dr.status).toBe(200);
+    expect((dr.body.result.resources as Array<{ uri: string }>).some((e) => e.uri.endsWith("/SKILL.md"))).toBe(true);
+
+    // 2. Events: events/list + events/poll + events/stream SSE
+    const el = await rpc2026("events/list");
+    expect(el.status).toBe(200);
+    expect((el.body.result.events as Array<{ name: string }>).map((e) => e.name).sort()).toEqual([
+      "chat.message", "document.changed", "library.published", "pin.activity", "workspace.op",
+    ]);
+
+    const p0 = await rpc2026("events/poll", { name: "pin.activity", cursor: null }, { "Mcp-Name": "pin.activity" });
+    expect(p0.status).toBe(200);
+    expect(typeof p0.body.result.cursor).toBe("string");
+
+    const ac = new AbortController();
+    const streamRes = await fetch(`${srv.url}/mcp`, {
+      method: "POST",
+      signal: ac.signal,
+      headers: {
+        Accept: "text/event-stream",
+        "Content-Type": "application/json",
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": "events/stream",
+        "Mcp-Name": "pin.activity",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 77,
+        method: "events/stream",
+        params: { name: "pin.activity", cursor: p0.body.result.cursor, _meta: modernMeta },
+      }),
+    });
+    expect(streamRes.status).toBe(200);
+    expect(streamRes.headers.get("content-type")).toContain("text/event-stream");
+    const reader = streamRes.body!.getReader();
+    const dec = new TextDecoder();
+    let sseBuf = "";
+    const readUntil = async (needle: string) => {
+      for (let k = 0; k < 20 && !sseBuf.includes(needle); k++) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        sseBuf += dec.decode(chunk.value, { stream: true });
+      }
+      expect(sseBuf).toContain(needle);
+    };
+    await readUntil("notifications/events/active");
+    await fetch(`${srv.url}/api/pins`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ region: { x: 0, y: 0, width: 20, height: 20 }, text: "SSE pin" }),
+    });
+    await readUntil("SSE pin");
+    ac.abort();
+    await reader.cancel().catch(() => {});
+
+    // 3. Tasks: refused with -32021 without tasks capability; -32602 for unknown taskId with capability
+    const noCap = await rpc2026("tasks/get", { taskId: "task_missing" }, { "Mcp-Name": "task_missing" });
+    expect(noCap.body.error.code).toBe(-32021);
+    const withCap = await rpc2026(
+      "tasks/get",
+      { taskId: "task_missing" },
+      { "Mcp-Name": "task_missing" },
+      { extensions: { "io.modelcontextprotocol/tasks": {} } },
+    );
+    expect(withCap.body.error.code).toBe(-32602);
   });
 });
 

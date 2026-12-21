@@ -221,10 +221,14 @@ export function rememberNudges(doc: Document, plan: SelectionPlan, version: numb
   const moves = new Map(previous && previous.version === version ? previous.moves : []);
   for (const op of plan.ops) {
     if (op.op !== "update") continue;
-    const node = doc.nodes[op.id] as (Node & Partial<Point>) | undefined;
+    const ids = op.id !== undefined ? [op.id] : (op.ids ?? []);
     const props = op.props as Partial<Point>;
-    if (!node || node.x === undefined || node.y === undefined || props.x === undefined || props.y === undefined) continue;
-    moves.set(op.id, { from: { x: node.x, y: node.y }, to: { x: props.x, y: props.y } });
+    if (props.x === undefined || props.y === undefined) continue;
+    for (const id of ids) {
+      const node = doc.nodes[id] as (Node & Partial<Point>) | undefined;
+      if (!node || node.x === undefined || node.y === undefined) continue;
+      moves.set(id, { from: { x: node.x, y: node.y }, to: { x: props.x, y: props.y } });
+    }
   }
   return { version, moves };
 }

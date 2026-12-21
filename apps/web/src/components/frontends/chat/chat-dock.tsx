@@ -165,26 +165,26 @@ export function ChatDock({
           type="button"
           data-chat-trigger=""
           aria-expanded="false"
-          aria-label={t("frontends.chat.openLabel")}
           onClick={() => onOpenChange(true)}
           className={cn(
             "pointer-events-auto inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-line bg-panel ps-3.5 pe-3 text-sm font-semibold text-fg shadow-popover transition-[background-color,box-shadow,transform] duration-(--motion-base) ease-(--motion-ease-out) hover:bg-surface motion-reduce:transition-none",
             focusRing,
           )}
         >
+          <span className="sr-only">{t("frontends.chat.openLabel")}</span>
           <MessageSquare aria-hidden="true" className="size-4 shrink-0 text-fg" />
-          <span>{t("frontends.chat.title")}</span>
+          <span aria-hidden="true">{t("frontends.chat.title")}</span>
           {unreadCount > 0 ? (
             <span
               data-chat-unread=""
-              aria-label={t("frontends.chat.unread", { count: unreadCount })}
+              aria-hidden="true"
               className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-action px-1.5 text-xs font-bold text-on-action"
             >
               {unreadCount > 99 ? "99+" : unreadCount}
             </span>
           ) : null}
           {primaryActivity ? (
-            <span className="inline-flex h-5.5 items-center gap-1.5 rounded-full bg-yellow-soft px-2 text-xs font-semibold text-yellow-soft-ink">
+            <span aria-hidden="true" className="inline-flex h-5.5 items-center gap-1.5 rounded-full bg-yellow-soft px-2 text-xs font-semibold text-yellow-soft-ink">
               <span aria-hidden="true" className="size-1.5 rounded-full bg-yellow motion-safe:animate-pulse" />
               <span className="max-w-44 truncate">
                 {primaryActivity.kind === "answering"

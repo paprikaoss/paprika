@@ -276,13 +276,14 @@ export function Sidebar({
             hasProfileMenu ? (
               <Menu pendingAnnouncement={t("common.working")}>
                 <MenuTrigger
-                  aria-label={t("frontends.overview.sidebar.profileMenu", { name: profile.name })}
                   className={cn(
                     "group w-full cursor-pointer rounded-lg text-start transition-colors motion-reduce:transition-none hover:bg-surface data-[open]:bg-surface data-[open]:ring-1 data-[open]:ring-select",
                     focusRing,
                   )}
                 >
+                  <span className="sr-only">{t("frontends.overview.sidebar.profileMenu", { name: profile.name })}</span>
                   <Profile
+                    aria-hidden="true"
                     name={profile.name}
                     detail={profile.detail}
                     avatar={<Avatar initials={profile.initials} tone="select-pill" />}

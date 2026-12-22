@@ -160,6 +160,11 @@ func tokenAssignProblem(doc *Document, name string, value any, kind, mode string
 		if !ok || math.IsNaN(n) || math.IsInf(n, 0) {
 			return fmt.Sprintf("token %q: type letterSpacing expects a number, got %s", name, shown)
 		}
+	case "container", "breakpoint":
+		n, ok := literal.(float64)
+		if !ok || math.IsNaN(n) || math.IsInf(n, 0) || n <= 0 || n > 100_000 {
+			return fmt.Sprintf("token %q: type %s expects a positive number up to 100000, got %s", name, kind, shown)
+		}
 	case "shadow":
 		s, ok := literal.(string)
 		if !ok {

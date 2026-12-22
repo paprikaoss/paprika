@@ -207,6 +207,16 @@ func tailwindClassesFor(key string, value any) ([]string, bool) {
 		return twLookup(twDisplay, v)
 	case "opacity":
 		return []string{"opacity-[" + v + "]"}, true
+	case "containerType":
+		if v == "inline-size" {
+			return []string{"@container"}, true
+		}
+		return nil, false
+	case "containerName":
+		if v != "" {
+			return []string{"@container/" + v}, true
+		}
+		return nil, false
 	case "mixBlendMode":
 		return []string{"mix-blend-" + v}, true
 	case "transform":
@@ -421,7 +431,11 @@ func ExportTailwindOpts(doc *Document, rootID string, opts ExportCodeOptions) (s
 	if opts.CSSVariables {
 		tokens = "export const tokensCss = " + jsonv.Quote(TokenStylesheet(doc)) + ";\n\n"
 	}
-	return fonts + tokens + "export function " + exportName(node) + "() {\n  return (\n" + jsxNode(doc, node, true, "    ", opts.CSSVariables, tailwindClassNameAttr, linkCtx{}) + "\n  );\n}\n", nil
+	resp := ""
+	if r := ResponsiveStylesheet(doc, rootID, opts.CSSVariables); r != "" {
+		resp = "export const responsiveCss = " + jsonv.Quote(r) + ";\n\n"
+	}
+	return fonts + tokens + resp + "export function " + exportName(node) + "() {\n  return (\n" + jsxNode(doc, node, true, "    ", opts.CSSVariables, tailwindClassNameAttr, linkCtx{}) + "\n  );\n}\n", nil
 }
 
 type CSSModuleExport struct {

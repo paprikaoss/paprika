@@ -259,7 +259,7 @@ func layerLinks(doc *Document, node *Node, css *CSS, lk linkCtx) nodeLinks {
 }
 
 func renderNode(doc *Document, node *Node, asRoot, vars bool, emit styleEmitter, offset *Point, lk linkCtx) string {
-	css := NodeStyleVars(doc, node, asRoot, vars)
+	css := nodeStyleInternal(doc, node, asRoot, vars, HasResponsiveFrames(doc))
 	ln := layerLinks(doc, node, css, lk)
 	overlay, plain, kk := ln.overlay, ln.plain, ln.kids
 	kz := kk.z
@@ -269,7 +269,7 @@ func renderNode(doc *Document, node *Node, asRoot, vars bool, emit styleEmitter,
 	}
 	fluid := useFluid(doc, node, asRoot)
 	if fluid {
-		applyFluid(css, node)
+		applyFluid(doc, css, node)
 	}
 	name := ""
 	if n := node.Str("name"); n != "" {
@@ -277,7 +277,7 @@ func renderNode(doc *Document, node *Node, asRoot, vars bool, emit styleEmitter,
 	}
 	extra := ""
 	if fluid {
-		extra = fluidData(node)
+		extra = fluidData(doc, node)
 	}
 	typ := node.Str("type")
 	attrs := fmt.Sprintf(`data-paprika-id="%s" data-paprika-type="%s"%s%s%s%s`, EscapeHTML(node.Str("id")), typ, name, extra, modeAttr(node), emit(css, node, ""))
@@ -441,14 +441,14 @@ func buildExportParts(doc *Document, opts RenderOptions, emit styleEmitter) (exp
 }
 
 func useFluid(doc *Document, n *Node, asRoot bool) bool {
-	if _, _, ok := frameFluid(n); !ok {
+	if _, _, ok := frameFluid(doc, n); !ok {
 		return false
 	}
 	return asRoot || IsRootFrame(doc, n)
 }
 
-func applyFluid(css *CSS, n *Node) {
-	min, max, ok := frameFluid(n)
+func applyFluid(doc *Document, css *CSS, n *Node) {
+	min, max, ok := frameFluid(doc, n)
 	if !ok {
 		return
 	}
@@ -458,8 +458,8 @@ func applyFluid(css *CSS, n *Node) {
 	css.Delete("flexShrink")
 }
 
-func fluidJsx(n *Node) string {
-	min, max, ok := frameFluid(n)
+func fluidJsx(doc *Document, n *Node) string {
+	min, max, ok := frameFluid(doc, n)
 	if !ok || n.Str("type") != "frame" {
 		return ""
 	}
@@ -471,8 +471,8 @@ func fluidJsx(n *Node) string {
 	return " data-paprika-width={" + jsonv.FormatNumber(wf) + "} data-paprika-min-width={" + jsonv.FormatNumber(min) + "} data-paprika-max-width={" + jsonv.FormatNumber(max) + "}"
 }
 
-func fluidData(n *Node) string {
-	min, max, ok := frameFluid(n)
+func fluidData(doc *Document, n *Node) string {
+	min, max, ok := frameFluid(doc, n)
 	if !ok || n.Str("type") != "frame" {
 		return ""
 	}
@@ -484,10 +484,10 @@ func fluidData(n *Node) string {
 	return ` data-paprika-width="` + jsonv.FormatNumber(wf) + `" data-paprika-min-width="` + jsonv.FormatNumber(min) + `" data-paprika-max-width="` + jsonv.FormatNumber(max) + `"`
 }
 
-func aggregateFluid(nodes []*Node) *fluidBox {
+func aggregateFluid(doc *Document, nodes []*Node) *fluidBox {
 	var box *fluidBox
 	for _, n := range nodes {
-		min, max, ok := frameFluid(n)
+		min, max, ok := frameFluid(doc, n)
 		if !ok {
 			continue
 		}
@@ -521,7 +521,7 @@ func exportFluid(doc *Document, node, page *Node) *fluidBox {
 			}
 		}
 	}
-	return aggregateFluid(nodes)
+	return aggregateFluid(doc, nodes)
 }
 
 func BodySizeCSS(b Bounds, fluid *fluidBox, autoW, autoH bool) string {
@@ -617,6 +617,9 @@ func RenderHTML(doc *Document, opts RenderOptions) (string, Bounds, error) {
 	}
 	if p.vars {
 		sheet += SafeStyleCSS(TokenStylesheet(doc))
+	}
+	if resp := ResponsiveStylesheet(doc, opts.RootID, p.vars); resp != "" {
+		sheet += SafeStyleCSS(resp)
 	}
 	bgExtra := ""
 	if p.backgroundBlendMode != "" {
@@ -717,21 +720,25 @@ func jsxAttrs(attrs []Attr) string {
 }
 
 func jsxNode(doc *Document, node *Node, asRoot bool, indent string, vars bool, emit styleEmitter, lk linkCtx) string {
-	css := NodeStyleVars(doc, node, asRoot, vars)
+	hasResp := HasResponsiveFrames(doc)
+	css := nodeStyleInternal(doc, node, asRoot, vars, hasResp)
 	ln := layerLinks(doc, node, css, lk)
 	overlay, plain, kk := ln.overlay, ln.plain, ln.kids
 	kz := kk.z
 	fluid := useFluid(doc, node, asRoot)
 	if fluid {
-		applyFluid(css, node)
+		applyFluid(doc, css, node)
 	}
 	style := emit(css, node, "")
 	name := ""
+	if hasResp {
+		name += " data-paprika-id=" + jsxAttrValue(node.Str("id"))
+	}
 	if n := node.Str("name"); n != "" {
-		name = " data-name=" + jsxAttrValue(n)
+		name += " data-name=" + jsxAttrValue(n)
 	}
 	if fluid {
-		name += fluidJsx(node)
+		name += fluidJsx(doc, node)
 	}
 	mode := ""
 	if t := node.Str("type"); (t == "frame" || t == "page") && node.Str("mode") != "" {
@@ -878,5 +885,9 @@ func ExportReactOpts(doc *Document, rootID string, opts ExportCodeOptions) (stri
 	if opts.CSSVariables {
 		css = "export const tokensCss = " + jsonv.Quote(TokenStylesheet(doc)) + ";\n\n"
 	}
-	return fonts + css + "export function " + componentName(n) + "() {\n  return (\n" + jsxNode(doc, node, true, "    ", opts.CSSVariables, jsxStyleAttr, linkCtx{}) + "\n  );\n}\n", nil
+	resp := ""
+	if r := ResponsiveStylesheet(doc, rootID, opts.CSSVariables); r != "" {
+		resp = "export const responsiveCss = " + jsonv.Quote(r) + ";\n\n"
+	}
+	return fonts + css + resp + "export function " + componentName(n) + "() {\n  return (\n" + jsxNode(doc, node, true, "    ", opts.CSSVariables, jsxStyleAttr, linkCtx{}) + "\n  );\n}\n", nil
 }

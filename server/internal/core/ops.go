@@ -1729,14 +1729,27 @@ func webSemanticsError(doc *Document) string {
 			return msg
 		}
 		if n.Str("type") == "frame" {
-			_, hasMin := n.Get("minWidth")
-			_, hasMax := n.Get("maxWidth")
+			minRaw, hasMin := n.Get("minWidth")
+			maxRaw, hasMax := n.Get("maxWidth")
+			mode := ModeOf(doc, n)
 			if hasMin || hasMax {
 				if !IsRootFrame(doc, n) {
 					return fmt.Sprintf(`minWidth and maxWidth are only valid on a root frame ("%s")`, id)
 				}
-				if hasMin && hasMax && n.Num("minWidth") > n.Num("maxWidth") {
+				minW, okMin := ResolveLength(doc, minRaw, mode)
+				maxW, okMax := ResolveLength(doc, maxRaw, mode)
+				if okMin && okMax && minW > maxW {
 					return fmt.Sprintf(`minWidth cannot be greater than maxWidth on "%s"`, id)
+				}
+			}
+			for i, item := range n.Arr("responsive") {
+				r, ok := item.(*jsonv.Object)
+				if !ok {
+					continue
+				}
+				minW, maxW, okMin, okMax := ResolveRuleBounds(doc, r, mode)
+				if okMin && okMax && minW > maxW {
+					return fmt.Sprintf(`responsive[%d]: minWidth cannot be greater than maxWidth on "%s"`, i, id)
 				}
 			}
 		}

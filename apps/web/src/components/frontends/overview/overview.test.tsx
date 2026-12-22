@@ -654,7 +654,7 @@ describe("Overview", () => {
       await user.click(teamButton);
       expect(onOpenTeam).toHaveBeenCalledOnce();
 
-      await user.click(header.getByRole("button", { name: "About Paprika 2.2.0" }));
+      await user.click(header.getByRole("button", { name: "About Paprika v2.2.0" }));
       expect(onOpenAbout).toHaveBeenCalledOnce();
 
       const mcpButton = header.getByRole("button", { name: "Connect agent over MCP at /mcp" });
@@ -764,7 +764,7 @@ describe("Overview", () => {
     const onOpenAbout = vi.fn();
     const onOpenNewVersion = vi.fn();
     const view = setup({ version: "0.2.0", onOpenAbout, onOpenNewVersion });
-    await user.click(screen.getByRole("button", { name: "About Paprika 0.2.0" }));
+    await user.click(screen.getByRole("button", { name: "About Paprika v0.2.0" }));
     expect(onOpenAbout).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: /New version/ })).not.toBeInTheDocument();
     view.rerender(<Overview workspaces={workspaces} now={NOW} {...handlers()} version="0.2.0" onOpenAbout={onOpenAbout} newVersion="0.3.0" onOpenNewVersion={onOpenNewVersion} />);

@@ -1,3 +1,4 @@
+import type { TokenBundle } from "@paprika/core";
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { api, ApiError, isGatewayStatus, jsonRequest, noServer, workspacePath } from "../api";
@@ -49,6 +50,9 @@ export type ImportWorkspacePayload =
 
 /** `POST /api/workspaces/:id/open`: makes it the active workspace of the server (the editor navigates first, then calls this). */
 export const openWorkspace = (id: string) => api<{ workspace: ServerWorkspace; version: number }>(`${workspacePath(id)}/open`, jsonRequest("POST"));
+
+/** `GET /api/workspaces/:id/tokens`: fetches the portable token bundle (tokens, modes, metadata) of another workspace. */
+export const fetchWorkspaceTokens = (id: string, signal?: AbortSignal) => api<TokenBundle>(`${workspacePath(id)}/tokens`, { signal });
 
 /** `GET /api/workspaces/:id/raw`: fetches the raw stored document JSON even when the workspace is damaged. */
 export async function fetchRawWorkspace(id: string, signal?: AbortSignal): Promise<Blob> {

@@ -1475,7 +1475,7 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, ctx: ApplyCtx, origDo
     case "convert_to_path": {
       let plan: Op[];
       let createdId: string | undefined;
-      let resolvedOp: Op = op;
+      let resolvedOp: Op;
       try {
         if (op.op === "ungroup") {
           const ids = resolveRefList(ctx, op.ids, i, "ungroup", "ids");

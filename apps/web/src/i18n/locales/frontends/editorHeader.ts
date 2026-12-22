@@ -66,7 +66,7 @@ export const editorHeaderPtBR = {
   agentsShow_other: "Agentes: {{count}} ativos",
   connectAgent: "Conectar agente",
   present: "Apresentar",
-  presentLabel: "Abrir demonstração interativa (Shift+P)",
+  presentLabel: "Apresentar demonstração interativa (Shift+P)",
   flows: "Fluxos ({{count}})",
   flowsHide: "Ocultar ligações de fluxo no canvas",
   flowsShow: "Mostrar ligações de fluxo no canvas",

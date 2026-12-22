@@ -29,6 +29,7 @@ import { variantHidden } from "./component.js";
 import { NOTE_FOLD_FILL, shapeOutline, shapePadding } from "./diagram.js";
 import { dataUriDimensions, NOISE_TILE_SIZE, noiseDataURI } from "./noise.js";
 import { parseShadowToken } from "./shadowToken.js";
+import { calcToCSSVars, colorMixToCSSVars, evalCalcExpr, expandColorMixRefs, isCalcExpr, isColorMixExpr } from "./tokenExpr.js";
 
 export type CSS = Record<string, string | number>;
 
@@ -45,14 +46,34 @@ export function tokenValue(doc: Document, name: string, mode?: string): string |
   return Object.hasOwn(doc.tokens, name) ? doc.tokens[name] : undefined;
 }
 
-export function resolveValue<T extends string | number | undefined>(doc: Document, v: T, mode?: string): T | string | number {
+function resolveValueAt(doc: Document, v: string | number | undefined, mode: string | undefined, depth: number): string | number | undefined {
   let cur: string | number | undefined = v;
-  for (let depth = 0; depth < 8 && typeof cur === "string" && cur.startsWith("$"); depth++) {
+  let hops = depth;
+  for (; hops < 8 && typeof cur === "string" && cur.startsWith("$"); hops++) {
     const next = tokenValue(doc, cur.slice(1), mode);
     if (next === undefined) return cur;
     cur = next;
   }
-  return cur as T | string | number;
+  if (typeof cur === "string" && hops < 8) {
+    if (isCalcExpr(cur)) {
+      const evaluated = evalCalcExpr(cur, (name) => {
+        const r = resolveValueAt(doc, `$${name}`, mode, hops + 1);
+        return typeof r === "number" && Number.isFinite(r) ? r : undefined;
+      });
+      if (evaluated !== undefined) return evaluated;
+    } else if (isColorMixExpr(cur) && cur.includes("$")) {
+      const expanded = expandColorMixRefs(cur, (name) => {
+        const r = resolveValueAt(doc, `$${name}`, mode, hops + 1);
+        return typeof r === "string" && !r.startsWith("$") ? r : undefined;
+      });
+      if (expanded !== undefined) return expanded;
+    }
+  }
+  return cur;
+}
+
+export function resolveValue<T extends string | number | undefined>(doc: Document, v: T, mode?: string): T | string | number {
+  return resolveValueAt(doc, v, mode, 0) as T | string | number;
 }
 
 export function resolveLength(doc: Document, v: number | string | undefined, mode?: string): number | undefined {
@@ -473,7 +494,11 @@ function tokenDecls(doc: Document, tokens: Record<string, string | number>): str
             : `${round(v)}px`
           : v.startsWith("$") && isKnownToken(doc, v.slice(1))
             ? `var(${cssVarName(v.slice(1))})`
-            : cssValue(v);
+            : isCalcExpr(v)
+              ? (calcToCSSVars(v, cssVarName, (name) => isKnownToken(doc, name), type !== "fontWeight" && type !== "lineHeight") ?? cssValue(v))
+              : isColorMixExpr(v) && v.includes("$")
+                ? (colorMixToCSSVars(v, cssVarName, (name) => isKnownToken(doc, name)) ?? cssValue(v))
+                : cssValue(v);
       return `${cssVarName(k)}:${value}`;
     })
     .join(";");

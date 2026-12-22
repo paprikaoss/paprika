@@ -142,9 +142,10 @@ func TokenValue(doc *Document, name, mode string) (any, bool) {
 	return Tokens(doc).Get(name)
 }
 
-func ResolveValue(doc *Document, v any, mode string) any {
+func resolveValueAt(doc *Document, v any, mode string, depth int) any {
 	cur := v
-	for range 8 {
+	hops := depth
+	for ; hops < 8; hops++ {
 		s, ok := cur.(string)
 		if !ok || !strings.HasPrefix(s, "$") {
 			break
@@ -155,7 +156,36 @@ func ResolveValue(doc *Document, v any, mode string) any {
 		}
 		cur = next
 	}
+	if s, ok := cur.(string); ok && hops < 8 {
+		if IsCalcExpr(s) {
+			if evaluated, ok := EvalCalcExpr(s, func(name string) (float64, bool) {
+				r := resolveValueAt(doc, "$"+name, mode, hops+1)
+				n, ok := r.(float64)
+				if !ok || math.IsNaN(n) || math.IsInf(n, 0) {
+					return 0, false
+				}
+				return n, true
+			}); ok {
+				return evaluated
+			}
+		} else if IsColorMixExpr(s) && strings.Contains(s, "$") {
+			if expanded, ok := ExpandColorMixRefs(s, func(name string) (string, bool) {
+				r := resolveValueAt(doc, "$"+name, mode, hops+1)
+				str, ok := r.(string)
+				if !ok || strings.HasPrefix(str, "$") {
+					return "", false
+				}
+				return str, true
+			}); ok {
+				return expanded
+			}
+		}
+	}
 	return cur
+}
+
+func ResolveValue(doc *Document, v any, mode string) any {
+	return resolveValueAt(doc, v, mode, 0)
 }
 
 func CSSVarName(token string) string {
@@ -280,6 +310,19 @@ func tokenDecls(doc *Document, tokens *jsonv.Object) string {
 				value = "var(" + CSSVarName(t[1:]) + ")"
 			} else if tokenMetaType(doc, k) == "shadow" {
 				value = shadowTokenCSS(doc, t)
+			} else if IsCalcExpr(t) {
+				kind := tokenMetaType(doc, k)
+				if css, ok := CalcToCSSVars(t, CSSVarName, func(name string) bool { return isKnownToken(doc, name) }, kind != "fontWeight" && kind != "lineHeight"); ok {
+					value = css
+				} else {
+					value = cssVarValue(t)
+				}
+			} else if IsColorMixExpr(t) && strings.Contains(t, "$") {
+				if css, ok := ColorMixToCSSVars(t, CSSVarName, func(name string) bool { return isKnownToken(doc, name) }); ok {
+					value = css
+				} else {
+					value = cssVarValue(t)
+				}
 			} else {
 				value = cssVarValue(t)
 			}

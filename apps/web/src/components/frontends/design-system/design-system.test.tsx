@@ -223,4 +223,40 @@ describe("DesignSystemPage", () => {
     expect(empty.className).toContain("w-full");
     expect(empty.querySelector("svg[data-kind=first-use]")).toBeTruthy();
   });
+
+  it("copies tokens to clipboard and imports tokens from another workspace or pasted JSON", async () => {
+    const user = userEvent.setup();
+    const onCopyTokens = vi.fn(() => true);
+    const onLoadWorkspaceTokens = vi.fn(async () => ({
+      paprikaTokens: 1 as const,
+      tokens: { accent: "#e23b2e", "space.md": 16, "space.lg": "calc($space.md * 2)" },
+      modes: { dark: { accent: "#ff6b57" } },
+      tokenMeta: { accent: { type: "color" as const, collection: "brand" } },
+    }));
+    const onImportTokens = vi.fn(async () => ({ copied: 2, skipped: 1 }));
+
+    setup({
+      existingTokenNames: ["accent"],
+      otherWorkspaces: [{ id: "ws_kit", name: "Design Kit" }],
+      onCopyTokens,
+      onLoadWorkspaceTokens,
+      onImportTokens,
+    });
+
+    await user.click(screen.getByRole("button", { name: "Copy tokens" }));
+    expect(onCopyTokens).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Copied!" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Import tokens…" }));
+    expect(await screen.findByText(/2 new · 1 skipped · 1 mode/)).toBeInTheDocument();
+    expect(onLoadWorkspaceTokens).toHaveBeenCalledWith("ws_kit");
+
+    // Enabling overwrite switches preview from 2 to 3 tokens.
+    await user.click(screen.getByRole("checkbox", { name: /Overwrite existing tokens \(1 conflict\)/ }));
+    await user.click(screen.getByRole("button", { name: "Import 3 tokens" }));
+    expect(onImportTokens).toHaveBeenCalledWith(
+      expect.objectContaining({ paprikaTokens: 1, tokens: expect.objectContaining({ "space.lg": "calc($space.md * 2)" }) }),
+      true,
+    );
+  });
 });

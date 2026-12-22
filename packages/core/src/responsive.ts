@@ -17,8 +17,7 @@ export function hasResponsiveFrames(doc: Document): boolean {
   const cached = responsiveCache.get(doc);
   if (cached !== undefined) return cached;
   let found = false;
-  for (const id in doc.nodes) {
-    const n = doc.nodes[id];
+  for (const n of Object.values(doc.nodes)) {
     if (n && n.type === "frame" && n.responsive && n.responsive.length > 0) {
       found = true;
       break;
@@ -92,7 +91,7 @@ export function resolveResponsiveNode<T extends Node>(doc: Document, node: T): T
   for (let i = ancestors.length - 1; i >= 0; i--) {
     const anc = ancestors[i]!;
     for (const rule of matchingResponsiveRules(doc, anc)) {
-      const ov = rule.children?.[node.id];
+      const ov = rule.children && Object.hasOwn(rule.children, node.id) ? rule.children[node.id] : undefined;
       if (ov) {
         cur = applyChildOverride(cur, ov);
         changed = true;
@@ -125,17 +124,20 @@ export function resolveResponsiveNode<T extends Node>(doc: Document, node: T): T
  */
 export function resolveResponsiveDoc(doc: Document): Document {
   if (!hasResponsiveFrames(doc)) return doc;
-  let nodes: Record<string, Node> | undefined;
-  for (const id in doc.nodes) {
-    const raw = doc.nodes[id];
+  let overrides: Map<string, Node> | undefined;
+  for (const [id, raw] of Object.entries(doc.nodes)) {
     if (!raw) continue;
     const eff = resolveResponsiveNode(doc, raw);
     if (eff !== raw) {
-      if (!nodes) nodes = { ...doc.nodes };
-      nodes[id] = eff;
+      if (!overrides) overrides = new Map();
+      overrides.set(id, eff);
     }
   }
-  if (!nodes) return doc;
+  if (!overrides) return doc;
+  const resolvedOverrides = overrides;
+  const nodes = Object.fromEntries(
+    Object.entries(doc.nodes).map(([id, raw]) => [id, resolvedOverrides.get(id) ?? raw] as const),
+  );
   const out = { ...doc, nodes };
   // Resolved view already has responsive values baked in.
   responsiveCache.set(out, false);

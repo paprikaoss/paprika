@@ -1398,7 +1398,7 @@ export function lengthTokenError(doc: Document): string | undefined {
         if (n.responsive) {
           for (let i = 0; i < n.responsive.length && !msg; i++) {
             const r = n.responsive[i]!;
-            if (r.minWidth !== undefined) msg = msg ?? check(`responsive.${i}.minWidth`, r.minWidth, { min: 1, max: 100_000 }, bpTypes);
+            if (r.minWidth !== undefined) msg = check(`responsive.${i}.minWidth`, r.minWidth, { min: 1, max: 100_000 }, bpTypes);
             if (r.maxWidth !== undefined) msg = msg ?? check(`responsive.${i}.maxWidth`, r.maxWidth, { min: 1, max: 100_000 }, bpTypes);
             if (r.layout) {
               msg = msg ?? check(`responsive.${i}.layout.gap`, r.layout.gap, { min: 0 }, "length");

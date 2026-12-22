@@ -14,7 +14,7 @@ export class PaprikaWorld {
   /** Estado livre entre steps (ids criados, status HTTP, textos capturados…). */
   data: Record<string, any> = {};
 
-  get page() {
+  get page(): CanvasSession["page"] {
     if (!this.session) throw new Error("cenário sem canvas: o hook Before não criou a sessão");
     return this.session.page;
   }

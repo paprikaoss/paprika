@@ -1,9 +1,15 @@
 import {
   describeDesignSystem,
   designLint,
+  exportTokenBundle,
+  isComputedTokenExpr,
   layout,
+  planCopyTokensOps,
   renderHTML,
+  resolveLength,
+  resolveValue,
   tokenValue,
+  type CopyTokensPlan,
   type DesignFont,
   type DesignRule,
   type DesignSource,
@@ -12,6 +18,7 @@ import {
   type InheritedDesignSystem,
   type LayoutBox,
   type Op,
+  type TokenBundle,
 } from "@paprika/core";
 import type {
   DsComponent,
@@ -30,11 +37,11 @@ import type { DesignSystemFontOption } from "@/components/frontends/font-picker"
 
 const sourceKey = (source: DesignSource) => (source === "local" ? "local" : `${source.libraryId}@${source.version}`);
 
-const colorLike = (v: unknown) => typeof v === "string" && /^(#|rgb|hsl|oklch|oklab|color\()/i.test(v.trim());
+const colorLike = (v: unknown) => typeof v === "string" && /^(#|rgb|hsl|oklch|oklab|color(?:-mix)?\()/i.test(v.trim());
 
 function kindOf(type: string | undefined, value: unknown): DsTokenKind {
   if (type === "color") return "color";
-  if (type === "length" || type === "letterSpacing" || type === "lineHeight") return "scale";
+  if (type === "length" || type === "letterSpacing" || type === "lineHeight" || type === "container" || type === "breakpoint") return "scale";
   if (type === "fontFamily" || type === "fontSize" || type === "fontWeight") return "type";
   if (type) return "other";
   if (colorLike(value)) return "color";
@@ -43,8 +50,20 @@ function kindOf(type: string | undefined, value: unknown): DsTokenKind {
 }
 
 function shown(doc: Document, name: string, mode?: string): string {
-  const v = tokenValue(doc, name, mode);
-  return v === undefined ? "" : String(v);
+  const raw = tokenValue(doc, name, mode);
+  if (raw === undefined) return "";
+  const resolved = resolveValue(doc, `$${name}`, mode);
+  return resolved === undefined ? String(raw) : String(resolved);
+}
+
+/** Portable JSON snapshot of this workspace's tokens, modes, and metadata (for clipboard copy). */
+export function exportTokensJson(doc: Document): string {
+  return `${JSON.stringify(exportTokenBundle(doc), null, 2)}\n`;
+}
+
+/** Pure plan of atomic `set_tokens` ops to import a token bundle into `doc`. */
+export function copyTokensPlan(doc: Document, bundle: TokenBundle, overwrite: boolean): CopyTokensPlan {
+  return planCopyTokensOps(doc, bundle, { overwrite });
 }
 
 /** Whether the workspace shows a Design system entry in the page list (ADR 0019: when it has tokens, components or a design system). */
@@ -136,18 +155,24 @@ export function designSystemData(
 
   for (const t of view.tokens) {
     const s = section(t.source);
-    const kind = kindOf(t.type, t.value);
+    const resolvedBase = resolveValue(doc, `$${t.name}`);
+    const kind = kindOf(t.type, resolvedBase);
     const title = t.collection ?? fallbackTokens;
     let group: DsTokenGroup | undefined = s.tokenGroups.find((g) => g.title === title && g.kind === kind);
     if (!group) {
       group = { title, kind, tokens: [] };
       s.tokenGroups.push(group);
     }
-    const token: DsToken = { name: t.name, value: shown(doc, t.name) };
+    const rawBase = tokenValue(doc, t.name);
+    const token: DsToken = {
+      name: t.name,
+      value: shown(doc, t.name),
+      ...(typeof rawBase === "string" && isComputedTokenExpr(rawBase) ? { expression: rawBase } : {}),
+    };
     if (kind === "color") token.modes = modes.map((m) => shown(doc, t.name, m));
     if (kind === "scale") {
-      const n = Number(tokenValue(doc, t.name));
-      if (Number.isFinite(n)) token.length = n;
+      const n = resolveLength(doc, `$${t.name}`);
+      if (n !== undefined && Number.isFinite(n)) token.length = n;
     }
     if (t.type) token.type = t.type;
     group.tokens.push(token);

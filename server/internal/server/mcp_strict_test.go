@@ -58,7 +58,7 @@ func TestUnknownArgumentsAreRejected(t *testing.T) {
 		{"export_image", obj("node", "a"), []string{`(did you mean "rootId"?)`}},
 		{"export_code", obj("nodeId", "a", "format", "html"), []string{`(did you mean "rootId"?)`}},
 		{"lint_design", obj("ids", []any{"a"}), []string{`unknown argument "ids" (did you mean "rootIds"?)`}},
-		{"get_nodes", obj("ids", []any{"a"}, "bogus", 1.0), []string{`unknown argument "bogus"`, "valid arguments: ids, workspaceId"}},
+		{"get_nodes", obj("ids", []any{"a"}, "bogus", 1.0), []string{`unknown argument "bogus"`, "valid arguments: ids, resolve, workspaceId"}},
 	}
 	for _, c := range cases {
 		out, isErr := callText(t, m, c.tool, c.args)

@@ -17,13 +17,18 @@ async function axeSource(): Promise<string> {
   return fs.readFile(path, "utf8");
 }
 
+interface AxeViolationNode {
+  target: string;
+  html?: string;
+  failureSummary?: string;
+}
+
 interface AxeViolation {
   id: string;
   impact?: string;
   help: string;
   targets: string[];
-  html?: string;
-  failureSummary?: string;
+  nodes: AxeViolationNode[];
 }
 
 When("eu executo a auditoria axe na página", async function (this: PaprikaWorld) {
@@ -35,19 +40,21 @@ When("eu executo a auditoria axe na página", async function (this: PaprikaWorld
     const res = await w.axe!.run(document, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
     });
-    // Normaliza para o shape que o Then consome (nodes → targets como strings).
+    // Normaliza para o shape que o Then consome (nodes → targets e detalhes por nó).
     return res.violations.map((v) => {
       const nodes = (v.nodes as Array<Record<string, unknown>>) ?? [];
-      const first = nodes[0] ?? {};
       return {
         id: String(v.id),
         impact: v.impact as string | undefined,
         help: String(v.help),
         targets: nodes
-          .slice(0, 3)
+          .slice(0, 5)
           .map((n) => ((n.target as string[] | undefined) ?? []).join(" ")),
-        html: first.html as string | undefined,
-        failureSummary: first.failureSummary as string | undefined,
+        nodes: nodes.slice(0, 5).map((n) => ({
+          target: ((n.target as string[] | undefined) ?? []).join(" "),
+          html: n.html as string | undefined,
+          failureSummary: n.failureSummary as string | undefined,
+        })),
       };
     });
   })) as AxeViolation[];
@@ -65,8 +72,13 @@ Then(
           .map(
             (v) =>
               `${v.id} (${v.help}) em ${v.targets.join(", ")}` +
-              (v.html ? `\n    html: ${v.html.slice(0, 400)}` : "") +
-              (v.failureSummary ? `\n    axe: ${v.failureSummary.replace(/\n/g, " ").slice(0, 300)}` : ""),
+              v.nodes
+                .map(
+                  (n) =>
+                    `\n    [${n.target}] html: ${(n.html ?? "").slice(0, 400)}` +
+                    (n.failureSummary ? `\n    axe: ${n.failureSummary.replace(/\n/g, " ").slice(0, 300)}` : ""),
+                )
+                .join(""),
           )
           .join(" | "),
     );

@@ -85,7 +85,7 @@
     {
       "name": "get_nodes",
       "title": "Read nodes",
-      "description": "Returns full JSON (all fields with defaults) for up to 200 node IDs or copied Paprika links.\n\nPartial reads succeed: existing nodes come back alongside missing IDs; fails only when none exist. Use get_document_outline or find_nodes first to discover IDs cheaply instead of reading whole trees.",
+      "description": "Returns full JSON (all fields with defaults) for up to 200 node IDs or copied Paprika links. Pass resolve: true to attach each node's resolved token/paint values in its effective mode.\n\nPartial reads succeed: existing nodes come back alongside missing IDs; fails only when none exist. Use get_document_outline or find_nodes first to discover IDs cheaply instead of reading whole trees.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -98,6 +98,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "resolve": {
+            "description": "When true, attach a `resolved` object on each returned node with its effective mode and resolved token/paint values.",
+            "type": "boolean"
           },
           "workspaceId": {
             "description": "Target workspace ID (defaults to active workspace; does not switch canvas).",
@@ -132,6 +136,78 @@
         },
         "required": [
           "nodes"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "sql_query",
+      "title": "Query document with SQL",
+      "description": "Runs a read-only SQL query against an isolated in-memory SQLite snapshot of the target workspace's document.\n\nAvailable tables: `nodes(id, type, name, parent_id, x, y, width, height, text, visible, opacity, fill, mode, component, instance_of, source_id, children_count, json)`, `pages(id, name, mode, children_count, ord)`, and `tokens(name, mode, value, type)`. Never touches the persistent database or other workspaces.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "description": "Read-only SQL SELECT/WITH query over nodes, pages, and tokens.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000
+          },
+          "limit": {
+            "description": "Maximum number of rows returned (default 100, max 500).",
+            "default": 100,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "workspaceId": {
+            "description": "Target workspace ID (defaults to active workspace; does not switch canvas).",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {}
+            }
+          },
+          "rowCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "rowCount",
+          "truncated"
         ],
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false
@@ -982,11 +1058,16 @@
         "additionalProperties": false,
         "properties": {
           "parentId": {
-            "description": "Id of the frame, group or page that receives the nodes; null or omitted puts them on the canvas.",
+            "description": "Id of the frame, group or page that receives the nodes; omitted defaults to the first page on paged documents (or canvas root otherwise). Cannot be combined with pageId.",
             "type": [
               "string",
               "null"
             ]
+          },
+          "pageId": {
+            "description": "Target page ID to place the created nodes on (validates that the target is an existing page). Cannot be combined with parentId.",
+            "type": "string",
+            "minLength": 1
           },
           "index": {
             "description": "Position among the siblings; default: at the end",
@@ -4674,7 +4755,9 @@
                             "fontSize",
                             "lineHeight",
                             "letterSpacing",
-                            "shadow"
+                            "shadow",
+                            "container",
+                            "breakpoint"
                           ]
                         },
                         {
@@ -5578,7 +5661,7 @@
     {
       "name": "set_tokens",
       "title": "Set tokens",
-      "description": "Creates, updates, or deletes (via null) document design tokens referenced as \"$name\" in node fields.\n\nOptional type (color, length, fontFamily, fontWeight, fontSize, lineHeight, letterSpacing, shadow; null clears) is validated on set and on node use. Optional collection groups tokens ([A-Za-z0-9_-]{1,40}; null clears). Pass mode (e.g. \"dark\") to set theme-mode overrides matching base token types. Recommended ordering: semantic tokens first (bg, surface, fg, muted, brand, line), then raw palettes, and scale tokens from smaller to larger values (space.1..space.8, text.xs..text.3xl).\n\nOverwrites existing token values (undoable via step_history). Use propose_tokens first to extract tokens from CSS/Tailwind/JSON text, and get_design_system to inspect current tokens.",
+      "description": "Creates, updates, or deletes (via null) document design tokens referenced as \"$name\" in node fields, or copies tokens (with modes and metadata) from another workspace via fromWorkspaceId.\n\nToken values can be literals, \"$other\" chains, numeric \"calc(...)\" expressions (e.g. \"calc($space.md * 2)\"), or color \"color-mix(...)\" expressions referencing tokens (e.g. \"color-mix(in srgb, $accent 25%, $bg)\"). Optional type (color, length, fontFamily, fontWeight, fontSize, lineHeight, letterSpacing, shadow; null clears) is validated on set and on node use. Optional collection groups tokens ([A-Za-z0-9_-]{1,40}; null clears). Pass mode (e.g. \"dark\") to set theme-mode overrides matching base token types. Recommended ordering: semantic tokens first (bg, surface, fg, muted, brand, line), then raw palettes, and scale tokens from smaller to larger values (space.1..space.8, text.xs..text.3xl).\n\nOverwrites existing token values (undoable via step_history); when copying via fromWorkspaceId, existing tokens are skipped unless overwrite is true. Use propose_tokens first to extract tokens from CSS/Tailwind/JSON text, and get_design_system to inspect current tokens.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -5610,7 +5693,9 @@
                   "fontSize",
                   "lineHeight",
                   "letterSpacing",
-                  "shadow"
+                  "shadow",
+                  "container",
+                  "breakpoint"
                 ]
               },
               {
@@ -5634,6 +5719,23 @@
             "description": "Theme mode ([A-Za-z0-9_-]{1,40}); without it, the base tokens",
             "type": "string"
           },
+          "fromWorkspaceId": {
+            "description": "Copy tokens, modes, and token metadata (without library provenance) from another workspace on this server. When set, tokens is optional.",
+            "type": "string",
+            "minLength": 1
+          },
+          "names": {
+            "description": "Optional list of token names to copy when fromWorkspaceId is set; omit to copy all tokens.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "overwrite": {
+            "description": "When copying via fromWorkspaceId, overwrite tokens that already exist in the target workspace (default false: skips existing tokens).",
+            "type": "boolean"
+          },
           "historyLabel": {
             "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
@@ -5651,9 +5753,6 @@
             "minLength": 1
           }
         },
-        "required": [
-          "tokens"
-        ],
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "outputSchema": {
@@ -5664,6 +5763,24 @@
             "minimum": 1
           },
           "created": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "copied": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "modes": {
             "type": "array",
             "items": {
               "type": "string"
@@ -6472,6 +6589,26 @@
           },
           "canRedo": {
             "type": "boolean"
+          },
+          "openBatch": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "actor": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "actor",
+              "label"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -7487,8 +7624,12 @@
             "description": "How to frame the cover for the ~2:1 overview card slot: \"cover\" (default, stores as-is and center-crops on the card) or \"contain\" (fits the entire image inside a 2:1 canvas without cropping)."
           },
           "background": {
-            "type": "string",
-            "description": "Background color for letterbox/pillarbox bars when fit is \"contain\" (default \"#ffffff\")."
+            "description": "Background color for letterbox/pillarbox bars when fit is \"contain\" (default \"#ffffff\").",
+            "type": "string"
+          },
+          "live": {
+            "description": "When true (with a screenshot cover, not image or clear), automatically re-render the cover (debounced) whenever the workspace changes.",
+            "type": "boolean"
           },
           "workspaceId": {
             "description": "Workspace ID alias for id (pass one of id or workspaceId).",
@@ -7591,6 +7732,9 @@
               "preview"
             ],
             "additionalProperties": false
+          },
+          "live": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -8346,6 +8490,16 @@
             "description": "Existing shape ids in nodes are updated (x and y when given) instead of rejected, and elbow/rounded connectors on their parent are routed again around the current shapes. One undo step.",
             "type": "boolean"
           },
+          "handDrawn": {
+            "description": "When true, sketches all created shapes and connectors in a deterministic hand-drawn style.",
+            "type": "boolean"
+          },
+          "roughness": {
+            "description": "Hand-drawn stroke wobble intensity (0.2 to 3, default 1) applied when handDrawn is true.",
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 3
+          },
           "nodes": {
             "description": "Diagram shapes: {id, text, shape, x?, y?, ...}; shapes without x and y are laid out automatically.",
             "default": [],
@@ -8480,6 +8634,16 @@
                   "description": "Text halfway along the arrow (\"yes\", \"no\")",
                   "type": "string",
                   "maxLength": 200
+                },
+                "handDrawn": {
+                  "description": "Render this connector with a hand-drawn stroke (overrides diagram-level handDrawn).",
+                  "type": "boolean"
+                },
+                "roughness": {
+                  "description": "Hand-drawn wobble intensity for this connector (0.2 to 3, default 1).",
+                  "type": "number",
+                  "minimum": 0.2,
+                  "maximum": 3
                 }
               },
               "required": [

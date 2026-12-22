@@ -1,7 +1,7 @@
-import { firstPage, type Document, type Node } from "@paprika/core";
+import { firstPage, type Document, type Node, type PathNode } from "@paprika/core";
 import { coveredBox } from "./geometry";
 import type { Corner, Lock } from "./transform";
-import type { Box, NodeBox } from "./types";
+import type { Box, NodeBox, Pt } from "./types";
 
 /** Snap attraction radius in screen pixels (converted to world units via zoom). */
 export const SNAP_THRESHOLD_PX = 6;
@@ -56,6 +56,36 @@ export type SnapMoveResult = SnapOverlayData & {
 export type SnapResizeResult = SnapOverlayData & {
   box: Box;
 };
+
+export type SnapPointOptions = {
+  /** Snap free coordinates to half-pixel increments (`0.5` px) for crisp odd-width strokes. */
+  halfPixel?: boolean;
+  /** Explicit grid step override in local units (`0` disables grid rounding). */
+  gridStep?: number;
+  /** Set `false` to disable all point snapping (e.g. while holding Ctrl/Meta). */
+  enabled?: boolean;
+};
+
+export type SnapPointResult = SnapOverlayData & {
+  point: Pt;
+  snappedX: boolean;
+  snappedY: boolean;
+};
+
+/** Snaps a coordinate to the nearest multiple of `step` (e.g. `1` for whole pixels, `0.5` for half-pixels). */
+export function snapGrid(value: number, step: number): number {
+  if (step <= 0 || !Number.isFinite(step)) return value;
+  const snapped = Math.round(value / step) * step;
+  return Object.is(snapped, -0) ? 0 : snapped;
+}
+
+/** True when a path's odd-width centered stroke aligns cleanly on half-pixel coordinates. */
+export function preferHalfPixel(node: Pick<PathNode, "stroke"> | undefined): boolean {
+  if (!node?.stroke || typeof node.stroke.width !== "number") return false;
+  const w = node.stroke.width;
+  if (w <= 0) return false;
+  return (node.stroke.position ?? "center") === "center" && Math.round(w) % 2 === 1;
+}
 
 /** World-unit snap threshold for the current camera zoom. */
 export function snapThreshold(zoom: number): number {
@@ -620,4 +650,132 @@ export function snapResize(
   }
 
   return { box, guides, gaps };
+}
+
+type PointAxisTarget = {
+  value: number;
+  delta: number;
+  priority: number; // 0 = same-path anchor, 1 = sibling/parent box, 2 = page box
+  crossDist: number;
+};
+
+function isBetterPointTarget(next: PointAxisTarget, best: PointAxisTarget | null): boolean {
+  if (!best) return true;
+  const da = Math.abs(next.delta);
+  const db = Math.abs(best.delta);
+  if (Math.abs(da - db) > 0.25) return da < db;
+  if (next.priority !== best.priority) return next.priority < best.priority;
+  return next.crossDist < best.crossDist;
+}
+
+/**
+ * Computes smart snapping for a vector anchor or control handle in local coordinates.
+ * Snaps against sibling anchors on the same path, sibling/parent node edges & centers,
+ * and falls back to integer or half-pixel (`0.5` px) grid snapping on unsnapped axes.
+ */
+export function snapVectorPoint(
+  pt: Pt,
+  origin: Pt,
+  anchors: readonly Pt[],
+  candidates: readonly SnapCandidate[],
+  threshold: number,
+  opts: SnapPointOptions = {},
+): SnapPointResult {
+  if (opts.enabled === false) return { point: pt, guides: [], gaps: [], snappedX: false, snappedY: false };
+
+  const step = opts.gridStep ?? (opts.halfPixel ? 0.5 : 1);
+  const wx0 = origin.x + pt.x;
+  const wy0 = origin.y + pt.y;
+
+  const findAxis = (axis: Axis): PointAxisTarget | null => {
+    if (threshold <= 0) return null;
+    const cur = axis === "x" ? wx0 : wy0;
+    const crossCur = axis === "x" ? wy0 : wx0;
+    let best: PointAxisTarget | null = null;
+
+    const consider = (value: number, priority: number, crossDist: number) => {
+      const delta = value - cur;
+      if (Math.abs(delta) > threshold) return;
+      const entry: PointAxisTarget = { value, delta, priority, crossDist };
+      if (isBetterPointTarget(entry, best)) best = entry;
+    };
+
+    for (const a of anchors) {
+      const ax = origin.x + a.x;
+      const ay = origin.y + a.y;
+      const val = axis === "x" ? ax : ay;
+      const crossDist = Math.abs((axis === "x" ? ay : ax) - crossCur);
+      consider(val, 0, crossDist);
+    }
+
+    for (const cand of candidates) {
+      const priority = cand.isParent || cand.isSibling ? 1 : 2;
+      const cross = crossOf(axis);
+      const cStart = axisStart(cand.box, cross);
+      const cEnd = axisEnd(cand.box, cross);
+      const crossDist = crossCur < cStart ? cStart - crossCur : crossCur > cEnd ? crossCur - cEnd : 0;
+      consider(axisStart(cand.box, axis), priority, crossDist);
+      consider(axisCenter(cand.box, axis), priority, crossDist);
+      consider(axisEnd(cand.box, axis), priority, crossDist);
+    }
+
+    return best;
+  };
+
+  const bestX = findAxis("x");
+  const bestY = findAxis("y");
+
+  const wx = bestX ? bestX.value : origin.x + snapGrid(pt.x, step);
+  const wy = bestY ? bestY.value : origin.y + snapGrid(pt.y, step);
+
+  const guides: SnapAlignGuide[] = [];
+  const collectPointGuide = (axis: Axis, val: number) => {
+    const cross = crossOf(axis);
+    const pointCross = axis === "x" ? wy : wx;
+    let start = pointCross;
+    let end = pointCross;
+    const guideAnchors: SnapAnchor[] = [{ x: wx, y: wy }];
+    let matched = false;
+
+    for (const a of anchors) {
+      const ax = origin.x + a.x;
+      const ay = origin.y + a.y;
+      const av = axis === "x" ? ax : ay;
+      if (Math.abs(av - val) <= MATCH_EPS) {
+        const ac = axis === "x" ? ay : ax;
+        start = Math.min(start, ac);
+        end = Math.max(end, ac);
+        guideAnchors.push({ x: ax, y: ay });
+        matched = true;
+      }
+    }
+
+    for (const cand of candidates) {
+      const vals = [axisStart(cand.box, axis), axisCenter(cand.box, axis), axisEnd(cand.box, axis)];
+      if (vals.some((cv) => Math.abs(cv - val) <= MATCH_EPS)) {
+        const cStart = axisStart(cand.box, cross);
+        const cEnd = axisEnd(cand.box, cross);
+        start = Math.min(start, cStart);
+        end = Math.max(end, cEnd);
+        guideAnchors.push(
+          axis === "x" ? { x: val, y: cStart } : { x: cStart, y: val },
+          axis === "x" ? { x: val, y: cEnd } : { x: cEnd, y: val },
+        );
+        matched = true;
+      }
+    }
+
+    if (matched) guides.push({ axis, value: val, start, end, anchors: guideAnchors });
+  };
+
+  if (bestX) collectPointGuide("x", wx);
+  if (bestY) collectPointGuide("y", wy);
+
+  return {
+    point: { x: wx - origin.x, y: wy - origin.y },
+    guides,
+    gaps: [],
+    snappedX: bestX !== null,
+    snappedY: bestY !== null,
+  };
 }

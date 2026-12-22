@@ -1116,7 +1116,8 @@ type LayoutOptions struct {
 	Fonts  FontSet
 }
 
-func Layout(doc *Document, opts LayoutOptions) (map[string]LayoutBox, error) {
+func Layout(rawDoc *Document, opts LayoutOptions) (map[string]LayoutBox, error) {
+	doc := ResolveResponsiveDoc(rawDoc)
 	if opts.RootID != "" && GetNode(doc, opts.RootID) == nil {
 		return nil, fmt.Errorf(`node "%s" does not exist`, opts.RootID)
 	}

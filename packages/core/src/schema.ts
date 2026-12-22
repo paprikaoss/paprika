@@ -472,7 +472,18 @@ export const ModeName = z
   .regex(/^[A-Za-z0-9_-]{1,40}$/, "mode name must be [A-Za-z0-9_-]{1,40}")
   .refine((v) => v !== "__proto__", "mode name cannot be __proto__");
 
-export const TokenTypeName = z.enum(["color", "length", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "shadow"]);
+export const TokenTypeName = z.enum([
+  "color",
+  "length",
+  "fontFamily",
+  "fontWeight",
+  "fontSize",
+  "lineHeight",
+  "letterSpacing",
+  "shadow",
+  "container",
+  "breakpoint",
+]);
 
 export const CollectionName = z
   .string()
@@ -559,6 +570,30 @@ export const DeviceFrame = z.object({
 });
 export type DeviceFrameSpec = z.infer<typeof DeviceFrame>;
 
+export const ContainerName = z
+  .string()
+  .regex(/^[A-Za-z_][\w-]{0,63}$/, "containerName must be a valid CSS identifier ([A-Za-z_][\\w-]{0,63})");
+
+export const ResponsiveChildOverride = z.object({
+  visible: z.boolean().optional(),
+  width: Size.optional(),
+  height: Size.optional(),
+  fontSize: z.union([z.number().min(1).max(1000), lengthToken]).optional(),
+  layoutGrow: z.number().min(0).max(1000).optional(),
+});
+export type ResponsiveChildOverride = z.infer<typeof ResponsiveChildOverride>;
+
+export const ResponsiveRule = z
+  .object({
+    name: z.string().min(1).max(64).optional(),
+    minWidth: lengthValue(1, 100_000).optional(),
+    maxWidth: lengthValue(1, 100_000).optional(),
+    layout: Layout.optional(),
+    children: z.record(z.string().min(1).max(64), ResponsiveChildOverride).optional(),
+  })
+  .refine((r) => r.minWidth !== undefined || r.maxWidth !== undefined, "responsive rule must define minWidth or maxWidth");
+export type ResponsiveRule = z.infer<typeof ResponsiveRule>;
+
 export const FrameNode = z.object({
   ...Base,
   radius: cornerRadius,
@@ -573,6 +608,8 @@ export const FrameNode = z.object({
   flowStart: FlowStart.optional(),
   animation: FrameAnimation.optional(),
   layout: Layout.optional(),
+  containerName: ContainerName.optional(),
+  responsive: z.array(ResponsiveRule).max(8).optional(),
   component: z.boolean().optional(),
   instanceOf: z.string().optional(),
   scale: z.number().min(0.01).max(100).optional(),
@@ -580,8 +617,8 @@ export const FrameNode = z.object({
   mode: ModeName.optional(),
   scaledMock: z.boolean().optional(),
   href: Href.optional(),
-  minWidth: z.number().min(0).max(100_000).optional(),
-  maxWidth: z.number().min(0).max(100_000).optional(),
+  minWidth: lengthValue(0, 100_000).optional(),
+  maxWidth: lengthValue(0, 100_000).optional(),
   slot: PropName.optional(),
   componentProps: z.array(ComponentProp).max(24).optional(),
   propValues: PropValues.optional(),
@@ -713,6 +750,8 @@ export const PathNode = z.object({
     .optional(),
   preserveAspectRatio: z.enum(["xMidYMid meet", "none"]).optional(),
   network: VectorNetworkSchema.optional(),
+  handDrawn: z.boolean().optional(),
+  roughness: z.number().min(0.2).max(3).optional(),
 });
 
 export const ShapeKind = z.enum(["rect", "ellipse", "diamond", "triangle", "cylinder", "parallelogram", "cloud", "note"]);
@@ -733,6 +772,8 @@ export const ShapeNode = z.object({
   fontAxes: FontAxes.optional(),
   fontFeatures: FontFeatures.optional(),
   textAlign: z.enum(["left", "center", "right"]).default("center"),
+  handDrawn: z.boolean().optional(),
+  roughness: z.number().min(0.2).max(3).optional(),
 });
 
 export const ConnectorSide = z.enum(["auto", "top", "right", "bottom", "left"]);
@@ -772,6 +813,8 @@ export const ConnectorNode = z.object({
   dashed: z.boolean().default(false),
   label: z.string().max(200).optional(),
   d: z.string().max(10_000).default(""),
+  handDrawn: z.boolean().optional(),
+  roughness: z.number().min(0.2).max(3).optional(),
   bind: Bind.optional(),
 });
 
@@ -1335,11 +1378,37 @@ export function resolveAsset(doc: Document, src: string): string {
   return typeof v === "string" ? v : src;
 }
 
-export function frameFluid(node: Node): { min: number; max: number } | null {
+function resolveTokenNumber(doc: Document | undefined, v: number | string | undefined, mode?: string): number | undefined {
+  if (typeof v === "number") return v;
+  if (!doc || typeof v !== "string" || !v.startsWith("$")) return undefined;
+  let cur: string | number | undefined = v;
+  for (let depth = 0; depth < 8 && typeof cur === "string" && cur.startsWith("$"); depth++) {
+    const tokName: string = cur.slice(1);
+    const m = mode && doc.modes && Object.hasOwn(doc.modes, mode) ? doc.modes[mode] : undefined;
+    const next: string | number | undefined = m && Object.hasOwn(m, tokName) ? m[tokName] : Object.hasOwn(doc.tokens, tokName) ? doc.tokens[tokName] : undefined;
+    if (next === undefined) return undefined;
+    cur = next;
+  }
+  return typeof cur === "number" && Number.isFinite(cur) ? cur : undefined;
+}
+
+export function frameFluid(node: Node, doc?: Document): { min: number; max: number } | null {
   if (node.type !== "frame" || (node.minWidth == null && node.maxWidth == null)) return null;
   const w = typeof node.width === "number" ? node.width : 0;
-  const min = node.minWidth ?? w;
-  const max = node.maxWidth ?? Math.max(w, min);
+  let mode: string | undefined;
+  if (doc) {
+    for (let cur: Node | undefined = node, depth = 0; cur && depth < 200; cur = cur.parentId ? doc.nodes[cur.parentId] : undefined, depth++) {
+      if ((cur.type === "frame" || cur.type === "page") && cur.mode) {
+        mode = cur.mode;
+        break;
+      }
+    }
+  }
+  const minVal = resolveTokenNumber(doc, node.minWidth, mode);
+  const maxVal = resolveTokenNumber(doc, node.maxWidth, mode);
+  if (minVal === undefined && maxVal === undefined) return null;
+  const min = minVal ?? w;
+  const max = maxVal ?? Math.max(w, min);
   return { min, max };
 }
 

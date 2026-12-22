@@ -58,7 +58,8 @@ import { PlaceSpecSchema, resolvePlace } from "./placement.js";
 import { ConnectorError, connectorsAttachedTo, routeConnectors, shapeDefaults } from "./diagram.js";
 import { parseColor } from "./lint.js";
 import { parseShadowToken } from "./shadowToken.js";
-import { hasExplicitFills, lengthTokenError, modeOf, nodeGradient, resolveValue, shadowsOf } from "./style.js";
+import { hasExplicitFills, lengthTokenError, modeOf, nodeGradient, resolveLength, resolveValue, shadowsOf } from "./style.js";
+import { isCalcExpr, isColorMixExpr, isComputedTokenExpr } from "./tokenExpr.js";
 import { applyConstraints } from "./constraints.js";
 import {
   COPY_OVERRIDES,
@@ -822,7 +823,13 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
       for (const [k, v] of entries) {
         if (v === null) continue;
         const type = doc.tokenMeta?.[k]?.type;
-        if (!type) continue;
+        if (!type) {
+          if (typeof v === "string" && isComputedTokenExpr(v)) {
+            const problem = computedTokenProblem(doc, k, v, op.mode);
+            if (problem) throw new OpError(problem, i);
+          }
+          continue;
+        }
         const problem = tokenAssignProblem(doc, k, v, type, op.mode);
         if (problem) throw new OpError(problem, i);
       }
@@ -1034,11 +1041,29 @@ function writeTokenMeta(
   else (doc.tokenMeta ??= {})[name] = next as NonNullable<DocumentT["tokenMeta"]>[string];
 }
 
+function computedTokenProblem(doc: DocumentT, name: string, value: string, mode?: string): string | undefined {
+  const resolved = resolveValue(doc, value, mode);
+  if (isCalcExpr(value)) {
+    if (typeof resolved !== "number" || !Number.isFinite(resolved)) {
+      return `token "${name}": invalid calc() expression "${value}"`;
+    }
+    return;
+  }
+  if (isColorMixExpr(value)) {
+    if (typeof resolved !== "string" || resolved.includes("$") || !parseColor(resolved)) {
+      return `token "${name}": invalid color-mix() expression "${value}"`;
+    }
+  }
+}
+
 function tokenAssignProblem(doc: DocumentT, name: string, value: string | number, type: string, mode?: string): string | undefined {
   let literal: string | number = value;
-  if (typeof value === "string" && value.startsWith("$")) {
+  if (typeof value === "string" && (value.startsWith("$") || isComputedTokenExpr(value))) {
     const resolved = resolveValue(doc, value, mode);
-    if ((typeof resolved === "string" && resolved.startsWith("$")) || (typeof resolved !== "string" && typeof resolved !== "number"))
+    if (
+      (typeof resolved === "string" && (resolved.startsWith("$") || isCalcExpr(value) || (isColorMixExpr(value) && resolved.includes("$")))) ||
+      (typeof resolved !== "string" && typeof resolved !== "number")
+    )
       return `token "${name}": "${value}" does not resolve to a ${type}`;
     literal = resolved;
   }
@@ -1068,6 +1093,11 @@ function tokenAssignProblem(doc: DocumentT, name: string, value: string | number
       return;
     case "letterSpacing":
       if (typeof literal !== "number" || !Number.isFinite(literal)) return `token "${name}": type letterSpacing expects a number, got ${shown}`;
+      return;
+    case "container":
+    case "breakpoint":
+      if (typeof literal !== "number" || !Number.isFinite(literal) || literal <= 0 || literal > 100_000)
+        return `token "${name}": type ${type} expects a positive number up to 100000, got ${shown}`;
       return;
     case "shadow": {
       if (typeof literal !== "string") return `token "${name}": type shadow expects a shadow like "0 4px 12px #0003", got ${shown}`;
@@ -1507,8 +1537,21 @@ function webSemanticsError(doc: DocumentT): string | null {
     if (contourErr) return contourErr;
     if (n.type === "frame" && (n.minWidth != null || n.maxWidth != null)) {
       if (!isRootFrame(doc, n)) return `minWidth and maxWidth are only valid on a root frame ("${n.id}")`;
-      if (n.minWidth != null && n.maxWidth != null && n.minWidth > n.maxWidth)
+      const mode = modeOf(doc, n);
+      const minW = resolveLength(doc, n.minWidth, mode);
+      const maxW = resolveLength(doc, n.maxWidth, mode);
+      if (minW !== undefined && maxW !== undefined && minW > maxW)
         return `minWidth cannot be greater than maxWidth on "${n.id}"`;
+    }
+    if (n.type === "frame" && n.responsive?.length) {
+      const mode = modeOf(doc, n);
+      for (let i = 0; i < n.responsive.length; i++) {
+        const r = n.responsive[i]!;
+        const minW = resolveLength(doc, r.minWidth, mode);
+        const maxW = resolveLength(doc, r.maxWidth, mode);
+        if (minW !== undefined && maxW !== undefined && minW > maxW)
+          return `responsive[${i}]: minWidth cannot be greater than maxWidth on "${n.id}"`;
+      }
     }
     if (n.type === "image" && n.src.startsWith("$")) {
       const name = n.src.slice(1);

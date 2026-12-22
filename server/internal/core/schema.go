@@ -621,6 +621,8 @@ func shapeSchema() *z.ObjectSchema {
 		z.Field{Name: "fontAxes", Schema: z.Optional(fontAxesSchema())},
 		z.Field{Name: "fontFeatures", Schema: z.Optional(fontFeaturesSchema())},
 		z.Field{Name: "textAlign", Schema: z.Default(z.Enum("left", "center", "right"), "center")},
+		z.Field{Name: "handDrawn", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "roughness", Schema: z.Optional(z.Number().Min(0.2).Max(3))},
 	)
 	return z.Object(fields...)
 }
@@ -657,6 +659,8 @@ func connectorSchema() *z.ObjectSchema {
 		z.Field{Name: "dashed", Schema: z.Default(z.Bool(), false)},
 		z.Field{Name: "label", Schema: z.Optional(z.String().Max(200))},
 		z.Field{Name: "d", Schema: z.Default(z.String().Max(10_000), "")},
+		z.Field{Name: "handDrawn", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "roughness", Schema: z.Optional(z.Number().Min(0.2).Max(3))},
 		z.Field{Name: "bind", Schema: z.Optional(bindSchema())},
 	)
 }
@@ -827,6 +831,41 @@ func vectorNetworkSchema() z.Schema {
 	})
 }
 
+func containerNameSchema() z.Schema {
+	return z.String().Regex(`^[A-Za-z_][A-Za-z0-9_-]{0,63}$`, `/^[A-Za-z_][\w-]{0,63}$/`, "containerName must be a valid CSS identifier ([A-Za-z_][\\w-]{0,63})")
+}
+
+func responsiveChildOverrideSchema() z.Schema {
+	return z.Object(
+		z.Field{Name: "visible", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "width", Schema: z.Optional(size())},
+		z.Field{Name: "height", Schema: z.Optional(size())},
+		z.Field{Name: "fontSize", Schema: z.Optional(runFontSize())},
+		z.Field{Name: "layoutGrow", Schema: z.Optional(z.Number().Min(0).Max(1000))},
+	)
+}
+
+func responsiveRuleSchema() z.Schema {
+	return z.Object(
+		z.Field{Name: "name", Schema: z.Optional(z.String().Min(1).Max(64))},
+		z.Field{Name: "minWidth", Schema: z.Optional(lengthMinMax(1, 100_000))},
+		z.Field{Name: "maxWidth", Schema: z.Optional(lengthMinMax(1, 100_000))},
+		z.Field{Name: "layout", Schema: z.Optional(layoutSchema)},
+		z.Field{Name: "children", Schema: z.Optional(z.Record(z.String().Min(1).Max(64), responsiveChildOverrideSchema()))},
+	).Check(func(v any) string {
+		o, _ := v.(*jsonv.Object)
+		if o != nil {
+			if _, ok := o.Get("minWidth"); ok {
+				return ""
+			}
+			if _, ok := o.Get("maxWidth"); ok {
+				return ""
+			}
+		}
+		return "responsive rule must define minWidth or maxWidth"
+	})
+}
+
 var NodeSchemas = map[string]*z.ObjectSchema{
 	"frame": nodeSchema("frame",
 		z.Field{Name: "children", Schema: z.Default(z.Array(z.String()), []any{})},
@@ -839,6 +878,8 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "flowStart", Schema: z.Optional(flowStartSchema())},
 		z.Field{Name: "animation", Schema: z.Optional(frameAnimationSchema())},
 		z.Field{Name: "layout", Schema: z.Optional(layoutSchema)},
+		z.Field{Name: "containerName", Schema: z.Optional(containerNameSchema())},
+		z.Field{Name: "responsive", Schema: z.Optional(z.Array(responsiveRuleSchema()).Max(8))},
 		z.Field{Name: "component", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "instanceOf", Schema: z.Optional(z.String())},
 		z.Field{Name: "scale", Schema: z.Optional(z.Number().Min(0.01).Max(100))},
@@ -846,8 +887,8 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "mode", Schema: z.Optional(ModeNameSchema)},
 		z.Field{Name: "scaledMock", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "href", Schema: hrefSchema()},
-		z.Field{Name: "minWidth", Schema: z.Optional(z.Number().Min(0).Max(100_000))},
-		z.Field{Name: "maxWidth", Schema: z.Optional(z.Number().Max(100_000).Min(0))},
+		z.Field{Name: "minWidth", Schema: z.Optional(lengthMinMax(0, 100_000))},
+		z.Field{Name: "maxWidth", Schema: z.Optional(lengthMinMax(0, 100_000))},
 		z.Field{Name: "slot", Schema: z.Optional(propNameSchema())},
 		z.Field{Name: "componentProps", Schema: z.Optional(z.Array(componentPropSchema()).Max(24))},
 		z.Field{Name: "propValues", Schema: z.Optional(propValuesSchema())},
@@ -897,6 +938,8 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "viewBox", Schema: z.Optional(z.Tuple(z.Number(), z.Number(), z.Number().Positive(), z.Number().Positive()))},
 		z.Field{Name: "preserveAspectRatio", Schema: z.Optional(z.Enum("xMidYMid meet", "none"))},
 		z.Field{Name: "network", Schema: z.Optional(vectorNetworkSchema())},
+		z.Field{Name: "handDrawn", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "roughness", Schema: z.Optional(z.Number().Min(0.2).Max(3))},
 	),
 	"group":        groupSchema(),
 	"page":         pageSchema(),
@@ -1017,12 +1060,12 @@ func ResolveAsset(doc *Document, src string) string {
 	return s
 }
 
-func frameFluid(n *Node) (min, max float64, ok bool) {
+func frameFluid(doc *Document, n *Node) (min, max float64, ok bool) {
 	if n == nil || n.Str("type") != "frame" {
 		return 0, 0, false
 	}
-	_, hasMin := n.Get("minWidth")
-	_, hasMax := n.Get("maxWidth")
+	minRaw, hasMin := n.Get("minWidth")
+	maxRaw, hasMax := n.Get("maxWidth")
 	if !hasMin && !hasMax {
 		return 0, 0, false
 	}
@@ -1032,12 +1075,21 @@ func frameFluid(n *Node) (min, max float64, ok bool) {
 			w = f
 		}
 	}
-	min = w
-	if hasMin {
-		min = n.Num("minWidth")
+	mode := ""
+	if doc != nil {
+		mode = ModeOf(doc, n)
 	}
-	if hasMax {
-		max = n.Num("maxWidth")
+	minVal, okMin := ResolveLength(doc, minRaw, mode)
+	maxVal, okMax := ResolveLength(doc, maxRaw, mode)
+	if !okMin && !okMax {
+		return 0, 0, false
+	}
+	min = w
+	if okMin {
+		min = minVal
+	}
+	if okMax {
+		max = maxVal
 	} else if w > min {
 		max = w
 	} else {
@@ -1070,7 +1122,7 @@ func Fonts(doc *Document) *jsonv.Object { return doc.Obj("fonts") }
 
 func TokenMeta(doc *Document) *jsonv.Object { return doc.Obj("tokenMeta") }
 
-var TokenTypeSchema = z.Enum("color", "length", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "shadow")
+var TokenTypeSchema = z.Enum("color", "length", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "shadow", "container", "breakpoint")
 
 var CollectionNameSchema = z.String().Regex(`^[A-Za-z0-9_-]{1,40}$`, `/^[A-Za-z0-9_-]{1,40}$/`, "collection name must be [A-Za-z0-9_-]{1,40}").
 	Refine(func(v string) string { return notProto(v, "collection name cannot be __proto__") })

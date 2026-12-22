@@ -8,7 +8,7 @@ function takeRun(text: string, run: RegExp): [string, string] {
   return [taken, text.slice(taken.length)];
 }
 
-const TOKEN_TYPES = new Set(["color", "length", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing"]);
+const TOKEN_TYPES = new Set(["color", "length", "fontFamily", "fontWeight", "fontSize", "lineHeight", "letterSpacing", "container", "breakpoint"]);
 
 export interface TokenAssignment {
   name: string;

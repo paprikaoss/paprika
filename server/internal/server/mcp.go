@@ -259,6 +259,9 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	if actor == "" {
 		actor = "agent"
 	}
+	if store != nil && shot != nil {
+		store.SetCoverRenderer(shot)
+	}
 	m := &MCP{store: store, actor: actor, tools: map[string]tool{}, shot: shot}
 	add := func(name string, schema *z.ObjectSchema, h func(ctx context.Context, args *jsonv.Object) (ToolResult, error)) {
 		m.tools[name] = tool{name, schema, h}
@@ -396,13 +399,18 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			count(core.Nodes(d).Len()), ch.Tokens, ch.Nodes, ch.Pages, ch.Assets, tokens, activeRendererLine(), modes, core.Outline(d, rootID, depth))), nil
 	})
 
-	add("get_nodes", z.Object(z.Field{Name: "ids", Schema: z.Array(z.String()).Min(1).Max(200)}, workspaceID()),
+	add("get_nodes", z.Object(
+		z.Field{Name: "ids", Schema: z.Array(z.String()).Min(1).Max(200)},
+		z.Field{Name: "resolve", Schema: z.Optional(z.Bool())},
+		workspaceID(),
+	),
 		func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
 			d, err := docOf(a)
 			if err != nil {
 				return nil, err
 			}
 			ids := a.Strings("ids")
+			resolve := a.Bool("resolve")
 			missing := []any{}
 			out := make([]any, 0, len(ids))
 			for _, id := range ids {
@@ -411,7 +419,13 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 					missing = append(missing, id)
 					continue
 				}
-				out = append(out, n)
+				if resolve {
+					cp := n.Spread()
+					cp.Set("resolved", resolvedNodeInfo(d, n))
+					out = append(out, cp)
+				} else {
+					out = append(out, n)
+				}
 			}
 			if len(out) == 0 {
 				return nil, fmt.Errorf("nodes do not exist: %s", strings.Join(a.Strings("ids"), ", "))
@@ -422,6 +436,22 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			}
 			return jsonResult(structured), nil
 		})
+
+	add("sql_query", z.Object(
+		z.Field{Name: "query", Schema: z.String().Min(1).Max(sqlQueryMaxLen)},
+		z.Field{Name: "limit", Schema: z.Default(z.Int().Min(1).Max(sqlQueryMaxCap), float64(sqlQueryDefaultCap))},
+		workspaceID(),
+	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
+		d, err := docOf(a)
+		if err != nil {
+			return nil, err
+		}
+		res, err := RunDocumentSQL(ctx, d, a.Str("query"), int(a.Num("limit")))
+		if err != nil {
+			return nil, err
+		}
+		return jsonResult(res), nil
+	})
 
 	add("find_nodes", z.Object(
 		z.Field{Name: "type", Schema: z.Optional(core.NodeTypeSchema)},
@@ -743,6 +773,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	))
 	add("create_nodes", z.Object(
 		z.Field{Name: "parentId", Schema: z.Optional(z.Nullable(z.String()))},
+		optStr("pageId"),
 		z.Field{Name: "index", Schema: z.Optional(z.Int().Min(0))},
 		z.Field{Name: "nodes", Schema: z.Array(core.NodeInputSchema).Min(1).Max(500)},
 		z.Field{Name: "place", Schema: placeSchema},
@@ -756,7 +787,31 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		}
 		nodes := a.Arr("nodes")
 		warnings := stripConnectorDerived(nodes)
+		if a.Has("parentId") && a.Has("pageId") {
+			return nil, errors.New("pass parentId or pageId, not both")
+		}
 		parentID, _ := a.Get("parentId")
+		if a.Has("pageId") {
+			pid := a.Str("pageId")
+			p := core.GetNode(doc, pid)
+			if p == nil || p.Str("type") != "page" {
+				return nil, fmt.Errorf("pageId %q is not an existing page", pid)
+			}
+			parentID = pid
+		} else if !a.Has("parentId") {
+			if fp := core.FirstPage(doc); fp != nil {
+				hasPage := false
+				for _, item := range nodes {
+					if o, ok := item.(*jsonv.Object); ok && o.Str("type") == "page" {
+						hasPage = true
+						break
+					}
+				}
+				if !hasPage {
+					parentID = fp.Str("id")
+				}
+			}
+		}
 		if a.Bool("prune") && !a.Bool("upsert") {
 			return nil, fmt.Errorf("prune only works with upsert: true")
 		}
@@ -1862,12 +1917,48 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	})
 
 	add("set_tokens", z.Object(
-		z.Field{Name: "tokens", Schema: z.Record(z.String(), z.Union(z.String(), z.Number(), z.Null()))},
+		z.Field{Name: "tokens", Schema: z.Optional(z.Record(z.String(), z.Union(z.String(), z.Number(), z.Null())))},
 		z.Field{Name: "type", Schema: z.Optional(z.Nullable(core.TokenTypeSchema))},
 		z.Field{Name: "collection", Schema: z.Optional(z.Nullable(core.CollectionNameSchema))},
 		optStr("mode"),
+		z.Field{Name: "fromWorkspaceId", Schema: z.Optional(z.String().Min(1))},
+		z.Field{Name: "names", Schema: z.Optional(z.Array(z.String().Min(1)))},
+		z.Field{Name: "overwrite", Schema: z.Optional(z.Bool())},
 		label(), batch(), workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		if fromWS := a.Str("fromWorkspaceId"); fromWS != "" {
+			if a.Has("tokens") {
+				return nil, fmt.Errorf("pass either tokens or fromWorkspaceId, not both")
+			}
+			src, err := store.ReadWorkspace(fromWS)
+			if err != nil {
+				return nil, wsErr(fromWS, err)
+			}
+			dst, err := store.ReadWorkspace(a.Str("workspaceId"))
+			if err != nil {
+				return nil, wsErr(a.Str("workspaceId"), err)
+			}
+			plan := planCopyTokensOps(dst.Doc, src.Doc, a.Strings("names"), a.Bool("overwrite"))
+			if len(plan.ops) == 0 {
+				out := jsonv.NewObject(
+					"created", []any{},
+					"copied", stringSliceToAny(plan.copied),
+					"skipped", stringSliceToAny(plan.skipped),
+					"modes", stringSliceToAny(plan.modes),
+					"version", float64(dst.Version),
+				)
+				stamp(out, dst)
+				return jsonResult(out), nil
+			}
+			return writeWith(a, plan.ops, labelOr(a, "copy tokens"),
+				"copied", stringSliceToAny(plan.copied),
+				"skipped", stringSliceToAny(plan.skipped),
+				"modes", stringSliceToAny(plan.modes),
+			)
+		}
+		if !a.Has("tokens") {
+			return nil, fmt.Errorf("set_tokens requires tokens or fromWorkspaceId")
+		}
 		tokens, _ := a.Get("tokens")
 		op := jsonv.NewObject("op", "set_tokens", "tokens", tokens)
 		if a.Has("type") {
@@ -1981,7 +2072,11 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		if err != nil {
 			return nil, wsErr(a.Str("workspaceId"), err)
 		}
-		return jsonResult(jsonv.NewObject("entries", jsonv.FromGo(v.Entries), "redo", jsonv.FromGo(v.Redo), "steps", jsonv.FromGo(v.Steps), "canUndo", v.CanUndo, "canRedo", v.CanRedo)), nil
+		out := jsonv.NewObject("entries", jsonv.FromGo(v.Entries), "redo", jsonv.FromGo(v.Redo), "steps", jsonv.FromGo(v.Steps), "canUndo", v.CanUndo, "canRedo", v.CanRedo)
+		if v.OpenBatch != nil {
+			out.Set("openBatch", jsonv.FromGo(v.OpenBatch))
+		}
+		return jsonResult(out), nil
 	})
 
 	add("list_workspaces", z.Object(
@@ -2217,6 +2312,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		z.Field{Name: "clear", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "fit", Schema: z.Optional(z.Enum("cover", "contain"))},
 		optStr("background"),
+		z.Field{Name: "live", Schema: z.Optional(z.Bool())},
 		workspaceID(),
 	), func(ctx context.Context, a *jsonv.Object) (ToolResult, error) {
 		id := a.Str("id")
@@ -2228,6 +2324,10 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		}
 		fit := a.Str("fit")
 		bg := a.Str("background")
+		live := a.Bool("live")
+		if live && (a.Bool("clear") || a.Str("image") != "") {
+			return nil, errors.New("live cover can only be set from a screenshot (not with image or clear)")
+		}
 		var info WorkspaceInfo
 		var err error
 		switch {
@@ -2258,6 +2358,9 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 				}
 			}
 			info, err = store.SetCover(id, data)
+			if err == nil {
+				_ = store.SetLiveCover(id, nil)
+			}
 		default:
 			if m.shot == nil {
 				return nil, errors.New("screenshot unavailable on this server: pass image instead")
@@ -2278,6 +2381,14 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 				}
 			}
 			info, err = store.SetCover(id, png)
+			if err == nil {
+				if live {
+					store.SetCoverRenderer(m.shot)
+					_ = store.SetLiveCover(id, &LiveCoverConfig{RootID: a.Str("rootId"), Fit: fit, Background: bg})
+				} else {
+					_ = store.SetLiveCover(id, nil)
+				}
+			}
 		}
 		switch {
 		case errors.Is(err, ErrNoWorkspace):
@@ -2287,7 +2398,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		case err != nil:
 			return nil, err
 		}
-		return jsonResult(jsonv.NewObject("workspace", jsonv.FromGo(info))), nil
+		return jsonResult(jsonv.NewObject("workspace", jsonv.FromGo(info), "live", store.IsLiveCover(id))), nil
 	})
 
 	add("lint_design", z.Object(
@@ -2938,6 +3049,8 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		z.Field{Name: "x", Schema: z.Optional(z.Number())},
 		z.Field{Name: "y", Schema: z.Optional(z.Number())},
 		z.Field{Name: "relayout", Schema: z.Default(z.Bool(), false)},
+		z.Field{Name: "handDrawn", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "roughness", Schema: z.Optional(z.Number().Min(0.2).Max(3))},
 		z.Field{Name: "nodes", Schema: z.Default(z.Array(z.Object(
 			z.Field{Name: "id", Schema: z.String().Regex(`^[A-Za-z0-9_-]{1,64}$`, `/^[A-Za-z0-9_-]{1,64}$/`, "id must be [A-Za-z0-9_-]{1,64}")},
 		).Catchall(z.Unknown())).Max(500), []any{})},
@@ -2959,6 +3072,8 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			z.Field{Name: "stroke", Schema: z.Optional(core.StrokeSchema)},
 			z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
 			z.Field{Name: "label", Schema: z.Optional(z.String().Max(200))},
+			z.Field{Name: "handDrawn", Schema: z.Optional(z.Bool())},
+			z.Field{Name: "roughness", Schema: z.Optional(z.Number().Min(0.2).Max(3))},
 		)).Max(1000), []any{})},
 		label(), batch(), workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {

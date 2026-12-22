@@ -194,6 +194,11 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
     reason: "WASM strokes a path on its centre line only; an inside or outside path stroke is clipped by SVG",
     blocks: (doc, n) => n.type === "path" && !!n.stroke && strokeWidthOf(doc, n) > 0 && strokePositionOf(n) !== "center",
   },
+  {
+    id: "hand-drawn",
+    reason: "a hand-drawn path is sketched into organic cubic curves on the DOM",
+    blocks: (_doc, n) => n.type === "path" && n.handDrawn === true,
+  },
 ];
 
 export function wasmFallbackRule(doc: Document, n: Node): WasmRule | null {

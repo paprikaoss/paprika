@@ -237,7 +237,7 @@ Cria um nó `path` a partir de uma forma paramétrica:
 
 #### `draw_diagram`
 
-Desenha fluxogramas, diagramas de arquitetura ou mapas mentais a partir de formas e ligações. Distribui as formas em camadas (`direction`: para baixo ou para a direita, posicionadas à direita do conteúdo existente) e liga com setas que acompanham as formas. Ligações aceitam `label` e `route` (`straight`, `elbow`, `rounded`, `curve`) com `radius` e `control` opcionais. Rotas `elbow` e `rounded` desviam de outras formas no mesmo pai; `straight` e `curve` não desviam. Com `relayout: true`, aceita ids de formas existentes, aplica `x`/`y` quando informados e recalcula os conectores em um passo de desfazer.
+Desenha fluxogramas, diagramas de arquitetura ou mapas mentais a partir de formas e ligações. Distribui as formas em camadas (`direction`: para baixo ou para a direita, posicionadas à direita do conteúdo existente) e liga com setas que acompanham as formas. Ligações aceitam `label` e `route` (`straight`, `elbow`, `rounded`, `curve`) com `radius` e `control` opcionais. Rotas `elbow` e `rounded` desviam de outras formas no mesmo pai; `straight` e `curve` não desviam. Passe `handDrawn: true` e `roughness` opcional (`0.2`–`3`, padrão `1`) no diagrama, em nós ou em ligações para desenhar formas e conectores no estilo desenhado à mão determinístico (também disponível em nós `shape`, `connector` e `path`). Com `relayout: true`, aceita ids de formas existentes, aplica `x`/`y` quando informados e recalcula os conectores em um passo de desfazer.
 
 ### Componentes, tokens e design system
 

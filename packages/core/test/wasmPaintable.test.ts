@@ -46,6 +46,7 @@ const fallbacks: Array<[string, string, Spec, Spec?]> = [
   ["multi-fill", "layered fills[] on a rect", rect({ fills: [{ kind: "solid", color: "#111" }, { kind: "solid", color: "#f00", opacity: 0.5, blendMode: "overlay" }] })],
   ["transform-3d", "rect with rotateX", rect({ rotateX: 20 })],
   ["transform-3d", "child under perspective frame", rect(), { perspective: 800 }],
+  ["hand-drawn", "hand-drawn path", { type: "path", d: "M0 0 L10 10", width: 10, height: 10, stroke: solid, handDrawn: true }],
 ];
 
 const paintable: Array<[string, Spec, Spec?]> = [

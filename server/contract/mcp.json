@@ -8335,6 +8335,16 @@
             "description": "Existing shape ids in nodes are updated (x and y when given) instead of rejected, and elbow/rounded connectors on their parent are routed again around the current shapes. One undo step.",
             "type": "boolean"
           },
+          "handDrawn": {
+            "description": "When true, sketches all created shapes and connectors in a deterministic hand-drawn style.",
+            "type": "boolean"
+          },
+          "roughness": {
+            "description": "Hand-drawn stroke wobble intensity (0.2 to 3, default 1) applied when handDrawn is true.",
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 3
+          },
           "nodes": {
             "description": "Diagram shapes: {id, text, shape, x?, y?, ...}; shapes without x and y are laid out automatically.",
             "default": [],
@@ -8469,6 +8479,16 @@
                   "description": "Text halfway along the arrow (\"yes\", \"no\")",
                   "type": "string",
                   "maxLength": 200
+                },
+                "handDrawn": {
+                  "description": "Render this connector with a hand-drawn stroke (overrides diagram-level handDrawn).",
+                  "type": "boolean"
+                },
+                "roughness": {
+                  "description": "Hand-drawn wobble intensity for this connector (0.2 to 3, default 1).",
+                  "type": "number",
+                  "minimum": 0.2,
+                  "maximum": 3
                 }
               },
               "required": [

@@ -1081,6 +1081,13 @@ func ShapeTextCSS() *CSS { return jsonv.NewObject("position", "relative", "width
 func ShapeAttrs(doc *Document, node *Node, vars bool) (svg, path, fold []Attr, inner string) {
 	themeMode := ModeOf(doc, node)
 	d, f := ShapeOutline(lengthsResolved(doc, node))
+	if node.Bool("handDrawn") {
+		r, hasR := nodeRoughness(node)
+		d = SketchPath(d, SketchSeed(node.Str("id")), r, hasR)
+		if f != "" {
+			f = SketchPath(f, SketchSeed(node.Str("id")+":fold"), r, hasR)
+		}
+	}
 	fill := "none"
 	if painted, extra, ok := svgFillsInner(doc, node, node.Num("width"), node.Num("height"), d, "", vars, ""); ok {
 		fill = painted
@@ -1113,8 +1120,13 @@ func ConnectorAttrs(doc *Document, node *Node, vars bool) []Attr {
 	mode := ModeOf(doc, node)
 	w, _ := st.Get("width")
 	sw, _ := ResolveLength(doc, w, mode)
+	cd := node.Str("d")
+	if node.Bool("handDrawn") {
+		r, hasR := nodeRoughness(node)
+		cd = SketchPath(cd, SketchSeed(node.Str("id")), r, hasR)
+	}
 	a := []Attr{
-		{"d", node.Str("d")},
+		{"d", cd},
 		{"fill", "none"},
 		{"stroke", jsString(paintValue(doc, st.Str("color"), mode, vars))},
 		{"strokeWidth", strokeWidthAttr(doc, w, vars, sw)},
@@ -1239,7 +1251,12 @@ func PathAttrsVars(doc *Document, node *Node, vars bool) (svg, path []Attr, inne
 			h = f
 		}
 	}
-	if painted, extra, ok := svgFillsInner(doc, node, w, h, node.Str("d"), node.Str("fillRule"), vars, ""); ok {
+	pd := node.Str("d")
+	if node.Bool("handDrawn") {
+		r, hasR := nodeRoughness(node)
+		pd = SketchPath(pd, SketchSeed(node.Str("id")), r, hasR)
+	}
+	if painted, extra, ok := svgFillsInner(doc, node, w, h, pd, node.Str("fillRule"), vars, ""); ok {
 		fill = painted
 		inner = extra
 	} else if painted, extra, ok := svgGradientInner(doc, node, w, h, vars); ok {
@@ -1249,7 +1266,7 @@ func PathAttrsVars(doc *Document, node *Node, vars bool) (svg, path []Attr, inne
 		fill = jsString(paintValue(doc, f, themeMode, vars))
 	}
 	path = []Attr{
-		{"d", node.Str("d")},
+		{"d", pd},
 		{"fill", fill},
 		{"fillRule", node.Str("fillRule")},
 		{"strokeLinecap", node.Str("strokeCap")},

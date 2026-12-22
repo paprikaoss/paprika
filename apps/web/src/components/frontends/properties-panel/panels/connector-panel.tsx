@@ -1,4 +1,4 @@
-import { modeOf, type ConnectorEnd, type ConnectorNode } from "@paprika/core";
+import { DEFAULT_ROUGHNESS, MAX_ROUGHNESS, MIN_ROUGHNESS, modeOf, type ConnectorEnd, type ConnectorNode } from "@paprika/core";
 import { useTranslation } from "react-i18next";
 import { InlineNotice } from "@/components/ui/inline-notice";
 import { PropertyRow } from "@/components/ui/property-row";
@@ -78,6 +78,25 @@ export function ConnectorPanel({ doc, node, set, onApply, onSelect }: NodePanelB
         <PropertyRow title={t("frontends.propertiesPanel.connector.stroke")} hideTitle>
           <NumericField label={t("frontends.propertiesPanel.border.width")} prefix="W" unit="px" min={0} value={node.stroke.width} onCommit={(width) => set({ stroke: { ...node.stroke, width } }, label)} />
           <OpacityField label={t("frontends.propertiesPanel.position.opacity")} value={node.opacity} onCommit={(opacity) => set({ opacity }, label)} />
+        </PropertyRow>
+        <PropertyRow title={t("frontends.propertiesPanel.sketch.handDrawn")} hideTitle columns={node.handDrawn ? 2 : 1}>
+          <ChoiceField
+            label={t("frontends.propertiesPanel.sketch.handDrawn")}
+            value={String(Boolean(node.handDrawn))}
+            options={yesNo}
+            onValueChange={(value) => set({ handDrawn: value === "true" ? true : null }, t("frontends.propertiesPanel.ops.handDrawn"))}
+          />
+          {node.handDrawn ? (
+            <NumericField
+              label={t("frontends.propertiesPanel.sketch.roughness")}
+              prefix={t("frontends.propertiesPanel.sketch.roughnessPrefix")}
+              min={MIN_ROUGHNESS}
+              max={MAX_ROUGHNESS}
+              step={0.1}
+              value={node.roughness ?? DEFAULT_ROUGHNESS}
+              onCommit={(roughness) => typeof roughness === "number" && set({ roughness }, t("frontends.propertiesPanel.ops.handDrawn"))}
+            />
+          ) : null}
         </PropertyRow>
         <BlendModeField value={node.blendMode} onValueChange={(blendMode) => set({ blendMode: blendMode === "normal" ? null : blendMode }, t("frontends.propertiesPanel.ops.blendMode"))} />
         <InlineNotice>{t("frontends.propertiesPanel.connector.followHint")}</InlineNotice>

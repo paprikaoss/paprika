@@ -1234,6 +1234,8 @@ func DiagramOps(doc *Document, input *jsonv.Object) (*DiagramPlan, error) {
 	}
 
 	plan := &DiagramPlan{Ops: []any{}, Nodes: []string{}, Edges: []string{}}
+	diagHD, hasDiagHD := input.Get("handDrawn")
+	diagRough, hasDiagRough := input.Get("roughness")
 	for _, n := range nodes {
 		id := n.Str("id")
 		if prev := existing[id]; prev != nil {
@@ -1244,6 +1246,18 @@ func DiagramOps(doc *Document, input *jsonv.Object) (*DiagramPlan, error) {
 			if isNumField(n, "y") {
 				props.Set("y", n.Num("y"))
 			}
+			if hasDiagHD && !n.Has("handDrawn") {
+				props.Set("handDrawn", diagHD)
+			} else if v, ok := n.Get("handDrawn"); ok {
+				if _, isBool := v.(bool); isBool {
+					props.Set("handDrawn", v)
+				}
+			}
+			if hasDiagRough && !n.Has("roughness") {
+				props.Set("roughness", diagRough)
+			} else if isNumField(n, "roughness") {
+				props.Set("roughness", n.Num("roughness"))
+			}
 			if props.Len() == 0 {
 				props.Set("x", prev.Num("x"))
 			}
@@ -1253,6 +1267,12 @@ func DiagramOps(doc *Document, input *jsonv.Object) (*DiagramPlan, error) {
 		}
 		node := n.Spread()
 		node.Set("type", "shape")
+		if hasDiagHD && !node.Has("handDrawn") {
+			node.Set("handDrawn", diagHD)
+		}
+		if hasDiagRough && !node.Has("roughness") {
+			node.Set("roughness", diagRough)
+		}
 		if p, ok := pos[id]; ok {
 			node.Set("x", p.X)
 			node.Set("y", p.Y)
@@ -1291,10 +1311,16 @@ func DiagramOps(doc *Document, input *jsonv.Object) (*DiagramPlan, error) {
 			route = v
 		}
 		node := jsonv.NewObject("type", "connector", "id", id, "from", end(e.Str("from"), "fromSide"), "to", end(e.Str("to"), "toSide"), "route", route)
-		for _, k := range []string{"name", "startArrow", "endArrow", "dashed", "stroke", "label", "radius", "control"} {
+		for _, k := range []string{"name", "startArrow", "endArrow", "dashed", "stroke", "label", "radius", "control", "handDrawn", "roughness"} {
 			if v, ok := e.Get(k); ok {
 				node.Set(k, jsonv.Clone(v))
 			}
+		}
+		if hasDiagHD && !node.Has("handDrawn") {
+			node.Set("handDrawn", diagHD)
+		}
+		if hasDiagRough && !node.Has("roughness") {
+			node.Set("roughness", diagRough)
 		}
 		plan.Ops = append(plan.Ops, jsonv.NewObject("op", "create", "parentId", parentID, "node", node))
 		plan.Edges = append(plan.Edges, id)

@@ -30,6 +30,7 @@ import { resolveResponsiveNode } from "./responsive.js";
 import { NOTE_FOLD_FILL, shapeOutline, shapePadding } from "./diagram.js";
 import { dataUriDimensions, NOISE_TILE_SIZE, noiseDataURI } from "./noise.js";
 import { parseShadowToken } from "./shadowToken.js";
+import { sketchPath, sketchSeed } from "./sketch.js";
 import { calcToCSSVars, colorMixToCSSVars, evalCalcExpr, expandColorMixRefs, isCalcExpr, isColorMixExpr } from "./tokenExpr.js";
 
 export type CSS = Record<string, string | number>;
@@ -460,13 +461,15 @@ export function svgGradientInner(doc: Document, node: Node, w: number, h: number
   let mask = "";
   let maskAttr = "";
   if (node.type === "path") {
-    mask = `<mask id="${maskId}"><path d="${xmlEscape(node.d)}" fill="white" fill-rule="${node.fillRule}"/></mask>`;
+    const pd = node.handDrawn ? sketchPath(node.d, sketchSeed(node.id), node.roughness) : node.d;
+    mask = `<mask id="${maskId}"><path d="${xmlEscape(pd)}" fill="white" fill-rule="${node.fillRule}"/></mask>`;
     maskAttr = ` mask="url(#${maskId})"`;
   } else if (node.type === "shape") {
     const radius = resolveLength(doc, node.radius, mode) ?? 0;
     const sw = node.stroke ? (resolveLength(doc, node.stroke.width, mode) ?? 0) : 0;
     const o = shapeOutline({ ...node, radius, stroke: node.stroke ? { ...node.stroke, width: sw } : undefined });
-    mask = `<mask id="${maskId}"><path d="${xmlEscape(o.d)}" fill="white"/></mask>`;
+    const sd = node.handDrawn ? sketchPath(o.d, sketchSeed(node.id), node.roughness) : o.d;
+    mask = `<mask id="${maskId}"><path d="${xmlEscape(sd)}" fill="white"/></mask>`;
     maskAttr = ` mask="url(#${maskId})"`;
   } else if (isOval(node)) {
     mask = `<mask id="${maskId}"><ellipse cx="50%" cy="50%" rx="50%" ry="50%" fill="white"/></mask>`;
@@ -1043,11 +1046,12 @@ export function shapeAttrs(doc: Document, node: ShapeNode, opts: { vars?: boolea
   const radius = resolveLength(doc, node.radius, mode) ?? 0;
   const sw = node.stroke ? (resolveLength(doc, node.stroke.width, mode) ?? 0) : 0;
   const o = shapeOutline({ ...node, radius, stroke: node.stroke ? { ...node.stroke, width: sw } : undefined });
+  const d = node.handDrawn ? sketchPath(o.d, sketchSeed(node.id), node.roughness) : o.d;
   const painted = hasExplicitFills(node)
-    ? svgFillsInner(doc, node, node.width, node.height, o.d, undefined, opts.vars)
+    ? svgFillsInner(doc, node, node.width, node.height, d, undefined, opts.vars)
     : svgGradientInner(doc, node, node.width, node.height, opts.vars);
   const path: ReturnType<typeof shapeAttrs>["path"] = {
-    d: o.d,
+    d,
     fill: painted ? painted.fill : node.fill ? String(paintValue(doc, node.fill, mode, opts.vars)) : "none",
     strokeLinejoin: "round",
   };
@@ -1058,7 +1062,10 @@ export function shapeAttrs(doc: Document, node: ShapeNode, opts: { vars?: boolea
     if (dash) path.strokeDasharray = dash;
   }
   const out: ReturnType<typeof shapeAttrs> = { svg: { width: node.width, height: node.height }, path, svgInner: painted?.inner ?? "" };
-  if (o.fold) out.fold = { d: o.fold, fill: NOTE_FOLD_FILL };
+  if (o.fold) {
+    const fd = node.handDrawn ? sketchPath(o.fold, sketchSeed(`${node.id}:fold`), node.roughness) : o.fold;
+    out.fold = { d: fd, fill: NOTE_FOLD_FILL };
+  }
   return out;
 }
 
@@ -1074,7 +1081,7 @@ export function connectorAttrs(doc: Document, node: ConnectorNode, opts: { vars?
   const mode = modeOf(doc, node);
   const sw = resolveLength(doc, node.stroke.width, mode) ?? 0;
   const a: ReturnType<typeof connectorAttrs> = {
-    d: node.d,
+    d: node.handDrawn ? sketchPath(node.d, sketchSeed(node.id), node.roughness) : node.d,
     fill: "none",
     stroke: String(paintValue(doc, node.stroke.color, mode, opts.vars)),
     strokeWidth: strokeWidthAttr(doc, node.stroke.width, opts.vars, sw),
@@ -1203,11 +1210,12 @@ export function pathAttrs(doc: Document, node: PathNode, opts: { vars?: boolean 
   }
   const pw = typeof node.width === "number" ? node.width : 1;
   const ph = typeof node.height === "number" ? node.height : 1;
+  const d = node.handDrawn ? sketchPath(node.d, sketchSeed(node.id), node.roughness) : node.d;
   const painted = hasExplicitFills(node)
-    ? svgFillsInner(doc, node, pw, ph, node.d, node.fillRule, opts.vars)
+    ? svgFillsInner(doc, node, pw, ph, d, node.fillRule, opts.vars)
     : svgGradientInner(doc, node, pw, ph, opts.vars);
   const path: ReturnType<typeof pathAttrs>["path"] = {
-    d: node.d,
+    d,
     fill: painted ? painted.fill : node.fill ? String(paintValue(doc, node.fill, mode, opts.vars)) : "none",
     fillRule: node.fillRule,
     strokeLinecap: node.strokeCap,

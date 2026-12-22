@@ -1,4 +1,6 @@
 import type { CanvasRuntime, Gesture, Pt } from "../types";
+import { SNAP_GUIDES_KEY } from "../overlays/smart-guides";
+import { collectSnapCandidates, snapThreshold, snapVectorPoint, type SnapCandidate } from "../snap";
 import { pageOf } from "../vector/page";
 import { closesPath, dragAnchor, penAnchor, penOps, type PenDraft } from "../vector/pen";
 import { readUi, writeUi } from "../vector/ui";
@@ -32,6 +34,7 @@ function parentAt(rt: CanvasRuntime, target: EventTarget | null): { parentId: st
  * dropped. The tool is done at once, as in the old canvas; the new path is selected once the server took it.
  */
 export function finishPen(rt: CanvasRuntime, closed: boolean, draft = readUi(rt, "pen")) {
+  rt.overlay.set(SNAP_GUIDES_KEY, null);
   writeUi(rt, "pen", null);
   if (!draft || draft.anchors.length < 2) return;
   const paint = rt.defaults().vector;
@@ -66,19 +69,49 @@ export const pen: Gesture = {
     }
     const { origin } = draft;
     const zoom = rt.view.get().zoom;
-    const p0 = localPoint(rt, origin, event.clientX, event.clientY);
-    if (closesPath(draft.anchors, p0, zoom)) {
+    const rawP0 = localPoint(rt, origin, event.clientX, event.clientY);
+    if (closesPath(draft.anchors, rawP0, zoom)) {
       finishPen(rt, true, draft);
       return undefined;
     }
-    const anchor = penAnchor(p0);
+    const candidates: SnapCandidate[] = rt.snap()
+      ? collectSnapCandidates(rt.doc(), pageOf(rt), new Set(), draft.parentId, rt.measure)
+      : [];
+    const snapStart = rt.snap() && !(event.ctrlKey || event.metaKey);
+    const startSnap = snapVectorPoint(
+      rawP0,
+      origin,
+      draft.anchors,
+      snapStart ? candidates : [],
+      snapThreshold(zoom),
+      { enabled: snapStart, halfPixel: event.shiftKey },
+    );
+    rt.overlay.set(SNAP_GUIDES_KEY, startSnap.guides.length > 0 ? { guides: startSnap.guides, gaps: [] } : null);
+    const anchor = penAnchor(startSnap.point);
     const base = draft.anchors;
     const started: PenDraft = { ...draft, anchors: [...base, anchor] };
     writeUi(rt, "pen", started);
     return {
       move: (ev) => {
-        const pulled = dragAnchor(anchor, localPoint(rt, origin, ev.clientX, ev.clientY), rt.view.get().zoom);
+        const raw = localPoint(rt, origin, ev.clientX, ev.clientY);
+        const snapMoveEnabled = rt.snap() && !(ev.ctrlKey || ev.metaKey);
+        const snapped = snapVectorPoint(
+          raw,
+          origin,
+          [anchor],
+          snapMoveEnabled ? candidates : [],
+          snapThreshold(rt.view.get().zoom),
+          { enabled: snapMoveEnabled, halfPixel: ev.shiftKey },
+        );
+        rt.overlay.set(SNAP_GUIDES_KEY, snapped.guides.length > 0 ? { guides: snapped.guides, gaps: [] } : null);
+        const pulled = dragAnchor(anchor, snapped.point, rt.view.get().zoom);
         if (pulled) writeUi(rt, "pen", { ...started, anchors: [...base, pulled] });
+      },
+      up: () => {
+        rt.overlay.set(SNAP_GUIDES_KEY, null);
+      },
+      cancel: () => {
+        rt.overlay.set(SNAP_GUIDES_KEY, null);
       },
     };
   },

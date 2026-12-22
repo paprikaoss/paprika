@@ -400,6 +400,11 @@ export const propertiesPanelEn = {
     kind: "Shape type",
     kinds: { rect: "box", ellipse: "oval", diamond: "diamond (decision)", triangle: "triangle", cylinder: "cylinder", parallelogram: "parallelogram", cloud: "cloud", note: "sticky note" },
   },
+  sketch: {
+    handDrawn: "Hand-drawn",
+    roughness: "Roughness",
+    roughnessPrefix: "R",
+  },
   image: {
     title: "Image",
     source: "Image URL",
@@ -798,6 +803,7 @@ export const propertiesPanelEn = {
     layout: "layout",
     clip: "clip",
     shape: "change shape",
+    handDrawn: "toggle hand-drawn style",
     image: "edit image",
     vector: "edit vector",
     editPath: "edit path",
@@ -1235,6 +1241,11 @@ export const propertiesPanelPtBR = {
     kind: "Tipo de forma",
     kinds: { rect: "caixa", ellipse: "oval", diamond: "losango (decisão)", triangle: "triângulo", cylinder: "cilindro", parallelogram: "paralelogramo", cloud: "nuvem", note: "nota adesiva" },
   },
+  sketch: {
+    handDrawn: "Desenhado à mão",
+    roughness: "Rugosidade",
+    roughnessPrefix: "R",
+  },
   image: {
     title: "Imagem",
     source: "URL da imagem",
@@ -1633,6 +1644,7 @@ export const propertiesPanelPtBR = {
     layout: "layout",
     clip: "recorte",
     shape: "trocar forma",
+    handDrawn: "alternar estilo desenhado à mão",
     image: "editar imagem",
     vector: "editar vetor",
     editPath: "editar caminho",

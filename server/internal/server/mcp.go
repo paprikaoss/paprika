@@ -2983,6 +2983,8 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 		z.Field{Name: "x", Schema: z.Optional(z.Number())},
 		z.Field{Name: "y", Schema: z.Optional(z.Number())},
 		z.Field{Name: "relayout", Schema: z.Default(z.Bool(), false)},
+		z.Field{Name: "handDrawn", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "roughness", Schema: z.Optional(z.Number().Min(0.2).Max(3))},
 		z.Field{Name: "nodes", Schema: z.Default(z.Array(z.Object(
 			z.Field{Name: "id", Schema: z.String().Regex(`^[A-Za-z0-9_-]{1,64}$`, `/^[A-Za-z0-9_-]{1,64}$/`, "id must be [A-Za-z0-9_-]{1,64}")},
 		).Catchall(z.Unknown())).Max(500), []any{})},
@@ -3004,6 +3006,8 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			z.Field{Name: "stroke", Schema: z.Optional(core.StrokeSchema)},
 			z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
 			z.Field{Name: "label", Schema: z.Optional(z.String().Max(200))},
+			z.Field{Name: "handDrawn", Schema: z.Optional(z.Bool())},
+			z.Field{Name: "roughness", Schema: z.Optional(z.Number().Min(0.2).Max(3))},
 		)).Max(1000), []any{})},
 		label(), batch(), workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {

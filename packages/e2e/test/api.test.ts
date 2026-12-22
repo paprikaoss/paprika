@@ -1302,6 +1302,29 @@ describe("API: MCP", () => {
     expect(textOf(bad)).toContain('id "ab" is a connector; relayout only updates existing shapes');
   });
 
+  it("diagramas: estilo desenhado à mão (handDrawn/roughness) no draw_diagram, path e export SVG", async () => {
+    const c = client;
+    const drawn = await call(c, "draw_diagram", {
+      handDrawn: true,
+      roughness: 1.4,
+      nodes: [
+        { id: "hd1", text: "Start", x: 0, y: 0, width: 160, height: 80 },
+        { id: "hd2", text: "End", x: 260, y: 0, width: 160, height: 80 },
+      ],
+      edges: [{ from: "hd1", to: "hd2", id: "hd-edge", label: "go" }],
+    });
+    expect(drawn.isError).toBeFalsy();
+    const doc = await srv.doc();
+    expect(doc.nodes.hd1).toMatchObject({ handDrawn: true, roughness: 1.4 });
+    expect(doc.nodes["hd-edge"]).toMatchObject({ handDrawn: true, roughness: 1.4 });
+    const exported = await call(c, "export_image", { rootId: "hd1", format: "svg" });
+    expect(exported.isError).toBeFalsy();
+    const parsed = jsonOf(exported) as { svg?: string } | null;
+    const svg = String(parsed?.svg ?? textOf(exported));
+    expect(svg).toContain("<svg");
+    expect(svg).toMatch(/d="M[^"]*C/);
+  });
+
   it("Z-order numa chamada: update/move com index, um passo de desfazer, frente/fundo no pai (PAP-B-014)", async () => {
     const c = client;
     await call(c, "create_nodes", {

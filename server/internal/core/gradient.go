@@ -468,11 +468,20 @@ func svgGradientInner(doc *Document, node *Node, w, h float64, vars bool) (fill,
 		}
 		switch kind {
 		case "path":
-			mask = `<mask id="` + maskID + `"><path d="` + xmlEscape(node.Str("d")) + `" fill="white" fill-rule="` + node.Str("fillRule") + `"/></mask>`
+			pd := node.Str("d")
+			if node.Bool("handDrawn") {
+				r, hasR := nodeRoughness(node)
+				pd = SketchPath(pd, SketchSeed(node.Str("id")), r, hasR)
+			}
+			mask = `<mask id="` + maskID + `"><path d="` + xmlEscape(pd) + `" fill="white" fill-rule="` + node.Str("fillRule") + `"/></mask>`
 			maskAttr = ` mask="url(#` + maskID + `)"`
 		case "shape":
 			o := lengthsResolved(doc, node)
 			d, _ := ShapeOutline(o)
+			if node.Bool("handDrawn") {
+				r, hasR := nodeRoughness(node)
+				d = SketchPath(d, SketchSeed(node.Str("id")), r, hasR)
+			}
 			mask = `<mask id="` + maskID + `"><path d="` + xmlEscape(d) + `" fill="white"/></mask>`
 			maskAttr = ` mask="url(#` + maskID + `)"`
 		case "ellipse":

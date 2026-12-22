@@ -38,10 +38,11 @@ func TestPrepareSVGAcceptsAlphaHex(t *testing.T) {
 
 func TestPrepareSVGAcceptsRGBAFunction(t *testing.T) {
 	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><rect width="10" height="10" fill="#1b1f27" stroke="rgba(255,255,255,0.08)"/></svg>`
-	if _, err := oksvg.ReadIconStream(strings.NewReader(svg)); err == nil {
-		t.Fatal("expected oksvg to reject the raw rgba() color (guards the premise of this test)")
+	prepared := prepareSVG(svg)
+	if strings.Contains(prepared, "rgba(") {
+		t.Fatalf("expected prepareSVG to normalize rgba() color, got %s", prepared)
 	}
-	if _, err := oksvg.ReadIconStream(strings.NewReader(prepareSVG(svg))); err != nil {
+	if _, err := oksvg.ReadIconStream(strings.NewReader(prepared)); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -1,6 +1,7 @@
 import { applyOps, createDocument, encodeCel, type Op } from "@paprika/core";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
 import {
@@ -407,13 +408,59 @@ describe("PixelTimeline", () => {
     const onTagsChange = vi.fn();
     const onActiveTagChange = vi.fn();
     const onPreviewOpenChange = vi.fn();
-    timeline({
-      activeTag: null,
-      previewOpen: false,
-      onTagsChange,
-      onActiveTagChange,
-      onPreviewOpenChange,
-    });
+    function ControlledTimeline() {
+      const [activeTag, setActiveTag] = useState<string | null>(null);
+      const [previewOpen, setPreviewOpen] = useState(false);
+      return (
+        <PixelTimeline
+          layers={[
+            {
+              id: "top",
+              name: "Outline",
+              visible: true,
+              locked: true,
+              cels: ["cel", "link", null],
+              links: [null, 0, null],
+            },
+            {
+              id: "base",
+              name: "Base",
+              visible: false,
+              locked: false,
+              cels: ["cel", "cel", "cel"],
+              links: [null, null, null],
+            },
+          ]}
+          durations={[100, 200, 100]}
+          tags={[{ name: "walk", from: 0, to: 1, direction: "pingpong" }]}
+          frame={1}
+          layerId="base"
+          playing={false}
+          loop
+          onion={false}
+          onSelect={vi.fn()}
+          onFrameChange={vi.fn()}
+          onPlayingChange={vi.fn()}
+          onLoopChange={vi.fn()}
+          onOnionChange={vi.fn()}
+          onDurationCommit={vi.fn()}
+          onVisibleChange={vi.fn()}
+          onLockedChange={vi.fn()}
+          activeTag={activeTag}
+          previewOpen={previewOpen}
+          onTagsChange={onTagsChange}
+          onActiveTagChange={(tag) => {
+            onActiveTagChange(tag);
+            setActiveTag(tag);
+          }}
+          onPreviewOpenChange={(open) => {
+            onPreviewOpenChange(open);
+            setPreviewOpen(open);
+          }}
+        />
+      );
+    }
+    render(<ControlledTimeline />);
 
     await user.click(screen.getByRole("combobox", { name: "Playback tag" }));
     await user.click(screen.getByRole("option", { name: "walk ↔" }));

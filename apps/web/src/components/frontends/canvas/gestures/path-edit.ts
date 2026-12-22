@@ -35,18 +35,35 @@ export function startPathEdit(rt: CanvasRuntime, node: PathNode): boolean {
  */
 export function commitPath(rt: CanvasRuntime, subs: Subpath[], label: string) {
   const state = readUi(rt, UI_PATH_EDIT);
-  const node = state && rt.doc().nodes[state.id];
+  const doc = rt.doc();
+  const node = state && doc.nodes[state.id];
   if (!state || !node || node.type !== "path") return;
-  const props = pathEditProps(node, subs, isAbsolute(rt.doc(), node));
+  const abs = isAbsolute(doc, node);
+  const props = pathEditProps(node, subs, abs);
   if (!props) {
     writeUi(rt, UI_PATH_EDIT, null);
     rt.select([]);
     void rt.apply([{ op: "delete", id: node.id }], rt.text(PATH_LABELS.deleteVector));
     return;
   }
-  rt.preview.set({ [node.id]: props as PreviewPatch });
+  const patch: Record<string, unknown> = { ...props };
+  if (!abs && !node.viewBox) {
+    const shifted = pathEditProps({ x: 0, y: 0 }, subs, true);
+    const dx = shifted?.x ?? 0;
+    const dy = shifted?.y ?? 0;
+    if (dx !== 0 || dy !== 0) {
+      const box = rt.measure(node.id);
+      const parentBox = node.parentId ? rt.measure(node.parentId) : null;
+      if (box && parentBox) {
+        patch.layoutPositioning = "absolute";
+        patch.x = Math.round((box.x - parentBox.x + dx) * 1e4) / 1e4;
+        patch.y = Math.round((box.y - parentBox.y + dy) * 1e4) / 1e4;
+      }
+    }
+  }
+  rt.preview.set({ [node.id]: patch as PreviewPatch });
   writeUi(rt, UI_PATH_EDIT, { ...state, draft: null });
-  rt.preview.commit([node.id], rt.apply([{ op: "update", id: node.id, props: { ...props } }], rt.text(label)));
+  rt.preview.commit([node.id], rt.apply([{ op: "update", id: node.id, props: patch }], rt.text(label)));
 }
 
 /** A press on an anchor or a handle of the path in edit mode selects it, and dragging it moves it (Alt lets a handle go without its twin). */

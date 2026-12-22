@@ -53,12 +53,34 @@ type HistoryStep struct {
 	Label string `json:"label"`
 }
 
+type OpenBatch struct {
+	Key   string `json:"key"`
+	Actor string `json:"actor"`
+	Label string `json:"label"`
+}
+
 type HistoryView struct {
-	Entries []HistorySummary
-	Redo    []HistorySummary
-	Steps   []HistoryStep
-	CanUndo bool
-	CanRedo bool
+	Entries   []HistorySummary
+	Redo      []HistorySummary
+	Steps     []HistoryStep
+	CanUndo   bool
+	CanRedo   bool
+	OpenBatch *OpenBatch
+}
+
+func openBatchOf(h *core.History) *OpenBatch {
+	if h == nil || len(h.RedoEntries()) > 0 {
+		return nil
+	}
+	entries := h.Entries()
+	if len(entries) == 0 {
+		return nil
+	}
+	last := entries[len(entries)-1]
+	if last.Batch == "" {
+		return nil
+	}
+	return &OpenBatch{Key: last.Batch, Actor: last.Actor, Label: last.Label}
 }
 
 const maxHistorySteps = 500
@@ -921,6 +943,10 @@ func ImportDocument(db *sql.DB, raw []byte, replace bool) (*core.Document, error
 	if err != nil {
 		return nil, err
 	}
+	coverData, coverMime, err := extractCoverDataURL(v)
+	if err != nil {
+		return nil, err
+	}
 	doc, err := core.ParseDocument(v)
 	if err != nil {
 		return nil, err
@@ -956,8 +982,15 @@ func ImportDocument(db *sql.DB, raw []byte, replace bool) (*core.Document, error
 	case !errors.Is(err, sql.ErrNoRows):
 		return nil, err
 	}
-	if err := writeDocument(tx, doc, nil, version, time.Now().UnixMilli(), nil); err != nil {
+	now := time.Now().UnixMilli()
+	if err := writeDocument(tx, doc, nil, version, now, nil); err != nil {
 		return nil, err
+	}
+	if len(coverData) > 0 {
+		if _, err := tx.Exec(`INSERT INTO covers(doc_id, mime, data, updated_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT(doc_id) DO UPDATE SET mime = excluded.mime, data = excluded.data, updated_at = excluded.updated_at`, id, coverMime, coverData, now); err != nil {
+			return nil, err
+		}
 	}
 	return doc, tx.Commit()
 }
@@ -967,7 +1000,12 @@ func ExportDocument(db *sql.DB, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return jsonv.Stringify(doc, "  ") + "\n", nil
+	out := doc
+	if cover, err := encodeCoverDataURL(db, id); err == nil && cover != "" {
+		out = doc.Spread()
+		out.Set("cover", cover)
+	}
+	return jsonv.Stringify(out, "  ") + "\n", nil
 }
 
 var tokenRef = regexp.MustCompile(`\$[A-Za-z0-9_.-]{1,100}`)
@@ -1188,6 +1226,12 @@ type Store struct {
 	invalid       map[string]string
 	libCache      libraryCache
 	outside       Outside
+	liveCoverMu   sync.Mutex
+	coverShot     Screenshotter
+	coverDebounce time.Duration
+	liveCovers    map[string]*time.Timer
+	liveCoverWG   sync.WaitGroup
+	liveClosed    bool
 }
 
 type OpenOptions struct {
@@ -1835,6 +1879,7 @@ func (s *Store) applyIn(id string, ops []any, actor, label, batch string, bypass
 	} else {
 		emitAside(als, AsideEvent{ev, head.CanUndo, head.CanRedo})
 	}
+	s.scheduleLiveCover(target)
 	return r, head, nil
 }
 
@@ -1961,6 +2006,7 @@ func (s *Store) stepWith(id, actor string, redo bool, run func(h *core.History) 
 	} else {
 		emitAside(als, AsideEvent{ev, head.CanUndo, head.CanRedo})
 	}
+	s.scheduleLiveCover(target)
 	return StepResult{Result: done, Ord: e.Ord, Label: e.Label, Actor: e.Actor, Newer: out.Newer}, head, nil
 }
 
@@ -1976,10 +2022,11 @@ type PanelStep struct {
 }
 
 type HistoryPanelView struct {
-	Version int64       `json:"version"`
-	Steps   []PanelStep `json:"steps"`
-	CanUndo bool        `json:"canUndo"`
-	CanRedo bool        `json:"canRedo"`
+	Version   int64       `json:"version"`
+	Steps     []PanelStep `json:"steps"`
+	CanUndo   bool        `json:"canUndo"`
+	CanRedo   bool        `json:"canRedo"`
+	OpenBatch *OpenBatch  `json:"openBatch,omitempty"`
 }
 
 const panelNodeCap = 200
@@ -2021,7 +2068,7 @@ func (s *Store) HistoryPanel(id string) (HistoryPanelView, error) {
 	if len(steps) > maxHistorySteps {
 		steps = steps[len(steps)-maxHistorySteps:]
 	}
-	return HistoryPanelView{Version: live.version, Steps: steps, CanUndo: live.history.CanUndo(), CanRedo: live.history.CanRedo()}, nil
+	return HistoryPanelView{Version: live.version, Steps: steps, CanUndo: live.history.CanUndo(), CanRedo: live.history.CanRedo(), OpenBatch: openBatchOf(live.history)}, nil
 }
 
 func summaries(entries []core.HistoryEntry, limit int) []HistorySummary {
@@ -2066,11 +2113,12 @@ func (s *Store) HistoryViewIn(id string, limit int) (HistoryView, error) {
 		steps[i], steps[j] = steps[j], steps[i]
 	}
 	return HistoryView{
-		Entries: summaries(live.history.Entries(), limit),
-		Redo:    summaries(live.history.RedoEntries(), limit),
-		Steps:   steps,
-		CanUndo: live.history.CanUndo(),
-		CanRedo: live.history.CanRedo(),
+		Entries:   summaries(live.history.Entries(), limit),
+		Redo:      summaries(live.history.RedoEntries(), limit),
+		Steps:     steps,
+		CanUndo:   live.history.CanUndo(),
+		CanRedo:   live.history.CanRedo(),
+		OpenBatch: openBatchOf(live.history),
 	}, nil
 }
 
@@ -2345,6 +2393,7 @@ func (s *Store) Close() error {
 	if s.watchDone != nil {
 		<-s.watchDone
 	}
+	s.stopLiveCovers()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	clear(s.key)
@@ -2631,6 +2680,9 @@ func (s *Store) RawWorkspaceJSON(id string) (*jsonv.Object, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	if cover, cerr := encodeCoverDataURL(s.db, id); cerr == nil && cover != "" {
+		raw.Set("cover", cover)
+	}
 	return raw, name, nil
 }
 
@@ -2649,7 +2701,19 @@ func (s *Store) ImportWorkspaceInFolder(input any, name, folderID, actor string)
 			return WorkspaceInfo{}, ErrNoFolder
 		}
 	}
-	doc, err := core.ParseDocument(input)
+	var coverData []byte
+	var coverMime string
+	parseInput := input
+	if obj, ok := input.(*jsonv.Object); ok && obj.Has("cover") {
+		cloned := obj.Spread()
+		var cerr error
+		coverData, coverMime, cerr = extractCoverDataURL(cloned)
+		if cerr != nil {
+			return WorkspaceInfo{}, &InvalidImportError{Err: cerr}
+		}
+		parseInput = cloned
+	}
+	doc, err := core.ParseDocument(parseInput)
 	if err != nil {
 		return WorkspaceInfo{}, &InvalidImportError{Err: fmt.Errorf("document: %w", err)}
 	}
@@ -2669,6 +2733,12 @@ func (s *Store) ImportWorkspaceInFolder(input any, name, folderID, actor string)
 	now := time.Now().UnixMilli()
 	if err := writeDocumentInFolderTx(s.db, doc, folderID, 0, now); err != nil {
 		return WorkspaceInfo{}, err
+	}
+	if len(coverData) > 0 {
+		if _, err := s.db.Exec(`INSERT INTO covers(doc_id, mime, data, updated_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT(doc_id) DO UPDATE SET mime = excluded.mime, data = excluded.data, updated_at = excluded.updated_at`, id, coverMime, coverData, now); err != nil {
+			return WorkspaceInfo{}, err
+		}
 	}
 	info, err := s.workspaceInfo(id)
 	if err == nil {
@@ -3139,6 +3209,7 @@ func (s *Store) ClearCover(id string) (WorkspaceInfo, error) {
 	if _, err := s.db.Exec(`DELETE FROM covers WHERE doc_id = ?`, id); err != nil {
 		return WorkspaceInfo{}, err
 	}
+	_ = s.SetLiveCover(id, nil)
 	return s.workspaceInfo(id)
 }
 

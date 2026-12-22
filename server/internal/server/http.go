@@ -406,6 +406,9 @@ func activeRendererLine() string {
 }
 
 func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
+	if store != nil && opts.Shot != nil {
+		store.SetCoverRenderer(opts.Shot)
+	}
 	logf := opts.Log
 	if logf == nil {
 		logf = func(string) {}
@@ -985,6 +988,9 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 				return
 			}
 			info, err = store.SetCover(id, data)
+			if err == nil {
+				_ = store.SetLiveCover(id, nil)
+			}
 		case http.MethodDelete:
 			info, err = store.ClearCover(id)
 		default:

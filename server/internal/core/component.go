@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
@@ -135,7 +136,7 @@ func setOverride(inst *Node, srcID, key string, v any, src *Node) {
 	}
 }
 
-func scaleGeometry(n *jsonv.Object, s float64, withPosition bool) {
+func scaleGeometry(n *jsonv.Object, s float64, withPosition bool, doc *Document, mode string) {
 	if s == 1 {
 		return
 	}
@@ -143,13 +144,26 @@ func scaleGeometry(n *jsonv.Object, s float64, withPosition bool) {
 		if f, ok := v.(float64); ok {
 			return Round4(f * s)
 		}
+		if doc != nil {
+			if str, ok := v.(string); ok && strings.HasPrefix(str, "$") {
+				if r, ok := ResolveLength(doc, str, mode); ok {
+					return Round4(r * s)
+				}
+			}
+		}
 		return v
 	}
 	if n.Str("type") == "path" && !n.Has("viewBox") {
 		w, wok := n.Get("width")
 		h, hok := n.Get("height")
 		wf, wnum := w.(float64)
+		if !wnum && doc != nil && wok {
+			wf, wnum = ResolveLength(doc, w, mode)
+		}
 		hf, hnum := h.(float64)
+		if !hnum && doc != nil && hok {
+			hf, hnum = ResolveLength(doc, h, mode)
+		}
 		if wok && hok && wnum && hnum {
 			n.Set("viewBox", []any{0.0, 0.0, wf, hf})
 		}

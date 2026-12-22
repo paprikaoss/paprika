@@ -18,18 +18,16 @@ Funcionalidade: Auditoria de acessibilidade das telas
   # A suíte e2e já cobre contraste WCAG manual (a11y.e2e.test.ts); esta feature
   # complementa com auditoria automatizada + lang + região de status + reflow.
 
-  # BUGS CONHECIDOS (ver qa/BUGS-ENCONTRADOS.md): o app tem 2 violações
-  # label-content-name-mismatch (serious) — o botão de versão da sidebar do
-  # overview e o present-button do editor-header têm texto visível fora do
-  # nome acessível. Cenários ficam @todo até os rótulos serem corrigidos;
-  # os demais cenários a11y (lang, status, reflow) continuam executáveis.
-  @todo @a11y @smoke
+  # Auditoria estrita axe-core (WCAG 2.0/2.1 A+AA, impacto serious/critical).
+  # Os 4 bugs label-content-name-mismatch (BUG-1..BUG-4 em qa/BUGS-ENCONTRADOS.md)
+  # foram corrigidos e os cenários passaram a bloquear regressões no `pnpm test:bdd`.
+  @a11y @smoke
   Cenário: A tela de overview não tem violações graves de acessibilidade
     Dado que estou na tela de overview
     Quando eu executo a auditoria axe na página
     Então não há violações de impacto "serious" ou "critical"
 
-  @todo @a11y @smoke
+  @a11y @smoke
   Cenário: O canvas não tem violações graves de acessibilidade
     Dado que o servidor Paprika está rodando com a fixture "demo"
     E que o canvas está aberto na página inicial

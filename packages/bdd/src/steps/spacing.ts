@@ -7,9 +7,11 @@
 import assert from "node:assert/strict";
 import { Given, Then, When } from "@cucumber/cucumber";
 import { PaprikaWorld } from "../world.js";
-import { callAgentTool, nodeById, selectLayerViaPanel } from "./editor-common.js";
+import { agentUpdate, callAgentTool, nodeById, selectLayerViaPanel } from "./editor-common.js";
 
 const FRAME_ID = "bdd-spacing-frame";
+const COMP_ID = "bdd-spacing-component";
+const INSTANCE_ID = "bdd-spacing-instance";
 
 /** Cria o frame controlado (auto-layout, padding 0, gap 0, 2 filhos) e o seleciona.
  *  O frame fica em x:600/y:400 — área livre da fixture (login 0..390, plano
@@ -163,11 +165,19 @@ async function dragSpacingBar(world: PaprikaWorld, selector: string, dx: number,
     hint,
     `o hint de spacing não apareceu ao passar o mouse sobre ${selector} (barra fora do canvas ou coberta?)`,
   );
+  const versionBefore = await world.session!.external.version();
   if (alt) await page.keyboard.down("Alt");
   await page.mouse.down();
   await page.mouse.move(cx + dx * zoom, cy + dy * zoom, { steps: 5 });
   await page.mouse.up();
   if (alt) await page.keyboard.up("Alt");
+  // Aguarda o commit assíncrono via WebSocket refletir na versão do servidor
+  // antes do passo seguinte (evita corrida entre drag, Ctrl+Z e leitura HTTP).
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    if ((await world.session!.external.version()) > versionBefore) return;
+    await page.waitForTimeout(50);
+  }
 }
 
 // ---------------------------------------------------------------- Given
@@ -176,6 +186,57 @@ Given(
   "que o canvas está aberto com um frame com auto-layout selecionado",
   async function (this: PaprikaWorld) {
     await spacingFrame(this);
+  },
+);
+
+Given("que o frame selecionado está travado", async function (this: PaprikaWorld) {
+  await agentUpdate(this, FRAME_ID, { locked: true });
+  const node = await spacingFrameNode(this);
+  assert.equal(node.locked, true, `o frame ${FRAME_ID} deveria estar travado`);
+  // Mantém o frame selecionado para confirmar que a ocultação vem do lock, não de desseleção.
+  await selectLayerViaPanel(this, FRAME_ID);
+});
+
+Given(
+  "que o nó selecionado é uma instância de componente",
+  async function (this: PaprikaWorld) {
+    // Cria um componente local destravado com auto-layout e instancia no canvas
+    // para validar que ser instância, por si só, oculta as barras de spacing.
+    await callAgentTool(this, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: COMP_ID,
+          name: "Componente spacing BDD",
+          x: 600,
+          y: 660,
+          width: 240,
+          height: 120,
+          fill: "#1e2336",
+          layout: { mode: "row", gap: 8, padding: 8 },
+          children: [
+            { type: "rect", id: "bdd-spacing-comp-a", name: "CA", width: 60, height: 40, fill: "#2a3150" },
+            { type: "rect", id: "bdd-spacing-comp-b", name: "CB", width: 60, height: 40, fill: "#2a3150" },
+          ],
+        },
+      ],
+    });
+    await callAgentTool(this, "create_component", { id: COMP_ID });
+    await callAgentTool(this, "create_instance", {
+      componentId: COMP_ID,
+      id: INSTANCE_ID,
+      name: "Instância spacing BDD",
+      x: 900,
+      y: 660,
+    });
+    await this.page.waitForSelector(`[data-paprika-id="${INSTANCE_ID}"]`, { timeout: 15_000 });
+    const inst = await nodeById(this, INSTANCE_ID);
+    assert.equal(inst.instanceOf, COMP_ID, `o nó ${INSTANCE_ID} deveria ser instância de ${COMP_ID}`);
+    assert.ok(!inst.locked, `a instância ${INSTANCE_ID} não deveria estar travada`);
+    await selectLayerViaPanel(this, INSTANCE_ID);
+    await this.page
+      .locator(`[data-selection-box="${INSTANCE_ID}"]`)
+      .waitFor({ state: "attached", timeout: 10_000 });
   },
 );
 
@@ -224,8 +285,27 @@ function paddingOf(node: Record<string, any>): number[] {
   return [0, 0, 0, 0];
 }
 
+/**
+ * Faz polling no nó do frame no servidor até que o predicado seja satisfeito
+ * (ou esgote o timeout), evitando corridas entre commits assíncronos via WS
+ * (drag / Ctrl+Z) e leituras HTTP subsequentes.
+ */
+async function pollSpacingFrame(
+  world: PaprikaWorld,
+  predicate: (node: Record<string, any>) => boolean,
+  timeoutMs = 5_000,
+): Promise<Record<string, any>> {
+  const deadline = Date.now() + timeoutMs;
+  let node = await spacingFrameNode(world);
+  while (!predicate(node) && Date.now() < deadline) {
+    await world.page.waitForTimeout(50);
+    node = await spacingFrameNode(world);
+  }
+  return node;
+}
+
 Then("o padding top do frame é {int}", async function (this: PaprikaWorld, px: number) {
-  const node = await spacingFrameNode(this);
+  const node = await pollSpacingFrame(this, (n) => paddingOf(n)[0] === px);
   const padding = paddingOf(node);
   assert.equal(padding[0], px, `o padding top deveria ser ${px}, está ${JSON.stringify(node.layout?.padding)}`);
 });
@@ -237,13 +317,16 @@ Then("os outros três lados permanecem 0", async function (this: PaprikaWorld) {
 });
 
 Then("os quatro lados do padding são {int}", async function (this: PaprikaWorld, px: number) {
-  const node = await spacingFrameNode(this);
+  const node = await pollSpacingFrame(this, (n) => {
+    const p = paddingOf(n);
+    return p[0] === px && p[1] === px && p[2] === px && p[3] === px;
+  });
   const padding = paddingOf(node);
   assert.deepEqual(padding, [px, px, px, px], `os quatro lados deveriam ser ${px}: ${JSON.stringify(node.layout?.padding)}`);
 });
 
 Then("o padding volta ao valor original em um único undo", async function (this: PaprikaWorld) {
-  const node = await spacingFrameNode(this);
+  const node = await pollSpacingFrame(this, (n) => paddingOf(n)[0] === 0);
   const padding = paddingOf(node);
   assert.equal(
     padding[0],
@@ -253,11 +336,19 @@ Then("o padding volta ao valor original em um único undo", async function (this
 });
 
 Then("o layout.gap do frame é {int}", async function (this: PaprikaWorld, px: number) {
-  const node = await spacingFrameNode(this);
+  const node = await pollSpacingFrame(this, (n) => n.layout?.gap === px);
   assert.equal(node.layout?.gap, px, `o gap deveria ser ${px}, está ${node.layout?.gap}`);
 });
 
 Then("a versão do documento não muda", async function (this: PaprikaWorld) {
   const version = await this.session!.external.version();
   assert.equal(version, this.data.versionBeforeClick, "a versão do documento não deveria mudar");
+});
+
+Then("as barras de spacing não são exibidas", async function (this: PaprikaWorld) {
+  await this.page
+    .locator('[data-testid="spacing-handles"]')
+    .waitFor({ state: "detached", timeout: 10_000 });
+  const bars = await this.page.locator("[data-spacing]").count();
+  assert.equal(bars, 0, `as barras de spacing deveriam estar ocultas, mas ${bars} permanecem visíveis`);
 });

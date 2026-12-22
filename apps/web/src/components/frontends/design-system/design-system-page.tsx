@@ -1,6 +1,6 @@
 import type { DesignRule } from "@paprika/core";
-import { ChevronDown, ExternalLink, Plus } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Check, ChevronDown, Copy, Download, ExternalLink, Plus } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { EmptyIllustration } from "@/components/ui/empty-illustration";
@@ -11,6 +11,7 @@ import { Tag } from "@/components/ui/tag";
 import { useAsyncAction } from "@/lib/use-async-action";
 import { cn } from "@/lib/utils";
 import { DesignSystemIcon } from "@/components/ui/design-system-icon";
+import { CopyTokensDialog } from "./copy-tokens-dialog";
 import { AddFontDialog } from "./font-dialog";
 import { RuleEditor } from "./rule-editor";
 import type { DesignSystemPageProps, DsComponentGroup, DsFont, DsRule, DsRuleOptions, DsSection, DsTokenGroup } from "./types";
@@ -51,10 +52,12 @@ function TokenGroupCard({ group, modes }: { group: DsTokenGroup; modes: readonly
           <tbody>
             {group.tokens.map((token) => (
               <tr key={token.name} data-token={token.name}>
-                <td className="max-w-40 truncate py-0.5 pe-3 font-mono text-fg">{token.name}</td>
+                <td className="max-w-40 truncate py-0.5 pe-3 font-mono text-fg" title={token.expression ? `${token.name}: ${token.expression}` : token.name}>
+                  {token.name}
+                </td>
                 {[token.value, ...(token.modes ?? [])].map((value, i) => (
                   <td key={i} className="px-1 py-0.5 text-center">
-                    <span title={value} aria-label={value} className="inline-block size-5 rounded-sm border border-line align-middle" style={{ background: value }} />
+                    <span title={token.expression ? `${value} (${token.expression})` : value} aria-label={value} className="inline-block size-5 rounded-sm border border-line align-middle" style={{ background: value }} />
                   </td>
                 ))}
               </tr>
@@ -70,10 +73,10 @@ function TokenGroupCard({ group, modes }: { group: DsTokenGroup; modes: readonly
       <Card title={group.title} aside={aside}>
         <ul className="flex flex-col gap-1 text-xs">
           {group.tokens.map((token) => (
-            <li key={token.name} data-token={token.name} className="flex items-center gap-2">
+            <li key={token.name} data-token={token.name} className="flex items-center gap-2" title={token.expression}>
               <span className="w-28 truncate font-mono text-fg">{token.name}</span>
               <span className="h-1.5 rounded-xs bg-select" style={{ width: `${Math.max(2, (Math.abs(token.length ?? 0) / max) * 96)}px` }} />
-              <span className="text-muted">{token.value}</span>
+              <span className="truncate text-muted">{token.expression ? `${token.value} · ${token.expression}` : token.value}</span>
             </li>
           ))}
         </ul>
@@ -384,9 +387,23 @@ function SectionBody({
  */
 export function DesignSystemPage(props: DesignSystemPageProps) {
   const { t } = useTranslation();
-  const { sections, counts, readOnly = false, onOpenLibrary, className } = props;
+  const { sections, counts, readOnly = false, onOpenLibrary, onCopyTokens, onImportTokens, onLoadWorkspaceTokens, otherWorkspaces = [], existingTokenNames = [], className } = props;
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const [addFontOpen, setAddFontOpen] = useState(false);
+  const [importTokensOpen, setImportTokensOpen] = useState(false);
+  const [copiedTokens, setCopiedTokens] = useState(false);
+
+  useEffect(() => {
+    if (!copiedTokens) return;
+    const timer = setTimeout(() => setCopiedTokens(false), 1800);
+    return () => clearTimeout(timer);
+  }, [copiedTokens]);
+
+  const handleCopyTokens = async () => {
+    if (!onCopyTokens) return;
+    const ok = await onCopyTokens();
+    if (ok) setCopiedTokens(true);
+  };
   const setOpen = (key: string, open: boolean) =>
     setClosed((prev) => {
       const next = new Set(prev);
@@ -411,6 +428,18 @@ export function DesignSystemPage(props: DesignSystemPageProps) {
             {t("frontends.designSystem.title")}
           </h2>
           <span className="flex-1 text-end text-xs text-muted">{summaryText}</span>
+          {counts.tokens > 0 && onCopyTokens ? (
+            <Button variant="secondary" size="sm" onClick={() => void handleCopyTokens()}>
+              {copiedTokens ? <Check aria-hidden="true" className="size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
+              {copiedTokens ? t("frontends.designSystem.tokens.copied") : t("frontends.designSystem.tokens.copy")}
+            </Button>
+          ) : null}
+          {!readOnly && onImportTokens ? (
+            <Button variant="primary" size="sm" onClick={() => setImportTokensOpen(true)}>
+              <Download aria-hidden="true" className="size-3.5" />
+              {t("frontends.designSystem.tokens.import")}
+            </Button>
+          ) : null}
           <p className="w-full text-sm text-muted">{t("frontends.designSystem.description")}</p>
         </header>
         {empty && !local?.rules.length && !(local?.fonts?.length) ? (
@@ -459,6 +488,16 @@ export function DesignSystemPage(props: DesignSystemPageProps) {
             onAddFont={props.onAddFont}
             onInspectFontFile={props.onInspectFontFile}
             onLoadUserFontAsset={props.onLoadUserFontAsset}
+          />
+        ) : null}
+        {!readOnly && onImportTokens ? (
+          <CopyTokensDialog
+            open={importTokensOpen}
+            onOpenChange={setImportTokensOpen}
+            workspaces={otherWorkspaces}
+            existingTokenNames={existingTokenNames}
+            onLoadWorkspaceTokens={onLoadWorkspaceTokens}
+            onImportTokens={onImportTokens}
           />
         ) : null}
       </article>

@@ -5504,7 +5504,7 @@
     {
       "name": "set_tokens",
       "title": "Set tokens",
-      "description": "Creates, updates, or deletes (via null) document design tokens referenced as \"$name\" in node fields.\n\nOptional type (color, length, fontFamily, fontWeight, fontSize, lineHeight, letterSpacing, shadow; null clears) is validated on set and on node use. Optional collection groups tokens ([A-Za-z0-9_-]{1,40}; null clears). Pass mode (e.g. \"dark\") to set theme-mode overrides matching base token types. Recommended ordering: semantic tokens first (bg, surface, fg, muted, brand, line), then raw palettes, and scale tokens from smaller to larger values (space.1..space.8, text.xs..text.3xl).\n\nOverwrites existing token values (undoable via step_history). Use propose_tokens first to extract tokens from CSS/Tailwind/JSON text, and get_design_system to inspect current tokens.",
+      "description": "Creates, updates, or deletes (via null) document design tokens referenced as \"$name\" in node fields, or copies tokens (with modes and metadata) from another workspace via fromWorkspaceId.\n\nToken values can be literals, \"$other\" chains, numeric \"calc(...)\" expressions (e.g. \"calc($space.md * 2)\"), or color \"color-mix(...)\" expressions referencing tokens (e.g. \"color-mix(in srgb, $accent 25%, $bg)\"). Optional type (color, length, fontFamily, fontWeight, fontSize, lineHeight, letterSpacing, shadow; null clears) is validated on set and on node use. Optional collection groups tokens ([A-Za-z0-9_-]{1,40}; null clears). Pass mode (e.g. \"dark\") to set theme-mode overrides matching base token types. Recommended ordering: semantic tokens first (bg, surface, fg, muted, brand, line), then raw palettes, and scale tokens from smaller to larger values (space.1..space.8, text.xs..text.3xl).\n\nOverwrites existing token values (undoable via step_history); when copying via fromWorkspaceId, existing tokens are skipped unless overwrite is true. Use propose_tokens first to extract tokens from CSS/Tailwind/JSON text, and get_design_system to inspect current tokens.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -5560,6 +5560,23 @@
             "description": "Theme mode ([A-Za-z0-9_-]{1,40}); without it, the base tokens",
             "type": "string"
           },
+          "fromWorkspaceId": {
+            "description": "Copy tokens, modes, and token metadata (without library provenance) from another workspace on this server. When set, tokens is optional.",
+            "type": "string",
+            "minLength": 1
+          },
+          "names": {
+            "description": "Optional list of token names to copy when fromWorkspaceId is set; omit to copy all tokens.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "overwrite": {
+            "description": "When copying via fromWorkspaceId, overwrite tokens that already exist in the target workspace (default false: skips existing tokens).",
+            "type": "boolean"
+          },
           "historyLabel": {
             "description": "Optional label for this change in the undo history (get_history and the History panel).",
             "type": "string",
@@ -5577,9 +5594,6 @@
             "minLength": 1
           }
         },
-        "required": [
-          "tokens"
-        ],
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "outputSchema": {
@@ -5590,6 +5604,24 @@
             "minimum": 1
           },
           "created": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "copied": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "modes": {
             "type": "array",
             "items": {
               "type": "string"

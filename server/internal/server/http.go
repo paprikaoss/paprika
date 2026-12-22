@@ -1157,6 +1157,23 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		c.Writer.Header().Set("content-disposition", `attachment; filename="`+safeFileName(name)+`.paprika.json"`)
 		send(c.Writer, 200, jsonv.Stringify(raw, "  ")+"\n", "application/json")
 	})
+	engine.Any("/api/workspaces/:id/tokens", func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		id := c.Param("id")
+		head, err := store.ReadWorkspace(id)
+		if errors.Is(err, ErrNoWorkspace) {
+			send(c.Writer, 404, errBody(`workspace "`+id+`" does not exist`), "")
+			return
+		}
+		if err != nil {
+			send(c.Writer, 500, errBody(err.Error()), "")
+			return
+		}
+		send(c.Writer, 200, tokenBundleFromDoc(head.Doc, nil), "")
+	})
 	engine.Any("/api/workspaces/:id/open", func(c *gin.Context) {
 		if c.Request.Method != http.MethodPost {
 			send(c.Writer, 405, errBody("method not allowed"), "")

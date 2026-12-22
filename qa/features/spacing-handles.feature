@@ -38,9 +38,6 @@ Funcionalidade: Spacing handles (padding e gap)
     Quando eu arrasto a barra de vão para a direita em 6px
     Então o layout.gap do frame é 6
 
-  @todo
-  # Travado/instância: o cenário de instância exige biblioteca de componentes
-  # publicada (pendência G7); travado seria automatizável junto com ele.
   Cenário: Barras ficam ocultas em frame travado ou instância
     Dado que o frame selecionado está travado
     Então as barras de spacing não são exibidas

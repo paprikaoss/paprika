@@ -5,9 +5,11 @@ de negócio extraídas da documentação e as specs BDD (Gherkin) que o tornam e
 
 | Arquivo | O que é |
 |---|---|
-| `PLANO-DE-TESTES.md` | Plano completo: camadas, suítes RF-01…RF-12, gaps, riscos, roadmap |
-| `REGRAS-EXTRAIDAS.json` | ~125 regras testáveis extraídas de `docs/en-US/*` (cada uma com área + fonte) |
-| `features/*.feature` | Primeiras specs Cucumber (Gherkin pt-BR), uma por domínio prioritário |
+| `PLANO-DE-TESTES.md` | Plano completo (v2.2.0): camadas, suítes RF-01…RF-12, gaps, riscos, roadmap |
+| `REGRAS-EXTRAIDAS.json` | Inventário estruturado de **149 regras** (`R-001`…`R-149`, v1.8–v2.2.0) com RF, fonte, mapeamento por camada (`bdd`, `e2e`, `api`, `unit`) e `status` |
+| `coverage-report.mjs` | Script Node ESM (zero dependências) que valida os caminhos de teste no disco, conta cenários BDD executáveis vs `@todo`/`@todo-ui` e gera/verifica a matriz |
+| `MATRIZ-COBERTURA.md` | Matriz viva de cobertura e rastreabilidade gerada por `node qa/coverage-report.mjs --write` |
+| `features/*.feature` | Specs Cucumber (Gherkin pt-BR) organizadas por domínio |
 
 ## Como rodar o baseline existente (antes de qualquer coisa nova)
 
@@ -41,8 +43,8 @@ Convenções de e2e que as novas specs devem herdar (ver `packages/e2e/test/harn
 Specs executáveis vivem em `qa/features/` (Gherkin pt-BR); o runner é o
 `@paprika/bdd` (cucumber-js 13 + tsx), reaproveitando o harness de `packages/e2e`
 por import relativo — sem duplicar `startServer`/`openSeededCanvas`.
-Validado em 2026-12-19: 9/9 cenários `@smoke` verdes (72/72 passos, ~5 s),
-`typecheck` limpo, zero processos/dirs órfãos após o run.
+Estado atual (v2.2.0, 2026-12-21): **81 cenários executáveis** em **15 features**
+(além de 9 `@todo` e 1 `@todo-ui`), `typecheck` limpo e zero processos/dirs órfãos.
 
 ```bash
 pnpm test:bdd                                              # tudo, exceto @todo/@todo-ui
@@ -98,15 +100,23 @@ Pegadinhas já resolvidas (não reintroduzir):
 Regra de ouro: Cucumber cobre **comportamento de produto** (regras de negócio), não
 contrato de protocolo — isso fica em `packages/e2e/test/api.test.ts`. Não duplicar.
 
-## Divergências docs↔código (achados de QA, 2026-12-18)
+## Rastreabilidade e cobertura de regras
 
-1. **Abrir workspace no overview**: `docs/en-US/canvas.md:15` diz "Click a card to
-   select it, or double-click (or press Enter) to open", mas o comportamento atual
-   (`canvas.e2e.test.ts:1138`) abre com **um clique**. As specs seguem o
-   comportamento observável; a doc precisa de correção.
-2. **Undo de passo de agente**: Ctrl+Z do humano não desfaz passo de agente (RF-02,
-   `docs/en-US/canvas.md:80`). A regra "batch = um único passo de undo" é verificada
-   via `step_history` (undo do próprio agente), não via Ctrl+Z do humano.
+A cobertura das regras de negócio é verificada de forma determinística pelo script `qa/coverage-report.mjs` (Node ESM, sem dependências externas):
+
+```bash
+node qa/coverage-report.mjs          # valida todos os arquivos em REGRAS-EXTRAIDAS.json e imprime resumo por RF
+node qa/coverage-report.mjs --write  # regenera qa/MATRIZ-COBERTURA.md
+node qa/coverage-report.mjs --check  # sai != 0 se houver referência quebrada ou matriz desatualizada
+node qa/coverage-report.mjs --json   # exporta métricas estruturadas em JSON
+```
+
+Sempre que adicionar ou ativar cenários em `qa/features/*.feature` ou atualizar `qa/REGRAS-EXTRAIDAS.json`, rode `node qa/coverage-report.mjs --write` e confirme `node qa/coverage-report.mjs --check` antes do commit. A CI (`.github/scripts/ci-plan-lib.mjs`) já roteia toda alteração em `qa/` para o job `bdd`.
+
+## Divergências docs↔código (achados de QA)
+
+1. **Abrir workspace no overview** *(resolvido em `docs/en-US/canvas.md:15`)*: a documentação antiga mencionava duplo clique; agora reflete corretamente o comportamento atual (**um clique** ou `Enter` abre o workspace).
+2. **Undo de passo de agente**: Ctrl+Z do humano não desfaz passo de agente (RF-02, `docs/en-US/canvas.md`). A regra "batch = um único passo de undo" é verificada via `step_history` (undo do próprio agente), não via Ctrl+Z do humano.
 
 ## Instrumentação do app desktop (debug)
 
@@ -122,8 +132,6 @@ Runbook completo em **`qa/DESKTOP-QA.md`** (Fase 3, 2026-12-19). Resumo:
 - Matriz de renderizadores (RF-12): WASM (`build.mjs` → `apps/web/src/wasm`)
   vs sidecar nativo `paprika-render` (feature `native-gpu`, via `PAPRIKA_RENDER`)
   vs GPU no browser (`native-gpu.ts`, WIP de outro agente).
-- Segurança de acesso/CLI: backup/restore **automatizados** (`seguranca-cli.feature`,
-  `@cli @smoke`); login/TOTP/setup-link/key-file especificados
-  (`seguranca-acesso.feature`, `@todo`) com procedimento manual em DESKTOP-QA.md §4.
+- Segurança de acesso/CLI: backup/restore (`seguranca-cli.feature`, 4 cenários `@cli @seguranca @smoke`) e login/TOTP/setup-link/key-file/escopos `viewer`+`commenter`/401+`paprika health` (`seguranca-acesso.feature`, 7 cenários `@seguranca`) **automatizados** contra o binário real `server/bin/paprika` (procedimento manual complementar em `qa/DESKTOP-QA.md` §4).
 - `pnpm desktop:perf` (já existe) + `?perf=1` no canvas web para medição.
 - `PAPRIKA_E2E_SHOTS` / `PAPRIKA_HISTORY_SHOTS` para evidência de falhas gráficas.

@@ -591,44 +591,62 @@ async function createLoopbackHub(): Promise<LoopbackHub> {
     }
   };
 
-  const parseInviteLink = (raw: string) => {
+  type CommandOutcome = { ok: true; result: any } | { ok: false; error: string };
+  const ok = (result: any): CommandOutcome => ({ ok: true, result });
+  const fail = (error: string): CommandOutcome => ({ ok: false, error });
+
+  const parseInviteLink = (
+    raw: string,
+  ):
+    | { ok: true; value: { teamId: string; name: string; addr: { id: string; addrs: string[] }; secret: string; expiresAt: number } }
+    | { ok: false; error: string } => {
     const trimmed = String(raw ?? "").trim();
-    if (!trimmed.startsWith("paprika://join/")) throw new Error("invalid invite link");
-    const u = new URL(trimmed);
+    if (!trimmed.startsWith("paprika://join/")) return { ok: false, error: "invalid invite link" };
+    let u: URL;
+    try {
+      u = new URL(trimmed);
+    } catch {
+      return { ok: false, error: "invalid invite link" };
+    }
     const teamId = u.pathname.replace(/^\/+/, "") || u.hostname;
     const name = u.searchParams.get("n") ?? "";
     const addrB64 = u.searchParams.get("a") ?? "";
     const secret = u.searchParams.get("s") ?? "";
     const expiresAt = Number(u.searchParams.get("e") ?? "0");
     if (!teamId || !addrB64 || !secret || !Number.isFinite(expiresAt) || expiresAt <= 0) {
-      throw new Error("incomplete invite link");
+      return { ok: false, error: "incomplete invite link" };
     }
-    const addr = JSON.parse(Buffer.from(addrB64, "base64url").toString("utf8")) as { id: string; addrs: string[] };
-    return { teamId, name, addr, secret, expiresAt };
+    let addr: { id: string; addrs: string[] };
+    try {
+      addr = JSON.parse(Buffer.from(addrB64, "base64url").toString("utf8")) as { id: string; addrs: string[] };
+    } catch {
+      return { ok: false, error: "invalid invite link" };
+    }
+    return { ok: true, value: { teamId, name, addr, secret, expiresAt } };
   };
 
-  const handleCommand = (peer: PeerRecord, cmd: Record<string, any>): any => {
+  const handleCommand = (peer: PeerRecord, cmd: Record<string, any>): CommandOutcome => {
     const nowSec = Math.floor(Date.now() / 1000);
     switch (cmd.t) {
       case "status":
-        return buildStatusFor(peer);
+        return ok(buildStatusFor(peer));
       case "addr":
-        return peer.addr;
+        return ok(peer.addr);
       case "presence":
-        return null;
+        return ok(null);
       case "docs":
-        if (!team || !team.members.has(peer.id)) return [];
-        return [...docs.values()].filter((d) => !d.unshared).map((d) => d.id);
+        if (!team || !team.members.has(peer.id)) return ok([]);
+        return ok([...docs.values()].filter((d) => !d.unshared).map((d) => d.id));
       case "state": {
         const docId = String(cmd.doc ?? "");
         const rec = docs.get(docId);
-        if (!rec || rec.unshared) throw new Error(`workspace ${docId} is not shared`);
-        return deepClone(rec.state);
+        if (!rec || rec.unshared) return fail(`workspace ${docId} is not shared`);
+        return ok(deepClone(rec.state));
       }
       case "team.create": {
         const name = String(cmd.name ?? "").trim();
-        if (!name) throw new Error("team name is required");
-        if (team && team.members.has(peer.id)) throw new Error(`this instance is already in the team ${team.name}`);
+        if (!name) return fail("team name is required");
+        if (team && team.members.has(peer.id)) return fail(`this instance is already in the team ${team.name}`);
         const teamId = randomBytes(16).toString("hex");
         team = {
           id: teamId,
@@ -640,16 +658,16 @@ async function createLoopbackHub(): Promise<LoopbackHub> {
           invites: [],
         };
         broadcastStatus([peer]);
-        return { team: team.id, name: team.name };
+        return ok({ team: team.id, name: team.name });
       }
       case "invite.create": {
-        if (!team || !team.members.has(peer.id)) throw new Error("create or join a team first");
-        if (team.members.get(peer.id)!.role !== "admin") throw new Error("only an admin invites");
+        if (!team || !team.members.has(peer.id)) return fail("create or join a team first");
+        if (team.members.get(peer.id)!.role !== "admin") return fail("only an admin invites");
         const ttlSecs = Number(cmd.ttlSecs ?? 3600);
         const role = String(cmd.role ?? "editor");
-        if (!VALID_ROLES.has(role)) throw new Error(`unknown role ${role}`);
+        if (!VALID_ROLES.has(role)) return fail(`unknown role ${role}`);
         if (role === "admin") {
-          throw new Error("an invite cannot make an admin: invite as editor, then change the role");
+          return fail("an invite cannot make an admin: invite as editor, then change the role");
         }
         const secret = randomBytes(16).toString("hex");
         const expiresAt = nowSec + ttlSecs;
@@ -663,17 +681,17 @@ async function createLoopbackHub(): Promise<LoopbackHub> {
         const addrEnc = Buffer.from(JSON.stringify(peer.addr), "utf8").toString("base64url");
         const link = `paprika://join/${team.id}?n=${encodeURIComponent(team.name)}&a=${addrEnc}&s=${secret}&e=${expiresAt}`;
         broadcastStatus([peer]);
-        return {
+        return ok({
           link,
           expiresAt,
           team: team.id,
           fingerprint: fingerprintOf(team.id),
           role,
-        };
+        });
       }
       case "invite.revoke": {
-        if (!team || !team.members.has(peer.id)) throw new Error("create or join a team first");
-        if (team.members.get(peer.id)!.role !== "admin") throw new Error("only an admin revokes invites");
+        if (!team || !team.members.has(peer.id)) return fail("create or join a team first");
+        if (team.members.get(peer.id)!.role !== "admin") return fail("only an admin revokes invites");
         let revoked = 0;
         for (const inv of team.invites) {
           if (!inv.revoked && !inv.used) {
@@ -682,11 +700,13 @@ async function createLoopbackHub(): Promise<LoopbackHub> {
           }
         }
         broadcastStatus([peer]);
-        return { revoked };
+        return ok({ revoked });
       }
       case "invite.inspect": {
-        const parsed = parseInviteLink(String(cmd.link ?? ""));
-        return {
+        const parsedRes = parseInviteLink(String(cmd.link ?? ""));
+        if (!parsedRes.ok) return parsedRes;
+        const parsed = parsedRes.value;
+        return ok({
           team: parsed.teamId,
           name: parsed.name,
           inviter: parsed.addr.id,
@@ -694,17 +714,19 @@ async function createLoopbackHub(): Promise<LoopbackHub> {
           fingerprint: fingerprintOf(parsed.teamId),
           expiresAt: parsed.expiresAt,
           expired: parsed.expiresAt < nowSec,
-        };
+        });
       }
       case "join": {
-        const parsed = parseInviteLink(String(cmd.link ?? ""));
-        if (!team || team.id !== parsed.teamId) throw new Error("team not found");
+        const parsedRes = parseInviteLink(String(cmd.link ?? ""));
+        if (!parsedRes.ok) return parsedRes;
+        const parsed = parsedRes.value;
+        if (!team || team.id !== parsed.teamId) return fail("team not found");
         const hash = sha256Hex(parsed.secret);
         const inv = team.invites.find((i) => i.secretHash === hash);
-        if (!inv) throw new Error("unknown invite");
-        if (inv.revoked) throw new Error("invite revoked");
-        if (inv.used) throw new Error("invite already used");
-        if (inv.expiresAt < nowSec) throw new Error("invite expired");
+        if (!inv) return fail("unknown invite");
+        if (inv.revoked) return fail("invite revoked");
+        if (inv.used) return fail("invite already used");
+        if (inv.expiresAt < nowSec) return fail("invite expired");
         inv.used = true;
         team.members.set(peer.id, {
           key: peer.id,
@@ -724,18 +746,18 @@ async function createLoopbackHub(): Promise<LoopbackHub> {
             });
           }
         }
-        return { team: team.id, name: team.name, role: inv.role };
+        return ok({ team: team.id, name: team.name, role: inv.role });
       }
       case "share": {
         const docId = String(cmd.doc ?? "");
-        if (!docId) throw new Error("doc is required");
+        if (!docId) return fail("doc is required");
         if (team) {
           const m = team.members.get(peer.id);
-          if (!m) throw new Error("only a team member can share workspaces");
-          if (ROLE_RANK[m.role]! < ROLE_RANK.editor!) throw new Error("only an editor or admin can share workspaces");
+          if (!m) return fail("only a team member can share workspaces");
+          if (ROLE_RANK[m.role]! < ROLE_RANK.editor!) return fail("only an editor or admin can share workspaces");
         }
         const existing = docs.get(docId);
-        if (existing && !existing.unshared) throw new Error(`workspace ${docId} is already shared`);
+        if (existing && !existing.unshared) return fail(`workspace ${docId} is already shared`);
         const state = deepClone(cmd.state ?? {});
         docs.set(docId, { id: docId, state, unshared: false, envelopes: 1 });
         broadcastStatus();
@@ -744,15 +766,15 @@ async function createLoopbackHub(): Promise<LoopbackHub> {
             pushEvent(other, { t: "remote", doc: docId, state: deepClone(state), by: [peer.name] });
           }
         }
-        return { doc: docId, reshared: Boolean(existing) };
+        return ok({ doc: docId, reshared: Boolean(existing) });
       }
       case "unshare": {
         const docId = String(cmd.doc ?? "");
         const rec = docs.get(docId);
-        if (!rec || rec.unshared) throw new Error(`workspace ${docId} is not shared`);
+        if (!rec || rec.unshared) return fail(`workspace ${docId} is not shared`);
         rec.unshared = true;
         broadcastStatus();
-        return { doc: docId, shared: false };
+        return ok({ doc: docId, shared: false });
       }
       case "agents.cap": {
         const rawRole = typeof cmd.role === "string" ? cmd.role.trim() : "";
@@ -760,29 +782,29 @@ async function createLoopbackHub(): Promise<LoopbackHub> {
           peer.agentCap = null;
         } else {
           if (!VALID_ROLES.has(rawRole) || rawRole === "admin") {
-            throw new Error("an agent can be capped at editor, commenter or viewer");
+            return fail("an agent can be capped at editor, commenter or viewer");
           }
           peer.agentCap = rawRole;
         }
         broadcastStatus([peer]);
-        return { agentCap: peer.agentCap };
+        return ok({ agentCap: peer.agentCap });
       }
       case "member.role": {
-        if (!team || !team.members.has(peer.id)) throw new Error("create or join a team first");
-        if (team.members.get(peer.id)!.role !== "admin") throw new Error("only an admin changes roles");
+        if (!team || !team.members.has(peer.id)) return fail("create or join a team first");
+        if (team.members.get(peer.id)!.role !== "admin") return fail("only an admin changes roles");
         const key = String(cmd.key ?? "");
         const role = String(cmd.role ?? "");
-        if (!VALID_ROLES.has(role)) throw new Error(`unknown role ${role}`);
+        if (!VALID_ROLES.has(role)) return fail(`unknown role ${role}`);
         const target = team.members.get(key);
-        if (!target) throw new Error("member not found");
+        if (!target) return fail("member not found");
         target.role = role as RoleName;
         broadcastStatus();
-        return { key, role };
+        return ok({ key, role });
       }
       case "local": {
         const docId = String(cmd.doc ?? "");
         const rec = docs.get(docId);
-        if (!rec || rec.unshared) return { shared: false };
+        if (!rec || rec.unshared) return ok({ shared: false });
         const changes = Array.isArray(cmd.changes) ? (cmd.changes as Array<Record<string, any>>) : [];
         applyChangesToDocState(rec.state, changes);
         rec.envelopes++;
@@ -792,69 +814,77 @@ async function createLoopbackHub(): Promise<LoopbackHub> {
             pushEvent(other, { t: "remote", doc: docId, state: deepClone(rec.state), by: [peer.name] });
           }
         }
-        return { shared: true, seq: seqCounter };
+        return ok({ shared: true, seq: seqCounter });
       }
       default:
-        throw new Error(`unknown command ${String(cmd.t)}`);
+        return fail(`unknown command ${String(cmd.t)}`);
     }
   };
 
   const server: Server = createServer(async (req, res) => {
-    const u = new URL(req.url ?? "/", "http://127.0.0.1");
-    if (req.method === "POST" && u.pathname === "/register") {
-      const body = await readReqJson(req);
-      const id = String(body.id);
-      const name = String(body.name || "peer");
-      const addr = { id, addrs: ["127.0.0.1:0"] };
-      peers.set(id, { id, name, addr, agentCap: null });
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ addr }));
-      return;
-    }
-    if (req.method === "GET" && u.pathname === "/events") {
-      const id = u.searchParams.get("id") ?? "";
-      const peer = peers.get(id);
-      if (!peer) {
-        res.writeHead(404);
-        res.end();
+    try {
+      const u = new URL(req.url ?? "/", "http://127.0.0.1");
+      if (req.method === "POST" && u.pathname === "/register") {
+        const body = await readReqJson(req);
+        const id = String(body.id);
+        const name = String(body.name || "peer");
+        const addr = { id, addrs: ["127.0.0.1:0"] };
+        peers.set(id, { id, name, addr, agentCap: null });
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ addr }));
         return;
       }
-      peer.stream = res;
-      res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-cache" });
-      res.write("\n");
-      req.on("close", () => {
-        if (peer.stream === res) peer.stream = undefined;
-      });
-      return;
-    }
-    if (req.method === "POST" && u.pathname === "/cmd") {
-      const id = u.searchParams.get("id") ?? "";
-      const peer = peers.get(id);
-      const cmd = await readReqJson(req);
-      if (!peer) {
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ t: "reply", id: cmd.id ?? null, ok: false, error: "peer not registered" }));
+      if (req.method === "GET" && u.pathname === "/events") {
+        const id = u.searchParams.get("id") ?? "";
+        const peer = peers.get(id);
+        if (!peer) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        peer.stream = res;
+        res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-cache" });
+        res.write("\n");
+        req.on("close", () => {
+          if (peer.stream === res) peer.stream = undefined;
+        });
         return;
       }
-      try {
-        const result = handleCommand(peer, cmd);
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ t: "reply", id: cmd.id ?? null, ok: true, result }));
-      } catch (err) {
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({
-            t: "reply",
-            id: cmd.id ?? null,
-            ok: false,
-            error: err instanceof Error ? err.message : String(err),
-          }),
-        );
+      if (req.method === "POST" && u.pathname === "/cmd") {
+        const id = u.searchParams.get("id") ?? "";
+        const peer = peers.get(id);
+        const cmd = await readReqJson(req);
+        if (!peer) {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ t: "reply", id: cmd.id ?? null, ok: false, error: "peer not registered" }));
+          return;
+        }
+        try {
+          const outcome = handleCommand(peer, cmd);
+          res.writeHead(200, { "content-type": "application/json" });
+          if (outcome.ok) {
+            res.end(JSON.stringify({ t: "reply", id: cmd.id ?? null, ok: true, result: outcome.result }));
+          } else {
+            res.end(JSON.stringify({ t: "reply", id: cmd.id ?? null, ok: false, error: outcome.error }));
+          }
+        } catch (err) {
+          console.error("[bdd-team-hub] unexpected command error:", err);
+          res.writeHead(500, { "content-type": "application/json" });
+          res.end(JSON.stringify({ t: "reply", id: cmd.id ?? null, ok: false, error: "internal_error" }));
+        }
+        return;
       }
-      return;
+      res.writeHead(404);
+      res.end();
+    } catch (err) {
+      console.error("[bdd-team-hub] request handler error:", err);
+      if (!res.headersSent) {
+        res.writeHead(500, { "content-type": "application/json" });
+      }
+      if (!res.writableEnded) {
+        res.end(JSON.stringify({ error: "internal_error" }));
+      }
     }
-    res.writeHead(404);
-    res.end();
   });
 
   await new Promise<void>((resolve, reject) => {

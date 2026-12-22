@@ -1,54 +1,79 @@
 # Bugs encontrados — auditoria axe-core (G3)
 
-Data: 2026-12-20 · Ferramenta: axe-core 4.14.1 (regras wcag2a/2aa/21a/21aa) ·
-Descobertos pelos cenários `qa/features/acessibilidade-auditoria.feature`
-(tag `@todo` até a correção).
+Data inicial: 2026-12-20 · Atualização: 2026-12-21 · Ferramenta: axe-core 4.14.1
+(regras wcag2a/2aa/21a/21aa) · Descobertos pelos cenários
+`qa/features/acessibilidade-auditoria.feature`.
 
-Regra violada nos dois casos: `label-content-name-mismatch` — impacto
+Regra violada nos quatro casos: `label-content-name-mismatch` — impacto
 **serious** — WCAG 2.5.3 *Label in Name* (AA): o nome acessível deve conter o
 texto visível do controle, para quem fala com o leitor de tela e enxerga o
 rótulo.
 
-## BUG-1 — Botão de versão na sidebar do overview
+> **Nota de diagnóstico (2026-12-21)**: o step original em
+> `packages/bdd/src/steps/a11y.ts` imprimia apenas `nodes[0]` por regra,
+> mascarando BUG-3 e BUG-4 atrás de BUG-1 e BUG-2. O step foi atualizado para
+> reportar todos os nós violadores por regra.
 
-- **Onde**: `apps/web/src/components/frontends/overview/sidebar.tsx:371-379`
+## BUG-1 — Botão de versão no cabeçalho do overview (**resolvido**)
+
+- **Onde**: `apps/web/src/components/frontends/overview/overview-header.tsx:97-105`
+  (movido da `sidebar.tsx` no PR #721) e `apps/web/src/i18n/locales/frontends/overview.ts`
 - **HTML observado**:
-  `<button type="button" aria-label="Sobre o Paprika dev" class="shrink-0 cursor-pointer rounded-sm px-1 text-xs font-semibold whitespace-nowrap text-muted underline-offset-2 hover:text-fg hover:underline">…</button>`
-- **Texto visível**: `frontends.overview.sidebar.version` = `"v{{version}}"`
-  (ex.: `vdev`, `v2.0.0`).
-- **Nome acessível**: `frontends.overview.sidebar.versionLabel` =
-  `"Sobre o Paprika {{version}}"` com a versão **sem o `v`** do texto visível.
-  O texto visível (`vdev`) não é substring do nome acessível
-  (`Sobre o Paprika dev`) → violação.
-- **Sugestão de correção**: passar ao `versionLabel` a mesma string do texto
-  visível (ex.: `"Sobre o Paprika v{{version}}"` passando o texto com `v`, ou
-  renderizando o texto visível dentro do `aria-label`). Ajustar EN e pt-BR no
-  mesmo PR (invariante do repo).
+  `<button type="button" aria-label="Sobre o Paprika dev" ...>vdev</button>`
+- **Causa**: `frontends.overview.sidebar.version` exibe `"v{{version}}"`
+  (ex.: `vdev`, `v2.2.0`), enquanto `versionLabel` era
+  `"About Paprika {{version}}"` / `"Sobre o Paprika {{version}}"` (sem o `v`).
+- **Correção**: `versionLabel` atualizado em EN (`"About Paprika v{{version}}"`)
+  e pt-BR (`"Sobre o Paprika v{{version}}"`) em
+  `apps/web/src/i18n/locales/frontends/overview.ts`, com testes unitários
+  correspondentes atualizados.
 
-## BUG-2 — Botão "Apresentar" (present-button) no editor-header
+## BUG-2 — Botão "Apresentar" (`present-button`) no editor-header (**resolvido**)
 
 - **Onde**: `apps/web/src/components/frontends/editor-header/editor-header.tsx:218-228`
+  e `apps/web/src/i18n/locales/frontends/editorHeader.ts`
 - **HTML observado**:
-  `<button class="group/button shrink-…" data-testid="present-button" aria-label="Abrir demonstração interativa (Shift+P)" data-slot="button" type="button">…</button>`
-- **Texto visível**: `frontends.editorHeader.present` = `"Apresentar"` (pt-BR)
-  / `"Present"` (EN), renderizado via `<Compact>`.
-- **Nome acessível**: `frontends.editorHeader.presentLabel` =
-  `"Abrir demonstração interativa (Shift+P)"` — não contém "Apresentar"/"Present".
-- **Sugestão de correção**: incluir o texto visível no início do rótulo, ex.:
-  pt-BR `"Apresentar — abrir demonstração interativa (Shift+P)"`,
-  EN `"Present — open interactive demo (Shift+P)"`. Ajustar os dois locales
-  no mesmo PR.
+  `<button data-testid="present-button" aria-label="Abrir demonstração interativa (Shift+P)" type="button">…Apresentar…</button>`
+- **Causa**: em pt-BR, `frontends.editorHeader.present` exibe `"Apresentar"`,
+  mas `presentLabel` era `"Abrir demonstração interativa (Shift+P)"` (sem
+  `"Apresentar"`). Em EN (`"Present"` / `"Present interactive demo (Shift+P)"`)
+  já estava conforme.
+- **Correção**: `presentLabel` em pt-BR ajustado para
+  `"Apresentar demonstração interativa (Shift+P)"` em
+  `apps/web/src/i18n/locales/frontends/editorHeader.ts`.
 
-## Impacto
+## BUG-3 — Botão do menu de perfil na sidebar do overview (**resolvido**)
 
-Usuários de leitor de tela ouvem um nome que não corresponde ao texto visível
-do controle — quebra a correspondência fala↔visão exigida por 2.5.3 (AA) e
-pela heurística de voice control ("clique em Apresentar" falha).
+- **Onde**: `apps/web/src/components/frontends/overview/sidebar.tsx:278-291`
+- **HTML observado**:
+  `<button aria-label="E2E Owner · Abrir menu do perfil" data-slot="menu-trigger" ...>…</button>`
+- **Causa**: o `MenuTrigger` usava `aria-label` contendo apenas
+  `profile.name`, enquanto o conteúdo visível (`<Profile>`) renderizava também
+  iniciais decorativas do avatar e `profile.detail`, fazendo o axe-core falhar
+  `label-content-name-mismatch`.
+- **Correção**: substituído `aria-label` no `MenuTrigger` por
+  `<span className="sr-only">` com a mesma mensagem `profileMenu` e
+  `<Profile aria-hidden="true" ... />`, sem alteração visual e preservando o
+  nome acessível exato esperado pela suíte unitária e E2E.
+
+## BUG-4 — Botão colapsado do chat (`data-chat-trigger`) no canvas (**resolvido**)
+
+- **Onde**: `apps/web/src/components/frontends/chat/chat-dock.tsx:163-203`
+- **HTML observado**:
+  `<button type="button" data-chat-trigger="" aria-expanded="false" aria-label="Abrir chat do workspace">…Chat…<kbd>Shift</kbd><kbd>C</kbd></button>`
+- **Causa**: o `<button>` definia `aria-label="Abrir chat do workspace"`
+  enquanto renderizava visivelmente o texto `"Chat"` seguido do atalho `<Kbd>`
+  (`Shift` `C`), fazendo `visibleVirtual` no axe-core divergir do `aria-label`.
+- **Correção**: substituído `aria-label` no botão por
+  `<span className="sr-only">{t("frontends.chat.openLabel")}</span>` com o
+  conteúdo visual marcado `aria-hidden="true"`, sem alteração visual e
+  preservando o nome acessível exato (`"Open workspace chat"` /
+  `"Abrir chat do workspace"`) e os indicadores visuais de não lidas/atividade.
 
 ## Status na suíte
 
-Os 2 cenários estritos de auditoria (`A tela de overview não tem violações…`
-e `O canvas não tem violações…`) ficam `@todo` com comentário no feature
-referindo este arquivo. Os demais cenários a11y (lang ×2, região de status,
-reflow) são executáveis e verdes. Remover `@todo` quando os rótulos forem
-corrigidos — a auditoria volta a ser bloqueante.
+Todos os 4 bugs foram corrigidos e a tag `@todo` foi removida dos 2 cenários
+estritos de auditoria (`A tela de overview não tem violações graves de
+acessibilidade` e `O canvas não tem violações graves de acessibilidade`) em
+`qa/features/acessibilidade-auditoria.feature`. Os 6 cenários `@a11y` são agora
+executáveis e bloqueantes em `pnpm test:bdd`.

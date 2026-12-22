@@ -216,7 +216,7 @@ describe("/ (overview)", () => {
     await screen.findByText("Demo Paprika");
     const header = within(screen.getByRole("banner", { name: "Overview header" }));
     expect(header.getByRole("img", { name: "Paprika" })).toBeInTheDocument();
-    expect(await header.findByRole("button", { name: "About Paprika 2.2.0" })).toHaveTextContent("v2.2.0");
+    expect(await header.findByRole("button", { name: "About Paprika v2.2.0" })).toHaveTextContent("v2.2.0");
     const mcpButton = header.getByRole("button", { name: "Connect agent over MCP at /mcp" });
     expect(mcpButton).toHaveTextContent("MCP at /mcp");
     const teamButton = await header.findByRole("button", { name: "Team North studio" });

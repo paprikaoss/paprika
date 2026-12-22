@@ -2116,12 +2116,48 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	})
 
 	add("set_tokens", z.Object(
-		z.Field{Name: "tokens", Schema: z.Record(z.String(), z.Union(z.String(), z.Number(), z.Null()))},
+		z.Field{Name: "tokens", Schema: z.Optional(z.Record(z.String(), z.Union(z.String(), z.Number(), z.Null())))},
 		z.Field{Name: "type", Schema: z.Optional(z.Nullable(core.TokenTypeSchema))},
 		z.Field{Name: "collection", Schema: z.Optional(z.Nullable(core.CollectionNameSchema))},
 		optStr("mode"),
+		z.Field{Name: "fromWorkspaceId", Schema: z.Optional(z.String().Min(1))},
+		z.Field{Name: "names", Schema: z.Optional(z.Array(z.String().Min(1)))},
+		z.Field{Name: "overwrite", Schema: z.Optional(z.Bool())},
 		label(), batch(), workspaceID(),
 	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		if fromWS := a.Str("fromWorkspaceId"); fromWS != "" {
+			if a.Has("tokens") {
+				return nil, fmt.Errorf("pass either tokens or fromWorkspaceId, not both")
+			}
+			src, err := store.ReadWorkspace(fromWS)
+			if err != nil {
+				return nil, wsErr(fromWS, err)
+			}
+			dst, err := store.ReadWorkspace(a.Str("workspaceId"))
+			if err != nil {
+				return nil, wsErr(a.Str("workspaceId"), err)
+			}
+			plan := planCopyTokensOps(dst.Doc, src.Doc, a.Strings("names"), a.Bool("overwrite"))
+			if len(plan.ops) == 0 {
+				out := jsonv.NewObject(
+					"created", []any{},
+					"copied", stringSliceToAny(plan.copied),
+					"skipped", stringSliceToAny(plan.skipped),
+					"modes", stringSliceToAny(plan.modes),
+					"version", float64(dst.Version),
+				)
+				stamp(out, dst)
+				return jsonResult(out), nil
+			}
+			return writeWith(a, plan.ops, labelOr(a, "copy tokens"),
+				"copied", stringSliceToAny(plan.copied),
+				"skipped", stringSliceToAny(plan.skipped),
+				"modes", stringSliceToAny(plan.modes),
+			)
+		}
+		if !a.Has("tokens") {
+			return nil, fmt.Errorf("set_tokens requires tokens or fromWorkspaceId")
+		}
 		tokens, _ := a.Get("tokens")
 		op := jsonv.NewObject("op", "set_tokens", "tokens", tokens)
 		if a.Has("type") {

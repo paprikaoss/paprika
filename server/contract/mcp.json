@@ -3961,7 +3961,7 @@
     {
       "name": "set_tokens",
       "title": "Set tokens",
-      "description": "Create, update, or delete typed design tokens and theme mode overrides.\n\nSupports color, length, typography, and shadow tokens, optional collections, and per-mode overrides (e.g. dark).",
+      "description": "Create, update, delete, or copy typed design tokens (including calc()/color-mix() expressions) and theme mode overrides.\n\nPass tokens to define/remove tokens, or fromWorkspaceId (with optional names/overwrite) to copy tokens across workspaces.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -4032,11 +4032,25 @@
             "description": "Target workspace ID (defaults to active workspace; does not switch canvas).",
             "type": "string",
             "minLength": 1
+          },
+          "fromWorkspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Copy tokens, modes, and metadata (without library provenance) from another workspace; makes tokens optional."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Optional token names to copy when fromWorkspaceId is set; omit to copy all tokens."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "When copying via fromWorkspaceId, overwrite tokens that already exist in the target workspace (default false)."
           }
         },
-        "required": [
-          "tokens"
-        ],
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
       "outputSchema": {
@@ -4086,6 +4100,27 @@
               "assets"
             ],
             "additionalProperties": false
+          },
+          "copied": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Token names copied from the source workspace."
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Existing token names skipped when overwrite is false."
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Theme mode names copied from the source workspace."
           }
         },
         "required": [

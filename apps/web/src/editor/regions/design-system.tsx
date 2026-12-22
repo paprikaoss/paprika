@@ -1,13 +1,15 @@
-import type { DesignRule, Document, FontAsset, InheritedDesignSystem } from "@paprika/core";
+import type { DesignRule, Document, FontAsset, InheritedDesignSystem, TokenBundle } from "@paprika/core";
 import { useQuery } from "@tanstack/react-query";
 import { memo, useCallback, useDeferredValue, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { DesignSystemPage, type DsFontAddInput, type DsFontAssetDraft } from "@/components/frontends/design-system";
 import {
   addDesignFontOps,
+  copyTokensPlan,
   deleteDesignFontOp,
   deleteRuleOp,
   designSystemData,
+  exportTokensJson,
   nextRuleId,
   ruleFindingCounts,
   saveRuleOp,
@@ -16,6 +18,8 @@ import { inspectFontFile, type InspectedFont } from "@/data/fonts";
 import { useLive, useLiveClient } from "@/data/live";
 import { useWorkspaceLibraries } from "@/data/queries/libraries";
 import { fetchUserFontAsset, userFontsQuery } from "@/data/queries/user-fonts";
+import { fetchWorkspaceTokens, useWorkspaces } from "@/data/queries/workspaces";
+import { copyText } from "@/lib/copy-text";
 import { useEditor, useEditorActions } from "../editor-store";
 import { useApplyOps } from "../use-apply";
 import { useOpenInLibrary } from "../use-open-library";
@@ -62,6 +66,22 @@ function DesignSystemView() {
   const apply = useApplyOps();
   const { data: loaded } = useWorkspaceLibraries(doc?.id ?? null);
   const { data: userFonts } = useQuery(userFontsQuery());
+  const { data: workspaceList } = useWorkspaces();
+  const otherWorkspaces = useMemo(
+    () =>
+      (workspaceList?.workspaces ?? [])
+        .filter((w) => w.id !== doc?.id && !w.archived && !w.error)
+        .map((w) => ({ id: w.id, name: w.name })),
+    [workspaceList, doc?.id],
+  );
+  const existingTokenNames = useMemo(() => {
+    if (!doc) return [];
+    const names = new Set<string>(Object.keys(doc.tokens));
+    for (const m of Object.values(doc.modes ?? {})) {
+      for (const k of Object.keys(m)) names.add(k);
+    }
+    return [...names];
+  }, [doc]);
   const libraries = useMemo(
     () => (loaded ?? []).filter((l) => l.loaded).map((l) => ({ id: l.id, name: l.name, version: l.loadedVersion || l.version })),
     [loaded],
@@ -140,6 +160,24 @@ function DesignSystemView() {
     },
     [client, editor],
   );
+  const onCopyTokens = useCallback(() => {
+    const cur = client.store.state.doc;
+    if (!cur) return false;
+    return copyText(exportTokensJson(cur));
+  }, [client]);
+  const onLoadWorkspaceTokens = useCallback((workspaceId: string) => fetchWorkspaceTokens(workspaceId), []);
+  const onImportTokens = useCallback(
+    async (bundle: TokenBundle, overwrite: boolean) => {
+      const cur = client.store.state.doc;
+      if (!cur) throw new Error("");
+      const plan = copyTokensPlan(cur, bundle, overwrite);
+      if (plan.ops.length === 0) return { copied: 0, skipped: plan.skipped.length };
+      const ok = await apply(plan.ops, t("app.shell.labels.importTokens"));
+      if (!ok) throw new Error("");
+      return { copied: plan.copied.length, skipped: plan.skipped.length };
+    },
+    [client, apply, t],
+  );
 
   if (!data) return null;
   return (
@@ -152,6 +190,8 @@ function DesignSystemView() {
         ruleOptions={data.ruleOptions}
         newRuleId={newRuleId}
         userFonts={userFonts}
+        otherWorkspaces={otherWorkspaces}
+        existingTokenNames={existingTokenNames}
         onSaveRule={onSaveRule}
         onDeleteRule={onDeleteRule}
         onAddFont={onAddFont}
@@ -160,6 +200,9 @@ function DesignSystemView() {
         onLoadUserFontAsset={onLoadUserFontAsset}
         onOpenComponent={onOpenComponent}
         onOpenLibrary={openLibrary}
+        onCopyTokens={onCopyTokens}
+        onLoadWorkspaceTokens={onLoadWorkspaceTokens}
+        onImportTokens={onImportTokens}
       />
     </div>
   );

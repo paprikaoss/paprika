@@ -26,9 +26,11 @@ import {
   type GridPlace,
 } from "./schema.js";
 import { variantHidden } from "./component.js";
+import { resolveResponsiveNode } from "./responsive.js";
 import { NOTE_FOLD_FILL, shapeOutline, shapePadding } from "./diagram.js";
 import { dataUriDimensions, NOISE_TILE_SIZE, noiseDataURI } from "./noise.js";
 import { parseShadowToken } from "./shadowToken.js";
+import { sketchPath, sketchSeed } from "./sketch.js";
 import { calcToCSSVars, colorMixToCSSVars, evalCalcExpr, expandColorMixRefs, isCalcExpr, isColorMixExpr } from "./tokenExpr.js";
 
 export type CSS = Record<string, string | number>;
@@ -459,13 +461,15 @@ export function svgGradientInner(doc: Document, node: Node, w: number, h: number
   let mask = "";
   let maskAttr = "";
   if (node.type === "path") {
-    mask = `<mask id="${maskId}"><path d="${xmlEscape(node.d)}" fill="white" fill-rule="${node.fillRule}"/></mask>`;
+    const pd = node.handDrawn ? sketchPath(node.d, sketchSeed(node.id), node.roughness) : node.d;
+    mask = `<mask id="${maskId}"><path d="${xmlEscape(pd)}" fill="white" fill-rule="${node.fillRule}"/></mask>`;
     maskAttr = ` mask="url(#${maskId})"`;
   } else if (node.type === "shape") {
     const radius = resolveLength(doc, node.radius, mode) ?? 0;
     const sw = node.stroke ? (resolveLength(doc, node.stroke.width, mode) ?? 0) : 0;
     const o = shapeOutline({ ...node, radius, stroke: node.stroke ? { ...node.stroke, width: sw } : undefined });
-    mask = `<mask id="${maskId}"><path d="${xmlEscape(o.d)}" fill="white"/></mask>`;
+    const sd = node.handDrawn ? sketchPath(o.d, sketchSeed(node.id), node.roughness) : o.d;
+    mask = `<mask id="${maskId}"><path d="${xmlEscape(sd)}" fill="white"/></mask>`;
     maskAttr = ` mask="url(#${maskId})"`;
   } else if (isOval(node)) {
     mask = `<mask id="${maskId}"><ellipse cx="50%" cy="50%" rx="50%" ry="50%" fill="white"/></mask>`;
@@ -606,12 +610,14 @@ export function nodeTransformCSS(node: Node): string | undefined {
   return parts.length ? parts.join(" ") : undefined;
 }
 
-export function nodeStyle(doc: Document, node: Node, opts: { asRoot?: boolean; vars?: boolean } = {}): CSS {
-  if (node.type === "page" || node.type === "sprite_layer") return {};
+export function nodeStyle(doc: Document, rawNode: Node, opts: { asRoot?: boolean; vars?: boolean; responsiveBase?: boolean } = {}): CSS {
+  if (rawNode.type === "page" || rawNode.type === "sprite_layer") return {};
+  const node = opts.responsiveBase ? rawNode : resolveResponsiveNode(doc, rawNode);
   const mode = modeOf(doc, node);
   const vis = node.visible && !variantHidden(doc, node);
   const paint = (v: string | number) => paintValue(doc, v, mode, opts.vars);
-  const parent = node.parentId ? doc.nodes[node.parentId] : undefined;
+  const rawParent = node.parentId ? doc.nodes[node.parentId] : undefined;
+  const parent = rawParent ? (opts.responsiveBase ? rawParent : resolveResponsiveNode(doc, rawParent)) : undefined;
   const parentMode = parent?.type === "frame" && parent.layout && parent.layout.mode !== "none" ? parent.layout.mode : null;
   const absoluteChild = !!parentMode && !opts.asRoot && ignoresLayout(node);
   const css: CSS = { boxSizing: "border-box" };
@@ -798,6 +804,10 @@ function frameCSS(css: CSS, doc: Document, node: Node, mode: string | undefined,
           css.maskSize = "100% 100%";
           css.maskRepeat = "no-repeat";
         }
+      }
+      if (node.containerName || (node.responsive && node.responsive.length > 0)) {
+        css.containerType = "inline-size";
+        if (node.containerName) css.containerName = node.containerName;
       }
       const l = node.layout;
       if (l && l.mode === "grid") {
@@ -1036,11 +1046,12 @@ export function shapeAttrs(doc: Document, node: ShapeNode, opts: { vars?: boolea
   const radius = resolveLength(doc, node.radius, mode) ?? 0;
   const sw = node.stroke ? (resolveLength(doc, node.stroke.width, mode) ?? 0) : 0;
   const o = shapeOutline({ ...node, radius, stroke: node.stroke ? { ...node.stroke, width: sw } : undefined });
+  const d = node.handDrawn ? sketchPath(o.d, sketchSeed(node.id), node.roughness) : o.d;
   const painted = hasExplicitFills(node)
-    ? svgFillsInner(doc, node, node.width, node.height, o.d, undefined, opts.vars)
+    ? svgFillsInner(doc, node, node.width, node.height, d, undefined, opts.vars)
     : svgGradientInner(doc, node, node.width, node.height, opts.vars);
   const path: ReturnType<typeof shapeAttrs>["path"] = {
-    d: o.d,
+    d,
     fill: painted ? painted.fill : node.fill ? String(paintValue(doc, node.fill, mode, opts.vars)) : "none",
     strokeLinejoin: "round",
   };
@@ -1051,7 +1062,10 @@ export function shapeAttrs(doc: Document, node: ShapeNode, opts: { vars?: boolea
     if (dash) path.strokeDasharray = dash;
   }
   const out: ReturnType<typeof shapeAttrs> = { svg: { width: node.width, height: node.height }, path, svgInner: painted?.inner ?? "" };
-  if (o.fold) out.fold = { d: o.fold, fill: NOTE_FOLD_FILL };
+  if (o.fold) {
+    const fd = node.handDrawn ? sketchPath(o.fold, sketchSeed(`${node.id}:fold`), node.roughness) : o.fold;
+    out.fold = { d: fd, fill: NOTE_FOLD_FILL };
+  }
   return out;
 }
 
@@ -1067,7 +1081,7 @@ export function connectorAttrs(doc: Document, node: ConnectorNode, opts: { vars?
   const mode = modeOf(doc, node);
   const sw = resolveLength(doc, node.stroke.width, mode) ?? 0;
   const a: ReturnType<typeof connectorAttrs> = {
-    d: node.d,
+    d: node.handDrawn ? sketchPath(node.d, sketchSeed(node.id), node.roughness) : node.d,
     fill: "none",
     stroke: String(paintValue(doc, node.stroke.color, mode, opts.vars)),
     strokeWidth: strokeWidthAttr(doc, node.stroke.width, opts.vars, sw),
@@ -1196,11 +1210,12 @@ export function pathAttrs(doc: Document, node: PathNode, opts: { vars?: boolean 
   }
   const pw = typeof node.width === "number" ? node.width : 1;
   const ph = typeof node.height === "number" ? node.height : 1;
+  const d = node.handDrawn ? sketchPath(node.d, sketchSeed(node.id), node.roughness) : node.d;
   const painted = hasExplicitFills(node)
-    ? svgFillsInner(doc, node, pw, ph, node.d, node.fillRule, opts.vars)
+    ? svgFillsInner(doc, node, pw, ph, d, node.fillRule, opts.vars)
     : svgGradientInner(doc, node, pw, ph, opts.vars);
   const path: ReturnType<typeof pathAttrs>["path"] = {
-    d: node.d,
+    d,
     fill: painted ? painted.fill : node.fill ? String(paintValue(doc, node.fill, mode, opts.vars)) : "none",
     fillRule: node.fillRule,
     strokeLinecap: node.strokeCap,
@@ -1286,14 +1301,17 @@ function fontWeightProblem(doc: Document, id: string, value: unknown, mode?: str
     return `node "${id}" fontWeight: token "${value}" is ${shown}, expected an integer >= 100 and <= 900`;
 }
 
-function typeMismatch(doc: Document, id: string, field: string, value: unknown, expected: TokenTypeName): string | undefined {
+function typeMismatch(doc: Document, id: string, field: string, value: unknown, expected: TokenTypeName | readonly TokenTypeName[]): string | undefined {
   if (typeof value !== "string" || !value.startsWith("$")) return;
   const declared = tokenTypeOf(doc, value.slice(1));
-  if (!declared || declared === expected) return;
-  return `node "${id}" ${field}: token "${value}" has type ${declared}, expected ${expected}`;
+  if (!declared) return;
+  const ok = Array.isArray(expected) ? expected.includes(declared) : declared === expected;
+  if (ok) return;
+  const want = Array.isArray(expected) ? expected.join(" | ") : expected;
+  return `node "${id}" ${field}: token "${value}" has type ${declared}, expected ${want}`;
 }
 
-function lengthProblem(doc: Document, id: string, field: string, value: unknown, bound: LengthBound, mode: string | undefined, expected: TokenTypeName): string | undefined {
+function lengthProblem(doc: Document, id: string, field: string, value: unknown, bound: LengthBound, mode: string | undefined, expected: TokenTypeName | readonly TokenTypeName[]): string | undefined {
   const mismatch = typeMismatch(doc, id, field, value, expected);
   if (mismatch) return mismatch;
   if (typeof value !== "string" || !value.startsWith("$")) return;
@@ -1352,7 +1370,7 @@ export function lengthTokenError(doc: Document): string | undefined {
       return;
     }
     const mode = modeOf(doc, n);
-    const check = (field: string, value: unknown, bound: LengthBound, expected: TokenTypeName) =>
+    const check = (field: string, value: unknown, bound: LengthBound, expected: TokenTypeName | readonly TokenTypeName[]) =>
       lengthProblem(doc, n.id, field, value, bound, mode, expected);
     let msg: string | undefined;
     if (n.type === "connector") {
@@ -1399,12 +1417,37 @@ export function lengthTokenError(doc: Document): string | undefined {
           }
         }
       }
-      if (n.type === "frame" && n.layout) {
-        msg = msg ?? check("layout.gap", n.layout.gap, { min: 0 }, "length");
-        const p = n.layout.padding;
-        if (Array.isArray(p)) {
-          for (let i = 0; i < p.length && !msg; i++) msg = check(`layout.padding.${i}`, p[i], { min: 0 }, "length");
-        } else msg = msg ?? check("layout.padding", p, { min: 0 }, "length");
+      if (n.type === "frame") {
+        const bpTypes = ["length", "container", "breakpoint"] as const;
+        if (n.minWidth !== undefined) msg = msg ?? check("minWidth", n.minWidth, { min: 0, max: 100_000 }, bpTypes);
+        if (n.maxWidth !== undefined) msg = msg ?? check("maxWidth", n.maxWidth, { min: 0, max: 100_000 }, bpTypes);
+        if (n.layout) {
+          msg = msg ?? check("layout.gap", n.layout.gap, { min: 0 }, "length");
+          const p = n.layout.padding;
+          if (Array.isArray(p)) {
+            for (let i = 0; i < p.length && !msg; i++) msg = check(`layout.padding.${i}`, p[i], { min: 0 }, "length");
+          } else msg = msg ?? check("layout.padding", p, { min: 0 }, "length");
+        }
+        if (n.responsive) {
+          for (let i = 0; i < n.responsive.length && !msg; i++) {
+            const r = n.responsive[i]!;
+            if (r.minWidth !== undefined) msg = check(`responsive.${i}.minWidth`, r.minWidth, { min: 1, max: 100_000 }, bpTypes);
+            if (r.maxWidth !== undefined) msg = msg ?? check(`responsive.${i}.maxWidth`, r.maxWidth, { min: 1, max: 100_000 }, bpTypes);
+            if (r.layout) {
+              msg = msg ?? check(`responsive.${i}.layout.gap`, r.layout.gap, { min: 0 }, "length");
+              const rp = r.layout.padding;
+              if (Array.isArray(rp)) {
+                for (let j = 0; j < rp.length && !msg; j++) msg = check(`responsive.${i}.layout.padding.${j}`, rp[j], { min: 0 }, "length");
+              } else msg = msg ?? check(`responsive.${i}.layout.padding`, rp, { min: 0 }, "length");
+            }
+            if (r.children) {
+              for (const [cid, ov] of Object.entries(r.children)) {
+                if (msg) break;
+                if (ov.fontSize !== undefined) msg = check(`responsive.${i}.children.${cid}.fontSize`, ov.fontSize, { min: 1, max: 1000 }, "fontSize");
+              }
+            }
+          }
+        }
       }
       if (n.type === "text" || n.type === "shape") {
         msg = msg ?? check("fontSize", n.fontSize, { min: 1, max: 1000 }, "fontSize");

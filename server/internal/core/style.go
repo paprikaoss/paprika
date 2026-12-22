@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -597,6 +598,14 @@ func backfaceHidden(node *Node) bool {
 }
 
 func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
+	return nodeStyleInternal(doc, node, asRoot, vars, false)
+}
+
+func nodeStyleInternal(doc *Document, rawNode *Node, asRoot, vars, responsiveBase bool) *CSS {
+	node := rawNode
+	if !responsiveBase {
+		node = ResolveResponsiveNode(doc, rawNode)
+	}
 	vis := node.Bool("visible") && !variantHidden(doc, node)
 	if t := node.Str("type"); t == "page" || t == "sprite_layer" {
 		return jsonv.NewObject()
@@ -604,6 +613,9 @@ func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 	themeMode := ModeOf(doc, node)
 	paint := func(v any) any { return paintValue(doc, v, themeMode, vars) }
 	parent := parentOf(doc, node)
+	if parent != nil && !responsiveBase {
+		parent = ResolveResponsiveNode(doc, parent)
+	}
 	parentMode := ""
 	if parent != nil && parent.Str("type") == "frame" {
 		if l := parent.Obj("layout"); l != nil && l.Str("mode") != "none" {
@@ -769,6 +781,12 @@ func NodeStyleVars(doc *Document, node *Node, asRoot, vars bool) *CSS {
 				css.Set("maskImage", contourURL(mask, cp))
 				css.Set("maskSize", "100% 100%")
 				css.Set("maskRepeat", "no-repeat")
+			}
+		}
+		if cn := node.Str("containerName"); cn != "" || len(node.Arr("responsive")) > 0 {
+			css.Set("containerType", "inline-size")
+			if cn != "" {
+				css.Set("containerName", cn)
 			}
 		}
 		if l := node.Obj("layout"); l != nil && l.Str("mode") == "grid" {
@@ -1063,6 +1081,13 @@ func ShapeTextCSS() *CSS { return jsonv.NewObject("position", "relative", "width
 func ShapeAttrs(doc *Document, node *Node, vars bool) (svg, path, fold []Attr, inner string) {
 	themeMode := ModeOf(doc, node)
 	d, f := ShapeOutline(lengthsResolved(doc, node))
+	if node.Bool("handDrawn") {
+		r, hasR := nodeRoughness(node)
+		d = SketchPath(d, SketchSeed(node.Str("id")), r, hasR)
+		if f != "" {
+			f = SketchPath(f, SketchSeed(node.Str("id")+":fold"), r, hasR)
+		}
+	}
 	fill := "none"
 	if painted, extra, ok := svgFillsInner(doc, node, node.Num("width"), node.Num("height"), d, "", vars, ""); ok {
 		fill = painted
@@ -1095,8 +1120,13 @@ func ConnectorAttrs(doc *Document, node *Node, vars bool) []Attr {
 	mode := ModeOf(doc, node)
 	w, _ := st.Get("width")
 	sw, _ := ResolveLength(doc, w, mode)
+	cd := node.Str("d")
+	if node.Bool("handDrawn") {
+		r, hasR := nodeRoughness(node)
+		cd = SketchPath(cd, SketchSeed(node.Str("id")), r, hasR)
+	}
 	a := []Attr{
-		{"d", node.Str("d")},
+		{"d", cd},
 		{"fill", "none"},
 		{"stroke", jsString(paintValue(doc, st.Str("color"), mode, vars))},
 		{"strokeWidth", strokeWidthAttr(doc, w, vars, sw)},
@@ -1221,7 +1251,12 @@ func PathAttrsVars(doc *Document, node *Node, vars bool) (svg, path []Attr, inne
 			h = f
 		}
 	}
-	if painted, extra, ok := svgFillsInner(doc, node, w, h, node.Str("d"), node.Str("fillRule"), vars, ""); ok {
+	pd := node.Str("d")
+	if node.Bool("handDrawn") {
+		r, hasR := nodeRoughness(node)
+		pd = SketchPath(pd, SketchSeed(node.Str("id")), r, hasR)
+	}
+	if painted, extra, ok := svgFillsInner(doc, node, w, h, pd, node.Str("fillRule"), vars, ""); ok {
 		fill = painted
 		inner = extra
 	} else if painted, extra, ok := svgGradientInner(doc, node, w, h, vars); ok {
@@ -1231,7 +1266,7 @@ func PathAttrsVars(doc *Document, node *Node, vars bool) (svg, path []Attr, inne
 		fill = jsString(paintValue(doc, f, themeMode, vars))
 	}
 	path = []Attr{
-		{"d", node.Str("d")},
+		{"d", pd},
 		{"fill", fill},
 		{"fillRule", node.Str("fillRule")},
 		{"strokeLinecap", node.Str("strokeCap")},
@@ -1437,20 +1472,37 @@ func isString(v any) bool {
 	return ok
 }
 
-func typeMismatch(doc *Document, id, field string, value any, expected string) string {
+func typeMismatchAny(doc *Document, id, field string, value any, expected ...string) string {
 	s, ok := value.(string)
-	if !ok || !strings.HasPrefix(s, "$") || expected == "" {
+	if !ok || !strings.HasPrefix(s, "$") || len(expected) == 0 {
 		return ""
 	}
 	declared := TokenTypeOf(doc, s[1:])
-	if declared == "" || declared == expected {
+	if declared == "" {
 		return ""
 	}
-	return fmt.Sprintf("node %q %s: token %q has type %s, expected %s", id, field, s, declared, expected)
+	if slices.Contains(expected, declared) {
+		return ""
+	}
+	return fmt.Sprintf("node %q %s: token %q has type %s, expected %s", id, field, s, declared, strings.Join(expected, " | "))
+}
+
+func typeMismatch(doc *Document, id, field string, value any, expected string) string {
+	if expected == "" {
+		return ""
+	}
+	return typeMismatchAny(doc, id, field, value, expected)
 }
 
 func lengthProblem(doc *Document, id, field string, value any, min, max *float64, mode, expected string) string {
-	if msg := typeMismatch(doc, id, field, value, expected); msg != "" {
+	if expected == "" {
+		return lengthProblemAny(doc, id, field, value, min, max, mode)
+	}
+	return lengthProblemAny(doc, id, field, value, min, max, mode, expected)
+}
+
+func lengthProblemAny(doc *Document, id, field string, value any, min, max *float64, mode string, expected ...string) string {
+	if msg := typeMismatchAny(doc, id, field, value, expected...); msg != "" {
 		return msg
 	}
 	s, ok := value.(string)
@@ -1704,19 +1756,83 @@ func lengthOwnProblem(doc *Document, n *Node) string {
 			msg = fillsColorTokenProblem(doc, n, mode)
 		}
 		if typ == "frame" && msg == "" {
-			if l := n.Obj("layout"); l != nil {
-				g, _ := l.Get("gap")
-				msg = check("layout.gap", g, new(float64(0)), nil, "length")
-				if msg == "" {
-					p, _ := l.Get("padding")
-					if arr, ok := p.([]any); ok {
-						for i, v := range arr {
-							if msg = check(fmt.Sprintf("layout.padding.%d", i), v, new(float64(0)), nil, "length"); msg != "" {
-								break
+			bpTypes := []string{"length", "container", "breakpoint"}
+			if v, ok := n.Get("minWidth"); ok {
+				msg = lengthProblemAny(doc, n.Str("id"), "minWidth", v, new(float64(0)), new(float64(100_000)), mode, bpTypes...)
+			}
+			if msg == "" {
+				if v, ok := n.Get("maxWidth"); ok {
+					msg = lengthProblemAny(doc, n.Str("id"), "maxWidth", v, new(float64(0)), new(float64(100_000)), mode, bpTypes...)
+				}
+			}
+			if msg == "" {
+				if l := n.Obj("layout"); l != nil {
+					g, _ := l.Get("gap")
+					msg = check("layout.gap", g, new(float64(0)), nil, "length")
+					if msg == "" {
+						p, _ := l.Get("padding")
+						if arr, ok := p.([]any); ok {
+							for i, v := range arr {
+								if msg = check(fmt.Sprintf("layout.padding.%d", i), v, new(float64(0)), nil, "length"); msg != "" {
+									break
+								}
+							}
+						} else {
+							msg = check("layout.padding", p, new(float64(0)), nil, "length")
+						}
+					}
+				}
+			}
+			if msg == "" {
+				for i, item := range n.Arr("responsive") {
+					r, ok := item.(*jsonv.Object)
+					if !ok {
+						continue
+					}
+					if v, has := r.Get("minWidth"); has {
+						if msg = lengthProblemAny(doc, n.Str("id"), fmt.Sprintf("responsive.%d.minWidth", i), v, new(float64(1)), new(float64(100_000)), mode, bpTypes...); msg != "" {
+							break
+						}
+					}
+					if v, has := r.Get("maxWidth"); has {
+						if msg = lengthProblemAny(doc, n.Str("id"), fmt.Sprintf("responsive.%d.maxWidth", i), v, new(float64(1)), new(float64(100_000)), mode, bpTypes...); msg != "" {
+							break
+						}
+					}
+					if rl := r.Obj("layout"); rl != nil {
+						g, _ := rl.Get("gap")
+						if msg = check(fmt.Sprintf("responsive.%d.layout.gap", i), g, new(float64(0)), nil, "length"); msg != "" {
+							break
+						}
+						p, _ := rl.Get("padding")
+						if arr, ok := p.([]any); ok {
+							for j, v := range arr {
+								if msg = check(fmt.Sprintf("responsive.%d.layout.padding.%d", i, j), v, new(float64(0)), nil, "length"); msg != "" {
+									break
+								}
+							}
+						} else {
+							msg = check(fmt.Sprintf("responsive.%d.layout.padding", i), p, new(float64(0)), nil, "length")
+						}
+						if msg != "" {
+							break
+						}
+					}
+					if kids := r.Obj("children"); kids != nil {
+						for _, cid := range kids.Keys() {
+							ov := kids.Obj(cid)
+							if ov == nil {
+								continue
+							}
+							if fs, has := ov.Get("fontSize"); has {
+								if msg = check(fmt.Sprintf("responsive.%d.children.%s.fontSize", i, cid), fs, new(float64(1)), new(float64(1000)), "fontSize"); msg != "" {
+									break
+								}
 							}
 						}
-					} else {
-						msg = check("layout.padding", p, new(float64(0)), nil, "length")
+						if msg != "" {
+							break
+						}
 					}
 				}
 			}

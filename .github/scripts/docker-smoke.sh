@@ -143,12 +143,12 @@ js=$(grep -o '/assets/index-[^"]*\.js' <<<"$html" | head -1)
 [[ -n "$js" ]] || fail "no script in the app shell"
 chunk=""
 # not `name`: that is the container's
-for asset in "${js#/assets/}" $(curl -fsS "$base$js" | grep -o '[A-Za-z0-9_.-]*\.js' | sort -u); do
-  chunk=$(curl -fsS "$base/assets/$asset" 2>/dev/null | grep -o 'paprika_render-[A-Za-z0-9_-]*\.js' | head -1) || true
+for asset in "${js#/assets/}" $(curl -fsS "$base$js" | grep -ao '[A-Za-z0-9_.-]*\.js' | sort -u); do
+  chunk=$(curl -fsS "$base/assets/$asset" 2>/dev/null | grep -ao 'paprika_render-[A-Za-z0-9_-]*\.js' | head -1) || true
   [[ -n "$chunk" ]] && break
 done
 [[ -n "$chunk" ]] || fail "WASM renderer chunk not in the canvas build"
-wasm=$(curl -fsS "$base/assets/$chunk" | grep -o 'paprika_render_bg-[A-Za-z0-9_-]*\.wasm' | head -1)
+wasm=$(curl -fsS "$base/assets/$chunk" | grep -ao 'paprika_render_bg-[A-Za-z0-9_-]*\.wasm' | head -1)
 [[ -n "$wasm" ]] || fail "WASM file not referenced by $chunk"
 wasm_type=$(curl -fsS -o /dev/null -w '%{content_type}' "$base/assets/$wasm") || fail "GET /assets/$wasm"
 [[ "$wasm_type" = "application/wasm" ]] || fail "WASM served as $wasm_type"

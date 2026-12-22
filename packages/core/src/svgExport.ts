@@ -1,4 +1,5 @@
 import { variantHidden } from "./component.js";
+import { resolveResponsiveDoc } from "./responsive.js";
 import { contourPathOf, firstPage, pageRoots, paintRootId, resolveAsset, isContainer, isOval, type Document, type Node, type ShadowSpec, type TextNode } from "./schema.js";
 import { canvasBounds, escapeHtml, svgAttrs } from "./render.js";
 import {
@@ -167,9 +168,10 @@ function paint(doc: Document, v: string | undefined, mode: string | undefined, w
 }
 
 export function exportSVG(
-  doc: Document,
+  rawDoc: Document,
   opts: { rootId?: string; measure?: Measure; measureWidth?: TextWidthMeasurer } = {},
 ): { svg: string; width: number; height: number; warnings: string[] } {
+  const doc = resolveResponsiveDoc(rawDoc);
   const warnings: string[] = [];
   const warn = (w: string) => {
     if (!warnings.includes(w)) warnings.push(w);

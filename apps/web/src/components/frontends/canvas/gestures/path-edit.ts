@@ -1,6 +1,9 @@
 import { copyOwner, insertAnchor, moveAnchor, moveHandle, nearestOnPath, parsePath, pathEditProps, toggleSmooth, type PathNode, type Subpath } from "@paprika/core";
-import type { CanvasRuntime, DoubleClickHandler, Gesture, PreviewPatch } from "../types";
+import type { CanvasRuntime, DoubleClickHandler, Gesture, PreviewPatch, Pt } from "../types";
+import { SNAP_GUIDES_KEY } from "../overlays/smart-guides";
 import { withPatch } from "../preview-node";
+import { collectSnapCandidates, preferHalfPixel, snapThreshold, snapVectorPoint, type SnapCandidate } from "../snap";
+import { pageOf } from "../vector/page";
 import { isAbsolute, pathHit, screenMatrix, subpathsOf, toSvgPoint } from "../vector/path-edit";
 import { readUi, UI_PATH_EDIT, writeUi } from "../vector/ui";
 
@@ -35,18 +38,35 @@ export function startPathEdit(rt: CanvasRuntime, node: PathNode): boolean {
  */
 export function commitPath(rt: CanvasRuntime, subs: Subpath[], label: string) {
   const state = readUi(rt, UI_PATH_EDIT);
-  const node = state && rt.doc().nodes[state.id];
+  const doc = rt.doc();
+  const node = state && doc.nodes[state.id];
   if (!state || !node || node.type !== "path") return;
-  const props = pathEditProps(node, subs, isAbsolute(rt.doc(), node));
+  const abs = isAbsolute(doc, node);
+  const props = pathEditProps(node, subs, abs);
   if (!props) {
     writeUi(rt, UI_PATH_EDIT, null);
     rt.select([]);
     void rt.apply([{ op: "delete", id: node.id }], rt.text(PATH_LABELS.deleteVector));
     return;
   }
-  rt.preview.set({ [node.id]: props as PreviewPatch });
+  const patch: Record<string, unknown> = { ...props };
+  if (!abs && !node.viewBox) {
+    const shifted = pathEditProps({ x: 0, y: 0 }, subs, true);
+    const dx = shifted?.x ?? 0;
+    const dy = shifted?.y ?? 0;
+    if (dx !== 0 || dy !== 0) {
+      const box = rt.measure(node.id);
+      const parentBox = node.parentId ? rt.measure(node.parentId) : null;
+      if (box && parentBox) {
+        patch.layoutPositioning = "absolute";
+        patch.x = Math.round((box.x - parentBox.x + dx) * 1e4) / 1e4;
+        patch.y = Math.round((box.y - parentBox.y + dy) * 1e4) / 1e4;
+      }
+    }
+  }
+  rt.preview.set({ [node.id]: patch as PreviewPatch });
   writeUi(rt, UI_PATH_EDIT, { ...state, draft: null });
-  rt.preview.commit([node.id], rt.apply([{ op: "update", id: node.id, props: { ...props } }], rt.text(label)));
+  rt.preview.commit([node.id], rt.apply([{ op: "update", id: node.id, props: patch }], rt.text(label)));
 }
 
 /** A press on an anchor or a handle of the path in edit mode selects it, and dragging it moves it (Alt lets a handle go without its twin). */
@@ -72,6 +92,27 @@ export const pathEditDrag: Gesture = {
     const { clientX: sx, clientY: sy } = event;
     const p0 = toSvgPoint(matrix, sx, sy);
     const origin = hit.kind === "anchor" ? { x: anchor.x, y: anchor.y } : anchor[hit.side]!;
+    const nodeBox = !node.viewBox ? rt.measure(node.id) : null;
+    const worldOrigin: Pt = nodeBox ? { x: nodeBox.x, y: nodeBox.y } : { x: 0, y: 0 };
+    const snapAnchors: Pt[] = [];
+    if (hit.kind === "anchor") {
+      subs0.forEach((sub, si) => {
+        sub.anchors.forEach((a, ai) => {
+          if (si !== sel.sub || ai !== sel.index) snapAnchors.push({ x: a.x, y: a.y });
+        });
+      });
+    } else {
+      snapAnchors.push({ x: anchor.x, y: anchor.y });
+    }
+    let snapCandidates: SnapCandidate[] | null = null;
+    const getCandidates = (): SnapCandidate[] => {
+      if (snapCandidates) return snapCandidates;
+      snapCandidates = node.viewBox
+        ? []
+        : collectSnapCandidates(rt.doc(), pageOf(rt), new Set([node.id]), node.parentId ?? null, rt.measure);
+      return snapCandidates;
+    };
+    const defaultHalfPixel = preferHalfPixel(node);
     let moved = false;
     let last: Subpath[] = subs0;
     return {
@@ -79,17 +120,29 @@ export const pathEditDrag: Gesture = {
         if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < DRAG_PX) return;
         moved = true;
         const p = toSvgPoint(matrix, ev.clientX, ev.clientY);
-        const to = { x: origin.x + p.x - p0.x, y: origin.y + p.y - p0.y };
-        last = hit.kind === "anchor" ? moveAnchor(subs0, sel, to) : moveHandle(subs0, sel, hit.side, to, !ev.altKey);
+        const raw = { x: origin.x + p.x - p0.x, y: origin.y + p.y - p0.y };
+        const snapEnabled = rt.snap() && !(ev.ctrlKey || ev.metaKey);
+        const snapped = snapVectorPoint(
+          raw,
+          worldOrigin,
+          snapAnchors,
+          snapEnabled ? getCandidates() : [],
+          snapThreshold(rt.view.get().zoom),
+          { enabled: snapEnabled, halfPixel: ev.shiftKey || defaultHalfPixel },
+        );
+        rt.overlay.set(SNAP_GUIDES_KEY, snapped.guides.length > 0 ? { guides: snapped.guides, gaps: [] } : null);
+        last = hit.kind === "anchor" ? moveAnchor(subs0, sel, snapped.point) : moveHandle(subs0, sel, hit.side, snapped.point, !ev.altKey);
         const current = readUi(rt, UI_PATH_EDIT);
         if (current) writeUi(rt, UI_PATH_EDIT, { ...current, draft: last });
       },
       up: () => {
+        rt.overlay.set(SNAP_GUIDES_KEY, null);
         const current = readUi(rt, UI_PATH_EDIT);
         if (moved) commitPath(rt, last, hit.kind === "anchor" ? PATH_LABELS.movePoint : PATH_LABELS.moveHandle);
         else if (current?.draft) writeUi(rt, UI_PATH_EDIT, { ...current, draft: null });
       },
       cancel: () => {
+        rt.overlay.set(SNAP_GUIDES_KEY, null);
         const current = readUi(rt, UI_PATH_EDIT);
         if (current?.draft) writeUi(rt, UI_PATH_EDIT, { ...current, draft: null });
       },

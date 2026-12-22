@@ -290,6 +290,12 @@ func renormalizeUpdate(node *Node, props *jsonv.Object, i int) (*jsonv.Object, e
 	if node.Str("type") != "path" {
 		return props, nil
 	}
+	if netObj := props.Obj("network"); netObj != nil && !props.Has("d") {
+		if compiled, err := CompileVectorNetworkObj(netObj); err == nil {
+			props = props.Spread()
+			props.Set("d", compiled)
+		}
+	}
 	on := !props.Has("width") && !props.Has("height") && !props.Has("viewBox")
 	if props.Has("normalize") {
 		v, _ := props.Get("normalize")
@@ -334,6 +340,9 @@ func renormalizeUpdate(node *Node, props *jsonv.Object, i int) (*jsonv.Object, e
 		}
 		out.Set("x", Round4(x+origin.X))
 		out.Set("y", Round4(y+origin.Y))
+		if netObj := out.Obj("network"); netObj != nil {
+			out.Set("network", TranslateVectorNetworkObj(netObj, -origin.X, -origin.Y))
+		}
 	}
 	return out, nil
 }
@@ -721,6 +730,15 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 		return "", nil, err
 	}
 	props := rest.Spread()
+	if typ == "path" {
+		if netObj := props.Obj("network"); netObj != nil {
+			if d, ok := props.Get("d"); !ok || d == "" {
+				if compiled, err := CompileVectorNetworkObj(netObj); err == nil {
+					props.Set("d", compiled)
+				}
+			}
+		}
+	}
 	if doNormalize && typ == "path" {
 		if d, ok := props.Get("d"); ok {
 			if ds, isStr := d.(string); isStr {
@@ -738,6 +756,9 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 						}
 						props.Set("x", Round4(x+origin.X))
 						props.Set("y", Round4(y+origin.Y))
+						if netObj := props.Obj("network"); netObj != nil {
+							props.Set("network", TranslateVectorNetworkObj(netObj, -origin.X, -origin.Y))
+						}
 					}
 				}
 			}
@@ -2660,14 +2681,27 @@ func webSemanticsError(doc *Document) string {
 			return msg
 		}
 		if n.Str("type") == "frame" {
-			_, hasMin := n.Get("minWidth")
-			_, hasMax := n.Get("maxWidth")
+			minRaw, hasMin := n.Get("minWidth")
+			maxRaw, hasMax := n.Get("maxWidth")
+			mode := ModeOf(doc, n)
 			if hasMin || hasMax {
 				if !IsRootFrame(doc, n) {
 					return fmt.Sprintf(`minWidth and maxWidth are only valid on a root frame ("%s")`, id)
 				}
-				if hasMin && hasMax && n.Num("minWidth") > n.Num("maxWidth") {
+				minW, okMin := ResolveLength(doc, minRaw, mode)
+				maxW, okMax := ResolveLength(doc, maxRaw, mode)
+				if okMin && okMax && minW > maxW {
 					return fmt.Sprintf(`minWidth cannot be greater than maxWidth on "%s"`, id)
+				}
+			}
+			for i, item := range n.Arr("responsive") {
+				r, ok := item.(*jsonv.Object)
+				if !ok {
+					continue
+				}
+				minW, maxW, okMin, okMax := ResolveRuleBounds(doc, r, mode)
+				if okMin && okMax && minW > maxW {
+					return fmt.Sprintf(`responsive[%d]: minWidth cannot be greater than maxWidth on "%s"`, i, id)
 				}
 			}
 		}

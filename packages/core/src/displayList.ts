@@ -1,4 +1,5 @@
 import { variantHidden } from "./component.js";
+import { resolveResponsiveDoc } from "./responsive.js";
 import { parseColor } from "./lint.js";
 import { contourPathOf, isOval, pageRoots, resolveAsset, type Document, type Node, type SceneNode, type ShadowSpec } from "./schema.js";
 import { textGlyphRun } from "./layout.js";
@@ -193,6 +194,11 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
     reason: "WASM strokes a path on its centre line only; an inside or outside path stroke is clipped by SVG",
     blocks: (doc, n) => n.type === "path" && !!n.stroke && strokeWidthOf(doc, n) > 0 && strokePositionOf(n) !== "center",
   },
+  {
+    id: "hand-drawn",
+    reason: "a hand-drawn path is sketched into organic cubic curves on the DOM",
+    blocks: (_doc, n) => n.type === "path" && n.handDrawn === true,
+  },
 ];
 
 export function wasmFallbackRule(doc: Document, n: Node): WasmRule | null {
@@ -353,7 +359,8 @@ export interface DisplayListOptions {
 
 const boxPainted = (n: Node): boolean => ("fill" in n && n.fill !== undefined) || ("stroke" in n && !!n.stroke) || ("shadow" in n && n.shadow !== undefined);
 
-export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, pageId?: string, opts: DisplayListOptions = {}): DisplayList {
+export function displayList(rawDoc: Document, boxes: ReadonlyMap<string, Box>, pageId?: string, opts: DisplayListOptions = {}): DisplayList {
+  const doc = resolveResponsiveDoc(rawDoc);
   const out: number[] = [];
   const paths: string[] = [];
   const texts: string[] = [];

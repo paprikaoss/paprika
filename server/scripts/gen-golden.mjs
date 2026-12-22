@@ -319,6 +319,46 @@ const absflow = () =>
 const TINY_FILL_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAADklEQVR4nGP4z8DAwMAAABcAAwF+Q5q7AAAAAElFTkSuQmCC";
 
+const responsiveFrames = () =>
+  applyOps(base(), [
+    { op: "set_tokens", type: "container", tokens: { "container.sm": 360, "container.lg": 1200 } },
+    { op: "set_tokens", type: "breakpoint", tokens: { "bp.sm": 640, "bp.md": 900 } },
+    {
+      op: "create",
+      node: {
+        type: "frame",
+        id: "respShell",
+        name: "Responsive Shell",
+        x: 0,
+        y: 0,
+        width: 480,
+        height: "hug",
+        minWidth: "$container.sm",
+        maxWidth: "$container.lg",
+        containerName: "shell",
+        fill: "#ffffff",
+        layout: { mode: "row", gap: 24, padding: 20, align: "center", justify: "between" },
+        responsive: [
+          {
+            name: "mobile",
+            maxWidth: "$bp.sm",
+            layout: { mode: "column", gap: 12, padding: 12, align: "stretch", justify: "start" },
+            children: {
+              respAside: { visible: false },
+              respTitle: { fontSize: 18 },
+              respMain: { width: "fill" },
+            },
+          },
+        ],
+        children: [
+          { type: "text", id: "respTitle", text: "Dashboard", fontSize: 28, color: "#111111" },
+          { type: "rect", id: "respMain", width: 220, height: 60, fill: "#c43d27" },
+          { type: "rect", id: "respAside", width: 120, height: 60, fill: "#1e2336" },
+        ],
+      },
+    },
+  ]).doc;
+
 const spatial3d = () =>
   applyOps(base(), [
     {
@@ -783,6 +823,79 @@ function danglingSlot() {
   return doc;
 }
 
+function vectorNetwork() {
+  return parseDocument(
+    applyOps(createDocument("Vector Network", "vn"), [
+      {
+        op: "create",
+        node: {
+          type: "frame",
+          id: "board",
+          name: "Network Board",
+          width: 320,
+          height: 240,
+          fill: "#ffffff",
+          children: [
+            {
+              type: "path",
+              id: "net1",
+              name: "Branching Star",
+              x: 20,
+              y: 20,
+              fill: "#dbeafe",
+              stroke: { color: "#1d4ed8", width: 2 },
+              network: {
+                vertices: [
+                  { x: 10, y: 10 },
+                  { x: 110, y: 10 },
+                  { x: 110, y: 110 },
+                  { x: 10, y: 110 },
+                  { x: 60, y: 60 },
+                  { x: 160, y: 60 },
+                ],
+                segments: [
+                  { start: 0, end: 1 },
+                  { start: 1, end: 2 },
+                  { start: 2, end: 3 },
+                  { start: 3, end: 0 },
+                  { start: 4, end: 1, tangentStart: { x: 20, y: -10 }, tangentEnd: { x: -10, y: 20 } },
+                  { start: 4, end: 5 },
+                ],
+                regions: [{ loops: [[0, 1, 2, 3]] }],
+              },
+            },
+          ],
+        },
+      },
+    ]).doc,
+  );
+}
+
+function handDrawn() {
+  return parseDocument(
+    applyOps(createDocument("Hand-Drawn", "hd"), [
+      {
+        op: "create",
+        node: {
+          type: "frame",
+          id: "board",
+          name: "Sketch Board",
+          width: 480,
+          height: 320,
+          fill: "#fffdf9",
+          children: [
+            { type: "shape", id: "s1", shape: "rect", text: "Start", x: 24, y: 24, width: 140, height: 64, fill: "#fef3c7", stroke: { color: "#1e2336", width: 2 }, radius: 8, handDrawn: true, roughness: 1.2 },
+            { type: "shape", id: "s2", shape: "ellipse", text: "Check", x: 260, y: 24, width: 140, height: 64, fill: "#dbeafe", stroke: { color: "#1e2336", width: 2 }, handDrawn: true, roughness: 1 },
+            { type: "shape", id: "s3", shape: "note", text: "Idea", x: 24, y: 140, width: 120, height: 120, fill: "#ffe8a3", handDrawn: true, roughness: 1.6 },
+            { type: "path", id: "p1", x: 220, y: 160, width: 160, height: 90, d: "M10 45 L80 10 L150 45 L80 80 Z", fill: "#fce7f3", stroke: { color: "#9d174d", width: 2 }, handDrawn: true, roughness: 1.4 },
+            { type: "connector", id: "c1", from: { nodeId: "s1", side: "right" }, to: { nodeId: "s2", side: "left" }, route: "elbow", label: "next", stroke: { color: "#1e2336", width: 2 }, handDrawn: true, roughness: 1.2 },
+          ],
+        },
+      },
+    ]).doc,
+  );
+}
+
 const docs = {
   empty: base(),
   rich: rich(),
@@ -811,6 +924,7 @@ const docs = {
   imageNoiseFills: imageNoiseFills(),
   advancedType: advancedType(),
   spatial3d: spatial3d(),
+  responsiveFrames: parseDocument(responsiveFrames()),
   wrapped: wrapped(),
   oval: oval(),
   contourPath: contourPath(),
@@ -818,6 +932,8 @@ const docs = {
   sprites: parseDocument(sprites()),
   rigged: parseDocument(riggedSprites()),
   danglingSlot: danglingSlot(),
+  vectorNetwork: vectorNetwork(),
+  handDrawn: handDrawn(),
 };
 
 const chain = (n, p) => {

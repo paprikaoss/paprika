@@ -40,7 +40,9 @@ import {
   SPRITE_MAX_FRAMES,
   SPRITE_MAX_GRID,
   SPRITE_MAX_LAYER_DATA,
+  VectorNetworkSchema,
 } from "./schema.js";
+import { compileVectorNetwork, translateVectorNetwork } from "./vectorNetwork.js";
 import { spriteError, spriteHasPixels } from "./sprite.js";
 import { applyPaint, applySpriteFrames } from "./spriteOps.js";
 import { DEVICE_PRESET_IDS, getDevicePreset } from "./deviceFrames.js";
@@ -56,7 +58,7 @@ import { PlaceSpecSchema, resolvePlace } from "./placement.js";
 import { ConnectorError, connectorsAttachedTo, routeConnectors, shapeDefaults } from "./diagram.js";
 import { parseColor } from "./lint.js";
 import { parseShadowToken } from "./shadowToken.js";
-import { hasExplicitFills, lengthTokenError, modeOf, nodeGradient, resolveValue, shadowsOf } from "./style.js";
+import { hasExplicitFills, lengthTokenError, modeOf, nodeGradient, resolveLength, resolveValue, shadowsOf } from "./style.js";
 import { isCalcExpr, isColorMixExpr, isComputedTokenExpr } from "./tokenExpr.js";
 import { applyConstraints } from "./constraints.js";
 import {
@@ -563,6 +565,12 @@ function updatePlain(doc: DocumentT, node: NodeT, props: Record<string, unknown>
 
 function renormalizeUpdate(node: NodeT, props: Record<string, unknown>, i: number): Record<string, unknown> {
   if (node.type !== "path") return props;
+  if (props.network && typeof props.network === "object" && props.d === undefined) {
+    const netParsed = VectorNetworkSchema.safeParse(props.network);
+    if (netParsed.success) {
+      props = { ...props, d: compileVectorNetwork(netParsed.data) };
+    }
+  }
   let on = !("width" in props || "height" in props || "viewBox" in props);
   if ("normalize" in props) {
     const flag = props.normalize;
@@ -584,6 +592,12 @@ function renormalizeUpdate(node: NodeT, props: Record<string, unknown>, i: numbe
     if (n.origin.x || n.origin.y) {
       out.x = round4((typeof props.x === "number" ? props.x : node.x) + n.origin.x);
       out.y = round4((typeof props.y === "number" ? props.y : node.y) + n.origin.y);
+      if (out.network && typeof out.network === "object") {
+        const netParsed = VectorNetworkSchema.safeParse(out.network);
+        if (netParsed.success) {
+          out.network = translateVectorNetwork(netParsed.data, -n.origin.x, -n.origin.y);
+        }
+      }
     }
     return out;
   } catch {
@@ -814,6 +828,12 @@ function createNode(
   const list = container(doc, parentId, i);
   checkPlacement(doc, input.type, parentId, i);
   const props: Record<string, unknown> = { ...rest };
+  if (input.type === "path" && props.network && typeof props.network === "object" && (props.d === undefined || props.d === "")) {
+    const netParsed = VectorNetworkSchema.safeParse(props.network);
+    if (netParsed.success) {
+      props.d = compileVectorNetwork(netParsed.data);
+    }
+  }
   if (input.type === "path" && doNormalize && typeof props.d === "string") {
     try {
       const n = shiftPathToOrigin(parsePath(props.d));
@@ -821,6 +841,12 @@ function createNode(
       if (n.origin.x || n.origin.y) {
         props.x = round4((typeof props.x === "number" ? props.x : 0) + n.origin.x);
         props.y = round4((typeof props.y === "number" ? props.y : 0) + n.origin.y);
+        if (props.network && typeof props.network === "object") {
+          const netParsed = VectorNetworkSchema.safeParse(props.network);
+          if (netParsed.success) {
+            props.network = translateVectorNetwork(netParsed.data, -n.origin.x, -n.origin.y);
+          }
+        }
       }
     } catch {
     }
@@ -1604,6 +1630,11 @@ function tokenAssignProblem(doc: DocumentT, name: string, value: string | number
     case "letterSpacing":
       if (typeof literal !== "number" || !Number.isFinite(literal)) return `token "${name}": type letterSpacing expects a number, got ${shown}`;
       return;
+    case "container":
+    case "breakpoint":
+      if (typeof literal !== "number" || !Number.isFinite(literal) || literal <= 0 || literal > 100_000)
+        return `token "${name}": type ${type} expects a positive number up to 100000, got ${shown}`;
+      return;
     case "shadow": {
       if (typeof literal !== "string") return `token "${name}": type shadow expects a shadow like "0 4px 12px #0003", got ${shown}`;
       const parsed = parseShadowToken(literal, doc);
@@ -2269,8 +2300,21 @@ function webSemanticsError(doc: DocumentT): string | null {
     if (contourErr) return contourErr;
     if (n.type === "frame" && (n.minWidth != null || n.maxWidth != null)) {
       if (!isRootFrame(doc, n)) return `minWidth and maxWidth are only valid on a root frame ("${n.id}")`;
-      if (n.minWidth != null && n.maxWidth != null && n.minWidth > n.maxWidth)
+      const mode = modeOf(doc, n);
+      const minW = resolveLength(doc, n.minWidth, mode);
+      const maxW = resolveLength(doc, n.maxWidth, mode);
+      if (minW !== undefined && maxW !== undefined && minW > maxW)
         return `minWidth cannot be greater than maxWidth on "${n.id}"`;
+    }
+    if (n.type === "frame" && n.responsive?.length) {
+      const mode = modeOf(doc, n);
+      for (let i = 0; i < n.responsive.length; i++) {
+        const r = n.responsive[i]!;
+        const minW = resolveLength(doc, r.minWidth, mode);
+        const maxW = resolveLength(doc, r.maxWidth, mode);
+        if (minW !== undefined && maxW !== undefined && minW > maxW)
+          return `responsive[${i}]: minWidth cannot be greater than maxWidth on "${n.id}"`;
+      }
     }
     if (n.type === "image" && n.src.startsWith("$")) {
       const name = n.src.slice(1);

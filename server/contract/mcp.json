@@ -95,7 +95,7 @@
     {
       "name": "get_nodes",
       "title": "Read nodes",
-      "description": "Fetch full JSON definitions for specific node IDs.\n\nPrefer get_document_outline or find_nodes first, then call get_nodes only for the IDs you need to inspect or modify.",
+      "description": "Fetch full JSON definitions for specific node IDs.\n\nPrefer get_document_outline or find_nodes first; pass resolve: true to include effective theme mode and resolved token/paint values.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -113,6 +113,10 @@
             "description": "Target workspace ID (defaults to active workspace; does not switch canvas).",
             "type": "string",
             "minLength": 1
+          },
+          "resolve": {
+            "description": "When true, attach a `resolved` object on each returned node with its effective mode and resolved token/paint values.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -381,6 +385,78 @@
           "nodes",
           "truncated"
         ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "sql_query",
+      "title": "Query document with SQL",
+      "description": "Run a read-only SQL query against an isolated in-memory SQLite snapshot of the workspace document.\n\nTables: nodes, pages, and tokens. Never accesses the persistent database or other workspaces.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "description": "Read-only SQL SELECT/WITH query over nodes, pages, and tokens.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000
+          },
+          "limit": {
+            "description": "Maximum number of rows returned (default 100, max 500).",
+            "default": 100,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "workspaceId": {
+            "description": "Target workspace ID (defaults to active workspace; does not switch canvas).",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {}
+            }
+          },
+          "rowCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "rowCount",
+          "truncated"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -1013,6 +1089,11 @@
           "compact": {
             "type": "boolean",
             "description": "Return a compact summary instead of full ID lists (auto-enabled when creating >200 nodes)."
+          },
+          "pageId": {
+            "description": "Target page ID to place the created nodes on (validates that the target is an existing page). Cannot be combined with parentId.",
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
@@ -1036,10 +1117,12 @@
                   "page",
                   "shape",
                   "connector"
-                ]
+                ],
+                "description": "Configuration for type."
               },
               "id": {
-                "type": "string"
+                "type": "string",
+                "description": "Configuration for id."
               },
               "layoutPositioning": {
                 "type": "string",
@@ -1061,12 +1144,14 @@
                   "start": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 25
+                    "maximum": 25,
+                    "description": "Configuration for start."
                   },
                   "span": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 24
+                    "maximum": 24,
+                    "description": "Configuration for span."
                   }
                 },
                 "additionalProperties": false,
@@ -1078,12 +1163,14 @@
                   "start": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 25
+                    "maximum": 25,
+                    "description": "Configuration for start."
                   },
                   "span": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 24
+                    "maximum": 24,
+                    "description": "Configuration for span."
                   }
                 },
                 "additionalProperties": false,
@@ -1100,7 +1187,8 @@
                       "center",
                       "scale"
                     ],
-                    "default": "left"
+                    "default": "left",
+                    "description": "Configuration for horizontal."
                   },
                   "vertical": {
                     "type": "string",
@@ -1110,7 +1198,8 @@
                       "center",
                       "scale"
                     ],
-                    "default": "top"
+                    "default": "top",
+                    "description": "Configuration for vertical."
                   }
                 },
                 "additionalProperties": false,
@@ -1142,7 +1231,8 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/definitions/__schema0"
-                }
+                },
+                "description": "Configuration for children."
               },
               "normalize": {
                 "type": "boolean",
@@ -2477,6 +2567,161 @@
       }
     },
     {
+      "name": "mirror_nodes",
+      "title": "Mirror nodes",
+      "description": "Flip one or more same-parent nodes horizontally or vertically in one atomic undo step.\n\nMirrors paths, vector networks, contours, rotations, and auto-layout order; pass copy: true to place a mirrored duplicate.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "description": "Ids of same-parent nodes to mirror (1 to 500; pages, connectors, and sprite layers are refused).",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "axis": {
+            "description": "Reflection axis: horizontal (flip left/right) or vertical (flip top/bottom).",
+            "type": "string",
+            "enum": [
+              "horizontal",
+              "vertical"
+            ]
+          },
+          "copy": {
+            "description": "When true, duplicates the nodes and places the mirrored copy adjacent across the axis edge instead of flipping in place (default false).",
+            "type": "boolean"
+          },
+          "gap": {
+            "description": "Space in px between source and mirrored copy when copy is true (default 0).",
+            "type": "number",
+            "minimum": -1000000,
+            "maximum": 1000000
+          },
+          "historyLabel": {
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch": {
+            "description": "Batch key to group consecutive writes into one undo step.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "workspaceId": {
+            "description": "Target workspace ID (defaults to active workspace; does not switch canvas).",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "ids",
+          "axis"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "shape_builder",
+      "title": "Shape builder",
+      "description": "Inspect planar intersection regions of overlapping shapes and build paths from kept or removed regions.\n\nCall action \"inspect\" to list numbered regions, then action \"build\" with keep[] or remove[] to emit paths in one undo step.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "description": "2 to 12 distinct same-parent combinable node ids (rect, ellipse, path, or shape).",
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 12,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "action": {
+            "description": "\"inspect\" returns elementary regions without modifying the document; \"build\" creates path(s) from the selected regions in one undo step.",
+            "type": "string",
+            "default": "inspect",
+            "enum": [
+              "inspect",
+              "build"
+            ]
+          },
+          "keep": {
+            "description": "build: region indices from inspect to keep (mutually exclusive with remove).",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "remove": {
+            "description": "build: region indices from inspect to punch out/exclude (mutually exclusive with keep).",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "merge": {
+            "description": "build: when true (default), unions all kept regions into a single path; when false, emits one path per kept region.",
+            "type": "boolean"
+          },
+          "keepSources": {
+            "description": "build: when true, leaves the original input nodes intact instead of deleting them (default false).",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "build: optional base name for the created path node(s).",
+            "type": "string",
+            "maxLength": 200
+          },
+          "historyLabel": {
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch": {
+            "description": "Batch key to group consecutive writes into one undo step.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "workspaceId": {
+            "description": "Target workspace ID (defaults to active workspace; does not switch canvas).",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "arrange_nodes",
       "title": "Align or distribute nodes",
       "description": "Align or evenly distribute sibling nodes along an edge or axis.\n\nSet action to \"align\" (with edge) or \"distribute\" (with axis, requires 3+ siblings) in one undo step.",
@@ -3645,10 +3890,12 @@
                   "page",
                   "shape",
                   "connector"
-                ]
+                ],
+                "description": "Configuration for type."
               },
               "id": {
-                "type": "string"
+                "type": "string",
+                "description": "Configuration for id."
               },
               "layoutPositioning": {
                 "type": "string",
@@ -3670,12 +3917,14 @@
                   "start": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 25
+                    "maximum": 25,
+                    "description": "Configuration for start."
                   },
                   "span": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 24
+                    "maximum": 24,
+                    "description": "Configuration for span."
                   }
                 },
                 "additionalProperties": false,
@@ -3687,12 +3936,14 @@
                   "start": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 25
+                    "maximum": 25,
+                    "description": "Configuration for start."
                   },
                   "span": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 24
+                    "maximum": 24,
+                    "description": "Configuration for span."
                   }
                 },
                 "additionalProperties": false,
@@ -3709,7 +3960,8 @@
                       "center",
                       "scale"
                     ],
-                    "default": "left"
+                    "default": "left",
+                    "description": "Configuration for horizontal."
                   },
                   "vertical": {
                     "type": "string",
@@ -3719,7 +3971,8 @@
                       "center",
                       "scale"
                     ],
-                    "default": "top"
+                    "default": "top",
+                    "description": "Configuration for vertical."
                   }
                 },
                 "additionalProperties": false,
@@ -3751,7 +4004,8 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/definitions/__schema0"
-                }
+                },
+                "description": "Configuration for children."
               },
               "normalize": {
                 "type": "boolean",
@@ -4783,6 +5037,10 @@
           "nextCursor": {
             "type": "string",
             "description": "Opaque cursor for the next page (present when more items remain)."
+          },
+          "openBatch": {
+            "type": "object",
+            "description": "Currently open batch metadata (key, actor, label), when a batch is active."
           }
         },
         "required": [
@@ -4945,9 +5203,11 @@
               "move",
               "archive",
               "unarchive",
+              "favorite",
+              "unfavorite",
               "set_cover"
             ],
-            "description": "Workspace action: open, rename, move, archive, unarchive, or set_cover."
+            "description": "Workspace action: open, rename, move, archive, unarchive, favorite, unfavorite, or set_cover."
           },
           "id": {
             "description": "Workspace ID (from list_workspaces).",
@@ -4992,6 +5252,10 @@
           "background": {
             "type": "string",
             "description": "Background color for letterbox/pillarbox bars when fit is \"contain\" (default \"#ffffff\")."
+          },
+          "live": {
+            "description": "When true (with a screenshot cover, not image or clear), automatically re-render the cover (debounced) whenever the workspace changes.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -5026,6 +5290,10 @@
           },
           "cleared": {
             "type": "boolean"
+          },
+          "live": {
+            "type": "boolean",
+            "description": "True when the workspace cover auto-updates on document changes."
           }
         }
       },
@@ -6123,6 +6391,16 @@
             "description": "Target workspace ID (defaults to active workspace; does not switch canvas).",
             "type": "string",
             "minLength": 1
+          },
+          "handDrawn": {
+            "description": "When true, sketches all created shapes and connectors in a deterministic hand-drawn style.",
+            "type": "boolean"
+          },
+          "roughness": {
+            "description": "Hand-drawn stroke wobble intensity (0.2 to 3, default 1) applied when handDrawn is true.",
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 3
           }
         },
         "$schema": "http://json-schema.org/draft-07/schema#"

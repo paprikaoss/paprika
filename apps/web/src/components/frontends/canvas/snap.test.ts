@@ -1,6 +1,6 @@
 import { applyOps, createDocument, type Node } from "@paprika/core";
 import { describe, expect, it } from "vitest";
-import { collectSnapCandidates, snapMove, snapResize, snapThreshold, type SnapCandidate } from "./snap";
+import { collectSnapCandidates, preferHalfPixel, snapGrid, snapMove, snapResize, snapThreshold, snapVectorPoint, type SnapCandidate } from "./snap";
 
 const cand = (id: string, x: number, y: number, width: number, height: number, extra: Partial<SnapCandidate> = {}): SnapCandidate => ({
   id,
@@ -142,5 +142,58 @@ describe("collectSnapCandidates", () => {
 
     const result = collectSnapCandidates(doc, pageId, new Set(["dragged"]), "frame", (id) => boxes[id] ?? null);
     expect(result.map((c) => `${c.id}:${c.isParent ? "P" : c.isSibling ? "S" : "G"}`)).toEqual(["frame:P", "sib:S", "peer:G"]);
+  });
+});
+
+describe("snapGrid & preferHalfPixel", () => {
+  it("snaps coordinates to integer or half-pixel increments without negative zero", () => {
+    expect(snapGrid(12.3, 1)).toBe(12);
+    expect(snapGrid(12.3, 0.5)).toBe(12.5);
+    expect(snapGrid(12.74, 0.5)).toBe(12.5);
+    expect(snapGrid(12.76, 0.5)).toBe(13);
+    expect(Object.is(snapGrid(-0.1, 0.5), 0)).toBe(true);
+    expect(snapGrid(12.345, 0)).toBe(12.345);
+  });
+
+  it("prefers half-pixel snapping for odd-width centered strokes", () => {
+    expect(preferHalfPixel({ stroke: { color: "#000", width: 1 } })).toBe(true);
+    expect(preferHalfPixel({ stroke: { color: "#000", width: 3, position: "center" } })).toBe(true);
+    expect(preferHalfPixel({ stroke: { color: "#000", width: 2, position: "center" } })).toBe(false);
+    expect(preferHalfPixel({ stroke: { color: "#000", width: 1, position: "inside" } })).toBe(false);
+    expect(preferHalfPixel(undefined)).toBe(false);
+  });
+});
+
+describe("snapVectorPoint", () => {
+  it("snaps a dragged point to sibling anchors on the same path and emits alignment guides", () => {
+    const anchors = [
+      { x: 40, y: 10 },
+      { x: 120, y: 80 },
+    ];
+    const res = snapVectorPoint({ x: 43, y: 78 }, { x: 100, y: 200 }, anchors, [], 6);
+    expect(res.point).toEqual({ x: 40, y: 80 });
+    expect(res.snappedX).toBe(true);
+    expect(res.snappedY).toBe(true);
+    expect(res.guides).toHaveLength(2);
+    expect(res.guides[0]).toMatchObject({ axis: "x", value: 140, start: 210, end: 280 });
+    expect(res.guides[1]).toMatchObject({ axis: "y", value: 280, start: 140, end: 220 });
+  });
+
+  it("snaps to sibling node edges/centers in world space and half-pixel grid on free axes", () => {
+    const candidates = [cand("box", 200, 100, 100, 60)];
+    const res = snapVectorPoint({ x: 147.2, y: 42.3 }, { x: 100, y: 100 }, [], candidates, 6, { halfPixel: true });
+    expect(res.point).toEqual({ x: 150, y: 42.5 });
+    expect(res.snappedX).toBe(true);
+    expect(res.snappedY).toBe(false);
+    expect(res.guides).toHaveLength(1);
+    expect(res.guides[0]).toMatchObject({ axis: "x", value: 250 });
+  });
+
+  it("returns raw point and no guides when snapping is disabled", () => {
+    const res = snapVectorPoint({ x: 42.37, y: 18.62 }, { x: 0, y: 0 }, [{ x: 42, y: 19 }], [], 6, { enabled: false });
+    expect(res.point).toEqual({ x: 42.37, y: 18.62 });
+    expect(res.guides).toEqual([]);
+    expect(res.snappedX).toBe(false);
+    expect(res.snappedY).toBe(false);
   });
 });

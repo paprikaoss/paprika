@@ -357,4 +357,43 @@ describe("instance copies on a master edit", () => {
     expect(copies.length).toBeGreaterThan(0);
     for (const n of copies) expect("componentProps" in n).toBe(false);
   });
+
+  it("scales typed size tokens on scaled instances and re-scales when tokens change (fb#38)", () => {
+    const d1 = applyOps(createDocument("T", "d"), [
+      { op: "set_tokens", tokens: { "sz.fs": 16, "sz.gap": 8, "sz.pad": 12, "sz.sw": 2, "sz.rad": 6 } },
+      { op: "set_tokens", mode: "compact", tokens: { "sz.fs": 12, "sz.gap": 4 } },
+      {
+        op: "create",
+        node: {
+          type: "frame",
+          id: "badge",
+          component: true,
+          width: 100,
+          height: 40,
+          radius: "$sz.rad",
+          stroke: { color: "#000", width: "$sz.sw" },
+          layout: { mode: "row", gap: "$sz.gap", padding: "$sz.pad" },
+          children: [{ type: "text", id: "lbl", text: "Hi", fontSize: "$sz.fs" }],
+        },
+      },
+      { op: "create", node: { type: "frame", id: "big", instanceOf: "badge", scale: 2 } },
+      { op: "create", node: { type: "frame", id: "compactBig", instanceOf: "badge", scale: 2, mode: "compact" } },
+    ]).doc;
+
+    const big = d1.nodes.big as FrameNode;
+    expect(big.width).toBe(200);
+    expect(big.height).toBe(80);
+    expect(big.radius).toBe(12);
+    expect(big.stroke?.width).toBe(4);
+    expect(big.layout?.gap).toBe(16);
+    expect(big.layout?.padding).toBe(24);
+    expect((d1.nodes[copyId("big", "lbl")] as { fontSize: number }).fontSize).toBe(32);
+
+    const compact = d1.nodes.compactBig as FrameNode;
+    expect(compact.layout?.gap).toBe(8);
+    expect((d1.nodes[copyId("compactBig", "lbl")] as { fontSize: number }).fontSize).toBe(24);
+
+    const d2 = applyOps(d1, [{ op: "set_tokens", tokens: { "sz.fs": 20 } }]).doc;
+    expect((d2.nodes[copyId("big", "lbl")] as { fontSize: number }).fontSize).toBe(40);
+  });
 });

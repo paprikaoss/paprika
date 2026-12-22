@@ -363,7 +363,7 @@ func DuplicateOps(doc *Document, ids []string, args *jsonv.Object) (*DuplicatePl
 			input.Delete("height")
 		}
 		if !isInstance {
-			scaleGeometry(input, scale, false)
+			scaleGeometry(input, scale, false, doc, ModeOf(doc, src))
 		}
 		factor, shift := scale, 0.0
 		if isRoot {

@@ -494,7 +494,7 @@ func TestMCPGroupsAndPages(t *testing.T) {
 	if p := core.GetNode(s.Doc(), "loose").Str("parentId"); p != roots[0] {
 		t.Fatalf("placed parent %q, want %q", p, roots[0])
 	}
-	if out, isErr = callText(t, m, "create_nodes", obj("nodes", []any{obj("type", "rect", "x", 1.0, "y", 1.0)})); !isErr || !strings.Contains(out, "has pages") {
+	if out, isErr = callText(t, m, "create_nodes", obj("parentId", nil, "nodes", []any{obj("type", "rect", "x", 1.0, "y", 1.0)})); !isErr || !strings.Contains(out, "has pages") {
 		t.Fatalf("loose: %q", out)
 	}
 }

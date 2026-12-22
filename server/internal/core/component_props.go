@@ -659,7 +659,11 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 	if cache != nil {
 		diff = cache.diff
 	}
-	instUnchanged := diff != nil && diff.same(inst.Str("id")) && diff.same(comp.Str("id"))
+	instMode := ModeOf(doc, inst)
+	tokensOrModeChanged := s != 1 && diff != nil && (!jsonv.Equal(diff.prev.Obj("tokens"), diff.cur.Obj("tokens")) ||
+		!jsonv.Equal(diff.prev.Obj("modes"), diff.cur.Obj("modes")) ||
+		ModeOf(diff.prev, GetNode(diff.prev, inst.Str("id"))) != instMode)
+	instUnchanged := diff != nil && !tokensOrModeChanged && diff.same(inst.Str("id")) && diff.same(comp.Str("id"))
 	var parsedRoot *jsonv.Object
 	if instUnchanged {
 		parsedRoot = inst.Spread()
@@ -676,7 +680,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 				root.Delete(k)
 			}
 		}
-		scaleGeometry(root, s, false)
+		scaleGeometry(root, s, false, doc, instMode)
 		if ro := overrides.Obj(comp.Str("id")); ro != nil && ro.Has("fill") {
 			f, _ := ro.Get("fill")
 			root.Set("fill", jsonv.Clone(f))
@@ -719,10 +723,10 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 		}
 		return nil
 	}
-	var copyFn func(srcID, parentID string) (string, bool, error)
+	var copyFn func(srcID, parentID, mode string) (string, bool, error)
 	var nest func(src *Node, srcID, id, parentID string) (string, error)
-	var cloneSlot func(slotFrameID, parentID string, ids []string) ([]any, error)
-	copyFn = func(srcID, parentID string) (string, bool, error) {
+	var cloneSlot func(slotFrameID, parentID string, ids []string, mode string) ([]any, error)
+	copyFn = func(srcID, parentID, mode string) (string, bool, error) {
 		src := GetNode(doc, srcID)
 		if src == nil || src.Has("sourceId") {
 			return "", false, nil
@@ -737,6 +741,10 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 		if IsInstance(src) {
 			nid, err := nest(src, srcID, id, parentID)
 			return nid, err == nil, err
+		}
+		curMode := mode
+		if src.Str("type") == "frame" && src.Str("mode") != "" {
+			curMode = src.Str("mode")
 		}
 		srcType := src.Str("type")
 		isPlainLeaf := !IsContainer(srcType) && srcType != "sprite" && srcType != "connector" && src.Str("slot") == ""
@@ -776,7 +784,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 		n.Set("sourceId", srcID)
 		n.Delete("component")
 		n.Delete("componentProps")
-		scaleGeometry(n, s, true)
+		scaleGeometry(n, s, true, doc, curMode)
 		if srcType == "connector" {
 			if s != 1 {
 				if ctl := n.Obj("control"); ctl != nil {
@@ -807,7 +815,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 		slot := len(want)
 		want = append(want, nil)
 		if slotName := src.Str("slot"); slotName != "" && inst.Str("type") == "frame" && inst.Obj("slots") != nil && inst.Obj("slots").Has(slotName) {
-			kids, err := cloneSlot(srcID, id, inst.Obj("slots").Strings(slotName))
+			kids, err := cloneSlot(srcID, id, inst.Obj("slots").Strings(slotName), curMode)
 			if err != nil {
 				return "", false, err
 			}
@@ -815,7 +823,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 		} else if IsContainer(src.Str("type")) || src.Str("type") == "sprite" {
 			kids := []any{}
 			for _, c := range src.Strings("children") {
-				cid, ok, err := copyFn(c, id)
+				cid, ok, err := copyFn(c, id, curMode)
 				if err != nil {
 					return "", false, err
 				}
@@ -905,7 +913,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 		want = append(want, innerTree.nodes...)
 		return innerTree.root.Str("id"), nil
 	}
-	cloneSlot = func(slotFrameID, parentID string, ids []string) ([]any, error) {
+	cloneSlot = func(slotFrameID, parentID string, ids []string, mode string) ([]any, error) {
 		mapped := map[string]string{}
 		var index func(string)
 		index = func(nid string) {
@@ -923,8 +931,8 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 		for _, id := range ids {
 			index(id)
 		}
-		var walk func(nid, parent string) (string, error)
-		walk = func(nid, parent string) (string, error) {
+		var walk func(nid, parent, walkMode string) (string, error)
+		walk = func(nid, parent, walkMode string) (string, error) {
 			src := GetNode(doc, nid)
 			if src == nil || src.Str("type") == "page" {
 				return "", instErr(`instance "%s": slot node "%s" does not exist`, inst.Str("id"), nid)
@@ -937,13 +945,17 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 			if IsInstance(src) {
 				return nest(src, path, id, parent)
 			}
+			curMode := walkMode
+			if src.Str("type") == "frame" && src.Str("mode") != "" {
+				curMode = src.Str("mode")
+			}
 			n := jsonv.Clone(src).(*jsonv.Object)
 			n.Set("id", id)
 			n.Set("parentId", parent)
 			n.Set("sourceId", path)
 			n.Delete("component")
 			n.Delete("componentProps")
-			scaleGeometry(n, s, true)
+			scaleGeometry(n, s, true, doc, curMode)
 			if n.Str("type") == "connector" {
 				for _, k := range []string{"from", "to"} {
 					if e := n.Obj(k); e != nil {
@@ -990,7 +1002,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 			if IsContainer(src.Str("type")) || src.Str("type") == "sprite" {
 				kids := []any{}
 				for _, c := range src.Strings("children") {
-					cid, err := walk(c, id)
+					cid, err := walk(c, id, curMode)
 					if err != nil {
 						return "", err
 					}
@@ -1010,7 +1022,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 			if src := GetNode(doc, id); src == nil || src.Str("type") == "page" {
 				continue
 			}
-			cid, err := walk(id, parentID)
+			cid, err := walk(id, parentID, mode)
 			if err != nil {
 				return nil, err
 			}
@@ -1020,7 +1032,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 	}
 	children := []any{}
 	for _, c := range comp.Strings("children") {
-		cid, ok, err := copyFn(c, inst.Str("id"))
+		cid, ok, err := copyFn(c, inst.Str("id"), instMode)
 		if err != nil {
 			return nil, err
 		}
@@ -1119,6 +1131,13 @@ func (d *instanceDiff) unchanged(inst *Node) bool {
 	id := inst.Str("id")
 	if !d.same(id) {
 		return false
+	}
+	if s, ok := num64(mustGet(inst, "scale")); ok && s != 1 {
+		if !jsonv.Equal(d.prev.Obj("tokens"), d.cur.Obj("tokens")) ||
+			!jsonv.Equal(d.prev.Obj("modes"), d.cur.Obj("modes")) ||
+			ModeOf(d.prev, GetNode(d.prev, id)) != ModeOf(d.cur, inst) {
+			return false
+		}
 	}
 	pd, cd := descendants(d.prev, id), descendants(d.cur, id)
 	if !slices.Equal(pd, cd) {

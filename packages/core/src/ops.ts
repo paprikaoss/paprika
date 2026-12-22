@@ -40,7 +40,9 @@ import {
   SPRITE_MAX_FRAMES,
   SPRITE_MAX_GRID,
   SPRITE_MAX_LAYER_DATA,
+  VectorNetworkSchema,
 } from "./schema.js";
+import { compileVectorNetwork, translateVectorNetwork } from "./vectorNetwork.js";
 import { spriteError, spriteHasPixels } from "./sprite.js";
 import { applyPaint, applySpriteFrames } from "./spriteOps.js";
 import { DEVICE_PRESET_IDS, getDevicePreset } from "./deviceFrames.js";
@@ -420,6 +422,12 @@ function updatePlain(doc: DocumentT, node: NodeT, props: Record<string, unknown>
 
 function renormalizeUpdate(node: NodeT, props: Record<string, unknown>, i: number): Record<string, unknown> {
   if (node.type !== "path") return props;
+  if (props.network && typeof props.network === "object" && props.d === undefined) {
+    const netParsed = VectorNetworkSchema.safeParse(props.network);
+    if (netParsed.success) {
+      props = { ...props, d: compileVectorNetwork(netParsed.data) };
+    }
+  }
   let on = !("width" in props || "height" in props || "viewBox" in props);
   if ("normalize" in props) {
     const flag = props.normalize;
@@ -441,6 +449,12 @@ function renormalizeUpdate(node: NodeT, props: Record<string, unknown>, i: numbe
     if (n.origin.x || n.origin.y) {
       out.x = round4((typeof props.x === "number" ? props.x : node.x) + n.origin.x);
       out.y = round4((typeof props.y === "number" ? props.y : node.y) + n.origin.y);
+      if (out.network && typeof out.network === "object") {
+        const netParsed = VectorNetworkSchema.safeParse(out.network);
+        if (netParsed.success) {
+          out.network = translateVectorNetwork(netParsed.data, -n.origin.x, -n.origin.y);
+        }
+      }
     }
     return out;
   } catch {
@@ -527,6 +541,12 @@ function createNode(
   const list = container(doc, parentId, i);
   checkPlacement(doc, input.type, parentId, i);
   const props: Record<string, unknown> = { ...rest };
+  if (input.type === "path" && props.network && typeof props.network === "object" && (props.d === undefined || props.d === "")) {
+    const netParsed = VectorNetworkSchema.safeParse(props.network);
+    if (netParsed.success) {
+      props.d = compileVectorNetwork(netParsed.data);
+    }
+  }
   if (input.type === "path" && doNormalize && typeof props.d === "string") {
     try {
       const n = shiftPathToOrigin(parsePath(props.d));
@@ -534,6 +554,12 @@ function createNode(
       if (n.origin.x || n.origin.y) {
         props.x = round4((typeof props.x === "number" ? props.x : 0) + n.origin.x);
         props.y = round4((typeof props.y === "number" ? props.y : 0) + n.origin.y);
+        if (props.network && typeof props.network === "object") {
+          const netParsed = VectorNetworkSchema.safeParse(props.network);
+          if (netParsed.success) {
+            props.network = translateVectorNetwork(netParsed.data, -n.origin.x, -n.origin.y);
+          }
+        }
       }
     } catch {
     }

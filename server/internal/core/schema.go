@@ -791,6 +791,46 @@ func cornerRadiusSchema() z.Schema {
 	return z.Default(z.Union(cornerOne, z.Tuple(cornerOne, cornerOne, cornerOne, cornerOne)), 0.0)
 }
 
+func vectorNetworkSchema() z.Schema {
+	tangent := z.Object(
+		z.Field{Name: "x", Schema: z.Number()},
+		z.Field{Name: "y", Schema: z.Number()},
+	)
+	vertex := z.Object(
+		z.Field{Name: "x", Schema: z.Number()},
+		z.Field{Name: "y", Schema: z.Number()},
+		z.Field{Name: "cornerRadius", Schema: z.Optional(z.Number().Min(0).Max(10_000))},
+	)
+	segment := z.Object(
+		z.Field{Name: "start", Schema: z.Int().Min(0)},
+		z.Field{Name: "end", Schema: z.Int().Min(0)},
+		z.Field{Name: "tangentStart", Schema: z.Optional(tangent)},
+		z.Field{Name: "tangentEnd", Schema: z.Optional(tangent)},
+	)
+	region := z.Object(
+		z.Field{Name: "loops", Schema: z.Array(z.Array(z.Int().Min(0)).Min(2).Max(2000)).Min(1).Max(64)},
+		z.Field{Name: "fillRule", Schema: z.Optional(z.Enum("nonzero", "evenodd"))},
+	)
+	return z.Object(
+		z.Field{Name: "vertices", Schema: z.Array(vertex).Min(2).Max(2000)},
+		z.Field{Name: "segments", Schema: z.Array(segment).Min(1).Max(4000)},
+		z.Field{Name: "regions", Schema: z.Optional(z.Array(region).Max(256))},
+	).Check(func(v any) string {
+		obj, ok := v.(*jsonv.Object)
+		if !ok {
+			return "invalid vector network: expected object"
+		}
+		net, err := parseVectorNetworkObj(obj)
+		if err != nil {
+			return "invalid vector network: " + err.Error()
+		}
+		if msg := VectorNetworkError(net); msg != "" {
+			return "invalid vector network: " + msg
+		}
+		return ""
+	})
+}
+
 func containerNameSchema() z.Schema {
 	return z.String().Regex(`^[A-Za-z_][A-Za-z0-9_-]{0,63}$`, `/^[A-Za-z_][\w-]{0,63}$/`, "containerName must be a valid CSS identifier ([A-Za-z_][\\w-]{0,63})")
 }
@@ -897,6 +937,7 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "strokeJoin", Schema: z.Default(z.Enum("miter", "round", "bevel"), "round")},
 		z.Field{Name: "viewBox", Schema: z.Optional(z.Tuple(z.Number(), z.Number(), z.Number().Positive(), z.Number().Positive()))},
 		z.Field{Name: "preserveAspectRatio", Schema: z.Optional(z.Enum("xMidYMid meet", "none"))},
+		z.Field{Name: "network", Schema: z.Optional(vectorNetworkSchema())},
 		z.Field{Name: "handDrawn", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "roughness", Schema: z.Optional(z.Number().Min(0.2).Max(3))},
 	),

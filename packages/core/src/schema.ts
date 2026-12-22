@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { pathError } from "./path.js";
+import { vectorNetworkError } from "./vectorNetwork.js";
 
 export const FORMAT = "paprika/1" as const;
 
@@ -703,6 +704,40 @@ export const ImageNode = z.object({
   rendering: z.enum(["smooth", "pixelated"]).optional(),
 });
 
+export const VectorTangentSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+});
+
+export const VectorVertexSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  cornerRadius: z.number().min(0).max(10_000).optional(),
+});
+
+export const VectorSegmentSchema = z.object({
+  start: z.number().int().min(0),
+  end: z.number().int().min(0),
+  tangentStart: VectorTangentSchema.optional(),
+  tangentEnd: VectorTangentSchema.optional(),
+});
+
+export const VectorRegionSchema = z.object({
+  loops: z.array(z.array(z.number().int().min(0)).min(2).max(2000)).min(1).max(64),
+  fillRule: z.enum(["nonzero", "evenodd"]).optional(),
+});
+
+export const VectorNetworkSchema = z
+  .object({
+    vertices: z.array(VectorVertexSchema).min(2).max(2000),
+    segments: z.array(VectorSegmentSchema).min(1).max(4000),
+    regions: z.array(VectorRegionSchema).max(256).optional(),
+  })
+  .superRefine((v, ctx) => {
+    const err = vectorNetworkError(v);
+    if (err) ctx.addIssue({ code: "custom", message: `invalid vector network: ${err}` });
+  });
+
 export const PathNode = z.object({
   ...Base,
   type: z.literal("path"),
@@ -714,6 +749,7 @@ export const PathNode = z.object({
     .tuple([z.number(), z.number(), z.number().positive(), z.number().positive()])
     .optional(),
   preserveAspectRatio: z.enum(["xMidYMid meet", "none"]).optional(),
+  network: VectorNetworkSchema.optional(),
   handDrawn: z.boolean().optional(),
   roughness: z.number().min(0.2).max(3).optional(),
 });

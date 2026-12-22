@@ -823,6 +823,54 @@ function danglingSlot() {
   return doc;
 }
 
+function vectorNetwork() {
+  return parseDocument(
+    applyOps(createDocument("Vector Network", "vn"), [
+      {
+        op: "create",
+        node: {
+          type: "frame",
+          id: "board",
+          name: "Network Board",
+          width: 320,
+          height: 240,
+          fill: "#ffffff",
+          children: [
+            {
+              type: "path",
+              id: "net1",
+              name: "Branching Star",
+              x: 20,
+              y: 20,
+              fill: "#dbeafe",
+              stroke: { color: "#1d4ed8", width: 2 },
+              network: {
+                vertices: [
+                  { x: 10, y: 10 },
+                  { x: 110, y: 10 },
+                  { x: 110, y: 110 },
+                  { x: 10, y: 110 },
+                  { x: 60, y: 60 },
+                  { x: 160, y: 60 },
+                ],
+                segments: [
+                  { start: 0, end: 1 },
+                  { start: 1, end: 2 },
+                  { start: 2, end: 3 },
+                  { start: 3, end: 0 },
+                  { start: 4, end: 1, tangentStart: { x: 20, y: -10 }, tangentEnd: { x: -10, y: 20 } },
+                  { start: 4, end: 5 },
+                ],
+                regions: [{ loops: [[0, 1, 2, 3]] }],
+              },
+            },
+          ],
+        },
+      },
+    ]).doc,
+  );
+}
+
 function handDrawn() {
   return parseDocument(
     applyOps(createDocument("Hand-Drawn", "hd"), [
@@ -884,6 +932,7 @@ const docs = {
   sprites: parseDocument(sprites()),
   rigged: parseDocument(riggedSprites()),
   danglingSlot: danglingSlot(),
+  vectorNetwork: vectorNetwork(),
   handDrawn: handDrawn(),
 };
 

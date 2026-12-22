@@ -245,6 +245,12 @@ func renormalizeUpdate(node *Node, props *jsonv.Object, i int) (*jsonv.Object, e
 	if node.Str("type") != "path" {
 		return props, nil
 	}
+	if netObj := props.Obj("network"); netObj != nil && !props.Has("d") {
+		if compiled, err := CompileVectorNetworkObj(netObj); err == nil {
+			props = props.Spread()
+			props.Set("d", compiled)
+		}
+	}
 	on := !props.Has("width") && !props.Has("height") && !props.Has("viewBox")
 	if props.Has("normalize") {
 		v, _ := props.Get("normalize")
@@ -289,6 +295,9 @@ func renormalizeUpdate(node *Node, props *jsonv.Object, i int) (*jsonv.Object, e
 		}
 		out.Set("x", Round4(x+origin.X))
 		out.Set("y", Round4(y+origin.Y))
+		if netObj := out.Obj("network"); netObj != nil {
+			out.Set("network", TranslateVectorNetworkObj(netObj, -origin.X, -origin.Y))
+		}
 	}
 	return out, nil
 }
@@ -660,6 +669,15 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 		return err
 	}
 	props := rest.Spread()
+	if typ == "path" {
+		if netObj := props.Obj("network"); netObj != nil {
+			if d, ok := props.Get("d"); !ok || d == "" {
+				if compiled, err := CompileVectorNetworkObj(netObj); err == nil {
+					props.Set("d", compiled)
+				}
+			}
+		}
+	}
 	if doNormalize && typ == "path" {
 		if d, ok := props.Get("d"); ok {
 			if ds, isStr := d.(string); isStr {
@@ -677,6 +695,9 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 						}
 						props.Set("x", Round4(x+origin.X))
 						props.Set("y", Round4(y+origin.Y))
+						if netObj := props.Obj("network"); netObj != nil {
+							props.Set("network", TranslateVectorNetworkObj(netObj, -origin.X, -origin.Y))
+						}
 					}
 				}
 			}

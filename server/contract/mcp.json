@@ -2710,6 +2710,161 @@
       }
     },
     {
+      "name": "mirror_nodes",
+      "title": "Mirror nodes",
+      "description": "Flips one or more same-parent nodes horizontally or vertically in one atomic undo step.\n\nFlips path geometry (including bezier handles, arc sweep flags, and vector networks), frame contourPath outlines, negated rotations, and child positions (reversing row/column auto-layout order along the flipped axis). Pass copy: true to create a mirrored duplicate placed across the bounding box edge (with optional gap, default 0) instead of flipping in place.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "description": "Ids of same-parent nodes to mirror (1 to 500; pages, connectors, and sprite layers are refused).",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "axis": {
+            "description": "Reflection axis: horizontal (flip left/right) or vertical (flip top/bottom).",
+            "type": "string",
+            "enum": [
+              "horizontal",
+              "vertical"
+            ]
+          },
+          "copy": {
+            "description": "When true, duplicates the nodes and places the mirrored copy adjacent across the axis edge instead of flipping in place (default false).",
+            "type": "boolean"
+          },
+          "gap": {
+            "description": "Space in px between source and mirrored copy when copy is true (default 0).",
+            "type": "number",
+            "minimum": -1000000,
+            "maximum": 1000000
+          },
+          "historyLabel": {
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch": {
+            "description": "Batch key to group consecutive writes into one undo step.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "workspaceId": {
+            "description": "Target workspace ID (defaults to active workspace; does not switch canvas).",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "ids",
+          "axis"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "shape_builder",
+      "title": "Shape builder",
+      "description": "Decomposes 2 to 12 overlapping same-parent shapes (rect, ellipse, path, shape) into elementary non-overlapping planar regions, then merges or extracts selected regions into clean paths in one undo step.\n\nCall with action: \"inspect\" (default, read-only) to list every region with its deterministic index, SVG d, bbox, area, centroid, and covering source ids. Then call with action: \"build\" and keep (or remove) region indices; merge: true (default) unions kept regions into one path, merge: false creates one path per kept region. Source nodes are deleted unless keepSources: true.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "description": "2 to 12 distinct same-parent combinable node ids (rect, ellipse, path, or shape).",
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 12,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "action": {
+            "description": "\"inspect\" returns elementary regions without modifying the document; \"build\" creates path(s) from the selected regions in one undo step.",
+            "type": "string",
+            "default": "inspect",
+            "enum": [
+              "inspect",
+              "build"
+            ]
+          },
+          "keep": {
+            "description": "build: region indices from inspect to keep (mutually exclusive with remove).",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "remove": {
+            "description": "build: region indices from inspect to punch out/exclude (mutually exclusive with keep).",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "merge": {
+            "description": "build: when true (default), unions all kept regions into a single path; when false, emits one path per kept region.",
+            "type": "boolean"
+          },
+          "keepSources": {
+            "description": "build: when true, leaves the original input nodes intact instead of deleting them (default false).",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "build: optional base name for the created path node(s).",
+            "type": "string",
+            "maxLength": 200
+          },
+          "historyLabel": {
+            "description": "Optional label for this change in the undo history (get_history and the History panel).",
+            "type": "string",
+            "maxLength": 200
+          },
+          "batch": {
+            "description": "Batch key to group consecutive writes into one undo step.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "workspaceId": {
+            "description": "Target workspace ID (defaults to active workspace; does not switch canvas).",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "round_path_corners",
       "title": "Round path corners",
       "description": "Rounds polygonal path corners (M/L/H/V/Z; curves refused) with circular arcs.\n\nPass d for a pure calculation (writes nothing) or id to update a path node in place (one undo step, overwrites d). Use radius for all vertices or radii (one per vertex; null/missing uses radius, 0 keeps sharp). Open ends stay sharp; radii clamp to half the shorter adjacent edge.",

@@ -210,7 +210,7 @@ A meta é estabilizar e cortar a v0.1.0. A release é manual e só sai com o ok 
 | Operações booleanas (união, subtração, interseção, exclusão) | — (fb#1, fb#76; ver Q). Leva 3: PAP-A-003 — MCP `combine_paths` + op no core; várias operações numa chamada no PAP-A-018 (#192). O comando no canvas é o PAP-A-094. | ✅ | — |
 | Converter rect/ellipse em path | `convert_to_path` (MCP e o menu de contexto do canvas). Mesmo id, raio gravado no `d`, um desfazer restaura o rect ou a ellipse (2026-11-23, PAP-B-087). PR: https://github.com/paprikaoss/paprika/pull/165. | ✅ | — |
 | Snapping e guias para pontos, snapping a meio pixel | `snapVectorPoint`, `snapGrid` e `preferHalfPixel` em `apps/web/src/components/frontends/canvas/snap.ts` conectados aos gestos `pathEditDrag` e `pen` com guias ao vivo no `SmartGuidesOverlay` (âncoras irmãs, bordas/centros de irmãos e pai, snapping automático a meio pixel `0.5` px em traços centralizados ímpares ou com `Shift`, bypass com `Ctrl/Meta`). | ✅ | P3 |
-| Espelhar, repetir, shape builder, vector networks | — | ⬜ | P3 |
+| Espelhar, repetir, shape builder, vector networks | `repeat_nodes` (radial/linear/grade), `mirror_nodes` (horizontal/vertical no lugar ou cópia adjacente em paths, arcos, vector networks, contourPaths, rotações e ordem de auto-layout), `shape_builder` (`inspect` de regiões planas elementares + `build` com keep/remove/merge) e redes vetoriais ramificadas `PathNode.network` (`compileVectorNetwork` compilado automaticamente no `applyOps` em TS e Go). | ✅ | P3 |
 
 ## G. Colar e importar
 

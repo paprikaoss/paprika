@@ -57,6 +57,7 @@ import { ConnectorError, connectorsAttachedTo, routeConnectors, shapeDefaults } 
 import { parseColor } from "./lint.js";
 import { parseShadowToken } from "./shadowToken.js";
 import { hasExplicitFills, lengthTokenError, modeOf, nodeGradient, resolveLength, resolveValue, shadowsOf } from "./style.js";
+import { isCalcExpr, isColorMixExpr, isComputedTokenExpr } from "./tokenExpr.js";
 import { applyConstraints } from "./constraints.js";
 import {
   COPY_OVERRIDES,
@@ -796,7 +797,13 @@ function applyOne(doc: DocumentT, op: ParsedOp, i: number, created: string[]): O
       for (const [k, v] of entries) {
         if (v === null) continue;
         const type = doc.tokenMeta?.[k]?.type;
-        if (!type) continue;
+        if (!type) {
+          if (typeof v === "string" && isComputedTokenExpr(v)) {
+            const problem = computedTokenProblem(doc, k, v, op.mode);
+            if (problem) throw new OpError(problem, i);
+          }
+          continue;
+        }
         const problem = tokenAssignProblem(doc, k, v, type, op.mode);
         if (problem) throw new OpError(problem, i);
       }
@@ -1008,11 +1015,29 @@ function writeTokenMeta(
   else (doc.tokenMeta ??= {})[name] = next as NonNullable<DocumentT["tokenMeta"]>[string];
 }
 
+function computedTokenProblem(doc: DocumentT, name: string, value: string, mode?: string): string | undefined {
+  const resolved = resolveValue(doc, value, mode);
+  if (isCalcExpr(value)) {
+    if (typeof resolved !== "number" || !Number.isFinite(resolved)) {
+      return `token "${name}": invalid calc() expression "${value}"`;
+    }
+    return;
+  }
+  if (isColorMixExpr(value)) {
+    if (typeof resolved !== "string" || resolved.includes("$") || !parseColor(resolved)) {
+      return `token "${name}": invalid color-mix() expression "${value}"`;
+    }
+  }
+}
+
 function tokenAssignProblem(doc: DocumentT, name: string, value: string | number, type: string, mode?: string): string | undefined {
   let literal: string | number = value;
-  if (typeof value === "string" && value.startsWith("$")) {
+  if (typeof value === "string" && (value.startsWith("$") || isComputedTokenExpr(value))) {
     const resolved = resolveValue(doc, value, mode);
-    if ((typeof resolved === "string" && resolved.startsWith("$")) || (typeof resolved !== "string" && typeof resolved !== "number"))
+    if (
+      (typeof resolved === "string" && (resolved.startsWith("$") || isCalcExpr(value) || (isColorMixExpr(value) && resolved.includes("$")))) ||
+      (typeof resolved !== "string" && typeof resolved !== "number")
+    )
       return `token "${name}": "${value}" does not resolve to a ${type}`;
     literal = resolved;
   }

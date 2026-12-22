@@ -61,6 +61,29 @@ const card = () =>
     },
   ]).doc;
 
+const computedTokens = () =>
+  applyOps(base(), [
+    { op: "set_tokens", tokens: { "space.base": 8, "space.md": "calc($space.base * 2)", "space.lg": "calc($space.md + 8)" }, type: "length", collection: "spacing" },
+    { op: "set_tokens", tokens: { bg: "#ffffff", accent: "#c43d27", "accent.soft": "color-mix(in srgb, $accent 25%, $bg)", "accent.deep": "color-mix(in oklch, $accent 80%, black)" }, type: "color", collection: "brand" },
+    { op: "set_tokens", mode: "dark", tokens: { bg: "#14161f", accent: "#ff6b57" } },
+    {
+      op: "create",
+      node: {
+        type: "frame", id: "ct-light", name: "Computed Light", x: 0, y: 0, width: 200, height: 120,
+        fill: "$accent.soft", radius: "$space.md",
+        layout: { mode: "column", gap: "$space.lg", padding: "$space.md" },
+        children: [{ type: "rect", id: "ct-chip", width: 80, height: 32, fill: "$accent.deep", radius: "$space.base" }],
+      },
+    },
+    {
+      op: "create",
+      node: {
+        type: "frame", id: "ct-dark", name: "Computed Dark", mode: "dark", x: 220, y: 0, width: 200, height: 120,
+        fill: "$accent.soft", radius: "$space.lg",
+      },
+    },
+  ]).doc;
+
 const themed = () =>
   applyOps(base(), [
     { op: "set_tokens", tokens: { bg: "#ffffff", fg: "#1e2336", "brand.main": "#c43d27", accent: "$brand.main", size: 16, "10": "#000" } },
@@ -817,6 +840,7 @@ const docs = {
   grouped: grouped(),
   paged: paged(),
   themed: parseDocument(themed()),
+  computedTokens: parseDocument(computedTokens()),
   demo: parseDocument(JSON.parse(readFileSync(join(root, "packages/e2e/fixtures/demo.paprika.json"), "utf8"))),
   bezier: parseDocument(JSON.parse(readFileSync(join(root, "packages/e2e/fixtures/bezier.paprika.json"), "utf8"))),
   styles: parseDocument(JSON.parse(readFileSync(join(root, "packages/e2e/fixtures/styles.paprika.json"), "utf8"))),

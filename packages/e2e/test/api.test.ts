@@ -233,7 +233,7 @@ describe("API: MCP", () => {
         "paint_pixels", "path_info", "pose_rig", "post_chat", "propose_tokens", "publish_library",
         "read_chat", "reframe_sprite", "release_nodes", "render_screenshot", "repeat_nodes", "resize_image", "reveal_nodes", "round_path_corners",
         "search_components", "search_explore", "set_assets", "set_design_rules", "set_palette", "set_rig", "set_tokens",
-        "set_workspace_cover", "step_history",
+        "set_workspace_cover", "sql_query", "step_history",
         "trace_image", "transform_pixels", "unload_library", "update_library", "update_nodes", "wait_for_chat", "wait_for_pins",
       ].sort(),
     );
@@ -252,7 +252,7 @@ describe("API: MCP", () => {
     expect(annOf("export_sprite")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true });
     expect(annOf("delete_workspace")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
     expect(annOf("unload_library")).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
-    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.readOnlyHint).length).toBe(25);
+    expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.readOnlyHint).length).toBe(26);
     expect(tools.filter((t) => (t as { annotations?: Record<string, boolean> }).annotations?.openWorldHint).length).toBe(16);
     expect(client.getServerVersion()).toEqual(contract.serverInfo);
     expect(client.getInstructions()).toBe(contract.instructions);
@@ -573,7 +573,7 @@ describe("API: MCP", () => {
     expect(JSON.parse(textOf(await call(c, "get_nodes", { ids: ["cu"] }))).nodes[0]).toMatchObject({ type: "path", fill: "#c43d27", id: "cu" });
     expect(textOf(await call(c, "get_nodes", { ids: ["c1"] }))).toMatch(/do not exist/);
     expect(JSON.parse(textOf(await call(c, "create_page", { id: "p2", name: "Variações" }))).page).toBe("p2");
-    expect(textOf(await call(c, "create_nodes", { nodes: [{ type: "rect", x: 1, y: 1 }] }))).toMatch(/has pages/);
+    expect(textOf(await call(c, "create_nodes", { parentId: null, nodes: [{ type: "rect", x: 1, y: 1 }] }))).toMatch(/has pages/);
     await call(c, "create_nodes", { parentId: "p2", nodes: [{ type: "rect", id: "r", width: 10, height: 10 }] });
     const outline = outlineText(await call(c, "get_document_outline"));
     expect(outline.split("\n").slice(4).join("\n").replace(/page#\w+ "Page 1"/, "page#P1").replace(/page=\w+/, "page=P1")).toMatchInlineSnapshot(`
@@ -6133,6 +6133,128 @@ describe("API: HTTP + WebSocket", () => {
     const tw = textOf(await call(client, "export_code", { rootId: "respBoard", format: "tailwind" }));
     expect(tw).toContain("@container/board");
     expect(tw).toContain("responsiveCss");
+  });
+
+  it("suporta small conveniences: sql_query, get_nodes resolve, create_nodes pageId/default e openBatch", async () => {
+    await call(client, "set_tokens", { tokens: { "conv.bg": "#112233", "conv.fs": 18 } });
+    await call(client, "set_tokens", { mode: "dark", tokens: { "conv.bg": "#05070a" } });
+    const p1 = (await call(client, "create_page", { name: "Conv Page 1" })) as ToolResult & { structuredContent?: { page?: string } };
+    const p2 = (await call(client, "create_page", { name: "Conv Page 2" })) as ToolResult & { structuredContent?: { page?: string } };
+    const page1 = p1.structuredContent!.page!;
+    const page2 = p2.structuredContent!.page!;
+
+    // Default page on paged document when parentId & pageId are omitted, plus openBatch tracking.
+    const c1 = await call(client, "create_nodes", {
+      batch: "conv-batch",
+      historyLabel: "Conv batch",
+      nodes: [
+        {
+          type: "frame",
+          id: "convFrame",
+          mode: "dark",
+          x: 10,
+          y: 10,
+          width: 120,
+          height: 60,
+          fill: "$conv.bg",
+          children: [{ type: "text", id: "convText", text: "Hello", fontSize: "$conv.fs" }],
+        },
+      ],
+    });
+    expect(c1.isError, textOf(c1)).toBeFalsy();
+
+    // Explicit pageId places on page 2.
+    const c2 = await call(client, "create_nodes", {
+      pageId: page2,
+      nodes: [{ type: "rect", id: "convRectP2", x: 0, y: 0, width: 40, height: 40 }],
+    });
+    expect(c2.isError, textOf(c2)).toBeFalsy();
+
+    const doc = await srv.doc();
+    expect((doc.nodes.convFrame as { parentId?: string }).parentId).toBe(page1);
+    expect((doc.nodes.convRectP2 as { parentId?: string }).parentId).toBe(page2);
+
+    // get_nodes with resolve: true
+    const got = (await call(client, "get_nodes", { ids: ["convFrame", "convText"], resolve: true })) as ToolResult & {
+      structuredContent?: { nodes: Array<{ id: string; resolved?: Record<string, unknown> }> };
+    };
+    const [fNode, tNode] = got.structuredContent!.nodes;
+    expect(fNode?.resolved).toMatchObject({ mode: "dark", fill: "#05070a" });
+    expect(tNode?.resolved).toMatchObject({ mode: "dark", fontSize: 18 });
+
+    // sql_query (read-only)
+    const sq = (await call(client, "sql_query", {
+      query: "SELECT id, type FROM nodes WHERE id IN ('convFrame', 'convRectP2') ORDER BY id",
+    })) as ToolResult & { structuredContent?: { columns: string[]; rows: unknown[][]; rowCount: number; truncated: boolean } };
+    expect(sq.isError, textOf(sq)).toBeFalsy();
+    expect(sq.structuredContent).toEqual({
+      columns: ["id", "type"],
+      rows: [
+        ["convFrame", "frame"],
+        ["convRectP2", "rect"],
+      ],
+      rowCount: 2,
+      truncated: false,
+    });
+    const sqWrite = await call(client, "sql_query", { query: "DELETE FROM nodes" });
+    expect(sqWrite.isError).toBe(true);
+
+    // get_history openBatch
+    const hist = (await call(client, "get_history", { limit: 5 })) as ToolResult & {
+      structuredContent?: { openBatch?: { key: string; actor: string; label: string } };
+    };
+    // Latest write (c2) had no batch, so openBatch is absent; a new batched write opens one.
+    expect(hist.structuredContent?.openBatch).toBeUndefined();
+    await call(client, "update_nodes", {
+      batch: "conv-open",
+      historyLabel: "Open batch edit",
+      updates: [{ id: "convRectP2", props: { width: 50 } }],
+    });
+    const hist2 = (await call(client, "get_history", { limit: 5 })) as ToolResult & {
+      structuredContent?: { openBatch?: { key: string; actor: string; label: string } };
+    };
+    expect(hist2.structuredContent?.openBatch).toMatchObject({ key: "conv-open", label: "Open batch edit" });
+  });
+
+  it("supports calc() and color-mix() tokens and copying tokens between workspaces via set_tokens and HTTP", async () => {
+    const srcWs = await call(client, "create_workspace", { name: "Token Source Kit" });
+    expect(srcWs.isError, textOf(srcWs)).toBeFalsy();
+    const srcId = (JSON.parse(textOf(srcWs)) as { workspace: { id: string } }).workspace.id;
+
+    const dstWs = await call(client, "create_workspace", { name: "Token Dest App" });
+    expect(dstWs.isError, textOf(dstWs)).toBeFalsy();
+    const dstId = (JSON.parse(textOf(dstWs)) as { workspace: { id: string } }).workspace.id;
+
+    expect((await call(client, "set_tokens", { workspaceId: srcId, type: "length", collection: "spacing", tokens: { "sp.base": 8, "sp.lg": "calc($sp.base * 3)" } })).isError).toBeFalsy();
+    expect((await call(client, "set_tokens", { workspaceId: srcId, type: "color", collection: "brand", tokens: { bg: "#ffffff", accent: "#e23b2e", "accent.soft": "color-mix(in srgb, $accent 25%, $bg)" } })).isError).toBeFalsy();
+    expect((await call(client, "set_tokens", { workspaceId: srcId, mode: "dark", tokens: { bg: "#141827", accent: "#ff6b57" } })).isError).toBeFalsy();
+    expect((await call(client, "set_tokens", { workspaceId: dstId, type: "color", tokens: { bg: "#000000" } })).isError).toBeFalsy();
+
+    // Copy without overwrite preserves existing bg and copies computed tokens + dark mode.
+    const copied = await call(client, "set_tokens", { workspaceId: dstId, fromWorkspaceId: srcId });
+    expect(copied.isError, textOf(copied)).toBeFalsy();
+    const copyData = JSON.parse(textOf(copied)) as { copied: string[]; skipped: string[]; modes: string[] };
+    expect(copyData.skipped).toEqual(["bg"]);
+    expect(copyData.copied).toEqual(expect.arrayContaining(["sp.base", "sp.lg", "accent", "accent.soft"]));
+    expect(copyData.modes).toEqual(["dark"]);
+
+    // Export HTML with cssVariables preserves live calc() and color-mix() vars.
+    const nodeRes = await call(client, "create_nodes", {
+      workspaceId: dstId,
+      nodes: [{ type: "frame", id: "tokBox", name: "Token Box", x: 0, y: 0, width: 120, height: 80, fill: "$accent.soft", radius: "$sp.lg" }],
+    });
+    expect(nodeRes.isError, textOf(nodeRes)).toBeFalsy();
+    const html = textOf(await call(client, "export_code", { workspaceId: dstId, rootId: "tokBox", format: "html", cssVariables: true }));
+    expect(html).toContain("--sp\\.lg:calc(var(--sp\\.base) * 3)");
+    expect(html).toContain("--accent\\.soft:color-mix(in srgb, var(--accent) 25%, var(--bg))");
+
+    // HTTP GET /api/workspaces/:id/tokens returns portable TokenBundle.
+    const res = await fetch(`${srv.url}/api/workspaces/${srcId}/tokens`);
+    expect(res.status).toBe(200);
+    const bundle = (await res.json()) as { paprikaTokens: number; tokens: Record<string, string | number>; modes?: Record<string, Record<string, string | number>> };
+    expect(bundle.paprikaTokens).toBe(1);
+    expect(bundle.tokens["sp.lg"]).toBe("calc($sp.base * 3)");
+    expect(bundle.modes?.dark?.accent).toBe("#ff6b57");
   });
 });
 

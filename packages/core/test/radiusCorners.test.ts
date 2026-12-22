@@ -91,6 +91,6 @@ describe("raio por canto", () => {
       { op: "set_tokens", tokens: { "radius.md": 8 } },
       { op: "create", node: { type: "frame", id: "i1", instanceOf: "btn", scale: 2 } },
     ]).doc;
-    expect((doc.nodes.i1 as FrameNode).radius).toEqual([20, 0, 8, "$radius.md"]);
+    expect((doc.nodes.i1 as FrameNode).radius).toEqual([20, 0, 8, 16]);
   });
 });

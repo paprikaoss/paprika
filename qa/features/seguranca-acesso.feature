@@ -1,48 +1,56 @@
 # language: pt
-@seguranca @todo
-Funcionalidade: Segurança de acesso — login, TOTP, setup-link e key-file
+@seguranca
+Funcionalidade: Segurança de acesso — login, TOTP, setup-link, key-file e tokens de agente
 
   Como operador de uma instância Paprika protegida por login
-  Quero que o primeiro acesso, o TOTP e a chave de recuperação tenham comportamento verificável
+  Quero que o primeiro acesso, o bloqueio de login, o TOTP, o key-file e os escopos de agentes tenham comportamento verificável
   Para confiar que credenciais e dados ficam protegidos
 
-  # ESTES CENÁRIOS AINDA NÃO TÊM STEPS (tag @todo — excluídos do run por
-  # `--tags "not @todo and not @todo-ui"`). Motivos e procedimento manual:
-  # qa/DESKTOP-QA.md, seção "Segurança de acesso (procedimento manual)".
-  #
-  # Cobertura automatizada existente (testes Go de peça):
-  #   server/cmd/paprika/login_test.go, cli_auth_test.go, setuplink_test.go,
-  #   mcpauth_test.go, access_test.go, encrypted_test.go, keystore/, internal/totp/.
-  #
-  # Regras verificadas (qa/REGRAS-EXTRAIDAS.json, área Segurança):
-  #   - bind 127.0.0.1 + validação de Host/Origin;
-  #   - Argon2id (t=3, 64 MiB, p=4) para a senha;
-  #   - lockout 423 + backoff após 5 falhas; cookie 24h/7d;
-  #   - TOTP 6 dígitos / 30 s;
-  #   - setup-link: link de uso único (10 min) / janela loopback 30 min (Docker);
-  #   - tokens ppk_... com escopos viewer/commenter/editor;
-  #   - key-file: senha ou código de recuperação interativo; --out 0600, nunca
-  #     sobrescreve; serve --login --key-file sobe destravado (navegador pede senha).
+  # Cobertura ponta a ponta contra o binário real `server/bin/paprika` (v2.0+):
+  #   - setup-link: link de uso único (10 min) + wizard de configuração no navegador;
+  #   - lockout / backoff exponencial: 429 Too Many Requests + Retry-After após 5 falhas;
+  #   - TOTP RFC 6238 (6 dígitos / 30 s) e rejeição de reuso do código;
+  #   - key-file: permissão 0600 e recusa em sobrescrever arquivo existente;
+  #   - tokens de agente ppk_... com escopos viewer e commenter no MCP;
+  #   - /mcp sem autenticação retorna 401 Bearer; /api/health responde apenas {"ok":true}
+  #     e `paprika health` confirma a saúde da instância.
 
   Cenário: Primeiro acesso via setup-link conclui a configuração
-    # setup-link imprime um link de uso único; o navegador abre a configuração
-    # inicial e a senha é definida (Argon2id). Interativo — ver DESKTOP-QA.md.
     Quando solicito um setup-link em uma instância com login
     Então recebo um link de uso único com validade de 10 minutos
     E concluo a configuração da senha no navegador
 
   Cenário: Login errado bloqueia após 5 falhas com backoff
-    # 423 Locked + backoff; contagem por origem. Verificado em login_test.go.
     Quando erra a senha 5 vezes seguidas
-    Então o login retorna 423 com backoff crescente
+    Então o login retorna 429 com backoff crescente
 
   Cenário: TOTP de 6 dígitos é aceito na janela de 30 segundos
-    # internal/totp — verificação com tolância de relógio documentada no código.
+    Dado que a verificação em duas etapas TOTP está ativa na instância
     Quando informo o código TOTP vigente
     Então o segundo fator é aceito
+    E o reuso do mesmo código TOTP é rejeitado
 
   Cenário: key-file nunca sobrescreve um arquivo existente
-    # Interativo (prompt de senha/código de recuperação) — sem como automatizar
-    # via CLI; procedimento em DESKTOP-QA.md.
     Quando rodo key-file com --out apontando para arquivo existente
     Então o comando falha sem sobrescrever o arquivo
+
+  Cenário: Token de agente viewer permite leitura no MCP e recusa escrita
+    Dado que criei um token de agente "leitor-bdd" com escopo "viewer"
+    Quando o agente autenticado por token chama get_document_outline
+    Então a chamada de leitura no MCP é aceita
+    Quando o agente autenticado por token tenta chamar create_nodes
+    Então a escrita no MCP é recusada pelo escopo "viewer"
+
+  Cenário: Token de agente commenter permite chat e pins e recusa mutação no canvas
+    Dado que criei um token de agente "revisor-bdd" com escopo "commenter"
+    Quando o agente autenticado por token envia uma mensagem no chat e responde a um pin
+    Então as ações de comentário no MCP são aceitas
+    Quando o agente autenticado por token tenta chamar create_nodes
+    Então a escrita no MCP é recusada pelo escopo "commenter"
+
+  Cenário: MCP sem autenticação retorna 401 enquanto /api/health responde apenas ok
+    Quando faço uma requisição sem autenticação ao endpoint MCP
+    Então o endpoint MCP responde 401 exigindo Bearer
+    Quando consulto o endpoint de health sem autenticação
+    Então o endpoint de health responde apenas ok true
+    E o comando paprika health confirma que a instância está saudável

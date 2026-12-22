@@ -15,6 +15,7 @@ import { LayoutSection } from "../sections/layout-section";
 import { NotesSection } from "../sections/notes-section";
 import { ImageSection } from "../sections/image-section";
 import { PositionSection } from "../sections/position-section";
+import { ResponsiveSection } from "../sections/responsive-section";
 import { SelectionColorsSection } from "../sections/selection-colors-section";
 import { ShapeSection } from "../sections/shape-section";
 import { ThemeModeSection } from "../sections/theme-mode-section";
@@ -42,6 +43,7 @@ export function NodePanel({ doc, node, set, onApply, onSelect, onError, renderFo
       {node.type === "image" ? <ImageSection node={node} set={set} /> : null}
       {node.type === "path" ? <VectorSection node={node} set={set} /> : null}
       {node.type === "frame" ? <LayoutSection doc={doc} node={node} set={set} /> : null}
+      {node.type === "frame" ? <ResponsiveSection doc={doc} node={node} set={set} /> : null}
       <EffectsSection doc={doc} node={node} set={set} />
       {node.type === "frame" || node.type === "sprite" ? <ComponentSection node={node} set={set} onApply={onApply} onSelect={onSelect} /> : null}
       {node.type === "frame" ? (

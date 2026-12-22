@@ -406,6 +406,9 @@ func activeRendererLine() string {
 }
 
 func StartHTTP(store *Store, opts HTTPOptions) (*RunningServer, error) {
+	if store != nil && opts.Shot != nil {
+		store.SetCoverRenderer(opts.Shot)
+	}
 	logf := opts.Log
 	if logf == nil {
 		logf = func(string) {}
@@ -985,6 +988,9 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 				return
 			}
 			info, err = store.SetCover(id, data)
+			if err == nil {
+				_ = store.SetLiveCover(id, nil)
+			}
 		case http.MethodDelete:
 			info, err = store.ClearCover(id)
 		default:
@@ -1150,6 +1156,23 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		}
 		c.Writer.Header().Set("content-disposition", `attachment; filename="`+safeFileName(name)+`.paprika.json"`)
 		send(c.Writer, 200, jsonv.Stringify(raw, "  ")+"\n", "application/json")
+	})
+	engine.Any("/api/workspaces/:id/tokens", func(c *gin.Context) {
+		if c.Request.Method != http.MethodGet {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		id := c.Param("id")
+		head, err := store.ReadWorkspace(id)
+		if errors.Is(err, ErrNoWorkspace) {
+			send(c.Writer, 404, errBody(`workspace "`+id+`" does not exist`), "")
+			return
+		}
+		if err != nil {
+			send(c.Writer, 500, errBody(err.Error()), "")
+			return
+		}
+		send(c.Writer, 200, tokenBundleFromDoc(head.Doc, nil), "")
 	})
 	engine.Any("/api/workspaces/:id/open", func(c *gin.Context) {
 		if c.Request.Method != http.MethodPost {

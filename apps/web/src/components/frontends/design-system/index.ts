@@ -14,4 +14,5 @@ export type {
   DsTokenGroup,
   DsTokenKind,
   DsUserFontOption,
+  DsWorkspaceOption,
 } from "./types";

@@ -1,5 +1,6 @@
 import { paintRootId, type Document, type Node } from "./schema.js";
 import { exportFontPlan, type ExportFontFile, type ExportFontsMode } from "./exportFonts.js";
+import { responsiveStylesheet } from "./responsive.js";
 import { cssToString, safeStyleCSS, tokenStylesheet, type CSS } from "./style.js";
 import {
   componentName,
@@ -162,6 +163,10 @@ export function tailwindClassesFor(key: string, value: string | number): string[
       return [`flex-[${arb(v)}]`];
     case "flexShrink":
       return v === "0" ? ["shrink-0"] : [`shrink-[${v}]`];
+    case "containerType":
+      return v === "inline-size" ? ["@container"] : undefined;
+    case "containerName":
+      return v ? [`@container/${v}`] : undefined;
     case "flexGrow":
       return v === "1" ? ["grow"] : [`grow-[${v}]`];
     case "alignItems":
@@ -328,8 +333,10 @@ export function exportTailwind(doc: Document, rootId: string, opts: { cssVariabl
   const plan = exportFontPlan(doc, { rootId, fonts: opts.fonts });
   const fonts = plan.css ? `export const fontsCss = ${JSON.stringify(plan.css)};\n\n` : "";
   const tokens = vars ? `export const tokensCss = ${JSON.stringify(tokenStylesheet(doc))};\n\n` : "";
+  const respRaw = responsiveStylesheet(doc, rootId, vars);
+  const resp = respRaw ? `export const responsiveCss = ${JSON.stringify(respRaw)};\n\n` : "";
   const name = componentName(node.name || node.id);
-  return `${fonts}${tokens}export function ${name}() {\n  return (\n${jsxNode(doc, node, true, "    ", vars, tailwindClassNameAttr)}\n  );\n}\n`;
+  return `${fonts}${tokens}${resp}export function ${name}() {\n  return (\n${jsxNode(doc, node, true, "    ", vars, tailwindClassNameAttr)}\n  );\n}\n`;
 }
 
 export interface CssModuleExport {

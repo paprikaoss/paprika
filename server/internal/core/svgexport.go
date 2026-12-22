@@ -207,7 +207,8 @@ type SVGOptions struct {
 	ExtraWarnings []string
 }
 
-func ExportSVG(doc *Document, rootID string, measure *Measure) (SVGResult, error) {
+func ExportSVG(rawDoc *Document, rootID string, measure *Measure) (SVGResult, error) {
+	doc := ResolveResponsiveDoc(rawDoc)
 	r, _, err := exportSVG(doc, rootID, measure, nil, SVGOptions{})
 	return r, err
 }

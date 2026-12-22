@@ -1,4 +1,5 @@
 import { variantHidden } from "./component.js";
+import { hasResponsiveFrames, responsiveStylesheet } from "./responsive.js";
 import { firstPage, frameFluid, paintRootId, isRootFrame, pageRoots, resolveAsset, type Document, type Node } from "./schema.js";
 import {
   SHAPE_SVG_CSS,
@@ -80,11 +81,11 @@ export const htmlStyleAttr: StyleEmitter = (css) => ` style="${escapeHtml(cssToS
 export const jsxStyleAttr: StyleEmitter = (css) => ` style=${jsxStyle(css)}`;
 
 function useFluid(doc: Document, node: Node, asRoot: boolean): boolean {
-  return !!frameFluid(node) && (asRoot || isRootFrame(doc, node));
+  return !!frameFluid(node, doc) && (asRoot || isRootFrame(doc, node));
 }
 
-function applyFluid(css: CSS, node: Node) {
-  const f = frameFluid(node);
+function applyFluid(doc: Document, css: CSS, node: Node) {
+  const f = frameFluid(node, doc);
   if (!f) return;
   css.width = "100%";
   css.minWidth = `${f.min}px`;
@@ -92,14 +93,14 @@ function applyFluid(css: CSS, node: Node) {
   delete css.flexShrink;
 }
 
-function fluidData(node: Node): string {
-  const f = frameFluid(node);
+function fluidData(doc: Document, node: Node): string {
+  const f = frameFluid(node, doc);
   if (!f || node.type !== "frame" || typeof node.width !== "number") return "";
   return ` data-paprika-width="${node.width}" data-paprika-min-width="${f.min}" data-paprika-max-width="${f.max}"`;
 }
 
-function aggregateFluid(nodes: Node[]): { min: number; max: number } | null {
-  const fluids = nodes.map(frameFluid).filter((f): f is { min: number; max: number } => !!f);
+function aggregateFluid(doc: Document, nodes: Node[]): { min: number; max: number } | null {
+  const fluids = nodes.map((n) => frameFluid(n, doc)).filter((f): f is { min: number; max: number } => !!f);
   if (!fluids.length) return null;
   return { min: Math.min(...fluids.map((f) => f.min)), max: Math.max(...fluids.map((f) => f.max)) };
 }
@@ -248,7 +249,7 @@ function overlayJsx(node: Node, emit: StyleEmitter, z: number, pe: boolean, inde
 }
 
 function renderNode(doc: Document, node: Node, asRoot: boolean, vars: boolean, emit: StyleEmitter, offset?: { x: number; y: number }, lk: LinkCtx = LINK_ROOT): string {
-  const css: CSS = nodeStyle(doc, node, { asRoot, vars });
+  const css: CSS = nodeStyle(doc, node, { asRoot, vars, responsiveBase: hasResponsiveFrames(doc) });
   const { overlay, plain, kids: kk } = layerLinks(doc, node, css, lk);
   const kz = kk.z;
   if (offset && !asRoot && node.type !== "page" && node.type !== "sprite_layer") {
@@ -256,10 +257,10 @@ function renderNode(doc: Document, node: Node, asRoot: boolean, vars: boolean, e
     css.top = `${node.y - offset.y}px`;
   }
   const fluid = useFluid(doc, node, asRoot);
-  if (fluid) applyFluid(css, node);
+  if (fluid) applyFluid(doc, css, node);
   const attrs = `data-paprika-id="${escapeHtml(node.id)}" data-paprika-type="${node.type}"${
     node.name ? ` data-name="${escapeHtml(node.name)}"` : ""
-  }${fluid ? fluidData(node) : ""}${modeAttr(node)}${emit(css, node)}`;
+  }${fluid ? fluidData(doc, node) : ""}${modeAttr(node)}${emit(css, node)}`;
   switch (node.type) {
     case "frame":
     case "group":
@@ -357,7 +358,7 @@ export function exportParts(doc: Document, opts: RenderOptions, emit: StyleEmitt
       .map((id) => doc.nodes[id])
       .filter((n): n is Node => !!n);
   }
-  const fluid = aggregateFluid(fluidNodes);
+  const fluid = aggregateFluid(doc, fluidNodes);
   const pageGradient = page ? nodeGradient(page) : undefined;
   const pageFills = page && hasExplicitFills(page) ? fillsCSS(doc, page.fills!, page.mode, vars) : undefined;
   const background =
@@ -419,13 +420,14 @@ export function renderHTML(doc: Document, opts: RenderOptions = {}): { html: str
     fontsCSS = safeStyleCSS(plan.workspaceCss);
   }
   const tokensCSS = p.vars ? safeStyleCSS(tokenStylesheet(doc)) : "";
+  const respCSS = safeStyleCSS(responsiveStylesheet(doc, opts.rootId, p.vars));
   const bgBlend = p.backgroundBlendMode ? `;background-blend-mode:${safeStyleCSS(escapeHtml(p.backgroundBlendMode))}` : "";
   const bgSize = p.backgroundSize ? `;background-size:${safeStyleCSS(escapeHtml(p.backgroundSize))}` : "";
   const bgRepeat = p.backgroundRepeat ? `;background-repeat:${safeStyleCSS(escapeHtml(p.backgroundRepeat))}` : "";
   const bgPos = p.backgroundPosition ? `;background-position:${safeStyleCSS(escapeHtml(p.backgroundPosition))}` : "";
   const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>${escapeHtml(doc.name)}</title>
-${headLinks}<style>html,body{margin:0;padding:0}body{position:relative;${bodySizeCSS(p.bounds, p.fluid, p.auto)};background:${safeStyleCSS(escapeHtml(p.background))}${bgBlend}${bgSize}${bgRepeat}${bgPos};font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}${fontsCSS}${tokensCSS}</style>
+${headLinks}<style>html,body{margin:0;padding:0}body{position:relative;${bodySizeCSS(p.bounds, p.fluid, p.auto)};background:${safeStyleCSS(escapeHtml(p.background))}${bgBlend}${bgSize}${bgRepeat}${bgPos};font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}${fontsCSS}${tokensCSS}${respCSS}</style>
 </head><body${p.bodyMode}>${p.body}</body></html>`;
   return { html, bounds: p.bounds };
 }
@@ -447,21 +449,23 @@ export function jsxText(s: string): string {
   return s.replace(/[{}<>]/g, (c) => `{${JSON.stringify(c)}}`).replace(/\n/g, "{'\\n'}");
 }
 
-function fluidJsx(node: Node): string {
-  const f = frameFluid(node);
+function fluidJsx(doc: Document, node: Node): string {
+  const f = frameFluid(node, doc);
   if (!f || node.type !== "frame" || typeof node.width !== "number") return "";
   return ` data-paprika-width={${node.width}} data-paprika-min-width={${f.min}} data-paprika-max-width={${f.max}}`;
 }
 
 export function jsxNode(doc: Document, node: Node, asRoot: boolean, indent: string, vars: boolean, emit: StyleEmitter, lk: LinkCtx = LINK_ROOT): string {
-  const css = nodeStyle(doc, node, { asRoot, vars });
+  const hasResp = hasResponsiveFrames(doc);
+  const css = nodeStyle(doc, node, { asRoot, vars, responsiveBase: hasResp });
   const { overlay, plain, kids: kk } = layerLinks(doc, node, css, lk);
   const kz = kk.z;
   const fluid = useFluid(doc, node, asRoot);
-  if (fluid) applyFluid(css, node);
+  if (fluid) applyFluid(doc, css, node);
   const style = emit(css, node);
   const mode = (node.type === "frame" || node.type === "page") && node.mode ? node.mode : asRoot && vars ? modeOf(doc, node) : undefined;
-  const name = `${node.name ? ` data-name=${jsxAttrValue(node.name)}` : ""}${fluid ? fluidJsx(node) : ""}${mode ? ` data-paprika-mode=${jsxAttrValue(mode)}` : ""}`;
+  const idAttr = hasResp ? ` data-paprika-id=${jsxAttrValue(node.id)}` : "";
+  const name = `${idAttr}${node.name ? ` data-name=${jsxAttrValue(node.name)}` : ""}${fluid ? fluidJsx(doc, node) : ""}${mode ? ` data-paprika-mode=${jsxAttrValue(mode)}` : ""}`;
   switch (node.type) {
     case "frame":
     case "group":
@@ -540,5 +544,7 @@ export function exportReact(doc: Document, rootId: string, opts: { cssVariables?
   const plan = exportFontPlan(doc, { rootId, fonts: opts.fonts });
   const fonts = plan.css ? `export const fontsCss = ${JSON.stringify(plan.css)};\n\n` : "";
   const css = vars ? `export const tokensCss = ${JSON.stringify(tokenStylesheet(doc))};\n\n` : "";
-  return `${fonts}${css}export function ${name}() {\n  return (\n${jsxNode(doc, node, true, "    ", vars, jsxStyleAttr)}\n  );\n}\n`;
+  const respRaw = responsiveStylesheet(doc, rootId, vars);
+  const resp = respRaw ? `export const responsiveCss = ${JSON.stringify(respRaw)};\n\n` : "";
+  return `${fonts}${css}${resp}export function ${name}() {\n  return (\n${jsxNode(doc, node, true, "    ", vars, jsxStyleAttr)}\n  );\n}\n`;
 }

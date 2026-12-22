@@ -1,4 +1,4 @@
-import type { DesignCheck, DesignFontProvider, DesignRule, FontAsset } from "@paprika/core";
+import type { DesignCheck, DesignFontProvider, DesignRule, FontAsset, TokenBundle } from "@paprika/core";
 
 export type DsTokenKind = "color" | "scale" | "type" | "other";
 
@@ -6,12 +6,16 @@ export type DsToken = {
   name: string;
   /** The resolved value in the default mode, as text. */
   value: string;
+  /** Original computed expression (`calc(...)` or `color-mix(...)`), when present. */
+  expression?: string;
   type?: string;
   /** Color tokens: the resolved value in each mode, in the order of `modes`. */
   modes?: string[];
   /** Scale tokens: the number, for the bar. */
   length?: number;
 };
+
+export type DsWorkspaceOption = { id: string; name: string };
 
 export type DsTokenGroup = { title: string; kind: DsTokenKind; tokens: DsToken[] };
 
@@ -100,5 +104,12 @@ export type DesignSystemPageProps = {
   onLoadUserFontAsset?: (id: string) => Promise<DsFontAssetDraft>;
   onOpenComponent?: (id: string) => void;
   onOpenLibrary?: (libraryId: string) => void;
+  /** Other workspaces on this server available as token copy sources. */
+  otherWorkspaces?: readonly DsWorkspaceOption[];
+  /** Token names already defined in this workspace (for conflict preview in the import dialog). */
+  existingTokenNames?: readonly string[];
+  onCopyTokens?: () => Promise<boolean> | boolean;
+  onLoadWorkspaceTokens?: (workspaceId: string) => Promise<TokenBundle>;
+  onImportTokens?: (bundle: TokenBundle, overwrite: boolean) => Promise<{ copied: number; skipped: number }>;
   className?: string;
 };

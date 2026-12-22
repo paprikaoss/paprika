@@ -85,11 +85,32 @@ func shownJSON(v any) string {
 	return string(b)
 }
 
+func computedTokenProblem(doc *Document, name, value, mode string) string {
+	resolved := ResolveValue(doc, value, mode)
+	if IsCalcExpr(value) {
+		n, ok := resolved.(float64)
+		if !ok || math.IsNaN(n) || math.IsInf(n, 0) {
+			return fmt.Sprintf("token %q: invalid calc() expression %q", name, value)
+		}
+		return ""
+	}
+	if IsColorMixExpr(value) {
+		s, ok := resolved.(string)
+		if !ok || strings.Contains(s, "$") {
+			return fmt.Sprintf("token %q: invalid color-mix() expression %q", name, value)
+		}
+		if _, ok := ParseColor(s); !ok {
+			return fmt.Sprintf("token %q: invalid color-mix() expression %q", name, value)
+		}
+	}
+	return ""
+}
+
 func tokenAssignProblem(doc *Document, name string, value any, kind, mode string) string {
 	literal := value
-	if s, ok := value.(string); ok && strings.HasPrefix(s, "$") {
+	if s, ok := value.(string); ok && (strings.HasPrefix(s, "$") || IsComputedTokenExpr(s)) {
 		resolved := ResolveValue(doc, s, mode)
-		if t, ok := resolved.(string); ok && strings.HasPrefix(t, "$") {
+		if t, ok := resolved.(string); ok && (strings.HasPrefix(t, "$") || IsCalcExpr(s) || (IsColorMixExpr(s) && strings.Contains(t, "$"))) {
 			return fmt.Sprintf("token %q: %q does not resolve to a %s", name, s, kind)
 		}
 		if _, ok := resolved.(string); !ok {
@@ -138,6 +159,11 @@ func tokenAssignProblem(doc *Document, name string, value any, kind, mode string
 		n, ok := literal.(float64)
 		if !ok || math.IsNaN(n) || math.IsInf(n, 0) {
 			return fmt.Sprintf("token %q: type letterSpacing expects a number, got %s", name, shown)
+		}
+	case "container", "breakpoint":
+		n, ok := literal.(float64)
+		if !ok || math.IsNaN(n) || math.IsInf(n, 0) || n <= 0 || n > 100_000 {
+			return fmt.Sprintf("token %q: type %s expects a positive number up to 100000, got %s", name, kind, shown)
 		}
 	case "shadow":
 		s, ok := literal.(string)
@@ -226,6 +252,11 @@ func applySetTokens(doc *Document, op *jsonv.Object, i int) (any, error) {
 			kind = m.Obj(k).Str("type")
 		}
 		if kind == "" {
+			if s, ok := v.(string); ok && IsComputedTokenExpr(s) {
+				if problem := computedTokenProblem(doc, k, s, mode); problem != "" {
+					return nil, opErr(i, "%s", problem)
+				}
+			}
 			continue
 		}
 		if problem := tokenAssignProblem(doc, k, v, kind, mode); problem != "" {

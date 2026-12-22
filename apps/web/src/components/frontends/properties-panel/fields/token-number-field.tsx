@@ -6,6 +6,7 @@ export type TokenNumberFieldProps = {
   label: string;
   value: number | string | undefined;
   onCommit: (value: number | string) => void;
+  onClear?: () => void;
   hint?: string;
   allowAuto?: boolean;
   className?: string;
@@ -18,17 +19,21 @@ export function parseTokenNumber(raw: string, allowAuto = false): number | strin
   return parseNumeric(text) ?? null;
 }
 
-export function TokenNumberField({ label, value, onCommit, hint, allowAuto = false, className }: TokenNumberFieldProps) {
+export function TokenNumberField({ label, value, onCommit, onClear, hint, allowAuto = false, className }: TokenNumberFieldProps) {
   const { t } = useTranslation();
   return (
     <CommitTextField
       label={label}
       value={value === undefined ? "" : String(value)}
       placeholder={hint}
-      validate={(raw) => parseTokenNumber(raw, allowAuto) !== null}
+      validate={(raw) => (onClear && raw.trim() === "") || parseTokenNumber(raw, allowAuto) !== null}
       invalidMessage={t("frontends.propertiesPanel.numeric.numberOrToken")}
       className={className}
       onCommit={(raw) => {
+        if (onClear && raw.trim() === "") {
+          onClear();
+          return;
+        }
         const parsed = parseTokenNumber(raw, allowAuto);
         if (parsed !== null) onCommit(parsed);
       }}

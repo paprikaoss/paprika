@@ -1,4 +1,5 @@
 import { variantHidden } from "./component.js";
+import { resolveResponsiveDoc } from "./responsive.js";
 import { parseColor } from "./lint.js";
 import { contourPathOf, isOval, pageRoots, resolveAsset, type Document, type Node, type SceneNode, type ShadowSpec } from "./schema.js";
 import { textGlyphRun } from "./layout.js";
@@ -358,7 +359,8 @@ export interface DisplayListOptions {
 
 const boxPainted = (n: Node): boolean => ("fill" in n && n.fill !== undefined) || ("stroke" in n && !!n.stroke) || ("shadow" in n && n.shadow !== undefined);
 
-export function displayList(doc: Document, boxes: ReadonlyMap<string, Box>, pageId?: string, opts: DisplayListOptions = {}): DisplayList {
+export function displayList(rawDoc: Document, boxes: ReadonlyMap<string, Box>, pageId?: string, opts: DisplayListOptions = {}): DisplayList {
+  const doc = resolveResponsiveDoc(rawDoc);
   const out: number[] = [];
   const paths: string[] = [];
   const texts: string[] = [];

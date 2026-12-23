@@ -10,10 +10,10 @@ import type { ExternalServer } from "../../../e2e/test/harness.js";
 import { PaprikaWorld } from "../world.js";
 
 /**
- * Steps BDD de distribuição, hardening e CLI (RF-12 / Gap G9).
- * Exercita o binário Go real `server/bin/paprika` em instâncias e diretórios
- * temporários isolados, sem depender de `this.session` (compatível com `@cli`
- * sem browser), com limpeza garantida no hook `After`.
+ * BDD steps for distribution, hardening, and document CLI (RF-12 / Gap G9).
+ * Exercises the real Go binary `server/bin/paprika` in isolated instances and
+ * temporary directories without depending on `this.session` (compatible with
+ * `@cli` without a browser), with guaranteed cleanup in the `After` hook.
  */
 
 type ToolCallResult = {
@@ -46,7 +46,7 @@ interface DistributionState {
   wrongPortRes?: RawHttpResult;
   loopbackRes?: RawHttpResult;
 
-  // Bind não-loopback + key-file hardening
+  // Non-loopback bind + key-file hardening
   nonLoopbackProc?: SpawnedProcess;
   nonLoopbackPort?: number;
   looseKeyResult?: { status: number; stdout: string; stderr: string };
@@ -79,29 +79,29 @@ interface DistributionState {
   cliListedDocs?: Array<{ id: string; name: string }>;
   cliReimportedNodes?: Map<string, string>;
 
-  // paprika mcp sem token
+  // paprika mcp without token
   mcpNoTokenResult?: { status: number; stdout: string; stderr: string };
 }
 
-// PNG 1x1 válido (68 bytes) para validar import_image sem fixtures extras.
+// Valid 1x1 PNG (68 bytes) to validate import_image without extra fixtures.
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==",
   "base64",
 );
 
 function distState(world: PaprikaWorld): DistributionState {
-  if (!world.data.distribuicao) {
-    world.data.distribuicao = {
+  if (!world.data.distribution) {
+    world.data.distribution = {
       servers: [],
       procs: [],
       clients: [],
       dirs: [],
     } satisfies DistributionState;
   }
-  return world.data.distribuicao as DistributionState;
+  return world.data.distribution as DistributionState;
 }
 
-// Import dinâmico: evita require() de módulos ESM/vitest pelo cucumber-js (pitfall #1).
+// Dynamic import: avoids CJS require() of ESM/vitest modules by cucumber-js (pitfall #1).
 async function harnessModule() {
   return import("../../../e2e/test/harness.js");
 }
@@ -113,7 +113,7 @@ async function mcpClientClass() {
 
 function portOf(url: string): number {
   const port = Number(new URL(url).port);
-  assert.ok(Number.isInteger(port) && port > 0, `porta inválida em ${url}`);
+  assert.ok(Number.isInteger(port) && port > 0, `invalid port in ${url}`);
   return port;
 }
 
@@ -173,7 +173,7 @@ function rawLoopbackRequest(
       },
     );
     req.setTimeout(10_000, () => {
-      req.destroy(new Error(`timeout em requisição HTTP ${method} ${path}`));
+      req.destroy(new Error(`HTTP request timed out: ${method} ${path}`));
     });
     req.on("error", reject);
     req.end();
@@ -197,7 +197,7 @@ async function spawnRawServe(
       } catch {
         // ignore
       }
-      fail(new Error(`paprika serve não subiu em 15s:\n${log}`));
+      fail(new Error(`paprika serve did not start within 15s:\n${log}`));
     }, 15_000);
     proc.stderr?.on("data", (buf: Buffer) => {
       log += buf.toString();
@@ -209,7 +209,7 @@ async function spawnRawServe(
     });
     proc.once("exit", (code) => {
       clearTimeout(timer);
-      fail(new Error(`paprika serve saiu prematuramente (${code}):\n${log}`));
+      fail(new Error(`paprika serve exited prematurely (${code}):\n${log}`));
     });
   });
   return { proc, url, getLog: () => log };
@@ -239,9 +239,9 @@ function extractNodeSummary(rawJson: string): Map<string, string> {
   return map;
 }
 
-// ---------------------------------------------------------------- Cenário 1: DNS rebinding
+// ---------------------------------------------------------------- Scenario 1: DNS rebinding
 
-Given("que iniciei uma instância isolada do servidor para testes de distribuição", async function (this: PaprikaWorld) {
+Given("I started an isolated server instance for distribution tests", async function (this: PaprikaWorld) {
   const state = distState(this);
   const { startServer } = await harnessModule();
   const srv = await startServer();
@@ -249,9 +249,9 @@ Given("que iniciei uma instância isolada do servidor para testes de distribuiç
   state.rebindingServer = srv;
 });
 
-When("envio requisições HTTP com Host estrangeiro, Origin estrangeiro e porta divergente", async function (this: PaprikaWorld) {
+When("I send HTTP requests with a foreign Host, a foreign Origin, and a mismatched port", async function (this: PaprikaWorld) {
   const state = distState(this);
-  assert.ok(state.rebindingServer, "servidor de distribuição não iniciado");
+  assert.ok(state.rebindingServer, "distribution server not started");
   const port = portOf(state.rebindingServer.url);
   const wrongPort = port === 4777 ? 8080 : 4777;
 
@@ -271,36 +271,36 @@ When("envio requisições HTTP com Host estrangeiro, Origin estrangeiro e porta 
   });
 });
 
-Then("todas as requisições com Host ou Origin fora do loopback recebem 403", async function (this: PaprikaWorld) {
+Then("all requests with a non-loopback Host or Origin receive 403", async function (this: PaprikaWorld) {
   const state = distState(this);
-  assert.ok(state.foreignHostRes && state.foreignOriginRes && state.wrongPortRes, "respostas de DNS rebinding ausentes");
+  assert.ok(state.foreignHostRes && state.foreignOriginRes && state.wrongPortRes, "DNS rebinding responses missing");
 
   for (const [label, res] of [
-    ["Host estrangeiro", state.foreignHostRes],
-    ["Origin estrangeiro", state.foreignOriginRes],
-    ["porta divergente", state.wrongPortRes],
+    ["foreign Host", state.foreignHostRes],
+    ["foreign Origin", state.foreignOriginRes],
+    ["mismatched port", state.wrongPortRes],
   ] as const) {
-    assert.equal(res.status, 403, `${label} deveria retornar 403, retornou ${res.status}: ${res.body}`);
+    assert.equal(res.status, 403, `${label} should return 403, got ${res.status}: ${res.body}`);
     assert.ok(
       res.body.toLowerCase().includes("host/origin not allowed"),
-      `${label} não informou motivo esperado: ${res.body}`,
+      `${label} did not report expected reason: ${res.body}`,
     );
   }
 });
 
-Then("uma requisição de loopback recebe 200 com cabeçalhos de hardening", async function (this: PaprikaWorld) {
+Then("a loopback request receives 200 with hardening headers", async function (this: PaprikaWorld) {
   const state = distState(this);
-  assert.ok(state.loopbackRes, "resposta de loopback ausente");
-  assert.equal(state.loopbackRes.status, 200, `loopback deveria retornar 200: ${state.loopbackRes.body}`);
+  assert.ok(state.loopbackRes, "loopback response missing");
+  assert.equal(state.loopbackRes.status, 200, `loopback should return 200: ${state.loopbackRes.body}`);
   assert.deepEqual(JSON.parse(state.loopbackRes.body), { ok: true });
   assert.equal(state.loopbackRes.headers["x-content-type-options"], "nosniff");
   assert.equal(state.loopbackRes.headers["x-frame-options"], "DENY");
   assert.equal(state.loopbackRes.headers["referrer-policy"], "no-referrer");
 });
 
-// ---------------------------------------------------------------- Cenário 2: bind não-loopback + key-file hardening
+// ---------------------------------------------------------------- Scenario 2: non-loopback bind + key-file hardening
 
-When("inicio o servidor com bind não-loopback em uma instância nova", async function (this: PaprikaWorld) {
+When("I start the server with a non-loopback bind on a fresh instance", async function (this: PaprikaWorld) {
   const state = distState(this);
   const { serverBin, startServer } = await harnessModule();
 
@@ -323,11 +323,11 @@ When("inicio o servidor com bind não-loopback em uma instância nova", async fu
   state.nonLoopbackProc = spawned;
   state.nonLoopbackPort = portOf(spawned.url);
 
-  // Também prepara um key-file com permissão frouxa (0644) contra uma instância configurada
-  // e valida a recusa em instância não configurada.
+  // Also prepare a key-file with loose permissions (0644) against a configured instance
+  // and verify rejection on an unconfigured instance.
   const configured = await startServer();
   state.servers.push(configured);
-  const looseKey = join(dir, "frouxa.key");
+  const looseKey = join(dir, "loose.key");
   writeFileSync(looseKey, readFileSync(configured.keyFile));
   chmodSync(looseKey, 0o644);
 
@@ -343,7 +343,7 @@ When("inicio o servidor com bind não-loopback em uma instância nova", async fu
     "0",
   ]);
 
-  const unconfiguredDb = join(dir, "sem-setup.db");
+  const unconfiguredDb = join(dir, "unconfigured.db");
   state.unconfiguredKeyResult = runPaprikaSync(serverBin, [
     "serve",
     "--db",
@@ -357,44 +357,44 @@ When("inicio o servidor com bind não-loopback em uma instância nova", async fu
   ]);
 });
 
-Then("a API permanece bloqueada para acesso anônimo e recusa Host estrangeiro", async function (this: PaprikaWorld) {
+Then("the API remains locked against anonymous access and rejects a foreign Host", async function (this: PaprikaWorld) {
   const state = distState(this);
-  assert.ok(state.nonLoopbackPort, "porta do servidor 0.0.0.0 ausente");
+  assert.ok(state.nonLoopbackPort, "0.0.0.0 server port missing");
   const port = state.nonLoopbackPort;
 
   const docRes = await rawLoopbackRequest(port, "/api/document", { Host: `127.0.0.1:${port}` });
-  assert.equal(docRes.status, 423, `esperava 423 em /api/document sem login, recebeu ${docRes.status}: ${docRes.body}`);
+  assert.equal(docRes.status, 423, `expected 423 on unauthenticated /api/document, got ${docRes.status}: ${docRes.body}`);
 
   const wsRes = await rawLoopbackRequest(port, "/api/workspaces", { Host: `127.0.0.1:${port}` });
-  assert.equal(wsRes.status, 423, `esperava 423 em /api/workspaces sem login, recebeu ${wsRes.status}: ${wsRes.body}`);
+  assert.equal(wsRes.status, 423, `expected 423 on unauthenticated /api/workspaces, got ${wsRes.status}: ${wsRes.body}`);
 
   const healthRes = await rawLoopbackRequest(port, "/api/health", { Host: `127.0.0.1:${port}` });
   assert.equal(healthRes.status, 200);
   assert.deepEqual(JSON.parse(healthRes.body), { ok: true });
 
   const foreignRes = await rawLoopbackRequest(port, "/api/health", { Host: `evil.example:${port}` });
-  assert.equal(foreignRes.status, 403, `Host estrangeiro deveria retornar 403 em 0.0.0.0, recebeu ${foreignRes.status}`);
+  assert.equal(foreignRes.status, 403, `foreign Host should return 403 on 0.0.0.0, got ${foreignRes.status}`);
 });
 
-Then("o servidor recusa arquivo de chave com permissão frouxa ou instância não configurada", async function (this: PaprikaWorld) {
+Then("the server rejects a key file with loose permissions or an unconfigured instance", async function (this: PaprikaWorld) {
   const state = distState(this);
-  assert.ok(state.looseKeyResult && state.unconfiguredKeyResult, "resultados de key-file ausentes");
+  assert.ok(state.looseKeyResult && state.unconfiguredKeyResult, "key-file results missing");
 
-  assert.notEqual(state.looseKeyResult.status, 0, "serve deveria recusar key-file 0644");
+  assert.notEqual(state.looseKeyResult.status, 0, "serve should reject a 0644 key-file");
   const looseText = `${state.looseKeyResult.stdout}${state.looseKeyResult.stderr}`.toLowerCase();
-  assert.ok(looseText.includes("600"), `erro de key-file frouxo deveria mencionar chmod 600: ${looseText}`);
+  assert.ok(looseText.includes("600"), `loose key-file error should mention chmod 600: ${looseText}`);
 
-  assert.notEqual(state.unconfiguredKeyResult.status, 0, "serve deveria recusar key-file em instância não configurada");
+  assert.notEqual(state.unconfiguredKeyResult.status, 0, "serve should reject key-file on an unconfigured instance");
   const unconfText = `${state.unconfiguredKeyResult.stdout}${state.unconfiguredKeyResult.stderr}`.toLowerCase();
   assert.ok(
     unconfText.includes("já configurada") || unconfText.includes("chaveiro"),
-    `erro de instância não configurada inesperado: ${unconfText}`,
+    `unexpected unconfigured instance error: ${unconfText}`,
   );
 });
 
-// ---------------------------------------------------------------- Cenário 3: PAPRIKA_IMPORT_DIRS
+// ---------------------------------------------------------------- Scenario 3: PAPRIKA_IMPORT_DIRS
 
-Given("que iniciei uma instância com PAPRIKA_IMPORT_DIRS restrito a uma pasta permitida", async function (this: PaprikaWorld) {
+Given("I started an instance with PAPRIKA_IMPORT_DIRS restricted to an allowed directory", async function (this: PaprikaWorld) {
   const state = distState(this);
   const { startServer, mcpTransport } = await harnessModule();
   const Client = await mcpClientClass();
@@ -428,34 +428,34 @@ Given("que iniciei uma instância com PAPRIKA_IMPORT_DIRS restrito a uma pasta p
   state.importClient = client;
 });
 
-When("o agente importa uma imagem de dentro da pasta permitida", async function (this: PaprikaWorld) {
+When("the agent imports an image from inside the allowed directory", async function (this: PaprikaWorld) {
   const state = distState(this);
-  assert.ok(state.importClient && state.importAllowedFile, "cliente MCP ou arquivo permitido ausente");
+  assert.ok(state.importClient && state.importAllowedFile, "MCP client or allowed file missing");
 
   state.importAllowedRes = (await state.importClient.callTool({
     name: "import_image",
-    arguments: { src: state.importAllowedFile, name: "Imagem Permitida" },
+    arguments: { src: state.importAllowedFile, name: "Allowed Image" },
   })) as ToolCallResult;
 });
 
-Then("a importação local da pasta permitida conclui com sucesso", async function (this: PaprikaWorld) {
+Then("the local import from the allowed directory succeeds", async function (this: PaprikaWorld) {
   const state = distState(this);
-  assert.ok(state.importServer && state.importAllowedRes, "resultado de importação permitida ausente");
+  assert.ok(state.importServer && state.importAllowedRes, "allowed import result missing");
   assert.notEqual(
     state.importAllowedRes.isError,
     true,
-    `import_image em PAPRIKA_IMPORT_DIRS falhou: ${toolResultText(state.importAllowedRes)}`,
+    `import_image inside PAPRIKA_IMPORT_DIRS failed: ${toolResultText(state.importAllowedRes)}`,
   );
   const doc = await state.importServer.doc();
-  const found = Object.values(doc.nodes).some((n) => n.name === "Imagem Permitida");
-  assert.equal(found, true, "nó 'Imagem Permitida' não foi gravado no documento");
+  const found = Object.values(doc.nodes).some((n) => n.name === "Allowed Image");
+  assert.equal(found, true, "node 'Allowed Image' was not saved in the document");
 });
 
-When("o agente tenta importar imagens de fora da pasta, por traversal e por symlink", async function (this: PaprikaWorld) {
+When("the agent attempts to import images from outside the directory, via traversal, and via symlink", async function (this: PaprikaWorld) {
   const state = distState(this);
   assert.ok(
     state.importClient && state.importOutsideFile && state.importSymlinkFile,
-    "cliente MCP ou caminhos de teste ausentes",
+    "MCP client or test paths missing",
   );
 
   state.importOutsideRes = (await state.importClient.callTool({
@@ -474,30 +474,30 @@ When("o agente tenta importar imagens de fora da pasta, por traversal e por syml
   })) as ToolCallResult;
 });
 
-Then("todas as tentativas fora de PAPRIKA_IMPORT_DIRS são recusadas", async function (this: PaprikaWorld) {
+Then("all import attempts outside PAPRIKA_IMPORT_DIRS are rejected", async function (this: PaprikaWorld) {
   const state = distState(this);
   assert.ok(
     state.importOutsideRes && state.importTraversalRes && state.importSymlinkRes,
-    "resultados das recusas de PAPRIKA_IMPORT_DIRS ausentes",
+    "PAPRIKA_IMPORT_DIRS rejection results missing",
   );
 
   for (const [label, res] of [
-    ["caminho absoluto fora da pasta", state.importOutsideRes],
+    ["absolute path outside allowed directory", state.importOutsideRes],
     ["path traversal (..)", state.importTraversalRes],
-    ["symlink escapando da pasta", state.importSymlinkRes],
+    ["symlink escaping allowed directory", state.importSymlinkRes],
   ] as const) {
-    assert.equal(res.isError, true, `${label} deveria ter sido recusado`);
+    assert.equal(res.isError, true, `${label} should have been rejected`);
     const text = toolResultText(res).toLowerCase();
     assert.ok(
       text.includes("outside the allowed directories"),
-      `${label} retornou erro inesperado: ${text}`,
+      `${label} returned unexpected error: ${text}`,
     );
   }
 });
 
-// ---------------------------------------------------------------- Cenário 4: SIGTERM graceful shutdown & persistence
+// ---------------------------------------------------------------- Scenario 4: SIGTERM graceful shutdown & persistence
 
-Given("que iniciei uma instância persistente e gravei o nó {string}", async function (this: PaprikaWorld, nome: string) {
+Given("I started a persistent instance and saved the {string} node", async function (this: PaprikaWorld, name: string) {
   const state = distState(this);
   const { startServer, mcpTransport } = await harnessModule();
   const Client = await mcpClientClass();
@@ -514,24 +514,24 @@ Given("que iniciei uma instância persistente e gravei o nó {string}", async fu
     const res = (await client.callTool({
       name: "create_nodes",
       arguments: {
-        nodes: [{ type: "rect", name: nome, x: 40, y: 40, width: 120, height: 60 }],
+        nodes: [{ type: "rect", name, x: 40, y: 40, width: 120, height: 60 }],
       },
     })) as ToolCallResult;
-    assert.notEqual(res.isError, true, `create_nodes falhou: ${toolResultText(res)}`);
+    assert.notEqual(res.isError, true, `create_nodes failed: ${toolResultText(res)}`);
   } finally {
     await client.close();
   }
 
   const doc = await srv.doc();
   assert.ok(
-    Object.values(doc.nodes).some((n) => n.name === nome),
-    `nó ${JSON.stringify(nome)} não encontrado antes do SIGTERM`,
+    Object.values(doc.nodes).some((n) => n.name === name),
+    `node ${JSON.stringify(name)} not found before SIGTERM`,
   );
 });
 
-When("envio SIGTERM ao processo do servidor", async function (this: PaprikaWorld) {
+When("I send SIGTERM to the server process", async function (this: PaprikaWorld) {
   const state = distState(this);
-  assert.ok(state.sigtermServer && state.sigtermDb, "servidor persistente não iniciado");
+  assert.ok(state.sigtermServer && state.sigtermDb, "persistent server not started");
 
   const proc = state.sigtermServer.proc;
   const startedAt = Date.now();
@@ -547,23 +547,23 @@ When("envio SIGTERM ao processo do servidor", async function (this: PaprikaWorld
   state.sigtermWalExistsAfterStop = existsSync(`${state.sigtermDb}-wal`);
 });
 
-Then("o servidor encerra com código 0 em menos de 3 segundos sem WAL pendente", async function (this: PaprikaWorld) {
+Then("the server exits with code 0 in under 3 seconds without a lingering WAL", async function (this: PaprikaWorld) {
   const state = distState(this);
   assert.equal(
     state.sigtermExitCode,
     0,
-    `esperava exit code 0 no SIGTERM, recebeu code=${state.sigtermExitCode} signal=${state.sigtermExitSignal}`,
+    `expected exit code 0 on SIGTERM, got code=${state.sigtermExitCode} signal=${state.sigtermExitSignal}`,
   );
   assert.ok(
     (state.sigtermDurationMs ?? Infinity) < 3_000,
-    `encerramento levou ${state.sigtermDurationMs}ms (limite 3000ms)`,
+    `shutdown took ${state.sigtermDurationMs}ms (limit 3000ms)`,
   );
-  assert.equal(state.sigtermWalExistsAfterStop, false, "arquivo -wal permaneceu no disco após SIGTERM");
+  assert.equal(state.sigtermWalExistsAfterStop, false, "-wal file remained on disk after SIGTERM");
 });
 
-When("reinicio o servidor no mesmo banco cifrado", async function (this: PaprikaWorld) {
+When("I restart the server on the same encrypted database", async function (this: PaprikaWorld) {
   const state = distState(this);
-  assert.ok(state.sigtermDb && state.sigtermKeyFile, "banco/key-file para reinício ausentes");
+  assert.ok(state.sigtermDb && state.sigtermKeyFile, "database/key-file for restart missing");
   const { serverBin, E2E_OWNER_PASSWORD } = await harnessModule();
 
   const restarted = await spawnRawServe(serverBin, [
@@ -585,91 +585,91 @@ When("reinicio o servidor no mesmo banco cifrado", async function (this: Paprika
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ password: E2E_OWNER_PASSWORD }),
   });
-  assert.equal(unlockRes.status, 200, `unlock pós-reinício falhou: ${unlockRes.status}`);
+  assert.equal(unlockRes.status, 200, `post-restart unlock failed: ${unlockRes.status}`);
   const sessionVal = extractCookieValue(unlockRes, "paprika_session");
-  assert.ok(sessionVal, "cookie paprika_session não emitido após reinício");
+  assert.ok(sessionVal, "paprika_session cookie not issued after restart");
   state.sigtermRestartedCookie = `paprika_session=${sessionVal}`;
 });
 
-Then("o nó {string} sobrevive ao reinício e paprika health confirma saúde", async function (this: PaprikaWorld, nome: string) {
+Then("the {string} node survives restart and paprika health confirms health", async function (this: PaprikaWorld, name: string) {
   const state = distState(this);
-  assert.ok(state.sigtermRestarted && state.sigtermRestartedCookie, "servidor reiniciado não disponível");
+  assert.ok(state.sigtermRestarted && state.sigtermRestartedCookie, "restarted server not available");
   const { serverBin } = await harnessModule();
 
   const docRes = await fetch(`${state.sigtermRestarted.url}/api/document`, {
     headers: { Cookie: state.sigtermRestartedCookie },
   });
-  assert.equal(docRes.status, 200, `GET /api/document pós-reinício falhou: ${docRes.status}`);
+  assert.equal(docRes.status, 200, `post-restart GET /api/document failed: ${docRes.status}`);
   const payload = (await docRes.json()) as { doc: { nodes: Record<string, { name?: string }> } };
-  const survived = Object.values(payload.doc.nodes).some((n) => n.name === nome);
-  assert.equal(survived, true, `nó ${JSON.stringify(nome)} não sobreviveu ao reinício`);
+  const survived = Object.values(payload.doc.nodes).some((n) => n.name === name);
+  assert.equal(survived, true, `node ${JSON.stringify(name)} did not survive restart`);
 
   const health = runPaprikaSync(serverBin, ["health", "--port", String(portOf(state.sigtermRestarted.url))]);
-  assert.equal(health.status, 0, `paprika health falhou pós-reinício: ${health.stdout}${health.stderr}`);
+  assert.equal(health.status, 0, `paprika health failed after restart: ${health.stdout}${health.stderr}`);
 });
 
-// ---------------------------------------------------------------- Cenário 5: CLI round-trip import/list/export
+// ---------------------------------------------------------------- Scenario 5: CLI round-trip import/list/export
 
-When("faço o round-trip completo de import, list e export via CLI com o documento de demonstração", async function (this: PaprikaWorld) {
+When("I run a full CLI import, list, and export round-trip with the demo document", async function (this: PaprikaWorld) {
   const state = distState(this);
   const { repoRoot, serverBin } = await harnessModule();
 
   const dir = mkdtempSync(join(tmpdir(), "paprika-bdd-roundtrip-"));
   state.dirs.push(dir);
-  const db1 = join(dir, "origem.db");
-  const db2 = join(dir, "destino.db");
-  const exportedPath = join(dir, "exportado.paprika.json");
+  const db1 = join(dir, "source.db");
+  const db2 = join(dir, "target.db");
+  const exportedPath = join(dir, "exported.paprika.json");
   const demoPath = join(repoRoot, "packages/e2e/fixtures/demo.paprika.json");
 
   state.cliOriginalNodes = extractNodeSummary(readFileSync(demoPath, "utf8"));
 
   const imp1 = runPaprikaSync(serverBin, ["import", demoPath, "--db", db1]);
-  assert.equal(imp1.status, 0, `paprika import inicial falhou: ${imp1.stdout}${imp1.stderr}`);
+  assert.equal(imp1.status, 0, `initial paprika import failed: ${imp1.stdout}${imp1.stderr}`);
   const importedId = imp1.stdout.trim();
-  assert.ok(importedId.length > 0, "paprika import não imprimiu o id do documento");
+  assert.ok(importedId.length > 0, "paprika import did not print the document id");
 
   const list1 = runPaprikaSync(serverBin, ["list", "--db", db1]);
-  assert.equal(list1.status, 0, `paprika list falhou: ${list1.stdout}${list1.stderr}`);
+  assert.equal(list1.status, 0, `paprika list failed: ${list1.stdout}${list1.stderr}`);
   const docs = JSON.parse(list1.stdout) as Array<{ id: string; name: string }>;
   assert.ok(
     docs.some((d) => d.id === importedId && d.name === "Demo Paprika"),
-    `paprika list não listou o documento importado: ${list1.stdout}`,
+    `paprika list did not include the imported document: ${list1.stdout}`,
   );
   state.cliListedDocs = docs;
 
   const exp = runPaprikaSync(serverBin, ["export", "--db", db1, "--doc", importedId, "-o", exportedPath]);
-  assert.equal(exp.status, 0, `paprika export falhou: ${exp.stdout}${exp.stderr}`);
-  assert.equal(existsSync(exportedPath), true, "arquivo exportado não foi gravado");
+  assert.equal(exp.status, 0, `paprika export failed: ${exp.stdout}${exp.stderr}`);
+  assert.equal(existsSync(exportedPath), true, "exported file was not written");
 
   const imp2 = runPaprikaSync(serverBin, ["import", exportedPath, "--db", db2]);
-  assert.equal(imp2.status, 0, `reimportação falhou: ${imp2.stdout}${imp2.stderr}`);
+  assert.equal(imp2.status, 0, `reimport failed: ${imp2.stdout}${imp2.stderr}`);
 
   const reExport = runPaprikaSync(serverBin, ["export", "--db", db2]);
-  assert.equal(reExport.status, 0, `export no segundo banco falhou: ${reExport.stdout}${reExport.stderr}`);
+  assert.equal(reExport.status, 0, `export from second database failed: ${reExport.stdout}${reExport.stderr}`);
   state.cliReimportedNodes = extractNodeSummary(reExport.stdout);
 });
 
-Then("o documento listado e reimportado preserva todos os nós originais", async function (this: PaprikaWorld) {
+Then("the listed and reimported document preserves all original nodes", async function (this: PaprikaWorld) {
   const state = distState(this);
-  assert.ok(state.cliOriginalNodes && state.cliReimportedNodes && state.cliListedDocs, "dados do round-trip ausentes");
-  assert.ok(state.cliOriginalNodes.size > 0, "fixture de demonstração não contém nós");
+  assert.ok(state.cliOriginalNodes && state.cliReimportedNodes && state.cliListedDocs, "round-trip data missing");
+  assert.ok(state.cliOriginalNodes.size > 0, "demo fixture contains no nodes");
   assert.equal(
     state.cliReimportedNodes.size,
     state.cliOriginalNodes.size,
-    `contagem de nós divergiu: original=${state.cliOriginalNodes.size}, round-trip=${state.cliReimportedNodes.size}`,
+    `node count mismatch: original=${state.cliOriginalNodes.size}, round-trip=${state.cliReimportedNodes.size}`,
   );
   for (const [id, summary] of state.cliOriginalNodes.entries()) {
     assert.equal(
       state.cliReimportedNodes.get(id),
       summary,
-      `nó ${id} divergiu após round-trip: esperado ${summary}, obtido ${state.cliReimportedNodes.get(id)}`,
+      `node ${id} diverged after round-trip: expected ${summary}, got ${state.cliReimportedNodes.get(id)}`,
     );
   }
 });
 
-// ---------------------------------------------------------------- Cenário 6: paprika mcp sem token
+// ---------------------------------------------------------------- Scenario 6: paprika mcp without token
 
-When("executo paprika mcp sem PAPRIKA_AGENT_TOKEN definido", async function (this: PaprikaWorld) {
+When("I run paprika mcp without PAPRIKA_AGENT_TOKEN set", async function (this: PaprikaWorld) {
   const state = distState(this);
   const { serverBin } = await harnessModule();
 
@@ -678,14 +678,14 @@ When("executo paprika mcp sem PAPRIKA_AGENT_TOKEN definido", async function (thi
   });
 });
 
-Then("o comando paprika mcp falha orientando a definir PAPRIKA_AGENT_TOKEN", async function (this: PaprikaWorld) {
+Then("the paprika mcp command fails instructing to set PAPRIKA_AGENT_TOKEN", async function (this: PaprikaWorld) {
   const state = distState(this);
-  assert.ok(state.mcpNoTokenResult, "resultado de paprika mcp ausente");
-  assert.notEqual(state.mcpNoTokenResult.status, 0, "paprika mcp sem token deveria falhar");
+  assert.ok(state.mcpNoTokenResult, "paprika mcp result missing");
+  assert.notEqual(state.mcpNoTokenResult.status, 0, "paprika mcp without token should fail");
   const combined = `${state.mcpNoTokenResult.stdout}${state.mcpNoTokenResult.stderr}`;
   assert.ok(
     combined.includes("PAPRIKA_AGENT_TOKEN"),
-    `mensagem de erro não orientou PAPRIKA_AGENT_TOKEN: ${combined}`,
+    `error message did not instruct setting PAPRIKA_AGENT_TOKEN: ${combined}`,
   );
 });
 
@@ -716,35 +716,35 @@ async function stopChildProc(proc: ChildProcess): Promise<void> {
 }
 
 After(async function (this: PaprikaWorld) {
-  const state = this.data.distribuicao as DistributionState | undefined;
+  const state = this.data.distribution as DistributionState | undefined;
   if (!state) return;
 
   for (const client of state.clients) {
     try {
       await client.close();
     } catch (err) {
-      console.error("[bdd] cleanup cliente MCP distribuição falhou:", err);
+      console.error("[bdd] distribution MCP client cleanup failed:", err);
     }
   }
   for (const proc of state.procs) {
     try {
       await stopChildProc(proc);
     } catch (err) {
-      console.error("[bdd] cleanup processo distribuição falhou:", err);
+      console.error("[bdd] distribution process cleanup failed:", err);
     }
   }
   for (const srv of state.servers) {
     try {
       await srv.stop();
     } catch (err) {
-      console.error("[bdd] cleanup servidor distribuição falhou:", err);
+      console.error("[bdd] distribution server cleanup failed:", err);
     }
   }
   for (const dir of state.dirs) {
     try {
       rmSync(dir, { recursive: true, force: true });
     } catch (err) {
-      console.error("[bdd] cleanup diretório distribuição falhou:", err);
+      console.error("[bdd] distribution temp directory cleanup failed:", err);
     }
   }
 });

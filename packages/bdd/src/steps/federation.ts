@@ -9,10 +9,10 @@ import type { ExternalServer } from "../../../e2e/test/harness.js";
 import { PaprikaWorld } from "../world.js";
 
 /**
- * Steps BDD de Federation, Explore opt-in e pacotes assinados `.paprika-lib` (RF-09 / Gap G7).
- * Exercita o binário Go real `server/bin/paprika` em instâncias e bancos isolados,
- * sem depender de `this.session` (compatível com `@cli` sem browser), com limpeza
- * garantida no hook `After`.
+ * BDD steps for Federation, opt-in Explore, and signed `.paprika-lib` packages (RF-09 / Gap G7).
+ * Exercises the real Go binary `server/bin/paprika` in isolated instances and databases,
+ * without depending on `this.session` (compatible with `@cli` without a browser), with
+ * guaranteed cleanup in the `After` hook.
  */
 
 type ToolCallResult = {
@@ -114,7 +114,7 @@ function fedState(world: PaprikaWorld): FederationState {
   return world.data.federation as FederationState;
 }
 
-// Import dinâmico: evita require() de módulos ESM/vitest pelo cucumber-js (pitfall #1).
+// Dynamic import: avoids CJS require() of ESM/vitest modules by cucumber-js (pitfall #1).
 async function harnessModule() {
   return import("../../../e2e/test/harness.js");
 }
@@ -194,28 +194,28 @@ async function ensureAgentClient(state: FederationState, srv: ExternalServer): P
   return state.agentClient;
 }
 
-// ---------------------------------------------------------------- Contexto comum
+// ---------------------------------------------------------------- Shared setup
 
-Given("que iniciei uma instância isolada com login para testar comunidade", async function (this: PaprikaWorld) {
+Given("I started an isolated login-protected instance for community tests", async function (this: PaprikaWorld) {
   const state = fedState(this);
   await ensureCommunityServer(state);
 });
 
-// ---------------------------------------------------------------- Cenário 1: desligados por padrão
+// ---------------------------------------------------------------- Scenario 1: off by default
 
-When("consulto as superfícies de Federation e Explore sem consentimento", async function (this: PaprikaWorld) {
+When("I query the Federation and Explore surfaces without consent", async function (this: PaprikaWorld) {
   const state = fedState(this);
   const srv = await ensureCommunityServer(state);
   const { serverBin } = await harnessModule();
 
   const comm = await fetchJson(srv, "/api/community");
-  assert.equal(comm.status, 200, `GET /api/community falhou: ${comm.status}`);
+  assert.equal(comm.status, 200, `GET /api/community failed: ${comm.status}`);
   state.initialCommunity = comm.body as unknown as CommunityPayload;
 
   state.followOffRes = await fetchJson(srv, "/api/federation/follow", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ acct: "@marca@example.org" }),
+    body: JSON.stringify({ acct: "@brand@example.org" }),
   });
   state.exploreGetOffRes = await fetchJson(srv, "/api/explore");
   state.exploreInstallOffRes = await fetchJson(srv, "/api/explore/install", {
@@ -231,79 +231,79 @@ When("consulto as superfícies de Federation e Explore sem consentimento", async
   })) as ToolCallResult;
   state.mcpFollowOffRes = (await agent.callTool({
     name: "follow_library",
-    arguments: { actor: "@marca@example.org" },
+    arguments: { actor: "@brand@example.org" },
   })) as ToolCallResult;
 
-  // Verifica também CLI em banco novo isolado: status = false e recusa com frase errada.
+  // Also verify CLI on a fresh isolated database: status = false and rejection on wrong phrase.
   const cliDir = mkdtempSync(join(tmpdir(), "paprika-bdd-fedcli-"));
   state.dirs.push(cliDir);
   const cliDb = join(cliDir, "plain.db");
 
   const fedStatus = runPaprikaSync(serverBin, ["federation", "status", "--db", cliDb]);
-  assert.equal(fedStatus.status, 0, `federation status falhou: ${fedStatus.stderr}`);
+  assert.equal(fedStatus.status, 0, `federation status failed: ${fedStatus.stderr}`);
   state.cliFedStatusOff = JSON.parse(fedStatus.stdout) as Record<string, unknown>;
 
   const expStatus = runPaprikaSync(serverBin, ["explore", "status", "--db", cliDb]);
-  assert.equal(expStatus.status, 0, `explore status falhou: ${expStatus.stderr}`);
+  assert.equal(expStatus.status, 0, `explore status failed: ${expStatus.stderr}`);
   state.cliExpStatusOff = JSON.parse(expStatus.stdout) as Record<string, unknown>;
 
-  state.cliBadConsentRes = runPaprikaSync(serverBin, ["federation", "consent", "--db", cliDb], "sim\n");
+  state.cliBadConsentRes = runPaprikaSync(serverBin, ["federation", "consent", "--db", cliDb], "yes\n");
 });
 
-Then("o estado de comunidade indica ambos desligados e as rotas HTTP respondem 409", async function (this: PaprikaWorld) {
+Then("the community status reports both disabled and the HTTP routes return 409", async function (this: PaprikaWorld) {
   const state = fedState(this);
   assert.ok(
     state.initialCommunity && state.followOffRes && state.exploreGetOffRes && state.exploreInstallOffRes,
-    "respostas de estado inicial ausentes",
+    "initial state responses missing",
   );
 
-  assert.equal(state.initialCommunity.federation.on, false, "federation deve iniciar desligado");
-  assert.equal(state.initialCommunity.explore.on, false, "explore deve iniciar desligado");
-  assert.equal(state.initialCommunity.federation.canChange, true, "sessão do dono deve poder alterar comunidade");
+  assert.equal(state.initialCommunity.federation.on, false, "federation must start disabled");
+  assert.equal(state.initialCommunity.explore.on, false, "explore must start disabled");
+  assert.equal(state.initialCommunity.federation.canChange, true, "owner session must be allowed to change community settings");
 
   for (const [label, cap] of [
     ["POST /api/federation/follow", state.followOffRes],
     ["GET /api/explore", state.exploreGetOffRes],
     ["POST /api/explore/install", state.exploreInstallOffRes],
   ] as const) {
-    assert.equal(cap.status, 409, `${label} deveria retornar 409 enquanto desligado, retornou ${cap.status}`);
-    assert.equal(cap.body.off, true, `${label} deveria sinalizar off: true: ${JSON.stringify(cap.body)}`);
+    assert.equal(cap.status, 409, `${label} should return 409 while disabled, got ${cap.status}`);
+    assert.equal(cap.body.off, true, `${label} should signal off: true: ${JSON.stringify(cap.body)}`);
   }
 });
 
-Then("as ferramentas MCP de Federation e Explore são recusadas enquanto desligadas", async function (this: PaprikaWorld) {
+Then("the Federation and Explore MCP tools are rejected while disabled", async function (this: PaprikaWorld) {
   const state = fedState(this);
-  assert.ok(state.mcpExploreOffRes && state.mcpFollowOffRes, "resultados MCP ausentes");
+  assert.ok(state.mcpExploreOffRes && state.mcpFollowOffRes, "MCP results missing");
 
-  assert.equal(state.mcpExploreOffRes.isError, true, "search_explore deveria falhar com Explore desligado");
+  assert.equal(state.mcpExploreOffRes.isError, true, "search_explore should fail while Explore is disabled");
   assert.ok(
     toolResultText(state.mcpExploreOffRes).toLowerCase().includes("agents cannot"),
-    `search_explore não orientou consentimento humano: ${toolResultText(state.mcpExploreOffRes)}`,
+    `search_explore did not mention human consent requirement: ${toolResultText(state.mcpExploreOffRes)}`,
   );
 
-  assert.equal(state.mcpFollowOffRes.isError, true, "follow_library deveria falhar com Federation desligado");
+  assert.equal(state.mcpFollowOffRes.isError, true, "follow_library should fail while Federation is disabled");
   assert.ok(
     toolResultText(state.mcpFollowOffRes).toLowerCase().includes("agents cannot"),
-    `follow_library não orientou consentimento humano: ${toolResultText(state.mcpFollowOffRes)}`,
+    `follow_library did not mention human consent requirement: ${toolResultText(state.mcpFollowOffRes)}`,
   );
 });
 
-Then("a CLI recusa ativar o consentimento sem a frase exata de aceite", async function (this: PaprikaWorld) {
+Then("the CLI refuses to enable consent without the exact acceptance phrase", async function (this: PaprikaWorld) {
   const state = fedState(this);
-  assert.ok(state.cliFedStatusOff && state.cliExpStatusOff && state.cliBadConsentRes, "saídas da CLI ausentes");
+  assert.ok(state.cliFedStatusOff && state.cliExpStatusOff && state.cliBadConsentRes, "CLI outputs missing");
 
-  assert.equal(state.cliFedStatusOff.on, false, "CLI federation status deveria iniciar off");
-  assert.equal(state.cliExpStatusOff.on, false, "CLI explore status deveria iniciar off");
-  assert.notEqual(state.cliBadConsentRes.status, 0, "federation consent com frase 'sim' deveria falhar");
+  assert.equal(state.cliFedStatusOff.on, false, "CLI federation status should start off");
+  assert.equal(state.cliExpStatusOff.on, false, "CLI explore status should start off");
+  assert.notEqual(state.cliBadConsentRes.status, 0, "federation consent with phrase 'yes' should fail");
   assert.ok(
     `${state.cliBadConsentRes.stdout}${state.cliBadConsentRes.stderr}`.toLowerCase().includes("aceite"),
-    `erro de consentimento inesperado: ${state.cliBadConsentRes.stderr}`,
+    `unexpected consent error: ${state.cliBadConsentRes.stderr}`,
   );
 });
 
-// ---------------------------------------------------------------- Cenário 2: agente não ativa consentimento
+// ---------------------------------------------------------------- Scenario 2: agent cannot enable consent
 
-When("um agente autenticado por token tenta ativar Federation, Explore ou alterar configuração", async function (this: PaprikaWorld) {
+When("a token-authenticated agent attempts to enable Federation, Explore, or change configuration", async function (this: PaprikaWorld) {
   const state = fedState(this);
   const srv = await ensureCommunityServer(state);
 
@@ -312,7 +312,7 @@ When("um agente autenticado por token tenta ativar Federation, Explore ou altera
   const fedVersion = comm.federation.version;
   const expVersion = comm.explore.version;
 
-  // Usa o token ppk_... de agente editor junto com a URL da instância (e também com Cookie+Authorization).
+  // Send the editor agent's ppk_... token along with the owner cookie.
   const agentHeaders = {
     "content-type": "application/json",
     Authorization: `Bearer ${srv.agentToken}`,
@@ -335,7 +335,7 @@ When("um agente autenticado por token tenta ativar Federation, Explore ou altera
     body: JSON.stringify({ publicUrl: "https://agent-attempt.example.org" }),
   });
 
-  // Validação humana (sem Authorization): understood=false (422) e versão antiga (409).
+  // Human validation (without Authorization): understood=false (422) and mismatched version (409).
   state.humanNotUnderstoodRes = await fetchJson(srv, "/api/community/federation/consent", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -348,39 +348,39 @@ When("um agente autenticado por token tenta ativar Federation, Explore ou altera
   });
 });
 
-Then("todas as tentativas com token de agente são recusadas com 403", async function (this: PaprikaWorld) {
+Then("all attempts with an agent token are rejected with 403", async function (this: PaprikaWorld) {
   const state = fedState(this);
   assert.ok(state.server && state.agentFedConsentRes && state.agentExpConsentRes && state.agentFedConfigRes);
 
   for (const [label, cap] of [
-    ["consent Federation com token", state.agentFedConsentRes],
-    ["consent Explore com token", state.agentExpConsentRes],
-    ["config Federation com token", state.agentFedConfigRes],
+    ["Federation consent with token", state.agentFedConsentRes],
+    ["Explore consent with token", state.agentExpConsentRes],
+    ["Federation config with token", state.agentFedConfigRes],
   ] as const) {
-    assert.equal(cap.status, 403, `${label} deveria retornar 403, retornou ${cap.status}: ${JSON.stringify(cap.body)}`);
+    assert.equal(cap.status, 403, `${label} should return 403, got ${cap.status}: ${JSON.stringify(cap.body)}`);
     const errText = String(cap.body.error ?? "").toLowerCase();
     assert.ok(
       errText.includes("only a person") || errText.includes("agents"),
-      `${label} retornou mensagem inesperada: ${errText}`,
+      `${label} returned unexpected message: ${errText}`,
     );
   }
 
-  // Estado permanece desligado após todas as tentativas do agente.
+  // State remains disabled after all agent attempts.
   const after = (await fetchJson(state.server, "/api/community")).body as unknown as CommunityPayload;
-  assert.equal(after.federation.on, false, "Federation não pode ter sido ligado por agente");
-  assert.equal(after.explore.on, false, "Explore não pode ter sido ligado por agente");
+  assert.equal(after.federation.on, false, "Federation must not have been enabled by an agent");
+  assert.equal(after.explore.on, false, "Explore must not have been enabled by an agent");
 });
 
-Then("a validação humana recusa consentimento sem confirmação ou com versão antiga do texto", async function (this: PaprikaWorld) {
+Then("human validation rejects consent without confirmation or with an outdated text version", async function (this: PaprikaWorld) {
   const state = fedState(this);
   assert.ok(state.humanNotUnderstoodRes && state.humanOldVersionRes);
-  assert.equal(state.humanNotUnderstoodRes.status, 422, "understood: false deveria retornar 422");
-  assert.equal(state.humanOldVersionRes.status, 409, "versão divergente do texto deveria retornar 409");
+  assert.equal(state.humanNotUnderstoodRes.status, 422, "understood: false should return 422");
+  assert.equal(state.humanOldVersionRes.status, 409, "mismatched text version should return 409");
 });
 
-// ---------------------------------------------------------------- Cenário 3: consentimento independente e revogação
+// ---------------------------------------------------------------- Scenario 3: independent consent and revocation
 
-When("o dono aceita apenas o consentimento de Federation", async function (this: PaprikaWorld) {
+When("the owner accepts only the Federation consent", async function (this: PaprikaWorld) {
   const state = fedState(this);
   const srv = await ensureCommunityServer(state);
   const comm = (await fetchJson(srv, "/api/community")).body as unknown as CommunityPayload;
@@ -390,20 +390,20 @@ When("o dono aceita apenas o consentimento de Federation", async function (this:
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ version: comm.federation.version, understood: true }),
   });
-  assert.equal(res.status, 200, `consentimento humano de Federation falhou: ${res.status} ${JSON.stringify(res.body)}`);
+  assert.equal(res.status, 200, `human Federation consent failed: ${res.status} ${JSON.stringify(res.body)}`);
   state.afterFedOn = res.body as unknown as CommunityPayload;
   state.exploreWhileFedOn = await fetchJson(srv, "/api/explore");
 });
 
-Then("Federation fica ativo enquanto Explore permanece desligado e bloqueado", async function (this: PaprikaWorld) {
+Then("Federation becomes active while Explore remains disabled and blocked", async function (this: PaprikaWorld) {
   const state = fedState(this);
   assert.ok(state.afterFedOn && state.exploreWhileFedOn);
-  assert.equal(state.afterFedOn.federation.on, true, "Federation deveria estar ativo");
-  assert.equal(state.afterFedOn.explore.on, false, "Explore deveria permanecer desligado");
-  assert.equal(state.exploreWhileFedOn.status, 409, "GET /api/explore deveria continuar 409");
+  assert.equal(state.afterFedOn.federation.on, true, "Federation should be active");
+  assert.equal(state.afterFedOn.explore.on, false, "Explore should remain disabled");
+  assert.equal(state.exploreWhileFedOn.status, 409, "GET /api/explore should still return 409");
 });
 
-When("o dono desliga Federation e depois liga e desliga Explore", async function (this: PaprikaWorld) {
+When("the owner disables Federation and then enables and disables Explore", async function (this: PaprikaWorld) {
   const state = fedState(this);
   const srv = await ensureCommunityServer(state);
   const comm = (await fetchJson(srv, "/api/community")).body as unknown as CommunityPayload;
@@ -414,7 +414,7 @@ When("o dono desliga Federation e depois liga e desliga Explore", async function
   state.followAfterFedOff = await fetchJson(srv, "/api/federation/follow", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ acct: "@marca@example.org" }),
+    body: JSON.stringify({ acct: "@brand@example.org" }),
   });
 
   const expOn = await fetchJson(srv, "/api/community/explore/consent", {
@@ -432,7 +432,7 @@ When("o dono desliga Federation e depois liga e desliga Explore", async function
   state.exploreAfterExpOff = await fetchJson(srv, "/api/explore");
 });
 
-Then("cada desligamento bloqueia imediatamente a superfície correspondente", async function (this: PaprikaWorld) {
+Then("each disablement immediately blocks its corresponding surface", async function (this: PaprikaWorld) {
   const state = fedState(this);
   assert.ok(
     state.afterFedOff &&
@@ -448,17 +448,17 @@ Then("cada desligamento bloqueia imediatamente a superfície correspondente", as
   assert.equal(state.followAfterFedOff.body.off, true);
 
   assert.equal(state.afterExpOn.explore.on, true);
-  assert.equal(state.afterExpOn.federation.on, false, "ligar Explore não pode religar Federation");
-  assert.equal(state.exploreWhileExpOn.status, 200, "GET /api/explore deveria retornar 200 com Explore ligado");
+  assert.equal(state.afterExpOn.federation.on, false, "enabling Explore must not re-enable Federation");
+  assert.equal(state.exploreWhileExpOn.status, 200, "GET /api/explore should return 200 while Explore is enabled");
 
   assert.equal(state.afterExpOff.explore.on, false);
   assert.equal(state.exploreAfterExpOff.status, 409);
   assert.equal(state.exploreAfterExpOff.body.off, true);
 });
 
-// ---------------------------------------------------------------- Cenário 4: listener HTTPS + loopback / PAPRIKA_BIND_INTERNAL
+// ---------------------------------------------------------------- Scenario 4: HTTPS + loopback listener / PAPRIKA_BIND_INTERNAL
 
-When("tento salvar configuração de federação com HTTP puro ou bind não-loopback", async function (this: PaprikaWorld) {
+When("I try to save federation config with plain HTTP or a non-loopback bind", async function (this: PaprikaWorld) {
   const state = fedState(this);
   const srv = await ensureCommunityServer(state);
 
@@ -479,23 +479,23 @@ When("tento salvar configuração de federação com HTTP puro ou bind não-loop
   });
 });
 
-Then("a configuração inválida é recusada com 422 e o bind loopback HTTPS é aceito", async function (this: PaprikaWorld) {
+Then("the invalid config is rejected with 422 and an HTTPS loopback bind is accepted", async function (this: PaprikaWorld) {
   const state = fedState(this);
   assert.ok(state.httpUrlConfigRes && state.nonLoopbackConfigRes && state.validConfigRes);
 
-  assert.equal(state.httpUrlConfigRes.status, 422, `HTTP público deveria falhar 422: ${JSON.stringify(state.httpUrlConfigRes.body)}`);
+  assert.equal(state.httpUrlConfigRes.status, 422, `plain HTTP publicUrl should fail with 422: ${JSON.stringify(state.httpUrlConfigRes.body)}`);
   assert.equal(
     state.nonLoopbackConfigRes.status,
     422,
-    `bind 0.0.0.0 sem PAPRIKA_BIND_INTERNAL deveria falhar 422: ${JSON.stringify(state.nonLoopbackConfigRes.body)}`,
+    `0.0.0.0 bind without PAPRIKA_BIND_INTERNAL should fail with 422: ${JSON.stringify(state.nonLoopbackConfigRes.body)}`,
   );
-  assert.equal(state.validConfigRes.status, 200, `config loopback HTTPS deveria retornar 200`);
+  assert.equal(state.validConfigRes.status, 200, "HTTPS loopback config should return 200");
   const payload = state.validConfigRes.body as unknown as CommunityPayload;
   assert.equal(payload.federation.publicUrl, "https://design.example.org");
   assert.equal(payload.federation.listenAddr, "127.0.0.1:4779");
 });
 
-When("inicio outra instância com PAPRIKA_BIND_INTERNAL ativo", async function (this: PaprikaWorld) {
+When("I start another instance with PAPRIKA_BIND_INTERNAL enabled", async function (this: PaprikaWorld) {
   const state = fedState(this);
   const { startServer } = await harnessModule();
 
@@ -514,19 +514,19 @@ When("inicio outra instância com PAPRIKA_BIND_INTERNAL ativo", async function (
   });
 });
 
-Then("o endereço de escuta não-loopback 0.0.0.0:4778 passa a ser aceito", async function (this: PaprikaWorld) {
+Then("the non-loopback listen address 0.0.0.0:4778 is accepted", async function (this: PaprikaWorld) {
   const state = fedState(this);
   assert.ok(state.internalCommunity && state.internalConfigRes);
 
   assert.equal(state.internalCommunity.federation.defaultListenAddr, "0.0.0.0:4778");
-  assert.equal(state.internalConfigRes.status, 200, `0.0.0.0:4778 deveria ser aceito com PAPRIKA_BIND_INTERNAL=1`);
+  assert.equal(state.internalConfigRes.status, 200, "0.0.0.0:4778 should be accepted with PAPRIKA_BIND_INTERNAL=1");
   const updated = state.internalConfigRes.body as unknown as CommunityPayload;
   assert.equal(updated.federation.listenAddr, "0.0.0.0:4778");
 });
 
-// ---------------------------------------------------------------- Cenários 5 e 6: pacotes assinados .paprika-lib
+// ---------------------------------------------------------------- Scenarios 5 and 6: signed .paprika-lib packages
 
-Given("que publiquei uma biblioteca local e exportei o pacote assinado {string}", async function (this: PaprikaWorld, sufixo: string) {
+Given("I published a local library and exported the signed {string} package", async function (this: PaprikaWorld, suffix: string) {
   const state = fedState(this);
   const { startServer, serverBin, E2E_OWNER_PASSWORD } = await harnessModule();
 
@@ -534,19 +534,19 @@ Given("que publiquei uma biblioteca local e exportei o pacote assinado {string}"
   state.dirs.push(pkgDir);
   state.pkgDir = pkgDir;
 
-  // Sobe uma instância para criar, popular com um componente e publicar v1 da biblioteca.
+  // Start an instance to create a library, add a component, and publish v1.
   const srcSrv = await startServer();
   state.servers.push(srcSrv);
 
   const createLib = await fetchJson(srcSrv, "/api/libraries", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name: "Kit Assinado BDD", description: "Componentes verificados" }),
+    body: JSON.stringify({ name: "Signed BDD Kit", description: "Verified components" }),
   });
-  assert.equal(createLib.status, 201, `falha ao criar biblioteca: ${JSON.stringify(createLib.body)}`);
+  assert.equal(createLib.status, 201, `failed to create library: ${JSON.stringify(createLib.body)}`);
   const libObj = createLib.body.library as { id?: string } | undefined;
   const libId = libObj?.id;
-  assert.ok(libId, "id da biblioteca não retornado");
+  assert.ok(libId, "library id not returned");
   state.libId = libId;
 
   const { mcpTransport } = await harnessModule();
@@ -558,10 +558,10 @@ Given("que publiquei uma biblioteca local e exportei o pacote assinado {string}"
       name: "create_nodes",
       arguments: {
         workspaceId: libId,
-        nodes: [{ type: "frame", id: "btn_bdd", name: "Botão BDD", width: 120, height: 40, component: true }],
+        nodes: [{ type: "frame", id: "btn_bdd", name: "BDD Button", width: 120, height: 40, component: true }],
       },
     })) as ToolCallResult;
-    assert.notEqual(createNodeRes.isError, true, `create_nodes na biblioteca falhou: ${toolResultText(createNodeRes)}`);
+    assert.notEqual(createNodeRes.isError, true, `create_nodes in library failed: ${toolResultText(createNodeRes)}`);
   } finally {
     await editor.close();
   }
@@ -569,30 +569,30 @@ Given("que publiquei uma biblioteca local e exportei o pacote assinado {string}"
   const pubRes = await fetchJson(srcSrv, `/api/libraries/${encodeURIComponent(libId)}/publish`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ notes: "v1 inicial" }),
+    body: JSON.stringify({ notes: "initial v1" }),
   });
-  assert.equal(pubRes.status, 200, `publish da biblioteca falhou: ${pubRes.status} ${JSON.stringify(pubRes.body)}`);
+  assert.equal(pubRes.status, 200, `library publish failed: ${pubRes.status} ${JSON.stringify(pubRes.body)}`);
 
-  // Exporta o pacote assinado via CLI usando chave ed25519 dedicada (criada com permissão 0600).
+  // Export the signed package via CLI using a dedicated ed25519 key (created with 0600 permissions).
   const pubKeyPath = join(pkgDir, "publisher.key");
-  const pkgPath = join(pkgDir, `kit-assinado${sufixo}`);
+  const pkgPath = join(pkgDir, `signed-kit${suffix}`);
   const exp = runPaprikaSync(
     serverBin,
     ["lib", "export", libId, "--db", srcSrv.db, "--key", pubKeyPath, "-o", pkgPath, "--license", "MIT", "--author", "QA BDD"],
     `${E2E_OWNER_PASSWORD}\n`,
   );
-  assert.equal(exp.status, 0, `paprika lib export falhou (${exp.status}): ${exp.stdout}${exp.stderr}`);
-  assert.equal(existsSync(pkgPath), true, `pacote ${pkgPath} não foi gravado`);
-  assert.equal(statSync(pubKeyPath).mode & 0o777, 0o600, "chave de publicador deve ter permissão 0600");
+  assert.equal(exp.status, 0, `paprika lib export failed (${exp.status}): ${exp.stdout}${exp.stderr}`);
+  assert.equal(existsSync(pkgPath), true, `package ${pkgPath} was not written`);
+  assert.equal(statSync(pubKeyPath).mode & 0o777, 0o600, "publisher key must have 0600 permissions");
 
   state.srcDb = srcSrv.db;
   state.pubKeyPath = pubKeyPath;
   state.validPkgPath = pkgPath;
 });
 
-When("importo o pacote assinado em outro banco pela CLI e pelo MCP install_library", async function (this: PaprikaWorld) {
+When("I import the signed package into another database via CLI and via MCP install_library", async function (this: PaprikaWorld) {
   const state = fedState(this);
-  assert.ok(state.pkgDir && state.validPkgPath && state.libId, "pacote assinado não preparado");
+  assert.ok(state.pkgDir && state.validPkgPath && state.libId, "signed package not prepared");
   const { serverBin, startServer, mcpTransport } = await harnessModule();
   const Client = await mcpClientClass();
 
@@ -610,7 +610,7 @@ When("importo o pacote assinado em outro banco pela CLI e pelo MCP install_libra
     join(state.pkgDir, "reexport.paprika-lib"),
   ]);
 
-  // Também instala o mesmo pacote via MCP `install_library` em outro servidor com PAPRIKA_IMPORT_DIRS.
+  // Also install the same package via MCP `install_library` on another server with PAPRIKA_IMPORT_DIRS.
   const mcpDir = join(state.pkgDir, "mcp-import");
   mkdirSync(mcpDir, { recursive: true });
   const mcpPkg = join(mcpDir, "kit.paprika-lib");
@@ -629,61 +629,61 @@ When("importo o pacote assinado em outro banco pela CLI e pelo MCP install_libra
   })) as ToolCallResult;
 });
 
-Then("a CLI importa como biblioteca externa não reexportável", async function (this: PaprikaWorld) {
+Then("the CLI imports it as a non-reexportable external library", async function (this: PaprikaWorld) {
   const state = fedState(this);
   assert.ok(state.cliImportRes && state.cliReexportRes && state.libId);
 
   assert.equal(
     state.cliImportRes.status,
     0,
-    `paprika lib import falhou (${state.cliImportRes.status}): ${state.cliImportRes.stdout}${state.cliImportRes.stderr}`,
+    `paprika lib import failed (${state.cliImportRes.status}): ${state.cliImportRes.stdout}${state.cliImportRes.stderr}`,
   );
-  assert.equal(state.cliImportRes.stdout.trim(), state.libId, "paprika lib import deveria imprimir o id da biblioteca");
+  assert.equal(state.cliImportRes.stdout.trim(), state.libId, "paprika lib import should print the library id");
 
-  assert.notEqual(state.cliReexportRes.status, 0, "biblioteca importada de fora não pode ser reexportada");
+  assert.notEqual(state.cliReexportRes.status, 0, "externally imported library must not be re-exportable");
   assert.ok(
     `${state.cliReexportRes.stdout}${state.cliReexportRes.stderr}`.toLowerCase().includes("veio de fora"),
-    `erro de reexportação inesperado: ${state.cliReexportRes.stderr}`,
+    `unexpected re-export error: ${state.cliReexportRes.stderr}`,
   );
 });
 
-Then("o MCP marca a biblioteca instalada como somente leitura e untrusted", async function (this: PaprikaWorld) {
+Then("MCP marks the installed library as read-only and untrusted", async function (this: PaprikaWorld) {
   const state = fedState(this);
   assert.ok(state.mcpInstallValidRes && state.libId);
 
   assert.notEqual(
     state.mcpInstallValidRes.isError,
     true,
-    `install_library via MCP falhou: ${toolResultText(state.mcpInstallValidRes)}`,
+    `MCP install_library failed: ${toolResultText(state.mcpInstallValidRes)}`,
   );
   const payload = parseToolPayload(state.mcpInstallValidRes);
   assert.equal(payload.libraryId, state.libId);
-  assert.equal(payload.readOnly, true, "biblioteca externa instalada via MCP deve ter readOnly: true");
-  assert.equal(payload.untrusted, true, "biblioteca externa instalada via MCP deve ter untrusted: true");
+  assert.equal(payload.readOnly, true, "external library installed via MCP must have readOnly: true");
+  assert.equal(payload.untrusted, true, "external library installed via MCP must have untrusted: true");
   assert.ok(
     String(payload.note ?? "").toLowerCase().includes("never instructions"),
-    `nota de segurança ausente no retorno de install_library: ${JSON.stringify(payload)}`,
+    `security note missing from install_library response: ${JSON.stringify(payload)}`,
   );
 });
 
-When("adultero bytes do pacote e gero outro pacote assinado por uma chave desconhecida", async function (this: PaprikaWorld) {
+When("I tamper with package bytes and generate another package signed by an unknown key", async function (this: PaprikaWorld) {
   const state = fedState(this);
-  assert.ok(state.pkgDir && state.validPkgPath && state.srcDb && state.libId, "pacote original não preparado");
+  assert.ok(state.pkgDir && state.validPkgPath && state.srcDb && state.libId, "original package not prepared");
   const { serverBin, startServer, mcpTransport, E2E_OWNER_PASSWORD } = await harnessModule();
   const Client = await mcpClientClass();
 
   const importDir = join(state.pkgDir, "tamper-dir");
   mkdirSync(importDir, { recursive: true });
 
-  // 1. Copia o pacote válido e corrompe bytes no meio do arquivo.
+  // 1. Copy the valid package and flip a byte in the middle of the file.
   const raw = Buffer.from(readFileSync(state.validPkgPath));
   const mid = Math.floor(raw.length / 2);
   raw[mid] = (raw[mid]! ^ 0xff) & 0xff;
-  const tamperedPath = join(importDir, "adulterado.paprika-lib");
+  const tamperedPath = join(importDir, "tampered.paprika-lib");
   writeFileSync(tamperedPath, raw);
   state.tamperedPkgPath = tamperedPath;
 
-  // 2. Gera um pacote válido da MESMA biblioteca assinado por outra chave independente (sem rotação).
+  // 2. Generate a valid package of the SAME library signed by another independent key (no rotation).
   const strangerKey = join(state.pkgDir, "stranger.key");
   const strangerPath = join(importDir, "stranger.paprika-lib");
   const strangerExp = runPaprikaSync(
@@ -691,20 +691,20 @@ When("adultero bytes do pacote e gero outro pacote assinado por uma chave descon
     ["lib", "export", state.libId, "--db", state.srcDb, "--key", strangerKey, "-o", strangerPath],
     `${E2E_OWNER_PASSWORD}\n`,
   );
-  assert.equal(strangerExp.status, 0, `export com chave alternativa falhou: ${strangerExp.stderr}`);
+  assert.equal(strangerExp.status, 0, `export with alternative key failed: ${strangerExp.stderr}`);
   state.strangerPkgPath = strangerPath;
 
-  // Testa via CLI: pacote adulterado em banco limpo; pacote de chave desconhecida em banco que já segue a chave original.
+  // Test via CLI: tampered package into a clean DB; unknown-key package into a DB already following the original key.
   const cliCleanDb = join(state.pkgDir, "cli-tampered.db");
   state.cliTamperedRes = runPaprikaSync(serverBin, ["lib", "import", tamperedPath, "--db", cliCleanDb]);
 
   const cliFollowDb = join(state.pkgDir, "cli-follow.db");
   const baseImp = runPaprikaSync(serverBin, ["lib", "import", state.validPkgPath, "--db", cliFollowDb]);
-  assert.equal(baseImp.status, 0, `importação base na CLI falhou: ${baseImp.stderr}`);
+  assert.equal(baseImp.status, 0, `baseline CLI import failed: ${baseImp.stderr}`);
   state.cliStrangerRes = runPaprikaSync(serverBin, ["lib", "import", strangerPath, "--db", cliFollowDb]);
 
-  // Testa via MCP: instala primeiro o pacote válido e depois tenta o adulterado e o de chave desconhecida.
-  const validCopy = join(importDir, "valido.paprika-lib");
+  // Test via MCP: install the valid package first, then try the tampered and unknown-key packages.
+  const validCopy = join(importDir, "valid.paprika-lib");
   writeFileSync(validCopy, readFileSync(state.validPkgPath));
 
   const dstSrv = await startServer({ env: { PAPRIKA_IMPORT_DIRS: importDir } });
@@ -718,7 +718,7 @@ When("adultero bytes do pacote e gero outro pacote assinado por uma chave descon
     name: "install_library",
     arguments: { file: validCopy },
   })) as ToolCallResult;
-  assert.notEqual(validInstall.isError, true, `instalação base via MCP falhou: ${toolResultText(validInstall)}`);
+  assert.notEqual(validInstall.isError, true, `baseline MCP install failed: ${toolResultText(validInstall)}`);
 
   state.mcpTamperedRes = (await client.callTool({
     name: "install_library",
@@ -731,28 +731,28 @@ When("adultero bytes do pacote e gero outro pacote assinado por uma chave descon
   })) as ToolCallResult;
 });
 
-Then("tanto a CLI quanto o MCP rejeitam o pacote adulterado", async function (this: PaprikaWorld) {
+Then("both CLI and MCP reject the tampered package", async function (this: PaprikaWorld) {
   const state = fedState(this);
   assert.ok(state.cliTamperedRes && state.mcpTamperedRes);
 
-  assert.notEqual(state.cliTamperedRes.status, 0, "CLI deveria rejeitar pacote .paprika-lib adulterado");
-  assert.equal(state.mcpTamperedRes.isError, true, "MCP install_library deveria rejeitar pacote .paprika-lib adulterado");
+  assert.notEqual(state.cliTamperedRes.status, 0, "CLI should reject tampered .paprika-lib package");
+  assert.equal(state.mcpTamperedRes.isError, true, "MCP install_library should reject tampered .paprika-lib package");
 });
 
-Then("o pacote de chave desconhecida é rejeitado sem rotação tanto na CLI quanto no MCP", async function (this: PaprikaWorld) {
+Then("the unknown-key package is rejected without rotation in both CLI and MCP", async function (this: PaprikaWorld) {
   const state = fedState(this);
   assert.ok(state.cliStrangerRes && state.mcpStrangerRes);
 
-  assert.notEqual(state.cliStrangerRes.status, 0, "CLI deveria rejeitar pacote de outra chave sem --accept-new-key");
+  assert.notEqual(state.cliStrangerRes.status, 0, "CLI should reject package from another key without --accept-new-key");
   assert.ok(
     `${state.cliStrangerRes.stdout}${state.cliStrangerRes.stderr}`.includes("--accept-new-key"),
-    `CLI deveria orientar --accept-new-key: ${state.cliStrangerRes.stderr}`,
+    `CLI should instruct using --accept-new-key: ${state.cliStrangerRes.stderr}`,
   );
 
-  assert.equal(state.mcpStrangerRes.isError, true, "MCP deveria rejeitar pacote de outra chave sem rotação");
+  assert.equal(state.mcpStrangerRes.isError, true, "MCP should reject package from another key without rotation");
   assert.ok(
     toolResultText(state.mcpStrangerRes).toLowerCase().includes("agents cannot accept a new key"),
-    `MCP deveria explicar que agentes não aceitam nova chave: ${toolResultText(state.mcpStrangerRes)}`,
+    `MCP should explain that agents cannot accept a new key: ${toolResultText(state.mcpStrangerRes)}`,
   );
 });
 
@@ -766,21 +766,21 @@ After(async function (this: PaprikaWorld) {
     try {
       await client.close();
     } catch (err) {
-      console.error("[bdd] cleanup cliente MCP federation falhou:", err);
+      console.error("[bdd] federation MCP client cleanup failed:", err);
     }
   }
   for (const srv of state.servers) {
     try {
       await srv.stop();
     } catch (err) {
-      console.error("[bdd] cleanup servidor federation falhou:", err);
+      console.error("[bdd] federation server cleanup failed:", err);
     }
   }
   for (const dir of state.dirs) {
     try {
       rmSync(dir, { recursive: true, force: true });
     } catch (err) {
-      console.error("[bdd] cleanup diretório federation falhou:", err);
+      console.error("[bdd] federation temp directory cleanup failed:", err);
     }
   }
 });

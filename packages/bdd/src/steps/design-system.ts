@@ -1,7 +1,7 @@
-// Steps BDD de Componentes, Design System e Bibliotecas (RF-03).
-// Spec: qa/features/componentes-design-system.feature.
-// Contratos: server/contract/mcp.json, server/internal/server/http.go (409 loadedBy),
-// apps/web/src/components/frontends/design-system/* e pages-panel/*.
+// BDD steps for Components, Design System, and Libraries (RF-03).
+// Spec: qa/features/components-design-system.feature.
+// Contracts: server/contract/mcp.json, server/internal/server/http.go (409 loadedBy),
+// apps/web/src/components/frontends/design-system/* and pages-panel/*.
 import assert from "node:assert/strict";
 import { Given, Then, When } from "@cucumber/cucumber";
 import { PaprikaWorld } from "../world.js";
@@ -37,7 +37,7 @@ async function callOk(
   args: Record<string, unknown>,
 ): Promise<ToolResult> {
   const res = (await callAgentTool(world, tool, args)) as ToolResult;
-  assert.ok(!res.isError, `${tool} falhou: ${toolText(res)}`);
+  assert.ok(!res.isError, `${tool} failed: ${toolText(res)}`);
   return res;
 }
 
@@ -91,7 +91,7 @@ async function createMasterComponent(
           {
             type: "text",
             id: labelId,
-            name: "Rótulo",
+            name: "Label",
             text,
             fontSize: 14,
             fontWeight: 600,
@@ -117,31 +117,32 @@ async function instantiateMasterComponent(world: PaprikaWorld, instanceName: str
     y: 100,
   });
   const payload = toolJson<{ copies?: Record<string, string> }>(res);
-  const copyLabelId = payload.copies?.[world.data.dsCompLabelId as string];
-  assert.ok(copyLabelId, `create_instance não retornou cópia do rótulo: ${JSON.stringify(payload)}`);
+  const copies = new Map(Object.entries(payload.copies ?? {}));
+  const copyLabelId = copies.get(world.data.dsCompLabelId as string);
+  assert.ok(copyLabelId, `create_instance did not return label copy: ${JSON.stringify(payload)}`);
   world.data.dsInstId = instId;
   world.data.dsInstLabelId = copyLabelId;
   await waitForVisibleNode(world, instId);
 }
 
-// ---------------------------------------------------------------- Cenários 1 e 2: Componentes, instâncias, overrides e detach
+// ---------------------------------------------------------------- Scenarios 1 and 2: Components, instances, overrides, and detach
 
 When(
-  "o agente cria o componente {string} com texto {string} e fill {string}",
+  "the agent creates component {string} with text {string} and fill {string}",
   async function (this: PaprikaWorld, name: string, text: string, fill: string) {
     await createMasterComponent(this, name, text, fill);
   },
 );
 
 When(
-  "o agente instancia o componente {string} como {string}",
+  "the agent instantiates component {string} as {string}",
   async function (this: PaprikaWorld, _componentName: string, instanceName: string) {
     await instantiateMasterComponent(this, instanceName);
   },
 );
 
 Given(
-  "que existem o componente {string} com texto {string} e fill {string} e a instância {string}",
+  "component {string} with text {string} and fill {string} and instance {string} exist",
   async function (this: PaprikaWorld, name: string, text: string, fill: string, instanceName: string) {
     await createMasterComponent(this, name, text, fill);
     await instantiateMasterComponent(this, instanceName);
@@ -149,20 +150,20 @@ Given(
 );
 
 Then(
-  "a instância {string} aparece no canvas vinculada ao componente {string}",
+  "instance {string} appears on the canvas linked to component {string}",
   async function (this: PaprikaWorld, instanceName: string, _componentName: string) {
     const instId = this.data.dsInstId as string;
     const copyLabelId = this.data.dsInstLabelId as string;
     await waitForVisibleNode(this, instId);
     await waitForVisibleNode(this, copyLabelId);
     const inst = await nodeById(this, instId);
-    assert.equal(inst.instanceOf, this.data.dsCompId, `instância "${instanceName}" não vinculada ao mestre`);
+    assert.equal(inst.instanceOf, this.data.dsCompId, `instance "${instanceName}" is not linked to master`);
     assert.equal(inst.name, instanceName);
   },
 );
 
 When(
-  "o agente altera o fill do componente mestre para {string} e o texto para {string}",
+  "the agent changes the master component fill to {string} and text to {string}",
   async function (this: PaprikaWorld, fill: string, text: string) {
     await callOk(this, "update_nodes", {
       updates: [
@@ -174,23 +175,23 @@ When(
 );
 
 Then(
-  "a instância {string} recebe o fill {string} e o texto {string}",
+  "instance {string} receives fill {string} and text {string}",
   async function (this: PaprikaWorld, _instanceName: string, fill: string, text: string) {
     const instId = this.data.dsInstId as string;
     const copyLabelId = this.data.dsInstLabelId as string;
     await pollUntil(async () => {
       const inst = await nodeById(this, instId);
       const copy = await nodeById(this, copyLabelId);
-      assert.equal(String(inst.fill).toLowerCase(), fill.toLowerCase(), "fill não propagou para a instância");
-      assert.equal(copy.text, text, "texto não propagou para o filho da instância");
+      assert.equal(String(inst.fill).toLowerCase(), fill.toLowerCase(), "fill did not propagate to instance");
+      assert.equal(copy.text, text, "text did not propagate to instance child");
       const domText = await this.page.locator(`[data-paprika-id="${copyLabelId}"]`).textContent();
-      assert.ok(domText?.includes(text), `DOM do filho da instância mostra "${domText}", esperado "${text}"`);
+      assert.ok(domText?.includes(text), `instance child DOM shows "${domText}", expected "${text}"`);
     });
   },
 );
 
 When(
-  "o agente sobrescreve o texto do filho da instância para {string} e a cor para {string}",
+  "the agent overrides the instance child text to {string} and color to {string}",
   async function (this: PaprikaWorld, text: string, color: string) {
     await callOk(this, "update_nodes", {
       updates: [{ id: this.data.dsInstLabelId as string, props: { text, color } }],
@@ -199,7 +200,7 @@ When(
 );
 
 When(
-  "o agente altera o texto do componente mestre para {string} e o tamanho da fonte para {int}",
+  "the agent changes the master component text to {string} and font size to {int}",
   async function (this: PaprikaWorld, text: string, fontSize: number) {
     await callOk(this, "update_nodes", {
       updates: [{ id: this.data.dsCompLabelId as string, props: { text, fontSize } }],
@@ -208,7 +209,7 @@ When(
 );
 
 Then(
-  "o filho da instância preserva o texto {string} e a cor {string} e herda fontSize {int}",
+  "the instance child preserves text {string} and color {string} and inherits fontSize {int}",
   async function (this: PaprikaWorld, text: string, color: string, fontSize: number) {
     const instId = this.data.dsInstId as string;
     const copyLabelId = this.data.dsInstLabelId as string;
@@ -216,28 +217,29 @@ Then(
     await pollUntil(async () => {
       const inst = await nodeById(this, instId);
       const copy = await nodeById(this, copyLabelId);
-      assert.equal(copy.text, text, "override de texto não foi preservado");
-      assert.equal(String(copy.color).toLowerCase(), color.toLowerCase(), "override de cor não foi preservado");
-      assert.equal(copy.fontSize, fontSize, "propriedade não sobrescrita (fontSize) deveria propagar do mestre");
-      assert.deepEqual(inst.overrides?.[sourceLabelId], { text, color });
+      assert.equal(copy.text, text, "text override was not preserved");
+      assert.equal(String(copy.color).toLowerCase(), color.toLowerCase(), "color override was not preserved");
+      assert.equal(copy.fontSize, fontSize, "non-overridden property (fontSize) should propagate from master");
+      const overrides = new Map(Object.entries((inst.overrides ?? {}) as Record<string, unknown>));
+      assert.deepEqual(overrides.get(sourceLabelId), { text, color });
       const domText = await this.page.locator(`[data-paprika-id="${copyLabelId}"]`).textContent();
-      assert.ok(domText?.includes(text), `DOM deveria exibir override "${text}", mostrou "${domText}"`);
+      assert.ok(domText?.includes(text), `DOM should display override "${text}", showed "${domText}"`);
     });
   },
 );
 
 When(
-  "o agente executa detach na instância {string}",
+  "the agent runs detach on instance {string}",
   async function (this: PaprikaWorld, _instanceName: string) {
     const instId = this.data.dsInstId as string;
     const res = await callOk(this, "detach", { target: "instances", ids: [instId] });
     const out = toolJson<{ detached?: string[] }>(res);
-    assert.ok(out.detached?.includes(instId), `detach não retornou "${instId}": ${JSON.stringify(out)}`);
+    assert.ok(out.detached?.includes(instId), `detach did not return "${instId}": ${JSON.stringify(out)}`);
   },
 );
 
 When(
-  "o agente altera o fill do componente mestre para {string}",
+  "the agent changes the master component fill to {string}",
   async function (this: PaprikaWorld, fill: string) {
     await callOk(this, "update_nodes", {
       updates: [{ id: this.data.dsCompId as string, props: { fill } }],
@@ -246,29 +248,29 @@ When(
 );
 
 Then(
-  "a instância desvinculada vira frame independente e não recebe o fill {string}",
+  "the detached instance becomes an independent frame and does not receive fill {string}",
   async function (this: PaprikaWorld, forbiddenFill: string) {
     const instId = this.data.dsInstId as string;
     const copyLabelId = this.data.dsInstLabelId as string;
     await pollUntil(async () => {
       const inst = await nodeById(this, instId);
       const copy = await nodeById(this, copyLabelId);
-      assert.equal(inst.type, "frame", "instância desvinculada deveria permanecer frame");
-      assert.equal(inst.instanceOf, undefined, "instância desvinculada ainda tem instanceOf");
-      assert.equal(copy.sourceId, undefined, "filho desvinculado ainda tem sourceId");
+      assert.equal(inst.type, "frame", "detached instance should remain a frame");
+      assert.equal(inst.instanceOf, undefined, "detached instance still has instanceOf");
+      assert.equal(copy.sourceId, undefined, "detached child still has sourceId");
       assert.notEqual(
         String(inst.fill).toLowerCase(),
         forbiddenFill.toLowerCase(),
-        `frame independente recebeu alteração do antigo mestre (${forbiddenFill})`,
+        `independent frame received edit from former master (${forbiddenFill})`,
       );
     });
   },
 );
 
-// ---------------------------------------------------------------- Cenários 3 e 4: Página fixa Design system e regras pela UI
+// ---------------------------------------------------------------- Scenarios 3 and 4: Fixed Design system page and rules via UI
 
 Given(
-  "que o agente configurou o token de cor {string} com {string} e a regra {string} no design system",
+  "the agent configured color token {string} with {string} and rule {string} in the design system",
   async function (this: PaprikaWorld, tokenName: string, color: string, ruleId: string) {
     await callOk(this, "set_tokens", {
       tokens: { [tokenName]: color },
@@ -279,7 +281,7 @@ Given(
       rules: [
         {
           id: ruleId,
-          text: "Cores de interface devem usar tokens oficiais do design system.",
+          text: "Interface colors must use official design system tokens.",
           check: { kind: "token-only", props: ["fill", "color"] },
         },
       ],
@@ -290,7 +292,7 @@ Given(
 );
 
 When(
-  'eu abro a página fixa "Design system" no painel de páginas',
+  'I open the fixed "Design system" page in the pages panel',
   async function (this: PaprikaWorld) {
     const entry = this.page.getByTestId("design-system-entry");
     await entry.waitFor({ state: "visible", timeout: 15_000 });
@@ -300,49 +302,49 @@ When(
 );
 
 Then(
-  'a entrada "Design system" não pode ser renomeada nem excluída',
+  'the "Design system" entry cannot be renamed or deleted',
   async function (this: PaprikaWorld) {
     const entry = this.page.getByTestId("design-system-entry");
     await entry.waitFor({ state: "visible", timeout: 5_000 });
 
-    // Não possui data-page-id (fora da lista de páginas reordenáveis/editáveis) nem botão de excluir.
-    assert.equal(await entry.getAttribute("data-page-id"), null, "Design system não deve ter data-page-id");
-    assert.equal(await entry.locator("[data-page-delete]").count(), 0, "Design system não deve oferecer botão de exclusão");
+    // Has no data-page-id (outside the reorderable/editable pages list) and no delete button.
+    assert.equal(await entry.getAttribute("data-page-id"), null, "Design system must not have data-page-id");
+    assert.equal(await entry.locator("[data-page-delete]").count(), 0, "Design system must not offer a delete button");
 
-    // Duplo clique não abre input de renome.
+    // Double-clicking does not open a rename input.
     await entry.locator("button").first().dblclick();
-    assert.equal(await entry.locator("input").count(), 0, "duplo clique em Design system não deve abrir renome");
+    assert.equal(await entry.locator("input").count(), 0, "double-clicking Design system must not open rename input");
 
-    // Menu de contexto de página não abre para a entrada fixa.
+    // Page context menu does not open for the fixed entry.
     await entry.locator("button").first().click({ button: "right" });
     assert.equal(
       await this.page.getByRole("menu", { name: "Ações da página" }).count(),
       0,
-      "clique direito em Design system não deve abrir menu de página",
+      "right-clicking Design system must not open page menu",
     );
   },
 );
 
 Then(
-  'a página "Design system" exibe o token {string} e a regra {string} sem criar nós no documento',
+  'the "Design system" page displays token {string} and rule {string} without creating document nodes',
   async function (this: PaprikaWorld, tokenName: string, ruleId: string) {
     const pageView = this.page.getByTestId("design-system-page");
     await pollUntil(async () => {
-      assert.equal(await pageView.locator(`[data-token="${tokenName}"]`).isVisible(), true, `token "${tokenName}" não visível`);
-      assert.equal(await pageView.locator(`[data-rule="${ruleId}"]`).isVisible(), true, `regra "${ruleId}" não visível`);
+      assert.equal(await pageView.locator(`[data-token="${tokenName}"]`).isVisible(), true, `token "${tokenName}" not visible`);
+      assert.equal(await pageView.locator(`[data-rule="${ruleId}"]`).isVisible(), true, `rule "${ruleId}" not visible`);
     });
     const doc = (await this.doc()) as unknown as { nodes?: Record<string, unknown> };
     const countAfter = Object.keys(doc.nodes ?? {}).length;
     assert.equal(
       countAfter,
       this.data.dsNodeCountBefore,
-      `abrir Design system não deveria criar nós (antes=${this.data.dsNodeCountBefore}, depois=${countAfter})`,
+      `opening Design system should not create nodes (before=${this.data.dsNodeCountBefore}, after=${countAfter})`,
     );
   },
 );
 
 When(
-  "eu crio e salvo uma regra pela interface com o texto {string} e checagem token-only",
+  "I create and save a rule via the UI with text {string} and check token-only",
   async function (this: PaprikaWorld, ruleText: string) {
     const pageView = this.page.getByTestId("design-system-page");
     await pageView.getByRole("button", { name: "Nova regra" }).click();
@@ -356,43 +358,43 @@ When(
 );
 
 Then(
-  'a regra {string} aparece listada na página "Design system" com checagem token-only',
+  'rule {string} appears listed on the "Design system" page with check token-only',
   async function (this: PaprikaWorld, ruleText: string) {
     const pageView = this.page.getByTestId("design-system-page");
     await pollUntil(async () => {
       const row = pageView.locator("[data-rule]").filter({ hasText: ruleText }).first();
-      assert.equal(await row.isVisible(), true, `regra "${ruleText}" não apareceu na página Design system`);
+      assert.equal(await row.isVisible(), true, `rule "${ruleText}" did not appear on the Design system page`);
       const content = (await row.textContent()) ?? "";
-      assert.ok(content.includes("token-only"), `regra listada sem badge token-only: ${content}`);
+      assert.ok(content.includes("token-only"), `listed rule missing token-only badge: ${content}`);
     });
   },
 );
 
 Then(
-  "a regra {string} persiste no documento e é retornada por get_design_system",
+  "rule {string} persists in the document and is returned by get_design_system",
   async function (this: PaprikaWorld, ruleText: string) {
     await pollUntil(async () => {
       const doc = (await this.doc()) as unknown as {
         designSystem?: { rules?: Array<{ id: string; text: string; check?: { kind: string } }> };
       };
       const inDoc = doc.designSystem?.rules?.find((r) => r.text === ruleText);
-      assert.ok(inDoc, `regra "${ruleText}" não persistiu em doc.designSystem.rules`);
+      assert.ok(inDoc, `rule "${ruleText}" did not persist in doc.designSystem.rules`);
       assert.equal(inDoc.check?.kind, "token-only");
     });
 
     const dsRes = await callOk(this, "get_design_system", { include: ["rules"] });
     const ds = toolJson<{ rules?: Array<{ id: string; text: string; source?: string; check?: { kind: string } }> }>(dsRes);
     const inApi = ds.rules?.find((r) => r.text === ruleText);
-    assert.ok(inApi, `get_design_system não retornou a regra "${ruleText}": ${JSON.stringify(ds.rules)}`);
+    assert.ok(inApi, `get_design_system did not return rule "${ruleText}": ${JSON.stringify(ds.rules)}`);
     assert.equal(inApi.source, "local");
     assert.equal(inApi.check?.kind, "token-only");
   },
 );
 
-// ---------------------------------------------------------------- Cenários 5 e 6: Tokens via MCP (propose_tokens e set_tokens)
+// ---------------------------------------------------------------- Scenarios 5 and 6: Tokens via MCP (propose_tokens and set_tokens)
 
 When(
-  "o agente chama propose_tokens para CSS, Tailwind e JSON DTCG",
+  "the agent calls propose_tokens for CSS, Tailwind, and DTCG JSON",
   async function (this: PaprikaWorld) {
     this.data.versionBeforePropose = await this.session!.external.version();
 
@@ -418,7 +420,7 @@ When(
 );
 
 Then(
-  "propose_tokens devolve propostas válidas para os 3 formatos sem alterar o documento",
+  "propose_tokens returns valid proposals for all 3 formats without modifying the document",
   async function (this: PaprikaWorld) {
     const css = this.data.proposeCss as { format: string; proposals: Array<Record<string, any>> };
     const tw = this.data.proposeTw as { format: string; proposals: Array<Record<string, any>> };
@@ -448,13 +450,13 @@ Then(
     assert.equal(
       versionAfter,
       this.data.versionBeforePropose,
-      "propose_tokens não deve gravar no documento",
+      "propose_tokens must not write to the document",
     );
   },
 );
 
 When(
-  "o agente chama propose_tokens com caminhos de filesystem {string} e {string}",
+  "the agent calls propose_tokens with filesystem paths {string} and {string}",
   async function (this: PaprikaWorld, pathA: string, pathB: string) {
     const results: ToolResult[] = [];
     for (const content of [pathA, pathB]) {
@@ -466,22 +468,22 @@ When(
 );
 
 Then(
-  "propose_tokens recusa os caminhos de filesystem com erro",
+  "propose_tokens rejects the filesystem paths with an error",
   async function (this: PaprikaWorld) {
     const refusals = this.data.proposeRefusals as ToolResult[];
     assert.ok(refusals.length >= 2);
     for (const res of refusals) {
-      assert.equal(res.isError, true, `propose_tokens deveria recusar caminho: ${toolText(res)}`);
+      assert.equal(res.isError, true, `propose_tokens should reject path: ${toolText(res)}`);
       assert.ok(
         toolText(res).toLowerCase().includes("not a path"),
-        `erro de caminho inesperado: ${toolText(res)}`,
+        `unexpected path error: ${toolText(res)}`,
       );
     }
   },
 );
 
 When(
-  "o agente define o token de cor {string} como {string} na coleção {string} com modo {string} {string}",
+  "the agent sets color token {string} to {string} in collection {string} with mode {string} {string}",
   async function (this: PaprikaWorld, name: string, value: string, collection: string, mode: string, modeValue: string) {
     await callOk(this, "set_tokens", {
       tokens: { [name]: value },
@@ -497,7 +499,7 @@ When(
 );
 
 When(
-  "o agente cria um retângulo usando o token {string} no fill",
+  "the agent creates a rectangle using token {string} as fill",
   async function (this: PaprikaWorld, tokenRef: string) {
     const id = "bdd-ds-token-rect";
     this.data.tokenRectId = id;
@@ -506,7 +508,7 @@ When(
         {
           type: "rect",
           id,
-          name: "Retângulo com Token",
+          name: "Token Rectangle",
           x: 900,
           y: 260,
           width: 140,
@@ -520,18 +522,19 @@ When(
 );
 
 Then(
-  "get_design_system retorna o token {string} com valor {string}, coleção {string} e modo {string} {string}",
+  "get_design_system returns token {string} with value {string}, collection {string}, and mode {string} {string}",
   async function (this: PaprikaWorld, name: string, value: string, collection: string, mode: string, modeValue: string) {
     const res = await callOk(this, "get_design_system", { include: ["tokens"] });
     const out = toolJson<{
       tokens?: Array<{ name: string; value: unknown; type?: string; collection?: string; modes?: Record<string, unknown>; source?: string }>;
     }>(res);
     const tok = out.tokens?.find((t) => t.name === name);
-    assert.ok(tok, `token "${name}" não encontrado em get_design_system: ${JSON.stringify(out.tokens)}`);
+    assert.ok(tok, `token "${name}" not found in get_design_system: ${JSON.stringify(out.tokens)}`);
     assert.equal(tok.value, value);
     assert.equal(tok.type, "color");
     assert.equal(tok.collection, collection);
-    assert.equal(tok.modes?.[mode], modeValue);
+    const modes = new Map(Object.entries(tok.modes ?? {}));
+    assert.equal(modes.get(mode), modeValue);
     assert.equal(tok.source, "local");
 
     const rect = await nodeById(this, this.data.tokenRectId as string);
@@ -540,30 +543,30 @@ Then(
 );
 
 Then(
-  'a página "Design system" exibe o token {string} com a coluna do modo {string}',
+  'the "Design system" page displays token {string} with the {string} mode column',
   async function (this: PaprikaWorld, name: string, mode: string) {
     const expected = this.data.tokenModeExpected as { value: string; modeValue: string };
     const pageView = this.page.getByTestId("design-system-page");
     await pollUntil(async () => {
       const row = pageView.locator(`[data-token="${name}"]`);
-      assert.equal(await row.isVisible(), true, `linha do token "${name}" não visível`);
-      assert.equal(await row.getByLabel(expected.value).count(), 1, `swatch base ${expected.value} ausente`);
-      assert.equal(await row.getByLabel(expected.modeValue).count(), 1, `swatch do modo ${mode} (${expected.modeValue}) ausente`);
+      assert.equal(await row.isVisible(), true, `token row "${name}" not visible`);
+      assert.equal(await row.getByLabel(expected.value).count(), 1, `base swatch ${expected.value} missing`);
+      assert.equal(await row.getByLabel(expected.modeValue).count(), 1, `${mode} mode swatch (${expected.modeValue}) missing`);
       const table = row.locator("xpath=ancestor::table[1]");
       const header = (await table.locator("thead").textContent()) ?? "";
-      assert.ok(header.includes(mode), `cabeçalho da tabela de tokens não exibe coluna "${mode}": "${header}"`);
+      assert.ok(header.includes(mode), `tokens table header does not show column "${mode}": "${header}"`);
     });
   },
 );
 
-// ---------------------------------------------------------------- Cenário 7: Ciclo completo de biblioteca
+// ---------------------------------------------------------------- Scenario 7: Full library lifecycle
 
 Given(
-  "que o agente criou e publicou a biblioteca {string} com o componente {string}",
+  "the agent created and published library {string} with component {string}",
   async function (this: PaprikaWorld, libName: string, compName: string) {
     const created = await callOk(this, "create_library", {
       name: libName,
-      description: "Biblioteca criada no cenário BDD de RF-03",
+      description: "Library created in RF-03 BDD scenario",
     });
     const { library, pageId } = toolJson<{ library: { id: string }; pageId: string }>(created);
     this.data.libId = library.id;
@@ -588,25 +591,25 @@ Given(
           fill: "$kitAccent",
           radius: 8,
           component: true,
-          children: [{ type: "text", id: "bddKitBtnLbl", text: "Confirmar", color: "#ffffff" }],
+          children: [{ type: "text", id: "bddKitBtnLbl", text: "Confirm", color: "#ffffff" }],
         },
       ],
     });
     const pub = await callOk(this, "publish_library", {
       libraryId: library.id,
-      notes: "Versão inicial BDD",
+      notes: "Initial BDD version",
     });
     const pubOut = toolJson<{ version: number; summary?: { added?: Array<{ key: string }> } }>(pub);
-    assert.equal(pubOut.version, 1, `publish_library deveria publicar v1, retornou ${pubOut.version}`);
+    assert.equal(pubOut.version, 1, `publish_library should publish v1, returned ${pubOut.version}`);
     assert.ok(
       pubOut.summary?.added?.some((a) => a.key === "bddKitBtn"),
-      `publish_library não listou bddKitBtn em added: ${JSON.stringify(pubOut.summary)}`,
+      `publish_library did not list bddKitBtn in added: ${JSON.stringify(pubOut.summary)}`,
     );
   },
 );
 
 When(
-  "o agente busca {string} com search_components",
+  "the agent searches {string} with search_components",
   async function (this: PaprikaWorld, query: string) {
     const res = await callOk(this, "search_components", { query, includeLocal: false });
     this.data.searchResult = toolJson<{ components?: Array<{ key: string; name: string; libraryId: string }> }>(res);
@@ -614,21 +617,21 @@ When(
 );
 
 Then(
-  "search_components encontra o componente {string} da biblioteca {string}",
+  "search_components finds component {string} from library {string}",
   async function (this: PaprikaWorld, compName: string, _libName: string) {
     const out = this.data.searchResult as { components?: Array<{ key: string; name: string; libraryId: string }> };
     const hit = out.components?.find(
       (c) => c.libraryId === this.data.libId && c.key === this.data.libCompKey,
     );
-    assert.ok(hit, `componente "${compName}" não encontrado em search_components: ${JSON.stringify(out.components)}`);
+    assert.ok(hit, `component "${compName}" not found in search_components: ${JSON.stringify(out.components)}`);
     assert.equal(hit.name, compName);
   },
 );
 
 When(
-  "o agente carrega a biblioteca {string} no workspace {string} e instancia {string}",
+  "the agent loads library {string} into workspace {string} and instantiates {string}",
   async function (this: PaprikaWorld, _libName: string, wsName: string, _compName: string) {
-    const wsRes = await callOk(this, "create_workspace", { name: wsName, page: "Tela" });
+    const wsRes = await callOk(this, "create_workspace", { name: wsName, page: "Screen" });
     const wsId = toolJson<{ workspace: { id: string } }>(wsRes).workspace.id;
     this.data.consumerWsId = wsId;
     this.data.consumerWsName = wsName;
@@ -653,40 +656,40 @@ When(
 );
 
 Then(
-  "o workspace {string} exibe a instância da biblioteca com cópia somente leitura",
+  "workspace {string} displays the library instance with a read-only copy",
   async function (this: PaprikaWorld, _wsName: string) {
     const wsId = this.data.consumerWsId as string;
     const copyId = this.data.linkedCopyId as string;
 
-    // Cópia vinculada na página Libraries é read-only.
+    // Linked copy on the Libraries page is read-only.
     const outlineRes = await callOk(this, "get_document_outline", { workspaceId: wsId, depth: 0 });
-    assert.ok(toolText(outlineRes).includes("Libraries"), "página Libraries ausente no outline do workspace consumidor");
+    assert.ok(toolText(outlineRes).includes("Libraries"), "Libraries page missing from consumer workspace outline");
 
     const refused = await callRaw(this, "update_nodes", {
       workspaceId: wsId,
       updates: [{ id: copyId, props: { width: 20 } }],
     });
-    assert.equal(refused.isError, true, "edição direta da cópia vinculada deveria falhar");
+    assert.equal(refused.isError, true, "direct editing of the linked copy should fail");
     assert.ok(
       toolText(refused).toLowerCase().includes("read-only copy"),
-      `erro esperado "read-only copy", recebido: ${toolText(refused)}`,
+      `expected "read-only copy" error, got: ${toolText(refused)}`,
     );
 
-    // Verifica no browser que a instância selecionada exibe a origem da biblioteca.
+    // Verify in the browser that the selected instance shows its library source (pt-BR UI).
     await this.page.goto(`${this.url}/w/${wsId}?node=bddAppBtn`);
     const source = this.page.getByTestId("library-source");
     await pollUntil(async () => {
       const text = (await source.textContent()) ?? "";
       assert.ok(
         text.includes(`De: ${this.data.libName} v1`),
-        `origem da biblioteca inesperada: "${text}"`,
+        `unexpected library source label: "${text}"`,
       );
     });
   },
 );
 
 When(
-  "tento excluir a biblioteca {string} enquanto ela está carregada",
+  "I try to delete library {string} while it is loaded",
   async function (this: PaprikaWorld, _libName: string) {
     const res = await this.session!.external.fetch(`/api/workspaces/${this.data.libId}`, {
       method: "DELETE",
@@ -700,24 +703,24 @@ When(
 );
 
 Then(
-  "a exclusão da biblioteca é recusada com 409 listando {string} em loadedBy",
+  "library deletion is rejected with 409 listing {string} in loadedBy",
   async function (this: PaprikaWorld, wsName: string) {
     assert.equal(
       this.data.deleteLibStatus,
       409,
-      `esperava status 409 ao excluir biblioteca carregada, recebi ${this.data.deleteLibStatus}`,
+      `expected status 409 when deleting loaded library, got ${this.data.deleteLibStatus}`,
     );
     const body = this.data.deleteLibBody as {
       error?: string;
       loadedBy?: Array<{ id: string; name: string }>;
     };
-    assert.ok(Array.isArray(body.loadedBy), `resposta 409 sem array loadedBy: ${JSON.stringify(body)}`);
+    assert.ok(Array.isArray(body.loadedBy), `409 response missing loadedBy array: ${JSON.stringify(body)}`);
     const user = body.loadedBy.find(
       (u) => u.id === this.data.consumerWsId && u.name === wsName,
     );
     assert.ok(
       user,
-      `loadedBy não lista "${wsName}" (${this.data.consumerWsId}): ${JSON.stringify(body.loadedBy)}`,
+      `loadedBy does not list "${wsName}" (${this.data.consumerWsId}): ${JSON.stringify(body.loadedBy)}`,
     );
   },
 );

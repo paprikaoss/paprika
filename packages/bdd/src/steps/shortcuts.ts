@@ -1,189 +1,196 @@
-// Steps dos atalhos de teclado do canvas (qa/features/editor-atalhos-canvas.feature).
-// Comportamento validado contra apps/web/src/editor/shortcuts.ts e
-// apps/web/src/adapters/canvas-keys.ts; fluxo de renome e seleção seguem
+// Canvas keyboard shortcut steps (qa/features/editor-canvas-shortcuts.feature).
+// Behavior validated against apps/web/src/editor/shortcuts.ts and
+// apps/web/src/adapters/canvas-keys.ts; rename and selection flows follow
 // panels.e2e.test.ts / canvas.e2e.test.ts.
 import assert from "node:assert/strict";
 import { Given, Then, When } from "@cucumber/cucumber";
 import { PaprikaWorld } from "../world.js";
-import { clickEmpty, focusCanvas, isToolActive, nodeById, resolveNodeId } from "./editor-common.js";
+import { clickEmpty, focusCanvas, getOrigin, isToolActive, nodeById, resolveNodeId } from "./editor-common.js";
 
-// ---------------------------------------------------------------- Quando
+/** Maps English BDD labels to the seeded pt-BR UI text for focus mode controls. */
+const FOCUS_UI_PT = new Map<string, string>([
+  ["Focus mode", "Modo foco"],
+  ["Exit", "Sair"],
+]);
+
+// ---------------------------------------------------------------- Given / When
 
 Given(
-  "que o frame {string} tem filhos no canvas",
+  "the frame {string} has children on the canvas",
   async function (this: PaprikaWorld, ref: string) {
     const id = await resolveNodeId(this, ref);
     const node = await nodeById(this, id);
-    assert.ok((node.children ?? []).length > 0, `o frame "${ref}" deveria ter filhos na fixture`);
+    assert.ok((node.children ?? []).length > 0, `frame "${ref}" should have children in the fixture`);
   },
 );
 
 Given(
-  "que o frame {string} tem três ou mais filhos empilhados",
+  "the frame {string} has three or more stacked children",
   async function (this: PaprikaWorld, ref: string) {
     const id = await resolveNodeId(this, ref);
     const node = await nodeById(this, id);
     const count = (node.children ?? []).length;
-    assert.ok(count >= 3, `o frame "${ref}" deveria ter 3+ filhos, tem ${count}`);
+    assert.ok(count >= 3, `frame "${ref}" should have 3+ children, has ${count}`);
   },
 );
 
-When("eu digito {string} no campo focado", async function (this: PaprikaWorld, text: string) {
+When("I type {string} in the focused field", async function (this: PaprikaWorld, text: string) {
   await this.page.keyboard.type(text);
 });
 
-When("eu pressiono a seta direita uma vez", async function (this: PaprikaWorld) {
+When("I press the right arrow once", async function (this: PaprikaWorld) {
   await focusCanvas(this);
   await this.page.keyboard.press("ArrowRight");
 });
 
-When("eu pressiono Shift+seta direita", async function (this: PaprikaWorld) {
+When("I press Shift+right arrow", async function (this: PaprikaWorld) {
   await focusCanvas(this);
   await this.page.keyboard.press("Shift+ArrowRight");
 });
 
-When("eu desligo o toggle no header", async function (this: PaprikaWorld) {
-  // Toggle "Atalhos de uma tecla" (editor-header.tsx: KeyboardSettings).
+When("I turn off the header toggle", async function (this: PaprikaWorld) {
+  // "Atalhos de uma tecla" toggle (editor-header.tsx: KeyboardSettings).
   await this.page.getByTestId("keyboard-settings").click();
   await this.page.getByRole("checkbox", { name: "Atalhos de uma tecla" }).click();
 });
 
-When("recarrego a página", async function (this: PaprikaWorld) {
+When("I reload the page", async function (this: PaprikaWorld) {
   await this.page.reload();
   await this.page.waitForSelector('[data-testid="viewport"] [data-paprika-id="login"]', { timeout: 15_000 });
 });
 
-// ---------------------------------------------------------------- Então
+// ---------------------------------------------------------------- Then
 
-Then("a ferramenta {string} está ativa", async function (this: PaprikaWorld, label: string) {
-  assert.ok(await isToolActive(this, label), `a ferramenta "${label}" deveria estar ativa (aria-pressed)`);
+Then("the {string} tool is active", async function (this: PaprikaWorld, label: string) {
+  assert.ok(await isToolActive(this, label), `tool "${label}" should be active (aria-pressed)`);
 });
 
-Then("a ferramenta {string} NÃO está ativa", async function (this: PaprikaWorld, label: string) {
-  assert.ok(!(await isToolActive(this, label)), `a ferramenta "${label}" não deveria estar ativa`);
+Then("the {string} tool is NOT active", async function (this: PaprikaWorld, label: string) {
+  assert.ok(!(await isToolActive(this, label)), `tool "${label}" should not be active`);
 });
 
-Then("o caractere {string} foi digitado no campo", async function (this: PaprikaWorld, text: string) {
+Then("the character {string} was typed in the field", async function (this: PaprikaWorld, text: string) {
   const value = await this.page.getByLabel("Nome da camada").inputValue();
-  assert.ok(value.endsWith(text), `o campo de renome deveria terminar com "${text}", está "${value}"`);
+  assert.ok(value.endsWith(text), `rename field should end with "${text}", got "${value}"`);
 });
 
-Then("os atalhos de tecla única continuam desativados", async function (this: PaprikaWorld) {
-  // Comportamento em vez de estado: com o toggle desligado, "r" não troca a ferramenta.
+Then("single-key shortcuts remain disabled", async function (this: PaprikaWorld) {
+  // Behavior over state: with the toggle off, "r" does not switch tools.
   await this.page.keyboard.press("r");
-  assert.ok(!(await isToolActive(this, "Retângulo")), "o atalho R deveria estar desativado após o toggle");
+  assert.ok(!(await isToolActive(this, "Rectangle")), "R shortcut should stay disabled after toggling off");
 });
 
-Then("o nó se move {int}px para a direita", async function (this: PaprikaWorld, px: number) {
+Then("the node moves {int}px to the right", async function (this: PaprikaWorld, px: number) {
   const id = this.data.lastSelectedId as string;
   const node = await nodeById(this, id);
-  const origin = (this.data.origins ?? {})[id];
-  assert.ok(origin, `sem posição original registrada para "${id}"`);
-  assert.equal(node.x, origin.x + px, `o nó deveria ter se movido ${px}px para a direita`);
+  const origin = getOrigin(this, id);
+  assert.ok(origin, `no recorded origin for "${id}"`);
+  assert.equal(node.x, origin.x + px, `node should have moved ${px}px to the right`);
   this.data.moveXs = [...((this.data.moveXs ?? []) as number[]), node.x];
 });
 
-Then("o nó se moveu mais {int}px para a direita", async function (this: PaprikaWorld, px: number) {
+Then("the node moved another {int}px to the right", async function (this: PaprikaWorld, px: number) {
   const id = this.data.lastSelectedId as string;
   const node = await nodeById(this, id);
   const xs = (this.data.moveXs ?? []) as number[];
   const previous = xs[xs.length - 1];
-  assert.ok(previous !== undefined, `sem movimento anterior registrado para "${id}"`);
-  assert.equal(node.x, previous + px, `o nó deveria ter se movido mais ${px}px para a direita`);
+  assert.ok(previous !== undefined, `no previous move recorded for "${id}"`);
+  assert.equal(node.x, previous + px, `node should have moved another ${px}px to the right`);
   this.data.moveXs = [...xs, node.x];
 });
 
-Then("um único Ctrl+Z desfaz apenas o último movimento", async function (this: PaprikaWorld) {
+Then("a single Ctrl+Z undoes only the last move", async function (this: PaprikaWorld) {
   await clickEmpty(this);
   await this.page.keyboard.press("Control+z");
   const id = this.data.lastSelectedId as string;
   const node = await nodeById(this, id);
   const xs = (this.data.moveXs ?? []) as number[];
   const expected = xs.length >= 2 ? xs[xs.length - 2] : xs[0];
-  assert.ok(expected !== undefined, `sem histórico de movimento para "${id}"`);
-  assert.equal(node.x, expected, "um único Ctrl+Z deveria desfazer apenas o último movimento");
+  assert.ok(expected !== undefined, `no move history for "${id}"`);
+  assert.equal(node.x, expected, "a single Ctrl+Z should undo only the last move");
 });
 
-Then("o frame {string} está selecionado", async function (this: PaprikaWorld, ref: string) {
+Then("the frame {string} becomes selected", async function (this: PaprikaWorld, ref: string) {
   const id = await resolveNodeId(this, ref);
   await this.page
     .locator(`[data-layer-id="${id}"][aria-selected="true"]`)
     .waitFor({ state: "attached", timeout: 5_000 });
 });
 
-Then("o filho {string} está selecionado", async function (this: PaprikaWorld, ref: string) {
+Then("the child {string} becomes selected", async function (this: PaprikaWorld, ref: string) {
   const id = await resolveNodeId(this, ref);
   await this.page
     .locator(`[data-layer-id="${id}"][aria-selected="true"]`)
     .waitFor({ state: "attached", timeout: 5_000 });
 });
 
-Then("{string} desce um passo na ordem Z", async function (this: PaprikaWorld, ref: string) {
+Then("{string} moves down one step in Z order", async function (this: PaprikaWorld, ref: string) {
   const id = await resolveNodeId(this, ref);
   const node = await nodeById(this, id);
-  assert.ok(node.parentId, `"${ref}" deveria ter um pai`);
+  assert.ok(node.parentId, `"${ref}" should have a parent`);
   const parent = await nodeById(this, node.parentId);
   const index = (parent.children ?? []).indexOf(id);
   assert.equal(
     index,
     (this.data.zBefore as number) - 1,
-    `"${ref}" deveria descer um passo na ordem Z (antes: ${this.data.zBefore}, depois: ${index})`,
+    `"${ref}" should move down one step in Z order (before: ${this.data.zBefore}, after: ${index})`,
   );
 });
 
-Then("a operação conta como um único passo de undo", async function (this: PaprikaWorld) {
+Then("the operation counts as a single undo step", async function (this: PaprikaWorld) {
   await clickEmpty(this);
   await this.page.keyboard.press("Control+z");
   const id = this.data.lastSelectedId as string;
   const node = await nodeById(this, id);
   const parent = await nodeById(this, node.parentId);
   const index = (parent.children ?? []).indexOf(id);
-  assert.equal(index, this.data.zBefore, "um único Ctrl+Z deveria desfazer a reordenação Z");
+  assert.equal(index, this.data.zBefore, "a single Ctrl+Z should undo the Z reorder");
 });
 
-// ---------------------------------------------------------------- G4: modo foco e nudge configurável
-// Modo foco: shortcuts.ts:175 registra Mod+\\ (escopo "app"); stage.tsx:238-263
-// desmonta o StageToolbar e mostra o pill "Modo foco" + botão "Sair" sem
-// desmontar o canvas. Nudge: NudgeStepPopover (zoom-bar.tsx, testid
-// nudge-step-trigger) grava o passo no editor-store (paprika.nudge) e as setas
-// leem o passo configurado (selection-ops.ts nudgePlan). O passo é definido no
-// spinbutton "Pequeno (setas)" do popover (mesmo role usado em
-// zoom-bar.test.tsx:166).
+// ---------------------------------------------------------------- G4: focus mode and configurable nudge
+// Focus mode: shortcuts.ts:175 registers Mod+\ ("app" scope); stage.tsx:238-263
+// unmounts StageToolbar and shows the "Modo foco" pill + "Sair" button without
+// unmounting the canvas. Nudge: NudgeStepPopover (zoom-bar.tsx, testid
+// nudge-step-trigger) saves the step in editor-store (paprika.nudge) and arrow
+// keys read the configured step (selection-ops.ts nudgePlan).
 
 Then(
-  "o pill {string} aparece com o botão {string}",
+  "the {string} pill appears with the {string} button",
   async function (this: PaprikaWorld, label: string, exitLabel: string) {
+    const uiLabel = FOCUS_UI_PT.get(label) ?? label;
+    const uiExitLabel = FOCUS_UI_PT.get(exitLabel) ?? exitLabel;
     await this.page
-      .getByText(label, { exact: true })
+      .getByText(uiLabel, { exact: true })
       .first()
       .waitFor({ state: "visible", timeout: 5_000 });
     await this.page
-      .getByRole("button", { name: exitLabel, exact: true })
+      .getByRole("button", { name: uiExitLabel, exact: true })
       .first()
       .waitFor({ state: "visible", timeout: 5_000 });
   },
 );
 
-Then("o pill {string} desaparece", async function (this: PaprikaWorld, label: string) {
+Then("the {string} pill disappears", async function (this: PaprikaWorld, label: string) {
+  const uiLabel = FOCUS_UI_PT.get(label) ?? label;
   await this.page
-    .getByText(label, { exact: true })
+    .getByText(uiLabel, { exact: true })
     .first()
     .waitFor({ state: "hidden", timeout: 5_000 });
 });
 
-Then("o canvas continua montado", async function (this: PaprikaWorld) {
+Then("the canvas remains mounted", async function (this: PaprikaWorld) {
   await this.page
     .locator('[data-testid="viewport"]')
     .waitFor({ state: "visible", timeout: 5_000 });
 });
 
 When(
-  "eu defino o passo pequeno de nudge como {int}",
+  "I set the small nudge step to {int}",
   async function (this: PaprikaWorld, small: number) {
     await this.page.getByTestId("nudge-step-trigger").click();
-    // PR #695 trocou o TextField(type=number) por NumberField do SDK (textbox +
-    // inputmode=numeric, sem role spinbutton). Alinhar ao teste do produto
-    // (zoom-bar.test.tsx usa getByRole("textbox", { name: "Small (Arrows)" })).
+    // PR #695 replaced TextField(type=number) with SDK NumberField (textbox +
+    // inputmode=numeric, no spinbutton role). Align with the product test
+    // (zoom-bar.test.tsx uses getByRole("textbox", { name: "Small (Arrows)" })).
     const field = this.page.getByRole("dialog").getByRole("textbox", { name: /Pequeno/ });
     await field.waitFor({ state: "visible", timeout: 5_000 });
     await field.fill(String(small));

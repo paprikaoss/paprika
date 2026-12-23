@@ -244,7 +244,7 @@ func (m *MCP) addLibraryTools(add func(name string, schema *z.ObjectSchema, h fu
 func (m *MCP) addLibraryLoadTools(add func(name string, schema *z.ObjectSchema, h func(ctx context.Context, args *jsonv.Object) (ToolResult, error))) {
 	store := m.store
 	add("manage_library", z.Object(
-		z.Field{Name: "action", Schema: z.Enum("load", "update", "unload")},
+		z.Field{Name: "action", Schema: z.Enum("load", "update", "unload", "favorite", "unfavorite")},
 		z.Field{Name: "libraryId", Schema: z.String().Min(1)},
 		z.Field{Name: "version", Schema: z.Optional(z.Int().Min(1))},
 		z.Field{Name: "onConflict", Schema: z.Optional(z.Enum(ConflictPrefix, ConflictKeepLocal))},
@@ -291,6 +291,20 @@ func (m *MCP) addLibraryLoadTools(add func(name string, schema *z.ObjectSchema, 
 				out.Set("next", fmt.Sprintf(`call manage_library (action "unload") again with confirmToken within %ds: %d instance(s) become plain frames and %d linked component(s) leave this workspace`, res.ExpiresInMs/1000, res.Instances, res.Copies))
 			}
 			return jsonResult(out), nil
+		case "favorite", "unfavorite":
+			if a.Has("version") || a.Has("onConflict") || a.Has("skip") || a.Has("confirmToken") {
+				return nil, fmt.Errorf(`action %q does not take version, onConflict, skip, or confirmToken`, a.Str("action"))
+			}
+			info, err := store.SetLibraryFavorited(id, a.Str("action") == "favorite", a.Str("workspaceId"), m.actorName())
+			if err != nil {
+				return nil, libraryMCPError(id, err)
+			}
+			return jsonResult(jsonv.NewObject(
+				"action", a.Str("action"),
+				"libraryId", info.ID,
+				"favorited", info.Favorited,
+				"library", jsonv.FromGo(info),
+			)), nil
 		default:
 			return nil, fmt.Errorf("unknown action %q", a.Str("action"))
 		}

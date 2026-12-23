@@ -3954,6 +3954,32 @@ describe("API: MCP", () => {
     assertOutput("manage_library", done.structuredContent);
     expect(done.structuredContent.unloaded).toBe(true);
 
+    // Favorite & unfavorite a library over HTTP and MCP
+    const favHttp = await fetch(`${srv.url}/api/libraries/${lib}/favorite`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ favorited: true }),
+    });
+    expect(favHttp.status).toBe(200);
+    expect(((await favHttp.json()) as { library: { favorited: boolean } }).library.favorited).toBe(true);
+    const listedFav = (await call(client, "list_libraries", {})) as Out<{ libraries: { id: string; favorited: boolean }[] }>;
+    assertOutput("list_libraries", listedFav.structuredContent);
+    expect(listedFav.structuredContent.libraries.find((l) => l.id === lib)?.favorited).toBe(true);
+
+    const unfavMcp = (await call(client, "manage_library", { action: "unfavorite", libraryId: lib })) as Out<{ favorited: boolean; library: { favorited: boolean } }>;
+    expect(unfavMcp.isError, textOf(unfavMcp)).toBeFalsy();
+    assertOutput("manage_library", unfavMcp.structuredContent);
+    expect(unfavMcp.structuredContent.favorited).toBe(false);
+    expect(unfavMcp.structuredContent.library.favorited).toBe(false);
+
+    const favMcp = (await call(client, "manage_library", { action: "favorite", libraryId: lib })) as Out<{ favorited: boolean; library: { favorited: boolean } }>;
+    expect(favMcp.isError, textOf(favMcp)).toBeFalsy();
+    assertOutput("manage_library", favMcp.structuredContent);
+    expect(favMcp.structuredContent.favorited).toBe(true);
+    expect((await fetch(`${srv.url}/api/libraries/${lib}/favorite`, { method: "DELETE" })).status).toBe(200);
+    expect((await fetch(`${srv.url}/api/libraries/${wsId}/favorite`, { method: "POST" })).status).toBe(400);
+    expect((await fetch(`${srv.url}/api/libraries/missing/favorite`, { method: "POST" })).status).toBe(404);
+
     for (const id of [wsId, lib]) {
       const res = await fetch(`${srv.url}/api/workspaces/${id}`, { method: "DELETE" });
       expect(res.status).toBe(200);

@@ -13081,6 +13081,14 @@
             "maxLength": 2000,
             "description": "What the library holds, shown on its card and matched by list_libraries query"
           },
+          "folderId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64,
+            "description": "Optional project (folder) ID to scope this library exclusively to workspaces in that project (null or \"\" makes it global; with fromWorkspace, defaults to the source workspace's project)"
+          },
           "fromWorkspace": {
             "type": "string",
             "minLength": 1,
@@ -13152,6 +13160,18 @@
             "description": "When true, also returns updates: available newer published versions and affected copies/instances for libraries loaded in workspaceId.",
             "type": "boolean",
             "default": false
+          },
+          "all": {
+            "type": "boolean",
+            "description": "When true, include libraries scoped to other projects as well (default false: only libraries accessible to workspaceId or already loaded in it)."
+          },
+          "folderId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64,
+            "description": "Filter libraries to a specific project (folder) ID (null or \"\" lists only global libraries without a project)."
           },
           "limit": {
             "type": "integer",
@@ -13534,7 +13554,7 @@
     },
     {
       "name": "manage_library",
-      "description": "Load, update, or unload a shared component library in a workspace.\n\nUse action \"load\" to attach, \"update\" to pull a newer published version, or \"unload\" (with confirmToken) to detach.",
+      "description": "Load, update, unload, or move a shared component library.\n\nUse action \"load\" to attach, \"update\" to pull a newer published version, \"unload\" (with confirmToken) to detach, or \"move\" (with folderId) to assign the library to a project or make it global.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -13554,9 +13574,10 @@
             "enum": [
               "load",
               "update",
-              "unload"
+              "unload",
+              "move"
             ],
-            "description": "Lifecycle action: load, update, or unload."
+            "description": "Lifecycle action: load, update, unload, or move."
           },
           "libraryId": {
             "type": "string",
@@ -13572,6 +13593,14 @@
             "type": "string",
             "minLength": 1,
             "description": "Confirmation token returned by the first unload call when instances exist."
+          },
+          "folderId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64,
+            "description": "Destination project (folder) ID for action \"move\" (null or \"\" removes the library from its project, making it global)."
           },
           "workspaceId": {
             "type": "string",
@@ -13602,6 +13631,14 @@
           "libraryId": {
             "type": "string",
             "description": "Library ID."
+          },
+          "folderId": {
+            "type": "string",
+            "description": "Project (folder) ID after action \"move\" (empty when global)."
+          },
+          "library": {
+            "type": "object",
+            "description": "Updated library metadata."
           },
           "version": {
             "type": "integer",

@@ -20,6 +20,7 @@ export type ServerLibrary = {
   updatedAt: number;
   active: boolean;
   archived: boolean;
+  folderId?: string;
   cover: string | null;
   preview: PreviewShape[];
   /** A library from outside: read only, with where it came from. */
@@ -168,17 +169,18 @@ export const useLibraryPublishPreview = (id: string | null) => useQuery({ ...lib
 
 export function createLibraryActions(client: QueryClient) {
   return {
-    create: async (name: string) => {
+    create: async (name: string, folderId?: string | null) => {
       try {
-        return (await api<{ library: ServerLibrary }>("/api/libraries", jsonRequest("POST", { name }))).library;
+        return (await api<{ library: ServerLibrary }>("/api/libraries", jsonRequest("POST", folderId ? { name, folderId } : { name }))).library;
       } finally {
         void refreshWorkspaces(client);
       }
     },
     /** Moves pages of `workspaceId` into a new library, published as v1 and loaded there (one undo step in the workspace). */
-    move: async (name: string, workspaceId: string, pages: string[]) => {
+    move: async (name: string, workspaceId: string, pages: string[], folderId?: string | null) => {
       try {
-        return await api<{ library: ServerLibrary; move: ServerLibraryMove }>("/api/libraries", jsonRequest("POST", { name, fromWorkspace: workspaceId, pages }));
+        const body = folderId === undefined ? { name, fromWorkspace: workspaceId, pages } : { name, fromWorkspace: workspaceId, pages, folderId };
+        return await api<{ library: ServerLibrary; move: ServerLibraryMove }>("/api/libraries", jsonRequest("POST", body));
       } finally {
         void refreshWorkspaces(client);
       }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ServerLibrary, ServerLibrarySummary, ServerLibraryUpdate } from "@/data/queries/libraries";
-import { libraryChangeCount, toComponentGroups, toLibraryChanges, toLibraryEntry, toLibraryUpdate, toUpdateVersions } from "./libraries";
+import { libraryChangeCount, toComponentGroups, toLibraryChanges, toLibraryEntry, toLibraryUpdate, toLoadableLibraries, toUpdateVersions } from "./libraries";
 
 const summary: ServerLibrarySummary = {
   added: [{ key: "a", name: "Date field" }],
@@ -25,9 +25,12 @@ describe("libraries adapter", () => {
   });
 
   it("gives the same overview entry for the same server row", () => {
-    const row = { id: "l", name: "Brand", description: "", components: 2, version: 1, publishedAt: 1, unpublishedChanges: false, loadedBy: 0, loaded: false, loadedVersion: 0, updatedAt: 1, active: false, archived: false, cover: null, preview: [] } satisfies ServerLibrary;
+    const row = { id: "l", name: "Brand", description: "", components: 2, version: 1, publishedAt: 1, unpublishedChanges: false, loadedBy: 0, loaded: false, loadedVersion: 0, updatedAt: 1, active: false, archived: false, folderId: "p1", cover: null, preview: [] } satisfies ServerLibrary;
     expect(toLibraryEntry(row)).toBe(toLibraryEntry(row));
-    expect(toLibraryEntry(row)).toMatchObject({ id: "l", name: "Brand", version: 1 });
+    expect(toLibraryEntry(row)).toMatchObject({ id: "l", name: "Brand", version: 1, projectId: "p1" });
+    expect(toLoadableLibraries([row], "w1", new Map([["p1", "Suflex"]]))).toEqual([
+      { id: "l", name: "Brand", version: 1, components: 2, loaded: false, projectName: "Suflex" },
+    ]);
   });
 
   it("turns the updates into the versions on offer and the dialog's content", () => {

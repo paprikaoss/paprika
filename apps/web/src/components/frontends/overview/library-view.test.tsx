@@ -140,4 +140,44 @@ describe("Overview libraries", () => {
     await user.click(screen.getByRole("menuitem", { name: "Restore" }));
     await waitFor(() => expect(h.onRestore).toHaveBeenCalledWith("l3"));
   });
+
+  it("shows project-scoped libraries inside their project and in Libraries with a project badge, and moves them via the card menu", async () => {
+    const user = userEvent.setup();
+    const projects = [
+      { id: "p1", name: "Suflex" },
+      { id: "p2", name: "Paprika" },
+    ];
+    const projWorkspaces: WorkspaceEntry[] = [{ id: "w1", name: "App Mobile", nodes: 12, updatedAt: NOW, projectId: "p1" }];
+    const projLibraries: LibraryEntry[] = [
+      { id: "l1", name: "UI Kit Suflex", components: 10, version: 2, loadedBy: 1, updatedAt: NOW, projectId: "p1" },
+      { id: "l2", name: "Global Icons", components: 5, version: 1, loadedBy: 0, updatedAt: NOW, projectId: null },
+    ];
+    const h = setup({ defaultView: { kind: "libraries" }, projects, workspaces: projWorkspaces, libraries: projLibraries });
+
+    // Libraries view shows project badge on scoped library and omits it on global library.
+    expect(within(libraryCard("l1")).getByText("Suflex")).toBeInTheDocument();
+    expect(within(libraryCard("l2")).queryByText("Suflex")).toBeNull();
+
+    // Move library to another project via card menu.
+    await user.click(within(libraryCard("l2")).getByRole("button", { name: "More actions" }));
+    await user.hover(screen.getByRole("menuitem", { name: "Move to project" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Suflex" }));
+    await waitFor(() => expect(h.onMoveToProject).toHaveBeenCalledWith("l2", "p1"));
+
+    // Navigate to project view: sidebar counts both workspaces and libraries, and main area shows Project libraries section.
+    const projNav = screen.getByRole("navigation", { name: "Projects" });
+    const projBtn = within(projNav).getByRole("button", { name: /Suflex/ });
+    expect(projBtn).toHaveTextContent("2");
+    await user.click(projBtn);
+    expect(screen.getByRole("heading", { level: 2, name: "Project libraries" })).toBeInTheDocument();
+    expect(screen.getByText("Available only to workspaces in Suflex.")).toBeInTheDocument();
+    expect(libraryCard("l1")).toBeInTheDocument();
+    expect(document.querySelector('li[data-library-id="l2"]')).toBeNull();
+
+    // Creating a library from inside the project defaults to that project.
+    await user.click(screen.getByRole("button", { name: "New library" }));
+    await user.type(screen.getByRole("textbox", { name: "Library name" }), "Forms Kit");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(h.onCreateLibrary).toHaveBeenCalledWith("Forms Kit", "p1"));
+  });
 });

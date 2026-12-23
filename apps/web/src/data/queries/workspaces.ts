@@ -41,7 +41,7 @@ export const workspacesQuery = () =>
     },
   });
 
-export const useWorkspaces = () => useQuery(workspacesQuery());
+export const useWorkspaces = (enabled = true) => useQuery({ ...workspacesQuery(), enabled });
 
 export type ImportWorkspacePayload =
   | { kind: "document"; document: unknown; name?: string; folderId?: string | null }

@@ -31,6 +31,7 @@ export type LibraryEntry = {
   loadedBy: number;
   updatedAt: number;
   archived?: boolean;
+  projectId?: string | null;
   cover?: string | null;
   /** Came from outside (federation, Explore or a package file): read only. */
   fromOutside?: boolean;
@@ -90,7 +91,7 @@ export type OverviewProps = {
   librariesLoading?: boolean;
   librariesError?: string | null;
   /** Creates a library; the owner usually opens it. */
-  onCreateLibrary?: (name: string) => ActionResult;
+  onCreateLibrary?: (name: string, projectId?: string | null) => ActionResult;
   renderLibraryPreview?: (library: LibraryEntry) => ReactNode;
   profile?: OverviewProfile;
   loading?: boolean;

@@ -4055,6 +4055,66 @@ describe("API: MCP", () => {
     expect(textOf(bad)).toContain("is not a page");
   });
 
+  it("biblioteca em um projeto é escopada apenas para workspaces dele", async () => {
+    type Out<T> = ToolResult & { structuredContent: T };
+    const fA = (await call(client, "manage_folder", { action: "create", name: "Projeto Escopo A" })) as Out<{ folder: { id: string } }>;
+    const fB = (await call(client, "manage_folder", { action: "create", name: "Projeto Escopo B" })) as Out<{ folder: { id: string } }>;
+    const projA = fA.structuredContent.folder.id;
+    const projB = fB.structuredContent.folder.id;
+
+    const wsA = ((await call(client, "create_workspace", { name: "WS Escopo A" })) as Out<{ workspace: { id: string } }>).structuredContent.workspace.id;
+    const wsB = ((await call(client, "create_workspace", { name: "WS Escopo B" })) as Out<{ workspace: { id: string } }>).structuredContent.workspace.id;
+    expect((await call(client, "manage_workspace", { action: "move", id: wsA, folderId: projA })).isError).toBeFalsy();
+    expect((await call(client, "manage_workspace", { action: "move", id: wsB, folderId: projB })).isError).toBeFalsy();
+
+    const libRes = (await call(client, "create_library", { name: "Kit Escopo A", folderId: projA })) as Out<{ library: { id: string; folderId: string }; pageId: string }>;
+    expect(libRes.isError, textOf(libRes)).toBeFalsy();
+    assertOutput("create_library", libRes.structuredContent);
+    expect(libRes.structuredContent.library.folderId).toBe(projA);
+    const libId = libRes.structuredContent.library.id;
+
+    await call(client, "create_nodes", {
+      workspaceId: libId, parentId: libRes.structuredContent.pageId,
+      nodes: [{ type: "frame", id: "scopeBtn", name: "EscopoBotao", width: 100, height: 36, component: true }],
+    });
+    const pub = await call(client, "publish_library", { libraryId: libId, notes: "v1" });
+    expect(pub.isError, textOf(pub)).toBeFalsy();
+
+    // wsA sees and can load libId; wsB does not see it and cannot load or instantiate it.
+    const listA = (await call(client, "list_libraries", { workspaceId: wsA })) as Out<{ libraries: { id: string }[] }>;
+    expect(listA.structuredContent.libraries.some((l) => l.id === libId)).toBe(true);
+    const listB = (await call(client, "list_libraries", { workspaceId: wsB })) as Out<{ libraries: { id: string }[] }>;
+    expect(listB.structuredContent.libraries.some((l) => l.id === libId)).toBe(false);
+    const listAll = (await call(client, "list_libraries", { workspaceId: wsB, all: true })) as Out<{ libraries: { id: string }[] }>;
+    expect(listAll.structuredContent.libraries.some((l) => l.id === libId)).toBe(true);
+
+    const searchB = (await call(client, "search_components", { workspaceId: wsB, query: "EscopoBotao" })) as Out<{ components: { libraryId?: string }[] }>;
+    expect(searchB.structuredContent.components.some((c) => c.libraryId === libId)).toBe(false);
+
+    const loadB = await call(client, "manage_library", { action: "load", libraryId: libId, workspaceId: wsB });
+    expect(loadB.isError).toBe(true);
+    expect(textOf(loadB)).toContain("scoped to project");
+
+    const loadA = (await call(client, "manage_library", { action: "load", libraryId: libId, workspaceId: wsA })) as Out<{ version: number }>;
+    expect(loadA.isError, textOf(loadA)).toBeFalsy();
+    assertOutput("manage_library", loadA.structuredContent);
+
+    // Move library to global via manage_library action "move": wsB can now load it.
+    const movedGlobal = (await call(client, "manage_library", { action: "move", libraryId: libId, folderId: null })) as Out<{ folderId: string }>;
+    expect(movedGlobal.isError, textOf(movedGlobal)).toBeFalsy();
+    assertOutput("manage_library", movedGlobal.structuredContent);
+    expect(movedGlobal.structuredContent.folderId).toBe("");
+
+    const loadBNow = await call(client, "manage_library", { action: "load", libraryId: libId, workspaceId: wsB });
+    expect(loadBNow.isError, textOf(loadBNow)).toBeFalsy();
+
+    // Move back to projA: wsB's existing load is preserved.
+    const movedBack = (await call(client, "manage_library", { action: "move", libraryId: libId, folderId: projA })) as Out<{ folderId: string }>;
+    expect(movedBack.isError, textOf(movedBack)).toBeFalsy();
+    const listBAfter = (await call(client, "list_libraries", { workspaceId: wsB })) as Out<{ libraries: { id: string; loaded: boolean }[] }>;
+    expect(listBAfter.structuredContent.libraries.find((l) => l.id === libId)?.loaded).toBe(true);
+  });
+
   it("posicionamento segue a intenção do agente (PAP-A-008)", async () => {
     const made = (await call(client, "create_workspace", { name: "Placement intent" })) as ToolResult & { structuredContent: { workspace: { id: string } } };
     const workspaceId = made.structuredContent.workspace.id;

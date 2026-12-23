@@ -77,4 +77,11 @@ describe("LibraryLoadDialog", () => {
     await userEvent.type(within(dialog).getByRole("searchbox", { name: "Buscar bibliotecas" }), "zzz");
     expect(within(dialog).getByText("Nenhuma biblioteca encontrada.")).toBeInTheDocument();
   });
+
+  it("shows the project scope on project-scoped libraries", () => {
+    setup({
+      libraries: [{ id: "proj-lib", name: "Suflex UI", version: 2, components: 8, loaded: false, projectName: "Suflex" }],
+    });
+    expect(screen.getByText("Project Suflex · 8 components")).toBeInTheDocument();
+  });
 });

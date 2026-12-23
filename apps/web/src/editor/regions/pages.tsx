@@ -10,6 +10,7 @@ import { hasDesignSystem } from "@/adapters/design-system";
 import { errorText } from "@/data/api";
 import { useLive, useLiveClient } from "@/data/live";
 import { useLibraryActions } from "@/data/queries/libraries";
+import { useWorkspaces } from "@/data/queries/workspaces";
 import { showStatusToast } from "@/lib/notify";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 import { useActiveAgents } from "../use-active-agents";
@@ -117,6 +118,15 @@ function useLibraryMove() {
   const [error, setError] = useState<string | undefined>();
   const pages = useLive((s) => (selected === null ? null : s.doc));
   const movable = useMemo(() => toMovablePages(pages), [pages]);
+  const workspaces = useWorkspaces(selected !== null);
+  const currentProject = useMemo(() => {
+    const id = pages?.id;
+    if (!id || !workspaces.data) return null;
+    const ws = workspaces.data.workspaces.find((entry) => entry.id === id);
+    if (!ws?.folderId) return null;
+    const folder = workspaces.data.folders.find((entry) => entry.id === ws.folderId);
+    return folder ? { id: folder.id, name: folder.name } : null;
+  }, [pages?.id, workspaces.data]);
 
   const start = useCallback((id: string) => {
     setError(undefined);
@@ -126,13 +136,13 @@ function useLibraryMove() {
     if (!open) setSelected(null);
   }, []);
   const run = useCallback(
-    (name: string, ids: string[]) => {
+    (name: string, ids: string[], projectId?: string | null) => {
       const workspaceId = client.store.state.doc?.id;
       if (!workspaceId) return;
       setPending(true);
       setError(undefined);
       actions
-        .move(name, workspaceId, ids)
+        .move(name, workspaceId, ids, projectId)
         .then(({ library, move }) => {
           setSelected(null);
           showStatusToast({
@@ -157,6 +167,7 @@ function useLibraryMove() {
         selected={selected}
         onSelectedChange={setSelected}
         defaultName={first?.name ?? ""}
+        project={currentProject}
         {...(error ? { error } : {})}
         pending={pending}
         onMove={run}

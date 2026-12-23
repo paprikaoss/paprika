@@ -8,6 +8,7 @@ import { toComponentGroups, toLibraryUpdate, toLoadableLibraries, toUpdateVersio
 import { errorText } from "@/data/api";
 import { useLive } from "@/data/live";
 import { libraryLoadPreviewQuery, useComponents, useLibraryActions, useLibraryUpdates, useWorkspaceLibraries, type ServerLibraryUpdate } from "@/data/queries/libraries";
+import { useWorkspaces } from "@/data/queries/workspaces";
 import { showStatusToast } from "@/lib/notify";
 import { useInsertComponent } from "../use-insert-component";
 
@@ -76,15 +77,17 @@ export function Libraries({ open, onOpenChange, headingId }: LibrariesProps) {
 function LoadLibrary({ open, onOpenChange, workspaceId }: { open: boolean; onOpenChange: (open: boolean) => void; workspaceId: string }) {
   const { t } = useTranslation();
   const libraries = useWorkspaceLibraries(open ? workspaceId : null);
+  const workspaces = useWorkspaces(open);
   const actions = useLibraryActions();
   const [selected, setSelected] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const previews = useQueries({ queries: selected.map((id) => ({ ...libraryLoadPreviewQuery(id, workspaceId), enabled: open })) });
   const names = useMemo(() => new Map((libraries.data ?? []).map((library) => [library.id, library.name])), [libraries.data]);
+  const projectNames = useMemo(() => new Map((workspaces.data?.folders ?? []).map((folder) => [folder.id, folder.name])), [workspaces.data?.folders]);
   const conflicts: LoadConflict[] = previews.flatMap((preview, i) => (preview.data?.conflicts ?? []).map((c) => ({ token: c.token, library: names.get(selected[i] as string) ?? "" })));
   const conflictsLoading = previews.some((preview) => preview.isPending);
-  const loadable = useMemo(() => toLoadableLibraries(libraries.data ?? [], workspaceId), [libraries.data, workspaceId]);
+  const loadable = useMemo(() => toLoadableLibraries(libraries.data ?? [], workspaceId, projectNames), [libraries.data, workspaceId, projectNames]);
 
   const change = useCallback(
     (next: boolean) => {

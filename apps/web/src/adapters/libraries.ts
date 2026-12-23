@@ -21,6 +21,7 @@ export function toLibraryEntry(library: ServerLibrary): LibraryEntry {
       loadedBy: library.loadedBy,
       updatedAt: library.updatedAt,
       archived: library.archived,
+      projectId: library.folderId || null,
       cover: library.cover,
       ...(library.readOnly ? { fromOutside: true } : {}),
     };
@@ -53,10 +54,24 @@ export function toLibraryChanges(summary: ServerLibrarySummary): LibraryChange[]
 export const libraryChangeCount = (summary: ServerLibrarySummary) => toLibraryChanges(summary).length;
 
 /** Libraries a workspace can load, published first then by name; a library never loads itself. */
-export function toLoadableLibraries(libraries: readonly ServerLibrary[], workspaceId: string): LoadableLibrary[] {
+export function toLoadableLibraries(
+  libraries: readonly ServerLibrary[],
+  workspaceId: string,
+  projectNames?: ReadonlyMap<string, string>,
+): LoadableLibrary[] {
   return libraries
     .filter((library) => library.id !== workspaceId && !library.archived)
-    .map((library) => ({ id: library.id, name: library.name, version: library.version, components: library.components, loaded: library.loaded }))
+    .map((library) => {
+      const projectName = library.folderId ? (projectNames?.get(library.folderId) ?? null) : null;
+      return {
+        id: library.id,
+        name: library.name,
+        version: library.version,
+        components: library.components,
+        loaded: library.loaded,
+        ...(projectName ? { projectName } : {}),
+      };
+    })
     .sort((a, b) => Number(b.version > 0) - Number(a.version > 0) || a.name.localeCompare(b.name));
 }
 

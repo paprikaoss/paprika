@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ExportDialog, type ExportCodeFile, type ExportRequest } from "@/components/frontends/export-dialog";
+import { ExportDialog, type ExportCodeFile, type ExportMode, type ExportRequest } from "@/components/frontends/export-dialog";
 import { spriteFrameDoc } from "@paprika/core";
-import { activePageId, codeRootId, exportCode, exportCodeFormats, exportFileName, exportImageFormats, exportRootId, exportScales, exportSize, exportSprite, exportSpriteFrames, exportSvgText, hasExportSelection, serverImageFormats } from "@/adapters/export";
+import { activePageId, codeRootId, exportCode, exportCodeFormats, exportFileName, exportImageFormats, exportRootId, exportScales, exportSize, exportSprite, exportSpriteFrames, exportSvgText, exportVideoFrames, hasExportSelection, serverImageFormats } from "@/adapters/export";
 import { ApiError } from "@/data/api";
 import { useLiveClient } from "@/data/live";
-import { fetchImage, fetchSprite } from "@/data/queries/export";
+import { fetchImage, fetchSprite, fetchVideo } from "@/data/queries/export";
 import { createBrowserTextMeasurer } from "@/lib/browser-text-metrics";
 import { useEditor, useEditorActions, useEditorStore } from "../editor-store";
 
@@ -18,8 +18,14 @@ function ExportContainer() {
   const client = useLiveClient();
   const editor = useEditorStore();
   const { closeDialog } = useEditorActions();
-  const [opened] = useState(() => ({ doc: client.store.state.doc, selection: editor.state.selection, pageId: editor.state.pageId }));
-  const { doc, selection, pageId } = opened;
+  const [opened] = useState(() => ({
+    doc: client.store.state.doc,
+    selection: editor.state.selection,
+    pageId: editor.state.pageId,
+    initialMode: editor.state.exportInitialMode,
+    videoFrameId: editor.state.exportVideoFrameId,
+  }));
+  const { doc, selection, pageId, initialMode, videoFrameId } = opened;
   const selected = doc ? hasExportSelection(doc, selection) : false;
   const scopes = useMemo(
     () => [
@@ -40,6 +46,11 @@ function ExportContainer() {
     });
   }, [doc, selection, t]);
   const sprite = useMemo(() => (doc ? exportSprite(doc, selection) : undefined), [doc, selection]);
+  const videoFrames = useMemo(() => (doc ? exportVideoFrames(doc, selection, pageId) : []), [doc, selection, pageId]);
+  const modes = useMemo<readonly ExportMode[]>(
+    () => (videoFrames.length > 0 || initialMode === "video" ? ["image", "video", "code"] : ["image", "code"]),
+    [videoFrames.length, initialMode],
+  );
   const fileName = doc ? exportFileName(doc, exportRootId(doc, selected ? "selection" : "page", selection, pageId)) : "paprika";
   const textMeasurer = useMemo(() => createBrowserTextMeasurer(), []);
   const onOpenChange = useCallback((next: boolean) => !next && closeDialog("export"), [closeDialog]);
@@ -62,6 +73,21 @@ function ExportContainer() {
           throw error;
         }
       }
+      if (request.kind === "video") {
+        try {
+          return await fetchVideo(current.id, {
+            root: request.frameId,
+            format: request.format,
+            fps: request.fps,
+            scale: request.scale,
+            loop: request.loop,
+            name: request.name,
+          });
+        } catch (error) {
+          if (error instanceof ApiError && error.code === "http") throw new Error(t("app.collab.export.imageFailed", { format: t(`frontends.exportDialog.video.formats.${request.format}`), reason: error.message }));
+          throw error;
+        }
+      }
       const root = exportRootId(current, request.scope, selection, pageId);
       if (!serverImageFormats.has(request.format)) return exportSvgText(spriteFrameDoc(current, request.frame), root, textMeasurer.measureWidth);
       try {
@@ -81,11 +107,15 @@ function ExportContainer() {
       onOpenChange={onOpenChange}
       onRequestExport={onRequestExport}
       fileName={fileName}
+      modes={modes}
+      defaultMode={initialMode}
       imageFormats={exportImageFormats}
       codeFormats={exportCodeFormats}
       scales={exportScales}
       scopes={scopes}
       frames={frames}
+      videoFrames={videoFrames}
+      defaultVideoFrameId={videoFrameId ?? undefined}
       sprite={sprite}
       size={size}
     />

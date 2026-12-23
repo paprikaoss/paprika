@@ -1,6 +1,7 @@
 package core
 
 import (
+	"math"
 	"testing"
 
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
@@ -111,5 +112,79 @@ func TestFrameAnimationAndSmartAnimateSchema(t *testing.T) {
 		),
 	}); err == nil {
 		t.Fatalf("expected error for invalid easing")
+	}
+}
+
+func TestSampleAndMaterializeFrameAnimation(t *testing.T) {
+	doc := CreateDocument("AnimVideo", "anim-v")
+	res, err := ApplyOps(doc, []any{
+		jsonv.NewObject(
+			"op", "create",
+			"parentId", nil,
+			"node", jsonv.NewObject(
+				"id", "f1",
+				"type", "frame",
+				"name", "Hero",
+				"width", 390.0,
+				"height", 844.0,
+				"animation", jsonv.NewObject(
+					"durationMs", 1000.0,
+					"loop", true,
+					"tracks", []any{
+						jsonv.NewObject(
+							"id", "trk_1",
+							"nodeId", "card",
+							"keyframes", []any{
+								jsonv.NewObject("atMs", 0.0, "y", 120.0, "opacity", 0.0, "scale", 0.92, "easing", "ease-out"),
+								jsonv.NewObject("atMs", 500.0, "y", 40.0, "opacity", 1.0, "scale", 1.0, "easing", "spring"),
+							},
+						),
+					},
+				),
+			),
+		),
+		jsonv.NewObject(
+			"op", "create",
+			"parentId", "f1",
+			"node", jsonv.NewObject("id", "card", "type", "rect", "name", "Card", "x", 24.0, "y", 40.0, "width", 342.0, "height", 180.0, "opacity", 1.0),
+		),
+	})
+	if err != nil {
+		t.Fatalf("ApplyOps: %v", err)
+	}
+
+	plan, err := PlanFrameAnimationVideo(res.Doc, "f1", 10, nil)
+	if err != nil {
+		t.Fatalf("PlanFrameAnimationVideo: %v", err)
+	}
+	if plan.FrameCount != 10 || !plan.Loop || plan.TimestampsMs[0] != 0 || plan.TimestampsMs[9] != 900 {
+		t.Fatalf("unexpected plan: %+v", plan)
+	}
+
+	once := false
+	planOnce, err := PlanFrameAnimationVideo(res.Doc, "f1", 10, &once)
+	if err != nil {
+		t.Fatalf("PlanFrameAnimationVideo once: %v", err)
+	}
+	if planOnce.Loop || planOnce.TimestampsMs[9] != 1000 {
+		t.Fatalf("unexpected non-loop plan: %+v", planOnce)
+	}
+
+	at0 := FrameAnimationDocAt(res.Doc, "f1", 0)
+	card0 := GetNode(at0, "card")
+	if card0.Num("opacity") != 0 {
+		t.Fatalf("expected opacity 0 at t=0, got %v", card0.Num("opacity"))
+	}
+	if math.Abs(card0.Num("width")-342.0*0.92) > 1e-4 {
+		t.Fatalf("expected scaled width %v, got %v", 342.0*0.92, card0.Num("width"))
+	}
+	// Original doc untouched
+	if GetNode(res.Doc, "card").Num("opacity") != 1 {
+		t.Fatalf("original doc mutated")
+	}
+
+	// Reject frame without animation
+	if _, err := PlanFrameAnimationVideo(res.Doc, "card", 24, nil); err == nil {
+		t.Fatal("expected error for non-frame node")
 	}
 }

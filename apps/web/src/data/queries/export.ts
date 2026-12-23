@@ -41,6 +41,30 @@ export async function fetchSprite(workspaceId: string, q: SpriteExportQuery, sig
   return fetchFile("/api/sprite", query, (type) => spriteMimes.some((m) => type.startsWith(m)), signal);
 }
 
+export type VideoExportQuery = {
+  root: string;
+  format: "mp4" | "webm" | "gif" | "animated-webp";
+  fps: number;
+  scale: number;
+  loop: boolean;
+  name: string;
+};
+
+const videoMimes = ["video/", "image/"];
+
+export async function fetchVideo(workspaceId: string, q: VideoExportQuery, signal?: AbortSignal): Promise<Blob> {
+  const query = new URLSearchParams({
+    workspaceId,
+    root: q.root,
+    format: q.format,
+    fps: String(q.fps),
+    scale: String(q.scale),
+    loop: q.loop ? "true" : "false",
+    name: q.name,
+  });
+  return fetchFile("/api/video", query, (type) => videoMimes.some((m) => type.startsWith(m)), signal);
+}
+
 async function fetchFile(path: string, query: URLSearchParams, accepts: (type: string) => boolean, signal?: AbortSignal): Promise<Blob> {
   let response: Response;
   try {

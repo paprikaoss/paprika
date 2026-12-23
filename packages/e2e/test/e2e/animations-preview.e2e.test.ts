@@ -152,4 +152,51 @@ describe.skipIf(!existsSync(webDist))("E2E: animações de tela, timeline e prev
     await player.locator("[data-present-exit]").click();
     await expect.poll(() => player.count()).toBe(0);
   });
+
+  it("abre o diálogo Exportar direto na aba Vídeo pela timeline e gera MP4/WebM decodificáveis no <video> do Chromium", async () => {
+    await page.locator("[data-workspace]").focus();
+    await page.keyboard.press("Shift+A");
+    const timeline = page.locator("[data-animation-timeline]");
+    await timeline.waitFor({ state: "visible" });
+
+    // Click Export video directly in the timeline dock -> opens ExportDialog on Video tab
+    await timeline.locator("[data-timeline-export-video]").click();
+    const videoPanel = page.locator("[data-video-export-panel]");
+    await videoPanel.waitFor({ state: "visible" });
+    await expect.poll(async () => (await videoPanel.textContent()) ?? "").toContain("Hero.mp4");
+
+    // Verify real Chromium <video> playback decoding for both pure-Go MP4 (AV1) and WebM (V_AV1)
+    const wsId = await page.evaluate(() => window.location.pathname.split("/w/")[1]?.split("/")[0] ?? "");
+    for (const fmt of ["mp4", "webm"] as const) {
+      const decoded = await page.evaluate(
+        async ({ format, workspaceId }): Promise<{ ok: boolean; width: number; height: number; duration: number; readyState: number; status?: number; error?: string }> => {
+          const res = await fetch(`/api/video?workspaceId=${encodeURIComponent(workspaceId)}&root=anim_scr1&format=${format}&fps=8&scale=0.5`);
+          if (!res.ok) return { ok: false, width: 0, height: 0, duration: 0, readyState: 0, status: res.status, error: await res.text() };
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          try {
+            return await new Promise<{ ok: boolean; width: number; height: number; duration: number; readyState: number; error?: string }>((resolve) => {
+              const video = document.createElement("video");
+              video.muted = true;
+              video.preload = "auto";
+              video.onloadeddata = () => resolve({ ok: true, width: video.videoWidth, height: video.videoHeight, duration: video.duration, readyState: video.readyState });
+              video.onerror = () => resolve({ ok: false, width: 0, height: 0, duration: 0, readyState: video.readyState, error: video.error?.message || `code=${video.error?.code}` });
+              video.src = url;
+              video.load();
+            });
+          } finally {
+            URL.revokeObjectURL(url);
+          }
+        },
+        { format: fmt, workspaceId: wsId },
+      );
+      expect(decoded.ok, `Chromium <video> failed to decode ${fmt}: ${JSON.stringify(decoded)}`).toBe(true);
+      expect(decoded.width).toBeGreaterThan(0);
+      expect(decoded.height).toBeGreaterThan(0);
+      expect(decoded.duration).toBeGreaterThan(0);
+    }
+
+    await page.keyboard.press("Escape");
+    await timeline.locator("[data-timeline-close]").click();
+  });
 });

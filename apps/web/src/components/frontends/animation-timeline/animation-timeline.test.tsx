@@ -50,6 +50,7 @@ describe("AnimationTimeline (PAP-A-222)", () => {
     const onSpeedChange = vi.fn();
     const onSelectNode = vi.fn();
     const onApply = vi.fn<(ops: Op[], label: string) => void>();
+    const onExportVideo = vi.fn();
     const onClose = vi.fn();
 
     render(
@@ -65,6 +66,7 @@ describe("AnimationTimeline (PAP-A-222)", () => {
         onSpeedChange={onSpeedChange}
         onSelectNode={onSelectNode}
         onApply={onApply}
+        onExportVideo={onExportVideo}
         onClose={onClose}
       />,
     );
@@ -91,6 +93,9 @@ describe("AnimationTimeline (PAP-A-222)", () => {
     expect(onApply).toHaveBeenCalledTimes(1);
     const ops = onApply.mock.calls[0]![0];
     expect(ops[0]).toMatchObject({ op: "update", id: "f1" });
+
+    fireEvent.click(document.querySelector("[data-timeline-export-video]")!);
+    expect(onExportVideo).toHaveBeenCalledTimes(1);
 
     fireEvent.click(document.querySelector("[data-timeline-close]")!);
     expect(onClose).toHaveBeenCalledTimes(1);

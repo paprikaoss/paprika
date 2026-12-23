@@ -1307,6 +1307,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		}
 		send(c.Writer, 200, out.Data, out.Mime)
 	})
+	registerVideoRoute(engine, store, opts, logf)
 	engine.Any("/api/sprite/import", func(c *gin.Context) {
 		if c.Request.Method != http.MethodPost {
 			send(c.Writer, 405, errBody("method not allowed"), "")

@@ -5811,7 +5811,7 @@
     {
       "name": "render_screenshot",
       "title": "Screenshot",
-      "description": "Render a visual screenshot for inspection or export PNG, JPEG, WebP, AVIF, PDF, or SVG deliverables.\n\nSupports zoomed region+grid inspection, compare overlays, theme modes, disk path output, and rootIds contact sheets.",
+      "description": "Render a visual screenshot for inspection or export PNG, JPEG, WebP, AVIF, PDF, SVG, or animated frame video (MP4/WebM/GIF/animated-WebP) deliverables.\n\nSupports zoomed region+grid inspection, compare overlays, theme modes, disk path output, animated frame video export (fps/loop), and rootIds contact sheets.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -5992,9 +5992,23 @@
               "webp",
               "avif",
               "pdf",
-              "svg"
+              "svg",
+              "mp4",
+              "webm",
+              "gif",
+              "animated-webp"
             ],
-            "description": "Output format (default \"png\"). Non-png formats and rootIds use deliverable export."
+            "description": "Output format (default \"png\"). Video formats (\"mp4\", \"webm\", \"gif\", \"animated-webp\") export an animated frame across its timeline without ffmpeg or Chromium."
+          },
+          "fps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60,
+            "description": "Frames per second for animated frame video export (1–60, default 24). Only valid with video formats."
+          },
+          "loop": {
+            "type": "boolean",
+            "description": "Override whether the exported animated video loops (defaults to the frame animation's loop flag). Only valid with video formats."
           },
           "layout": {
             "type": "string",
@@ -6100,6 +6114,21 @@
           },
           "scale": {
             "type": "number"
+          },
+          "frames": {
+            "type": "integer"
+          },
+          "fps": {
+            "type": "integer"
+          },
+          "durationMs": {
+            "type": "integer"
+          },
+          "loop": {
+            "type": "boolean"
+          },
+          "bytes": {
+            "type": "integer"
           }
         }
       },

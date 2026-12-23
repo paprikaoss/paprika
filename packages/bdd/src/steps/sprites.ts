@@ -1,16 +1,38 @@
-// Steps BDD do editor de pixels/sprites (qa/features/sprites-animacao.feature).
-// Seletores e fluxos seguem os specs e2e do repositório (sprite-edit.e2e.test.ts,
-// sprite-canvas.e2e.test.ts) e os contratos de server/contract/mcp.json — nada é
-// inventado aqui. Leitura de pixels via get_pixels: em camadas indexed o símbolo
-// de cada índice de paleta é fixo (legendAlphabet em server/internal/server/
-// sprite_pixels.go: índice 1 → "1", índice 2 → "2"; transparente → ".").
+// BDD steps for the pixel/sprite editor (qa/features/sprites-animation.feature).
+// Selectors and flows follow the repository e2e specs (sprite-edit.e2e.test.ts,
+// sprite-canvas.e2e.test.ts) and the contracts in server/contract/mcp.json —
+// nothing is invented here. Pixel reading via get_pixels: in indexed layers the
+// symbol for each palette index is fixed (legendAlphabet in server/internal/server/
+// sprite_pixels.go: index 1 -> "1", index 2 -> "2"; transparent -> ".").
 import assert from "node:assert/strict";
 import { Given, Then, When } from "@cucumber/cucumber";
 import { PaprikaWorld } from "../world.js";
 import { ensureAgent, nodeById, seededCanvasModule } from "./editor-common.js";
 
-/** Grade do sprite "Herói" dos cenários (create_sprite gridWidth/gridHeight 4). */
+/** Grid size of the "Hero" sprite in these scenarios (create_sprite gridWidth/gridHeight 4). */
 const GRID = 4;
+
+/** Maps English feature labels to the pt-BR UI/ARIA labels rendered by the app. */
+const UI_BUTTON_LABELS = new Map<string, string>([
+  ["Done", "Concluir"],
+  ["Unlink and paint", "Separar e pintar"],
+  ["Lock Base", "Travar Base"],
+  ["Hide Base", "Ocultar Base"],
+]);
+
+const PALETTE_COLOR_LABELS = new Map<string, string>([
+  ["Color 1", "Cor 1"],
+  ["Color 2", "Cor 2"],
+]);
+
+const DIALOG_TEXTS = new Map<string, string>([
+  ["This cel repeats frame 1", "Este cel repete o frame 1"],
+]);
+
+const CEL_LABELS = new Map<string, string>([
+  ["Base, frame 1", "Base, frame 1"],
+  ["Base, frame 2, repeats frame 1", "Base, frame 2, repete o frame 1"],
+]);
 
 async function callToolText(world: PaprikaWorld, tool: string, args: Record<string, unknown>): Promise<string> {
   const { callTool } = await seededCanvasModule();
@@ -20,7 +42,7 @@ async function callToolText(world: PaprikaWorld, tool: string, args: Record<stri
   return blocks.find((c) => c.type === "text")?.text ?? "";
 }
 
-/** Poll até a asserção passar (o documento sincroniza após chamadas MCP). */
+/** Poll until the assertion passes (the document syncs after MCP calls). */
 async function pollUntil(fn: () => Promise<void>, timeoutMs = 15_000) {
   const deadline = Date.now() + timeoutMs;
   let lastErr: unknown;
@@ -36,19 +58,19 @@ async function pollUntil(fn: () => Promise<void>, timeoutMs = 15_000) {
   throw lastErr;
 }
 
-/** Célula (cx, cy) da grade em coordenadas de tela (fração da bounding box do sprite). */
+/** Grid cell (cx, cy) in screen coordinates (fraction of the sprite bounding box). */
 async function cellPoint(world: PaprikaWorld, cx: number, cy: number) {
   const box = await world.page
     .locator(`[data-canvas-world] [data-paprika-id="${world.data.spriteId}"]`)
     .boundingBox();
-  assert.ok(box, "o sprite não tem bounding box no canvas");
+  assert.ok(box, "sprite has no bounding box on the canvas");
   return {
     x: box.x + ((cx + 0.5) * box.width) / GRID,
     y: box.y + ((cy + 0.5) * box.height) / GRID,
   };
 }
 
-/** Linha `row` do frame `frame` via get_pixels na camada (região 4×1). */
+/** Row `row` of `frame` via get_pixels on the layer (4x1 region). */
 async function frameRow(world: PaprikaWorld, frame: number, row: number): Promise<string> {
   const { callTool } = await seededCanvasModule();
   const client = await ensureAgent(world);
@@ -60,29 +82,29 @@ async function frameRow(world: PaprikaWorld, frame: number, row: number): Promis
     structuredContent?: { rows?: string[] };
     content?: ReadonlyArray<{ type?: string; text?: string }>;
   };
-  // get_pixels devolve structuredContent (JSON) + um bloco de texto legível
-  // ("layer <id>, frame …, region …" + rows); o JSON é a fonte primária.
+  // get_pixels returns structuredContent (JSON) + a human-readable text block
+  // ("layer <id>, frame ..., region ..." + rows); JSON is the primary source.
   const rows = result.structuredContent?.rows;
   if (rows?.length) return rows[0] ?? "";
   const text = result.content?.find((c) => c.type === "text")?.text ?? "";
-  const body = text.split("\n").slice(1); // pula o cabeçalho "layer …, frame …"
+  const body = text.split("\n").slice(1); // skip "layer ..., frame ..." header
   const line = body[0] ?? "";
-  assert.ok(line, `get_pixels não retornou rows: ${text}`);
+  assert.ok(line, `get_pixels did not return rows: ${text}`);
   return line;
 }
 
 // ---------------------------------------------------------------- Given
 
 Given(
-  'que existe o sprite "Herói" com grade 4×4, 2 frames e camada "Base"',
+  'the sprite "Hero" exists with a 4x4 grid, 2 frames, and layer "Base"',
   async function (this: PaprikaWorld) {
     const doc = (await this.doc()) as unknown as {
       nodes: Record<string, { x: number; y: number; width: number }>;
     };
     const login = doc.nodes["login"];
-    assert.ok(login, "a fixture demo não tem o nó \"login\" para posicionar o sprite");
+    assert.ok(login, 'the demo fixture is missing the "login" node to position the sprite');
     const text = await callToolText(this, "create_sprite", {
-      name: "Herói",
+      name: "Hero",
       gridWidth: GRID,
       gridHeight: GRID,
       colorMode: "indexed",
@@ -90,7 +112,7 @@ Given(
       frames: 2,
       duration: 100,
       layers: ["Base"],
-      // Mesmo posicionamento comprovado em sprite-edit.e2e.test.ts.
+      // Same placement verified in sprite-edit.e2e.test.ts.
       x: Math.round(login.x + login.width + 40),
       y: Math.round(login.y + 320),
     });
@@ -99,7 +121,7 @@ Given(
     this.data.spriteLayerId = parsed.layerIds?.[0] ?? "";
     assert.ok(
       this.data.spriteId && this.data.spriteLayerId,
-      `create_sprite não retornou spriteId/layerIds: ${text}`,
+      `create_sprite did not return spriteId/layerIds: ${text}`,
     );
     await this.page.waitForSelector(`[data-paprika-id="${this.data.spriteId}"]`, {
       state: "visible",
@@ -109,7 +131,7 @@ Given(
 );
 
 Given(
-  "que o frame {int} tem o pixel vermelho em \\({int}, {int}\\)",
+  "frame {int} has a red pixel at \\({int}, {int}\\)",
   async function (this: PaprikaWorld, frame: number, x: number, y: number) {
     await callToolText(this, "paint_pixels", {
       id: this.data.spriteLayerId,
@@ -123,9 +145,9 @@ Given(
 );
 
 Given(
-  "que o frame 1 repete o frame 0",
+  "frame 1 repeats frame 0",
   async function (this: PaprikaWorld) {
-    // Vincula o cel do frame 1 ao frame 0 (formato do sprite-edit.e2e.test.ts).
+    // Link frame 1's cel to frame 0 (format from sprite-edit.e2e.test.ts).
     await callToolText(this, "apply_ops", {
       ops: [{ op: "paint", id: this.data.spriteLayerId, frame: 1, cel: { link: 0 } }],
     });
@@ -133,20 +155,20 @@ Given(
 );
 
 Given(
-  "que a contagem de nós do documento foi registrada",
+  "the document node count was recorded",
   async function (this: PaprikaWorld) {
     const doc = (await this.doc()) as unknown as { nodes?: Record<string, unknown> };
     this.data.nodeCount = Object.keys(doc.nodes ?? {}).length;
   },
 );
 
-// ---------------------------------------------------------------- Quando
+// ---------------------------------------------------------------- When
 
 When(
-  'o agente dá duplo clique no sprite "Herói"',
+  'the agent double-clicks the sprite "Hero"',
   async function (this: PaprikaWorld) {
-    // Clique seleciona/foca; duplo clique entra no modo de pixels
-    // (use-pixel-edit.ts; fluxo comprovado no e2e de sprite).
+    // Single click selects/focuses; double-click enters pixel mode
+    // (use-pixel-edit.ts; flow verified in the sprite e2e suite).
     const loc = this.page.locator(
       `[data-canvas-world] [data-paprika-id="${this.data.spriteId}"]`,
     );
@@ -157,7 +179,7 @@ When(
 );
 
 When(
-  "o agente pinta o traço da célula \\({int}, {int}\\) até a célula \\({int}, {int}\\)",
+  "the agent paints a stroke from cell \\({int}, {int}\\) to cell \\({int}, {int}\\)",
   async function (this: PaprikaWorld, x0: number, y0: number, x1: number, y1: number) {
     const a = await cellPoint(this, x0, y0);
     const b = await cellPoint(this, x1, y1);
@@ -171,7 +193,7 @@ When(
 );
 
 When(
-  "o agente clica na célula \\({int}, {int}\\)",
+  "the agent clicks cell \\({int}, {int}\\)",
   async function (this: PaprikaWorld, cx: number, cy: number) {
     const p = await cellPoint(this, cx, cy);
     await this.page.mouse.click(p.x, p.y);
@@ -179,7 +201,7 @@ When(
 );
 
 When(
-  "o agente pressiona a tecla {string} e clica na célula \\({int}, {int}\\)",
+  "the agent presses the {string} key and clicks cell \\({int}, {int}\\)",
   async function (this: PaprikaWorld, key: string, cx: number, cy: number) {
     await this.page.keyboard.press(key);
     const p = await cellPoint(this, cx, cy);
@@ -188,29 +210,31 @@ When(
 );
 
 When(
-  "o agente pressiona a tecla {string}",
+  "the agent presses the {string} key",
   async function (this: PaprikaWorld, key: string) {
     await this.page.keyboard.press(key);
   },
 );
 
 When(
-  "o agente clica em {string}",
+  "the agent clicks {string}",
   async function (this: PaprikaWorld, label: string) {
-    await this.page.getByRole("button", { name: label, exact: true }).click();
+    const ariaName = UI_BUTTON_LABELS.get(label) ?? label;
+    await this.page.getByRole("button", { name: ariaName, exact: true }).click();
   },
 );
 
 When(
-  "o agente clica na cor {string} da paleta",
+  "the agent clicks palette color {string}",
   async function (this: PaprikaWorld, name: string) {
-    // Clique esquerdo escolhe a cor primária (dica da paleta, pixelEditor.ts).
-    await this.page.getByRole("button", { name, exact: true }).click();
+    // Left click picks the primary color (palette hint, pixelEditor.ts).
+    const ariaName = PALETTE_COLOR_LABELS.get(name) ?? name;
+    await this.page.getByRole("button", { name: ariaName, exact: true }).click();
   },
 );
 
 When(
-  "o agente chama set_palette mudando o índice {int} para {string}",
+  "the agent calls set_palette changing index {int} to {string}",
   async function (this: PaprikaWorld, index: number, color: string) {
     await callToolText(this, "set_palette", {
       id: this.data.spriteId,
@@ -219,10 +243,10 @@ When(
   },
 );
 
-// ---------------------------------------------------------------- Então
+// ---------------------------------------------------------------- Then
 
 Then(
-  "o modo de edição de pixels está visível",
+  "pixel edit mode is visible",
   async function (this: PaprikaWorld) {
     await this.page.getByTestId("pixel-edit").waitFor({ state: "visible", timeout: 5_000 });
     await this.page
@@ -233,105 +257,107 @@ Then(
 );
 
 Then(
-  "o modo de edição de pixels desaparece",
+  "pixel edit mode disappears",
   async function (this: PaprikaWorld) {
     await pollUntil(async () => {
       const count = await this.page.getByTestId("pixel-edit").count();
-      assert.equal(count, 0, "o modo de edição de pixels ainda está visível");
+      assert.equal(count, 0, "pixel edit mode is still visible");
     });
   },
 );
 
 Then(
-  "a paleta de cores está visível",
+  "the color palette is visible",
   async function (this: PaprikaWorld) {
     await this.page.getByTestId("pixel-palette").waitFor({ state: "visible", timeout: 5_000 });
   },
 );
 
 Then(
-  "o frame {int} do sprite {string} tem a linha {int} {string}",
+  "frame {int} of sprite {string} has row {int} {string}",
   async function (this: PaprikaWorld, frame: number, _sprite: string, row: number, expected: string) {
     await pollUntil(async () => {
       const rows = await frameRow(this, frame, row);
-      assert.equal(rows, expected, `linha ${row} do frame ${frame}`);
+      assert.equal(rows, expected, `row ${row} of frame ${frame}`);
     });
   },
 );
 
 Then(
-  "o diálogo {string} aparece",
+  "the dialog {string} appears",
   async function (this: PaprikaWorld, text: string) {
+    const expectedText = DIALOG_TEXTS.get(text) ?? text;
     await pollUntil(async () => {
       const dialog = this.page.getByRole("alertdialog");
       const content = (await dialog.textContent()) ?? "";
-      assert.ok(content.includes(text), `diálogo não contém "${text}": "${content}"`);
+      assert.ok(content.includes(expectedText), `dialog does not contain "${expectedText}": "${content}"`);
     });
   },
 );
 
 Then(
-  "o vínculo do cel do frame 1 foi removido",
+  "the cel link on frame 1 was removed",
   async function (this: PaprikaWorld) {
     const layer = await nodeById(this, this.data.spriteLayerId as string);
     const cel = layer.cels?.["1"];
-    assert.ok(!cel?.link, `o cel do frame 1 ainda está vinculado: ${JSON.stringify(cel)}`);
+    assert.ok(!cel?.link, `cel on frame 1 is still linked: ${JSON.stringify(cel)}`);
   },
 );
 
 Then(
-  "a paleta do sprite {string} tem a cor {string} no índice {int}",
+  "the palette of sprite {string} has color {string} at index {int}",
   async function (this: PaprikaWorld, _sprite: string, color: string, index: number) {
     await pollUntil(async () => {
       const node = await nodeById(this, this.data.spriteId as string);
       const stored = String(node.palette?.[index]?.color ?? "").toLowerCase();
       assert.ok(
         stored.startsWith(color.toLowerCase()),
-        `paleta[${index}] = "${stored}", esperado começar com "${color}"`,
+        `palette[${index}] = "${stored}", expected to start with "${color}"`,
       );
     });
   },
 );
 
 Then(
-  "a linha do tempo do sprite está visível",
+  "the sprite timeline is visible",
   async function (this: PaprikaWorld) {
     await this.page.getByTestId("pixel-timeline").waitFor({ state: "visible", timeout: 5_000 });
   },
 );
 
 Then(
-  "a linha do tempo mostra o cel {string}",
+  "the timeline shows the cel {string}",
   async function (this: PaprikaWorld, name: string) {
+    const ariaName = CEL_LABELS.get(name) ?? name;
     await this.page
       .getByTestId("pixel-timeline")
-      .getByRole("button", { name, exact: true })
+      .getByRole("button", { name: ariaName, exact: true })
       .waitFor({ state: "visible", timeout: 5_000 });
   },
 );
 
 Then(
-  'a camada {string} está travada no documento',
+  "layer {string} is locked in the document",
   async function (this: PaprikaWorld, layerName: string) {
     await pollUntil(async () => {
       const layer = await nodeById(this, this.data.spriteLayerId as string);
-      assert.equal(layer.locked, true, `a camada "${layerName}" não está travada`);
+      assert.equal(layer.locked, true, `layer "${layerName}" is not locked`);
     });
   },
 );
 
 Then(
-  'a camada {string} está oculta no documento',
+  "layer {string} is hidden in the document",
   async function (this: PaprikaWorld, layerName: string) {
     await pollUntil(async () => {
       const layer = await nodeById(this, this.data.spriteLayerId as string);
-      assert.equal(layer.visible, false, `a camada "${layerName}" não está oculta`);
+      assert.equal(layer.visible, false, `layer "${layerName}" is not hidden`);
     });
   },
 );
 
 Then(
-  "a timeline de animação está visível",
+  "the animation timeline is visible",
   async function (this: PaprikaWorld) {
     await this.page
       .getByRole("region", { name: "Timeline de animação" })
@@ -340,7 +366,7 @@ Then(
 );
 
 Then(
-  "a timeline de animação desaparece",
+  "the animation timeline disappears",
   async function (this: PaprikaWorld) {
     await this.page
       .getByRole("region", { name: "Timeline de animação" })
@@ -349,10 +375,10 @@ Then(
 );
 
 Then(
-  "a contagem de nós do documento não mudou",
+  "the document node count did not change",
   async function (this: PaprikaWorld) {
     const doc = (await this.doc()) as unknown as { nodes?: Record<string, unknown> };
     const count = Object.keys(doc.nodes ?? {}).length;
-    assert.equal(count, this.data.nodeCount, "a contagem de nós do documento mudou");
+    assert.equal(count, this.data.nodeCount, "the document node count changed");
   },
 );

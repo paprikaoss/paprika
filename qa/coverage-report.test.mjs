@@ -36,7 +36,7 @@ function runScript(scriptPath, args = [], cwd = path.resolve(path.dirname(script
 
 /**
  * Builds a minimal, self-contained temporary copy of a repo with `qa/coverage-report.mjs`,
- * `qa/REGRAS-EXTRAIDAS.json`, `qa/features/*.feature`, and referenced test files so CLI tests
+ * `qa/EXTRACTED-RULES.json`, `qa/features/*.feature`, and referenced test files so CLI tests
  * can mutate fixtures freely without touching tracked `qa/` files.
  */
 function withTempRepo(setupFn, testFn) {
@@ -53,42 +53,44 @@ function withTempRepo(setupFn, testFn) {
     fs.writeFileSync(path.join(tmpRoot, "packages", "e2e", "test", "api.test.ts"), "// stub\n");
 
     fs.writeFileSync(
-      path.join(tmpRoot, "qa", "features", "editor-atalhos-canvas.feature"),
+      path.join(tmpRoot, "qa", "features", "editor-canvas-shortcuts.feature"),
       [
-        "# language: pt",
-        "Funcionalidade: Atalhos do canvas",
+        "Feature: Canvas shortcuts",
         "",
-        "  Cenário: Selecionar nó",
-        "    Dado um canvas aberto",
+        "  Scenario: Select node",
+        "    Given an open canvas",
+        "",
+        "  Example: Nudge selection",
+        "    Given an open canvas",
         "",
         "  @todo",
-        "  Cenário: Atalho pendente",
-        "    Dado um canvas aberto",
+        "  Scenario: Pending shortcut",
+        "    Given an open canvas",
         "",
         "  @todo-ui",
-        "  Esquema do Cenário: Atalho de UI",
-        "    Dado a tecla <tecla>",
-        "    Exemplos:",
-        "      | tecla |",
-        "      | A     |",
-        "      | B     |",
+        "  Scenario Outline: UI shortcut",
+        "    Given the key <key>",
+        "    Examples:",
+        "      | key |",
+        "      | A   |",
+        "      | B   |",
         "",
       ].join("\n"),
     );
 
     const rules = {
-      versaoProduto: "2.2.0",
-      atualizadoEm: "2026-12-21",
+      productVersion: "2.2.0",
+      updatedAt: "2026-12-23",
       total: 2,
-      regras: [
+      rules: [
         {
           id: "R-001",
           rf: "RF-01",
           area: "Canvas & Editor",
-          regra: "Atalho de seleção funciona no canvas",
-          fonte: "docs/en-US/canvas.md",
-          status: "coberta",
-          bdd: ["qa/features/editor-atalhos-canvas.feature"],
+          rule: "Selection shortcut works on the canvas",
+          source: "docs/en-US/canvas.md",
+          status: "covered",
+          bdd: ["qa/features/editor-canvas-shortcuts.feature"],
           e2e: [],
           api: ["packages/e2e/test/api.test.ts"],
           unit: ["packages/core/test/sample.test.ts"],
@@ -97,10 +99,10 @@ function withTempRepo(setupFn, testFn) {
           id: "R-002",
           rf: "RF-11",
           area: "Performance",
-          regra: "Suite de performance roda no CI",
-          fonte: "docs/en-US/performance.md",
-          status: "parcial",
-          nota: "Report-only para WebKit",
+          rule: "Performance suite runs in CI",
+          source: "docs/en-US/performance.md",
+          status: "partial",
+          note: "Report-only for WebKit",
           bdd: [],
           e2e: [],
           api: [],
@@ -109,8 +111,8 @@ function withTempRepo(setupFn, testFn) {
       ],
     };
 
-    const rulesPath = path.join(tmpRoot, "qa", "REGRAS-EXTRAIDAS.json");
-    const matrixPath = path.join(tmpRoot, "qa", "MATRIZ-COBERTURA.md");
+    const rulesPath = path.join(tmpRoot, "qa", "EXTRACTED-RULES.json");
+    const matrixPath = path.join(tmpRoot, "qa", "COVERAGE-MATRIX.md");
     fs.writeFileSync(rulesPath, JSON.stringify(rules, null, 2));
 
     if (setupFn) {
@@ -127,14 +129,14 @@ describe("qa/coverage-report.mjs (real repository)", () => {
   it("--check passes on the current repository", () => {
     const res = runScript(realScript, ["--check"], repoRoot);
     assert.equal(res.status, 0, res.stderr || res.stdout);
-    assert.match(res.stdout, /OK: qa\/REGRAS-EXTRAIDAS\.json validado e qa\/MATRIZ-COBERTURA\.md está atualizado\./);
+    assert.match(res.stdout, /OK: qa\/EXTRACTED-RULES\.json validated and qa\/COVERAGE-MATRIX\.md is up to date\./);
   });
 
   it("--json prints a valid summary matching RF_META", () => {
     const res = runScript(realScript, ["--json"], repoRoot);
     assert.equal(res.status, 0, res.stderr);
     const parsed = JSON.parse(res.stdout);
-    assert.equal(typeof parsed.versaoProduto, "string");
+    assert.equal(typeof parsed.productVersion, "string");
     assert.ok(parsed.totals.total > 0);
     assert.equal(parsed.byRf.length, RF_META.length);
     const sumByRf = parsed.byRf.reduce((acc, r) => acc + r.total, 0);
@@ -144,26 +146,26 @@ describe("qa/coverage-report.mjs (real repository)", () => {
 });
 
 describe("qa/coverage-report.mjs (isolated temp fixtures)", () => {
-  it("parses executable, @todo, and Scenario Outline @todo-ui scenarios accurately", () => {
+  it("parses executable, Example, @todo, and Scenario Outline @todo-ui scenarios accurately", () => {
     withTempRepo(null, ({ tmpRoot }) => {
-      const parsed = parseFeatureFile(path.join(tmpRoot, "qa", "features", "editor-atalhos-canvas.feature"));
-      assert.equal(parsed.title, "Atalhos do canvas");
-      assert.equal(parsed.executable, 1);
+      const parsed = parseFeatureFile(path.join(tmpRoot, "qa", "features", "editor-canvas-shortcuts.feature"));
+      assert.equal(parsed.title, "Canvas shortcuts");
+      assert.equal(parsed.executable, 2);
       assert.equal(parsed.todo, 1);
       assert.equal(parsed.todoUi, 2);
-      assert.equal(parsed.total, 4);
+      assert.equal(parsed.total, 5);
     });
   });
 
-  it("--write generates MATRIZ-COBERTURA.md and subsequent --check succeeds", () => {
+  it("--write generates COVERAGE-MATRIX.md and subsequent --check succeeds", () => {
     withTempRepo(null, ({ scriptCopy, matrixPath }) => {
       const writeRes = runScript(scriptCopy, ["--write"]);
       assert.equal(writeRes.status, 0, writeRes.stderr);
-      assert.ok(fs.existsSync(matrixPath), "MATRIZ-COBERTURA.md must be created by --write");
+      assert.ok(fs.existsSync(matrixPath), "COVERAGE-MATRIX.md must be created by --write");
 
       const checkRes = runScript(scriptCopy, ["--check"]);
       assert.equal(checkRes.status, 0, checkRes.stderr);
-      assert.match(checkRes.stdout, /OK: qa\/REGRAS-EXTRAIDAS\.json validado/);
+      assert.match(checkRes.stdout, /OK: qa\/EXTRACTED-RULES\.json validated/);
     });
   });
 
@@ -172,12 +174,12 @@ describe("qa/coverage-report.mjs (isolated temp fixtures)", () => {
       const res = runScript(scriptCopy, ["--json"]);
       assert.equal(res.status, 0, res.stderr);
       const report = JSON.parse(res.stdout);
-      assert.equal(report.versaoProduto, "2.2.0");
+      assert.equal(report.productVersion, "2.2.0");
       assert.equal(report.totals.total, 2);
-      assert.equal(report.totals.coberta, 1);
-      assert.equal(report.totals.parcial, 1);
+      assert.equal(report.totals.covered, 1);
+      assert.equal(report.totals.partial, 1);
       assert.equal(report.totals.gap, 0);
-      assert.equal(report.totals.bddExec, 1);
+      assert.equal(report.totals.bddExec, 2);
       assert.equal(report.totals.bddTodo, 1);
       assert.equal(report.totals.bddTodoUi, 2);
       assert.equal(report.features.length, 1);
@@ -185,51 +187,51 @@ describe("qa/coverage-report.mjs (isolated temp fixtures)", () => {
     });
   });
 
-  it("--check fails when MATRIZ-COBERTURA.md is missing or drifted", () => {
+  it("--check fails when COVERAGE-MATRIX.md is missing or drifted", () => {
     withTempRepo(null, ({ scriptCopy, matrixPath }) => {
       const missingRes = runScript(scriptCopy, ["--check"]);
       assert.equal(missingRes.status, 1);
-      assert.match(missingRes.stderr, /qa\/MATRIZ-COBERTURA\.md não existe/);
+      assert.match(missingRes.stderr, /qa\/COVERAGE-MATRIX\.md does not exist/);
 
       assert.equal(runScript(scriptCopy, ["--write"]).status, 0);
       fs.appendFileSync(matrixPath, "\n<!-- stale manual edit -->\n");
 
       const driftRes = runScript(scriptCopy, ["--check"]);
       assert.equal(driftRes.status, 1);
-      assert.match(driftRes.stderr, /qa\/MATRIZ-COBERTURA\.md está desatualizado/);
+      assert.match(driftRes.stderr, /qa\/COVERAGE-MATRIX\.md is out of date/);
     });
   });
 
   it("detects broken test paths on disk and fails with exit 1", () => {
     withTempRepo(
       ({ rulesPath, rules }) => {
-        rules.regras[0].unit.push("packages/core/test/does-not-exist.test.ts");
+        rules.rules[0].unit.push("packages/core/test/does-not-exist.test.ts");
         fs.writeFileSync(rulesPath, JSON.stringify(rules, null, 2));
       },
       ({ scriptCopy }) => {
         const res = runScript(scriptCopy, ["--check"]);
         assert.equal(res.status, 1);
-        assert.match(res.stderr, /arquivo referenciado não existe no disco: packages\/core\/test\/does-not-exist\.test\.ts/);
+        assert.match(res.stderr, /referenced file does not exist on disk: packages\/core\/test\/does-not-exist\.test\.ts/);
       },
     );
   });
 
-  it("rejects path traversal, invalid bdd paths, mismatched totals, and coberta rules with no refs", () => {
+  it("rejects path traversal, invalid bdd paths, mismatched totals, and covered rules with no refs", () => {
     withTempRepo(
       ({ rulesPath, rules }) => {
         rules.total = 999;
-        rules.regras[0].bdd = ["packages/e2e/test/api.test.ts"];
-        rules.regras[0].unit = ["../outside.test.ts"];
-        rules.regras[1].status = "coberta";
+        rules.rules[0].bdd = ["packages/e2e/test/api.test.ts"];
+        rules.rules[0].unit = ["../outside.test.ts"];
+        rules.rules[1].status = "covered";
         fs.writeFileSync(rulesPath, JSON.stringify(rules, null, 2));
       },
       ({ scriptCopy }) => {
         const res = runScript(scriptCopy, ["--check"]);
         assert.equal(res.status, 1);
-        assert.match(res.stderr, /Campo 'total' \(999\) diverge/);
-        assert.match(res.stderr, /deve apontar para qa\/features\/\*\.feature/);
-        assert.match(res.stderr, /caminho inválido '\.\.\/outside\.test\.ts'/);
-        assert.match(res.stderr, /marcada como 'coberta' mas não possui nenhum arquivo de teste referenciado/);
+        assert.match(res.stderr, /Field 'total' \(999\) does not match/);
+        assert.match(res.stderr, /must point to qa\/features\/\*\.feature/);
+        assert.match(res.stderr, /invalid path '\.\.\/outside\.test\.ts'/);
+        assert.match(res.stderr, /marked as 'covered' but has no referenced test files/);
       },
     );
   });
@@ -238,24 +240,24 @@ describe("qa/coverage-report.mjs (isolated temp fixtures)", () => {
     withTempRepo(null, ({ scriptCopy }) => {
       const res = runScript(scriptCopy, ["--write", "--check"]);
       assert.equal(res.status, 2);
-      assert.match(res.stderr, /use --write ou --check separadamente/);
+      assert.match(res.stderr, /use --write or --check separately/);
     });
   });
 
   it("computeSummary + renderMarkdown produces deterministic markdown with attention table", () => {
     const data = {
-      versaoProduto: "2.2.0",
-      atualizadoEm: "2026-12-21",
+      productVersion: "2.2.0",
+      updatedAt: "2026-12-23",
       total: 1,
-      regras: [
+      rules: [
         {
           id: "R-001",
           rf: "RF-11",
           area: "Performance",
-          regra: "Baseline registrada",
-          fonte: "qa/BASELINE.md",
+          rule: "Baseline recorded | path\\check",
+          source: "qa/BASELINE.md",
           status: "gap",
-          nota: "Em andamento",
+          note: "In progress",
           bdd: [],
           e2e: [],
           api: [],
@@ -265,8 +267,8 @@ describe("qa/coverage-report.mjs (isolated temp fixtures)", () => {
     };
     const summary = computeSummary(data, []);
     const md = renderMarkdown(data, [], summary);
-    assert.match(md, /Total de regras mapeadas \| \*\*1\*\*/);
-    assert.match(md, /## Regras em atenção — gaps, parciais e manuais \(1\)/);
-    assert.match(md, /\| R-001 \| RF-11 \| gap \| Baseline registrada \| Em andamento \|/);
+    assert.match(md, /Total mapped rules \| \*\*1\*\*/);
+    assert.match(md, /## Rules needing attention — gaps, partial, and manual \(1\)/);
+    assert.match(md, /\| R-001 \| RF-11 \| gap \| Baseline recorded \\\| path\\\\check \| In progress \|/);
   });
 });

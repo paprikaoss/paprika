@@ -1,16 +1,16 @@
-// Steps de auditoria de acessibilidade (qa/features/acessibilidade-auditoria.feature).
-// axe-core é injetado na página como script (devDep de @paprika/bdd); a região
-// de status do canvas vem do editor-header (components/ui/connection-status.tsx,
-// role="status"); <html lang> é definido em routes/__root.tsx:34
-// (document.documentElement.lang = i18n.resolvedLanguage). Reflow segue WCAG
-// 1.4.10: sem rolagem horizontal em viewport estreita.
+// Accessibility audit steps (qa/features/accessibility-audit.feature).
+// axe-core is injected into the page as a script (devDep of @paprika/bdd); the
+// canvas status region comes from editor-header (components/ui/connection-status.tsx,
+// role="status"); <html lang> is set in routes/__root.tsx:34
+// (document.documentElement.lang = i18n.resolvedLanguage). Reflow follows WCAG
+// 1.4.10: no horizontal scroll in a narrow viewport.
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import { Then, When } from "@cucumber/cucumber";
 import { PaprikaWorld } from "../world.js";
 
-/** Fonte do axe-core resolvida pelo require do pacote (axe.min.js é um IIFE). */
+/** axe-core source resolved via package require (axe.min.js is an IIFE). */
 async function axeSource(): Promise<string> {
   const require = createRequire(import.meta.url);
   const path = require.resolve("axe-core/axe.min.js");
@@ -31,7 +31,7 @@ interface AxeViolation {
   nodes: AxeViolationNode[];
 }
 
-When("eu executo a auditoria axe na página", async function (this: PaprikaWorld) {
+When("I run the axe audit on the page", async function (this: PaprikaWorld) {
   await this.page.addScriptTag({ content: await axeSource() });
   this.data.axeViolations = (await this.page.evaluate(async () => {
     const w = window as unknown as {
@@ -40,7 +40,7 @@ When("eu executo a auditoria axe na página", async function (this: PaprikaWorld
     const res = await w.axe!.run(document, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
     });
-    // Normaliza para o shape que o Then consome (nodes → targets e detalhes por nó).
+    // Normalize to the shape consumed by Then (nodes -> targets and per-node details).
     return res.violations.map((v) => {
       const nodes = (v.nodes as Array<Record<string, unknown>>) ?? [];
       return {
@@ -61,17 +61,17 @@ When("eu executo a auditoria axe na página", async function (this: PaprikaWorld
 });
 
 Then(
-  "não há violações de impacto {string} ou {string}",
+  "there are no {string} or {string} impact violations",
   async function (this: PaprikaWorld, impactA: string, impactB: string) {
     const all = (this.data.axeViolations ?? []) as AxeViolation[];
     const bad = all.filter((v) => v.impact === impactA || v.impact === impactB);
     assert.ok(
       bad.length === 0,
-      `violações axe de impacto ${impactA}/${impactB}: ` +
+      `axe ${impactA}/${impactB} violations: ` +
         bad
           .map(
             (v) =>
-              `${v.id} (${v.help}) em ${v.targets.join(", ")}` +
+              `${v.id} (${v.help}) at ${v.targets.join(", ")}` +
               v.nodes
                 .map(
                   (n) =>
@@ -85,43 +85,43 @@ Then(
   },
 );
 
-Then("o elemento html tem lang {string}", async function (this: PaprikaWorld, lang: string) {
+Then("the html element has lang {string}", async function (this: PaprikaWorld, lang: string) {
   const actual = await this.page.evaluate(() => document.documentElement.lang);
-  assert.equal(actual, lang, `document.documentElement.lang deveria ser "${lang}"`);
+  assert.equal(actual, lang, `document.documentElement.lang should be "${lang}"`);
 });
 
 Then(
-  "existe pelo menos uma região role={string} na página",
+  "there is at least one role={string} region on the page",
   async function (this: PaprikaWorld, role: string) {
     const count = await this.page.locator(`[role="${role}"]`).count();
-    assert.ok(count >= 1, `nenhuma região role="${role}" encontrada na página`);
+    assert.ok(count >= 1, `no role="${role}" region found on the page`);
   },
 );
 
 When(
-  "eu reduzo a viewport para {int}x{int}",
+  "I resize the viewport to {int}x{int}",
   async function (this: PaprikaWorld, width: number, height: number) {
     this.data.viewportBefore = await this.page.viewportSize();
     await this.page.setViewportSize({ width, height });
   },
 );
 
-Then("a página não tem rolagem horizontal", async function (this: PaprikaWorld) {
+Then("the page has no horizontal scroll", async function (this: PaprikaWorld) {
   const overflow = await this.page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
-  assert.ok(overflow <= 2, `a página excede a viewport em ${overflow}px (rolagem horizontal)`);
+  assert.ok(overflow <= 2, `page overflows the viewport by ${overflow}px (horizontal scroll)`);
 });
 
-When("eu restauro a viewport original", async function (this: PaprikaWorld) {
+When("I restore the original viewport", async function (this: PaprikaWorld) {
   const before = this.data.viewportBefore as { width: number; height: number } | null | undefined;
-  assert.ok(before, "viewport original não registrada");
+  assert.ok(before, "original viewport was not recorded");
   await this.page.setViewportSize(before);
 });
 
-Then("a página volta a caber normalmente", async function (this: PaprikaWorld) {
+Then("the page fits normally again", async function (this: PaprikaWorld) {
   const overflow = await this.page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
-  assert.ok(overflow <= 2, `após restaurar a viewport a página excede em ${overflow}px`);
+  assert.ok(overflow <= 2, `after restoring the viewport the page still overflows by ${overflow}px`);
 });

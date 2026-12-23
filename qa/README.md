@@ -7,7 +7,8 @@ de negócio extraídas da documentação e as specs BDD (Gherkin) que o tornam e
 |---|---|
 | `PLANO-DE-TESTES.md` | Plano completo (v2.2.0): camadas, suítes RF-01…RF-12, gaps, riscos, roadmap |
 | `REGRAS-EXTRAIDAS.json` | Inventário estruturado de **149 regras** (`R-001`…`R-149`, v1.8–v2.2.0) com RF, fonte, mapeamento por camada (`bdd`, `e2e`, `api`, `unit`) e `status` |
-| `coverage-report.mjs` | Script Node ESM (zero dependências) que valida os caminhos de teste no disco, conta cenários BDD executáveis vs `@todo`/`@todo-ui` e gera/verifica a matriz |
+| `coverage-report.mjs` | Script Node ESM (zero dependências) que valida os caminhos de teste no disco, conta cenários BDD executáveis vs `@todo`/`@todo-ui` e gera/verifica a matriz (gate em `.github/workflows/ci.yml` `plan`) |
+| `coverage-report.test.mjs` | Testes unitários Node zero-dep (10 testes) do `coverage-report.mjs` |
 | `MATRIZ-COBERTURA.md` | Matriz viva de cobertura e rastreabilidade gerada por `node qa/coverage-report.mjs --write` |
 | `features/*.feature` | Specs Cucumber (Gherkin pt-BR) organizadas por domínio |
 
@@ -20,10 +21,7 @@ pnpm go:build     # o harness falha alto sem server/bin/paprika
 pnpm check        # build + typecheck + goldens + unit + Go + API + E2E
 ```
 
-**Baseline documentado**: `qa/BASELINE.md` — run de 2026-12-19 **verde**
-(exit 0): unit 3.162 testes, go 21 pacotes, API 105, E2E 56 arquivos/311
-testes em 70 s. Inclui a pegadinha do `CARGO_TARGET_DIR` com o
-`crates/render/build.mjs` e o comando de reprodução em worktree.
+**Baseline documentado**: `qa/BASELINE.md` — run de `pnpm check` (2026-12-19, **verde**, exit 0: unit 3.162 testes, go 21 pacotes, API 105, E2E 56 arquivos/311 testes em 70 s) + baseline v2.2.0 de `pnpm test:perf` (2026-12-21, **33/33 budgets `ok`** no pior caso de 15.086 nós, com workflow agendado em `.github/workflows/perf.yml`). Inclui a pegadinha do `CARGO_TARGET_DIR` com o `crates/render/build.mjs` e o comando de reprodução em worktree.
 
 Suítes individuais: `pnpm test:api`, `pnpm test:e2e`, `pnpm test:e2e:webkit`,
 `pnpm test:parity:webkit`, `pnpm test:gpu`, `pnpm test:perf`,
@@ -43,8 +41,8 @@ Convenções de e2e que as novas specs devem herdar (ver `packages/e2e/test/harn
 Specs executáveis vivem em `qa/features/` (Gherkin pt-BR); o runner é o
 `@paprika/bdd` (cucumber-js 13 + tsx), reaproveitando o harness de `packages/e2e`
 por import relativo — sem duplicar `startServer`/`openSeededCanvas`.
-Estado atual (v2.2.0, 2026-12-21): **81 cenários executáveis** em **15 features**
-(além de 9 `@todo` e 1 `@todo-ui`), `typecheck` limpo e zero processos/dirs órfãos.
+Estado atual (v2.2.0 Wave 2, 2026-12-21): **95 cenários executáveis** em **17 features**
+(além de 7 `@todo` e 0 `@todo-ui`), `typecheck` limpo e zero processos/dirs órfãos.
 
 ```bash
 pnpm test:bdd                                              # tudo, exceto @todo/@todo-ui
@@ -111,7 +109,7 @@ node qa/coverage-report.mjs --check  # sai != 0 se houver referência quebrada o
 node qa/coverage-report.mjs --json   # exporta métricas estruturadas em JSON
 ```
 
-Sempre que adicionar ou ativar cenários em `qa/features/*.feature` ou atualizar `qa/REGRAS-EXTRAIDAS.json`, rode `node qa/coverage-report.mjs --write` e confirme `node qa/coverage-report.mjs --check` antes do commit. A CI (`.github/scripts/ci-plan-lib.mjs`) já roteia toda alteração em `qa/` para o job `bdd`.
+Sempre que adicionar ou ativar cenários em `qa/features/*.feature` ou atualizar `qa/REGRAS-EXTRAIDAS.json`, rode `node qa/coverage-report.mjs --write` e confirme `node qa/coverage-report.mjs --check` (e `node --test qa/coverage-report.test.mjs`) antes do commit. O job `plan` de `.github/workflows/ci.yml` executa `node qa/coverage-report.mjs --check` em todo PR, e `.github/scripts/ci-plan-lib.mjs` roteia toda alteração em `qa/` para o job `bdd`.
 
 ## Divergências docs↔código (achados de QA)
 

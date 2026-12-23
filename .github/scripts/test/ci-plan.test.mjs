@@ -147,6 +147,7 @@ describe("non-CI workflows, composite actions, scripts, and CodeQL config are sc
       ".github/workflows/release-image.yml",
       ".github/workflows/fuzz.yml",
       ".github/workflows/main-health.yml",
+      ".github/workflows/perf.yml",
       ".github/workflows/scorecard.yml",
       ".github/workflows/visual-verify.yml",
     ]) {
@@ -782,6 +783,21 @@ describe("the published interface", () => {
     const yml = readFileSync(join(repoRoot, ".github", "workflows", "docker-cache.yml"), "utf8");
     assert.match(yml, /^\s*schedule:\s*\n\s*-\s*cron:\s*"[^"]+"/m);
     assert.match(yml, /GITHUB_OUTPUT=\s+node\s+\.github\/scripts\/ci-plan\.mjs/);
+  });
+
+  it("ci.yml checks QA coverage traceability in the plan job", () => {
+    const yml = readFileSync(join(repoRoot, ".github", "workflows", "ci.yml"), "utf8");
+    assert.match(yml, /run:\s*node qa\/coverage-report\.mjs --check/);
+  });
+
+  it("perf.yml runs on schedule and workflow_dispatch and uploads the perf report", () => {
+    const yml = readFileSync(join(repoRoot, ".github", "workflows", "perf.yml"), "utf8");
+    assert.match(yml, /^\s*schedule:\s*\n(?:\s*#.*\n)*\s*-\s*cron:\s*"[^"]+"/m);
+    assert.match(yml, /^\s*workflow_dispatch:/m);
+    assert.match(yml, /^permissions:\s*\n\s*contents:\s*read/m);
+    assert.match(yml, /PAPRIKA_PERF_REPORT:/);
+    assert.match(yml, /run:\s*pnpm test:perf\b/);
+    assert.match(yml, /if:\s*always\(\)/);
   });
 
   it("the lines are the booleans and JSON strings GitHub expects", () => {

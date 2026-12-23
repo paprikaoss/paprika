@@ -55,9 +55,8 @@ Funcionalidade: Histórico e undo por autor
     E o toast explica o conflito de footprint
     E o nó "login" permanece como o agente deixou
 
-  @todo
-  # Não automatizável no mundo BDD atual: exige dois clientes em team mode com
-  # sync de peer remoto (ver qa/PLANO-DE-TESTES.md, pendência G7).
+  # Validado contra duas instâncias reais `paprika serve --team` acopladas ao
+  # sidecar loopback de protocolo stdio (ver packages/bdd/src/steps/team.ts).
   Cenário: Alterações de peer de time não viram passos de histórico
     Dado que estou em um workspace compartilhado em team mode
     E que um peer remoto editou um nó

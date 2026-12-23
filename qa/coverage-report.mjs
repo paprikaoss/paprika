@@ -55,6 +55,8 @@ const FEATURE_RF_MAP = {
   "overview-workspaces.feature": "RF-04",
   "sprites-animacao.feature": "RF-05",
   "agente-mcp-canvas.feature": "RF-06",
+  "mcp-fluxos-avancados.feature": "RF-06",
+  "colaboracao-time.feature": "RF-07",
   "exportacao.feature": "RF-08",
   "seguranca-acesso.feature": "RF-09",
   "seguranca-cli.feature": "RF-09",

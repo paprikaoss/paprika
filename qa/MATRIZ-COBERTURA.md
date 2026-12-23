@@ -7,31 +7,31 @@
 | Versão do produto | 2.2.0 |
 | Inventário atualizado em | 2026-12-21 |
 | Total de regras mapeadas | **149** |
-| Cobertas (automação completa) | **140** (94.0%) |
-| Parciais (automação parcial / BDD `@todo`) | **7** (4.7%) |
+| Cobertas (automação completa) | **144** (96.6%) |
+| Parciais (automação parcial / BDD `@todo`) | **3** (2.0%) |
 | Com alguma automação (coberta + parcial) | **147** (98.7%) |
 | Manuais (fora de escopo de CI) | **1** (0.7%) |
 | Gaps (sem teste automatizado) | **1** (0.7%) |
-| Cenários BDD (`qa/features/*.feature`) | **81** executáveis, **9** `@todo`, **1** `@todo-ui` (**91** total em 15 features) |
+| Cenários BDD (`qa/features/*.feature`) | **95** executáveis, **7** `@todo`, **0** `@todo-ui` (**102** total em 17 features) |
 
 ## Resumo por área (RF)
 
 | RF | Área | Regras | Cobertas | Parciais | Manual | Gaps | % Coberta | % Automação | BDD exec | BDD @todo |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | RF-01 | Canvas & Editor | 32 | 32 | 0 | 0 | 0 | 100.0% | 100.0% | 26 | 2 |
-| RF-02 | Histórico & Undo | 7 | 7 | 0 | 0 | 0 | 100.0% | 100.0% | 5 | 1 |
+| RF-02 | Histórico & Undo | 7 | 7 | 0 | 0 | 0 | 100.0% | 100.0% | 6 | 0 |
 | RF-03 | Componentes & Design System | 16 | 16 | 0 | 0 | 0 | 100.0% | 100.0% | 7 | 0 |
-| RF-04 | Workspaces & Páginas | 10 | 9 | 1 | 0 | 0 | 90.0% | 100.0% | 6 | 1 |
+| RF-04 | Workspaces & Páginas | 10 | 10 | 0 | 0 | 0 | 100.0% | 100.0% | 9 | 0 |
 | RF-05 | Sprites & Animação | 11 | 11 | 0 | 0 | 0 | 100.0% | 100.0% | 8 | 0 |
-| RF-06 | MCP & Agentes | 29 | 29 | 0 | 0 | 0 | 100.0% | 100.0% | 6 | 0 |
-| RF-07 | Colaboração & Time | 11 | 10 | 1 | 0 | 0 | 90.9% | 100.0% | 0 | 0 |
+| RF-06 | MCP & Agentes | 29 | 29 | 0 | 0 | 0 | 100.0% | 100.0% | 10 | 0 |
+| RF-07 | Colaboração & Time | 11 | 11 | 0 | 0 | 0 | 100.0% | 100.0% | 5 | 0 |
 | RF-08 | Importação & Exportação | 4 | 4 | 0 | 0 | 0 | 100.0% | 100.0% | 4 | 0 |
 | RF-09 | Segurança & Auth | 9 | 9 | 0 | 0 | 0 | 100.0% | 100.0% | 11 | 0 |
 | RF-10 | Acessibilidade | 3 | 3 | 0 | 0 | 0 | 100.0% | 100.0% | 6 | 0 |
-| RF-11 | Performance | 3 | 1 | 2 | 0 | 0 | 33.3% | 100.0% | 0 | 0 |
+| RF-11 | Performance | 3 | 2 | 1 | 0 | 0 | 66.7% | 100.0% | 0 | 0 |
 | RF-12 | Instalação & Distribuição | 12 | 8 | 2 | 1 | 1 | 66.7% | 83.3% | 0 | 5 |
-| RF-VV | Verificação Visual | 2 | 1 | 1 | 0 | 0 | 50.0% | 100.0% | 2 | 1 |
-| **Total** | **Todas as áreas** | **149** | **140** | **7** | **1** | **1** | **94.0%** | **98.7%** | **81** | **10** |
+| RF-VV | Verificação Visual | 2 | 2 | 0 | 0 | 0 | 100.0% | 100.0% | 3 | 0 |
+| **Total** | **Todas as áreas** | **149** | **144** | **3** | **1** | **1** | **96.6%** | **98.7%** | **95** | **7** |
 
 ## Inventário de features BDD (`qa/features/*.feature`)
 
@@ -40,31 +40,29 @@
 | `acessibilidade-auditoria.feature` | RF-10 | 6 | 0 | 0 | 6 |
 | `agente-mcp-canvas.feature` | RF-06 | 6 | 0 | 0 | 6 |
 | `atualizador-ota.feature` | RF-12 | 0 | 5 | 0 | 5 |
+| `colaboracao-time.feature` | RF-07 | 5 | 0 | 0 | 5 |
 | `componentes-design-system.feature` | RF-03 | 7 | 0 | 0 | 7 |
 | `editor-atalhos-canvas.feature` | RF-01 | 6 | 0 | 0 | 6 |
 | `exportacao.feature` | RF-08 | 4 | 0 | 0 | 4 |
-| `historico-undo-por-autor.feature` | RF-02 | 5 | 1 | 0 | 6 |
-| `overview-workspaces.feature` | RF-04 | 6 | 0 | 1 | 7 |
+| `historico-undo-por-autor.feature` | RF-02 | 6 | 0 | 0 | 6 |
+| `mcp-fluxos-avancados.feature` | RF-06 | 4 | 0 | 0 | 4 |
+| `overview-workspaces.feature` | RF-04 | 9 | 0 | 0 | 9 |
 | `seguranca-acesso.feature` | RF-09 | 7 | 0 | 0 | 7 |
 | `seguranca-cli.feature` | RF-09 | 4 | 0 | 0 | 4 |
 | `spacing-handles.feature` | RF-01 | 6 | 0 | 0 | 6 |
 | `sprites-animacao.feature` | RF-05 | 8 | 0 | 0 | 8 |
 | `superficies-2-0.feature` | RF-01 | 5 | 2 | 0 | 7 |
 | `superficies-2-2.feature` | RF-01 | 9 | 0 | 0 | 9 |
-| `verificacao-visual.feature` | RF-VV | 2 | 1 | 0 | 3 |
-| **Total (15 arquivos)** | — | **81** | **9** | **1** | **91** |
+| `verificacao-visual.feature` | RF-VV | 3 | 0 | 0 | 3 |
+| **Total (17 arquivos)** | — | **95** | **7** | **0** | **102** |
 
-## Regras em atenção — gaps, parciais e manuais (9)
+## Regras em atenção — gaps, parciais e manuais (5)
 
 | ID | RF | Status | Regra | Nota |
 | --- | --- | --- | --- | --- |
-| R-103 | RF-07 | parcial | Undo local reverte apenas transações locais e pode falhar parcialmente se um peer deletou nó tocado; merge CRDT rejeitado pelo core leva o Go a aplicar operação a operação e reportar as rejeitadas | Merge coberto em Go (sync_test.go); cenário BDD de peer fora do histórico em historico-undo-por-autor.feature ainda @todo |
 | R-111 | RF-12 | manual | Imagens publicadas em GHCR e Docker Hub com tag exata por release; tags major.minor, major e latest só movem quando a release é estável e a mais nova; verificação por digest com cosign verify e verify-attestation (SBOM SPDX) | Verificação pós-publicação de imagens/assinaturas cosign e SBOM no pipeline de release |
 | R-112 | RF-11 | parcial | Memória em container: workspace ativo fica em memória junto com os 2 mais recentemente lidos; workspace ocioso por 5 minutos volta ao banco; workspace de 15.000 nós usa ~75 MiB de heap Go; screenshot segura pixmap de 4 bytes/px; heap Go tem soft limit de 60% do limite de memória com warning acima de 80% no máximo 1x/10 min | Mecanismos de cache aside e soft-limit/warning cobertos em Go; soak de 15k nós dentro de container com cgroup real é manual |
-| R-122 | RF-VV | parcial | Loop de verificação visual: referência aprovada em light e dark; gerador atualiza até screenshot com ≥95% de similaridade; discriminador independente reprova; máximo 3 rodadas, depois humano decide | Pipeline de rodadas e discriminador cobertos em Go/E2E; cenário BDD de verify loop em verificacao-visual.feature fica @todo por exigir captura de tela completa |
 | R-140 | RF-12 | parcial | Atualizador OTA assinado do app desktop (PAP-A-161): tauri-plugin-updater com comandos IPC origin-checked (desktop_updater_capabilities\|check\|install), verificação minisign, comparação monotônica anti-downgrade, bucketing determinístico por install-id, pending-update.json para fechar loop de rollback e fallback honesto com badge Manual em builds sem chave pública | Lógica Rust, manifesto e contrato CI cobertos; cenários BDD em atualizador-ota.feature ficam @todo por exigirem build assinada com pubkey real |
-| R-143 | RF-04 | parcial | Overview Favorites/Recent (lastOpenedAt), filtro segmentado All/Favorites/Archived, Move entre projetos com undo, Import atômico (POST /api/workspaces/import) e cartões Damaged (GET /api/workspaces/:id/raw com abrir/drag desabilitados e menu restrito) | Favorites/Recent/Move/Import cobertos em E2E/BDD; cenário BDD do card Damaged marcado @todo-ui (corrupção injetável apenas pelo store Go, coberta em store_invalid_test.go + overview-container.test.tsx) |
-| R-146 | RF-11 | parcial | Suíte perf worst-case com budgets 100% enforçados (pan/zoom p95, resize de painel, incoming write, frame de 200 nós por agente, escrita de componente com 1k instâncias, sprite stroke/scrub/onion) | Suíte perf e budgets 100% enforçados localmente (pnpm test:perf), mas ainda fora da CI de PR (Gap G2) |
 | R-147 | RF-12 | parcial | Desktop Tauri — renderizador Vulkan nativo padrão no Linux com fallback DOM/CPU (ADR 0026) e permissão de navegação about:srcdoc em subframes sandboxed para previews de componentes do Design System | Transporte JS coberto por unitários; cenários BDD em superficies-2-0.feature ficam @todo (exigem shell Tauri e GPU Vulkan) |
 | R-148 | RF-12 | gap | Shell desktop Tauri (ADR 0017): chrome de janela unificado, menu nativo de aplicação (File/Edit/View/Help), tela de splash com recuperação de erro e ciclo de vida limpo dos sidecars (paprika, paprika-render, paprika-sync) | Gap G10: sem teste E2E automatizado no WebView Tauri (apenas unitários de chrome/sidecar e runbook manual em qa/DESKTOP-QA.md) |
 
@@ -140,7 +138,7 @@
 | R-074 | coberta | create_instance a partir de biblioteca copia componente, aninhados, preenchimentos de slots e tokens usados para a página de sistema Libraries como cópias vinculadas somente leitura com libraryRef, num único undo | `componentes-design-system.feature` | `library-canvas.e2e.test.ts` | `api.test.ts` | `libraries_load_test.go` | docs/en-US/mcp.md — create_instance |
 | R-141 | coberta | Fontes do Design System e Settings › Fonts (PAP-A-226, PAP-A-227): biblioteca pessoal em SQLite (user_fonts com dedup SHA-256), rotas /api/user-fonts/*, inspetor de glifos OpenType (métricas, features, eixos fvar), designSystem.fonts e propagação em publish/load/update de bibliotecas | — | `design-system-fonts.e2e.test.ts`, `settings-fonts.e2e.test.ts`, `fonts.e2e.test.ts` | `api.test.ts` | `designSystemFonts.test.ts`, `workspaceFonts.test.ts`, `user_fonts_test.go`, `glyphs_test.go`, `inspect_test.go` | docs/en-US/canvas.md — Font family and workspace fonts / CHANGELOG 1.7.0 |
 
-### RF-04 — Workspaces & Páginas (9/10 cobertas)
+### RF-04 — Workspaces & Páginas (10/10 cobertas)
 
 | ID | Status | Regra | BDD | E2E | API | Unit | Fonte |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -149,11 +147,11 @@
 | R-027 | coberta | Transição de workspace: documento carregado em ≤300 ms anima a expansão do card em 250 ms; prefers-reduced-motion usa fade de 150 ms; sem documento após 5 s a rota assume | — | `open-transition.e2e.test.ts` | — | `open-transition.test.ts`, `open-transition-mode.test.ts` | docs/en-US/canvas.md — Overview |
 | R-076 | coberta | manage_workspace: open ativa o workspace para toda tool e todo canvas (abrir workspace arquivado o dessarquiva); archive entrega o slot ativo ao workspace não arquivado mais recentemente atualizado; favorite/unfavorite é bookmark local em SQLite não sincronizado com peers | `overview-workspaces.feature` | `canvas.e2e.test.ts` | `api.test.ts` | `workspace_test.go` | docs/en-US/mcp.md — manage_workspace |
 | R-078 | coberta | list_workspace_ops registra create/rename/open/archive/unarchive/favorite/unfavorite/delete/move com ator e timestamp; entradas de delete sobrevivem ao workspace deletado | — | — | `api.test.ts` | `workspace_test.go` | docs/en-US/mcp.md — list_workspace_ops |
-| R-079 | coberta | set_workspace_cover aceita rootId, image (base64/data URL) ou clear — no máximo um; sem capa o card mostra thumbnail ao vivo da página ou a primeira letra | — | `canvas.e2e.test.ts` | `api.test.ts` | `cover-image.test.ts` | docs/en-US/mcp.md — set_workspace_cover |
+| R-079 | coberta | set_workspace_cover aceita rootId, image (base64/data URL) ou clear — no máximo um; sem capa o card mostra thumbnail ao vivo da página ou a primeira letra | `overview-workspaces.feature` | `canvas.e2e.test.ts` | `api.test.ts` | `cover-image.test.ts` | docs/en-US/mcp.md — set_workspace_cover |
 | R-092 | coberta | Rotas HTTP do overview: GET/POST /api/workspaces, POST /api/workspaces/import, POST /api/workspaces/<id>/open, PATCH/DELETE (409 se for o único); capa aceita PNG/JPEG/WebP/GIF até 2 MiB e rejeita SVG | `overview-workspaces.feature` | `canvas.e2e.test.ts` | `api.test.ts` | `workspace_test.go`, `store_import_test.go` | docs/en-US/canvas.md — Rotas HTTP |
 | R-132 | coberta | Cabeçalho superior da Overview (OverviewHeader, PAP-A-076): exibe marca Paprika (omitida quando o chrome desktop Tauri está ativo), badge clicável de time (<team> · N online via GET /api/team + WS ao vivo sem abrir workspace), pílula interativa v<version> · MCP at /mcp (mcpPath de GET /api/version abrindo About e Connect agent) e controles de idioma e tema | `superficies-2-2.feature` | `overview-header.e2e.test.ts` | — | `overview.test.tsx`, `version_test.go` | CHANGELOG.md — Unreleased (PAP-A-076) |
 | R-142 | coberta | Reordenação de páginas (PAP-A-225): drag & drop respeitando prefers-reduced-motion, teclado Alt+↑/Alt+↓, menu Move up/down, guards (busca ativa, página única, rename), entrada Design system fixada e um único passo de undo | — | `reorder-pages.e2e.test.ts` | `api.test.ts` | `pageReorder.test.ts`, `page_reorder_test.go`, `pages-panel.test.tsx` | CHANGELOG.md — 1.7.0 (PAP-A-225) / qa/PLANO-DE-TESTES.md RF-04 |
-| R-143 | parcial | Overview Favorites/Recent (lastOpenedAt), filtro segmentado All/Favorites/Archived, Move entre projetos com undo, Import atômico (POST /api/workspaces/import) e cartões Damaged (GET /api/workspaces/:id/raw com abrir/drag desabilitados e menu restrito) | `overview-workspaces.feature` | `canvas.e2e.test.ts` | `api.test.ts` | `store_invalid_test.go`, `store_import_test.go`, `overview-container.test.tsx` | CHANGELOG.md — 1.8.0 (PAP-A-077..084, PAP-A-098) |
+| R-143 | coberta | Overview Favorites/Recent (lastOpenedAt), filtro segmentado All/Favorites/Archived, Move entre projetos com undo, Import atômico (POST /api/workspaces/import) e cartões Damaged (GET /api/workspaces/:id/raw com abrir/drag desabilitados e menu restrito) | `overview-workspaces.feature` | `canvas.e2e.test.ts` | `api.test.ts` | `store_invalid_test.go`, `store_import_test.go`, `overview-container.test.tsx` | CHANGELOG.md — 1.8.0 (PAP-A-077..084, PAP-A-098) |
 
 ### RF-05 — Sprites & Animação (11/11 cobertas)
 
@@ -185,41 +183,41 @@
 | R-053 | coberta | get_nodes retorna nós existentes mais a lista missing; só falha se nenhum id existir | `agente-mcp-canvas.feature` | — | `api.test.ts` | `mcp_strict_test.go` | docs/en-US/mcp.md — get_nodes |
 | R-054 | coberta | get_bounds retorna caixas pós-auto-layout com origin e 4 cantos pós-rotação em sentido horário a partir do top-left; painted: true adiciona a caixa de tinta (path usa geometria em vez de viewBox; frame/group é união dos filhos visíveis clipada; exclui sombras); layout.wrap quebra como flex-wrap; nós sem caixa aparecem em unplaced com motivo | `agente-mcp-canvas.feature` | `wrap-bounds.e2e.test.ts` | `api.test.ts` | `mcp_bounds_test.go`, `mcp_painted_test.go`, `layoutWrap.test.ts` | docs/en-US/mcp.md — get_bounds |
 | R-055 | coberta | lint_design verifica WCAG AA de contraste de texto medido contra fills de ancestrais e retângulos/frames/imagens/formas pintados abaixo do texto (não mede sobre imagens ou gradientes); não-texto-contrast para borda/traço abaixo de 3:1 (WCAG 1.4.11); texto pequeno; missing-glyph para codepoints ausentes na fonte configurada | — | — | `api.test.ts` | `mcp_lint_test.go`, `lint_glyphs_test.go`, `designLint.test.ts`, `designlint_test.go` | docs/en-US/mcp.md — lint_design |
-| R-056 | coberta | create_nodes com place: "free" posiciona à direita do conteúdo existente no mesmo topo com gap 80 e quebra após 2400; overlap gera warning com espaço livre sugerido; valores válidos: free, below, right, {near, side}, none | `agente-mcp-canvas.feature` | — | `api.test.ts` | `mcp_place_test.go`, `placement.test.ts` | docs/en-US/mcp.md — create_nodes |
+| R-056 | coberta | create_nodes com place: "free" posiciona à direita do conteúdo existente no mesmo topo com gap 80 e quebra após 2400; overlap gera warning com espaço livre sugerido; valores válidos: free, below, right, {near, side}, none | `agente-mcp-canvas.feature`, `mcp-fluxos-avancados.feature` | — | `api.test.ts` | `mcp_place_test.go`, `placement.test.ts` | docs/en-US/mcp.md — create_nodes |
 | R-057 | coberta | Conector copiado com x/y/width/height/d gera warning em vez de recusa; path sem width/height/viewBox ganha caixa que abraça a tinta (d deslocado para (0,0)); children em rect/ellipse/path criam frame com contorno reportado em converted | — | `path-box.e2e.test.ts`, `frame-contour.e2e.test.ts` | `api.test.ts` | `mcp_contour_test.go`, `pathbox_test.go` | docs/en-US/mcp.md — create_nodes |
 | R-058 | coberta | upsert: true atualiza nós existentes mesclando campos (tipos devem ser compatíveis) num único passo de undo; prune: true apaga filhos listados que não estão mais na lista e acrescenta updated/deleted ao resultado | — | — | — | `upsert_test.go` | docs/en-US/mcp.md — create_nodes |
 | R-059 | coberta | path_info valida SVG path data e retorna bounds exatos (incluindo extremos de bézier/arco), origin, d normalizado e anchors; edit_path move anchor/handles num único passo de undo e recusa nós travados, cópias em instâncias e índices fora da faixa | — | — | `api.test.ts` | `path_edit_test.go`, `pathEdit.test.ts` | docs/en-US/mcp.md — Paths |
-| R-060 | coberta | create_shape_path suporta star/polygon/ring/arc/sector; ângulos em graus no sentido horário a partir das 12 h; x/y = centro; omitir fill, gradient e stroke preenche com #000000 | — | — | `api.test.ts` | `shapes.test.ts`, `shapes_test.go`, `shapes_test.go` | docs/en-US/mcp.md — create_shape_path |
+| R-060 | coberta | create_shape_path suporta star/polygon/ring/arc/sector; ângulos em graus no sentido horário a partir das 12 h; x/y = centro; omitir fill, gradient e stroke preenche com #000000 | `mcp-fluxos-avancados.feature` | — | `api.test.ts` | `shapes.test.ts`, `shapes_test.go`, `shapes_test.go` | docs/en-US/mcp.md — create_shape_path |
 | R-061 | coberta | combine_paths opera union/subtract/intersect/exclude sobre 2+ irmãos; operations encadeiam passos com as; style aceita bottom/top/first/last/{from}; deleta as fontes num undo; disponível via MCP, apply_ops e UI de seleção múltipla (v2.0) | `superficies-2-0.feature` | — | — | `boolean.test.ts`, `boolean_test.go` | docs/en-US/mcp.md — combine_paths |
-| R-062 | coberta | normalize_paths repara paths cuja caixa não abraça a tinta, pulando paths com viewBox, travados e cópias em instâncias com motivo reportado; um undo | — | `path-box.e2e.test.ts` | `api.test.ts` | `pathbox_test.go` | docs/en-US/mcp.md — normalize_paths |
-| R-063 | coberta | draw_diagram desenha flowchart/arquitetura/mind map com direction down\|right; arestas aceitam label e route (straight/elbow/rounded/curve); elbow e rounded contornam outras formas do mesmo pai; relayout: true reroteia conectores existentes num único undo | — | `canvas.e2e.test.ts` | `api.test.ts` | `diagram.test.ts` | docs/en-US/mcp.md — draw_diagram |
-| R-081 | coberta | post_chat aceita até 4.000 caracteres e até 12 nodeIds/links, e recusa papel viewer; read_chat tem limit default 50 e máximo 200; wait_for_chat bloqueia até mensagem com rev > since endereçada a qualquer agente ou ao chamador | — | `chat.e2e.test.ts` | `api.test.ts` | `chat_test.go` | docs/en-US/mcp.md — Chat |
+| R-062 | coberta | normalize_paths repara paths cuja caixa não abraça a tinta, pulando paths com viewBox, travados e cópias em instâncias com motivo reportado; um undo | `mcp-fluxos-avancados.feature` | `path-box.e2e.test.ts` | `api.test.ts` | `pathbox_test.go` | docs/en-US/mcp.md — normalize_paths |
+| R-063 | coberta | draw_diagram desenha flowchart/arquitetura/mind map com direction down\|right; arestas aceitam label e route (straight/elbow/rounded/curve); elbow e rounded contornam outras formas do mesmo pai; relayout: true reroteia conectores existentes num único undo | `mcp-fluxos-avancados.feature` | `canvas.e2e.test.ts` | `api.test.ts` | `diagram.test.ts` | docs/en-US/mcp.md — draw_diagram |
+| R-081 | coberta | post_chat aceita até 4.000 caracteres e até 12 nodeIds/links, e recusa papel viewer; read_chat tem limit default 50 e máximo 200; wait_for_chat bloqueia até mensagem com rev > since endereçada a qualquer agente ou ao chamador | `colaboracao-time.feature` | `chat.e2e.test.ts` | `api.test.ts` | `chat_test.go` | docs/en-US/mcp.md — Chat |
 | R-082 | coberta | release_nodes limpa a presença do agente imediatamente em vez do timeout de 120 s e propaga a peers em team mode | `agente-mcp-canvas.feature` | `roster.e2e.test.ts` | — | `presence_release_test.go` | docs/en-US/mcp.md — Presença |
 | R-083 | coberta | render_screenshot: páginas e canvas pintam sobre o fill da página (branco quando não definido); outras raízes ficam com fundo transparente em PNG/WebP/AVIF e achamam em branco no JPEG; path grava sob <data>/screenshots ou PAPRIKA_SCREENSHOTS (paths fora são recusados); suporte a compare, grid, region, mode, frame e onion; cap de 4096 px por lado | — | `canvas.e2e.test.ts` | `api.test.ts` | `screenshot_test.go`, `screenshot_alpha_test.go`, `screenshot_canvas_test.go` | docs/en-US/mcp.md — render_screenshot |
 | R-084 | coberta | Painter padrão é o sidecar paprika-render (painter: "paprika-render", recursos não suportados listados em warnings); fallback é rasterização puro-Go; PDF mantém texto e geometria como vetores e renderiza frames com shadow/filter/backdropFilter/gradient como imagens a 2x | — | — | `api.test.ts` | `screenshot_render_test.go`, `render_test.go`, `pdf_test.go` | docs/en-US/mcp.md — render_screenshot |
 | R-087 | coberta | import_image recusa arquivos acima de 3.500.000 bytes, .fig e PDF; preserva bytes originais de GIF/WebP/AVIF animados; crop em pixels pós-rotação EXIF; asReference: true insere camada de referência travada de fundo a 50% de opacidade | — | `image-scaling.e2e.test.ts` | `api.test.ts` | `imageimport_test.go`, `imagecrop_test.go`, `reference_test.go` | docs/en-US/mcp.md — import_image |
 | R-088 | coberta | analyze_image é puro Go e determinístico: paleta com até maxColors (default 8) via k-means perceptual em OKLab; blobs com fit (circle/ellipse/rect/roundRect/polygon/freeform) com iou e nó pronto; regions classifica photo/gradient/text/flat e layout detecta repeats/grids/radials | — | — | `api.test.ts` | `analyzeimage_test.go`, `vision_test.go`, `regions_test.go` | docs/en-US/mcp.md — analyze_image |
 | R-089 | coberta | trace_image cria um path por blob de cor da paleta (maior silhueta primeiro); smoothness default 50 graus; tolerance default 1 px; maxPaths default 60; group default true; dryRun: true devolve d e estatísticas sem modificar o documento | — | — | `api.test.ts` | `traceimage_test.go`, `traceblobs_test.go`, `trace_test.go` | docs/en-US/mcp.md — trace_image |
-| R-090 | coberta | fit_to_reference maximiza ink IoU contra reference, é determinístico e exige o screenshot renderer; roda coordinate descent com maxIterations default 60 e target default 0.99; grava uma única transação update_nodes só quando o IoU renderizado não piora | — | — | `api.test.ts` | `fittoreference_test.go`, `fitref_test.go` | docs/en-US/mcp.md — fit_to_reference |
+| R-090 | coberta | fit_to_reference maximiza ink IoU contra reference, é determinístico e exige o screenshot renderer; roda coordinate descent com maxIterations default 60 e target default 0.99; grava uma única transação update_nodes só quando o IoU renderizado não piora | `mcp-fluxos-avancados.feature` | — | `api.test.ts` | `fittoreference_test.go`, `fitref_test.go` | docs/en-US/mcp.md — fit_to_reference |
 | R-118 | coberta | Presença de agente no canvas: cursor, nome e cor por agente MCP; agente ocioso desvanece após 15 s e some após 2 minutos; toda tool call (inclusive leituras) move o cursor; follow mode limita a no máximo 1 nó por vez a cada 300 ms | `agente-mcp-canvas.feature` | `canvas.e2e.test.ts`, `agent-focus.e2e.test.ts`, `roster.e2e.test.ts` | `api.test.ts` | `agents.test.tsx`, `follow-chip.test.tsx` | docs/en-US/canvas.md — Presença |
 | R-135 | coberta | Pins relacionados e snapshot automático de região na criação (PAP-A-044): criar pin captura snapshot compacto da região (≤ 480 px, best-effort 3 s) servido em GET /api/pins/:id/snapshot e anexado inline em list_pins {includeImages: true} e act_on_pin {action: "claim"}; relatedPinId valida e vincula pins entre si com sync em team mode | `superficies-2-2.feature` | — | `api.test.ts` | `pin_snapshots_test.go`, `pins_test.go` | docs/en-US/mcp.md — Pins / CHANGELOG 2.1.0 (PAP-A-044) |
 | R-139 | coberta | Ergonomia MCP v2.1 (PAP-A-028..050): move_nodes/group_nodes retornam parents com ordem final dos filhos; set_workspace_cover suporta fit: "contain" + background; PathNode suporta preserveAspectRatio ("xMidYMid meet" \| "none"); export_image suporta contact sheet em grade (rootIds, layout: "grid") e structuredContent.svg; lint_design emite ignoreHint por grupo de regra | — | — | `api.test.ts` | `pathAspect.test.ts`, `mcp_ergonomics_slice2_test.go`, `ergonomics_test.go` | CHANGELOG.md — 2.1.0 (PAP-A-028, 030, 043, 045, 046, 048, 050) |
 
-### RF-07 — Colaboração & Time (10/11 cobertas)
+### RF-07 — Colaboração & Time (11/11 cobertas)
 
 | ID | Status | Regra | BDD | E2E | API | Unit | Fonte |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R-093 | coberta | Papéis admin/editor/commenter/viewer: admin escreve canvas, pins/chat, convites, remoções e papéis; editor escreve canvas, pins/chat; commenter só pins/chat; viewer nada. Cada peer verifica o papel do remetente ao aceitar um envelope | — | `team.e2e.test.ts` | — | `scope_test.go`, `hardening_test.go`, `team.rs` | docs/en-US/team-sync.md — Papéis (ADR 0018) |
-| R-094 | coberta | O servidor Go local rejeita escritas não permitidas antes do sidecar: instância de viewer bloqueia toda escrita em workspace compartilhado; de commenter, tudo exceto comentários e chat; endpoints HTTP respondem 403 e MCP/WebSocket devolvem erro nomeando o papel; workspaces locais não compartilhados seguem graváveis | — | `team.e2e.test.ts` | — | `scope_test.go`, `http_team_test.go`, `chat_sync_test.go` | docs/en-US/team-sync.md — Enforcement |
-| R-095 | coberta | Pins e chat ficam em subdocumentos Loro separados (<doc>/pins e <doc>/chat) para que commenters possam comentar sem escrita no canvas (PAP-A-160) | — | `team.e2e.test.ts` | — | `chat_sync_test.go`, `sync.rs` | docs/en-US/team-sync.md — Sincronização |
-| R-096 | coberta | Convites (só admin): link de uso único com QR code, escolha de papel, expiração (15 min, 1 h, 24 h, 7 dias) com contagem regressiva, fingerprint do time para verificação out-of-band e revogação; o convidador guarda apenas o hash SHA-256 do segredo | — | `team.e2e.test.ts` | — | `invite_test.go`, `invite-dialog.test.tsx` | docs/en-US/team-sync.md — Convites |
-| R-097 | coberta | Formato do link de convite: paprika://join/<team id>?n=<nome>&a=<endereço base64url>&s=<secret>&e=<expiry unix>; entrada no time via ALPN paprika/join/1 com verificação de segredo, expiração, uso único e formato | — | `team.e2e.test.ts` | — | `invite_test.go`, `transport.rs` | docs/en-US/team-sync.md — Fluxo de convite |
+| R-093 | coberta | Papéis admin/editor/commenter/viewer: admin escreve canvas, pins/chat, convites, remoções e papéis; editor escreve canvas, pins/chat; commenter só pins/chat; viewer nada. Cada peer verifica o papel do remetente ao aceitar um envelope | `colaboracao-time.feature` | `team.e2e.test.ts` | — | `scope_test.go`, `hardening_test.go`, `team.rs` | docs/en-US/team-sync.md — Papéis (ADR 0018) |
+| R-094 | coberta | O servidor Go local rejeita escritas não permitidas antes do sidecar: instância de viewer bloqueia toda escrita em workspace compartilhado; de commenter, tudo exceto comentários e chat; endpoints HTTP respondem 403 e MCP/WebSocket devolvem erro nomeando o papel; workspaces locais não compartilhados seguem graváveis | `colaboracao-time.feature` | `team.e2e.test.ts` | — | `scope_test.go`, `http_team_test.go`, `chat_sync_test.go` | docs/en-US/team-sync.md — Enforcement |
+| R-095 | coberta | Pins e chat ficam em subdocumentos Loro separados (<doc>/pins e <doc>/chat) para que commenters possam comentar sem escrita no canvas (PAP-A-160) | `colaboracao-time.feature` | `team.e2e.test.ts` | — | `chat_sync_test.go`, `sync.rs` | docs/en-US/team-sync.md — Sincronização |
+| R-096 | coberta | Convites (só admin): link de uso único com QR code, escolha de papel, expiração (15 min, 1 h, 24 h, 7 dias) com contagem regressiva, fingerprint do time para verificação out-of-band e revogação; o convidador guarda apenas o hash SHA-256 do segredo | `colaboracao-time.feature` | `team.e2e.test.ts` | — | `invite_test.go`, `invite-dialog.test.tsx` | docs/en-US/team-sync.md — Convites |
+| R-097 | coberta | Formato do link de convite: paprika://join/<team id>?n=<nome>&a=<endereço base64url>&s=<secret>&e=<expiry unix>; entrada no time via ALPN paprika/join/1 com verificação de segredo, expiração, uso único e formato | `colaboracao-time.feature` | `team.e2e.test.ts` | — | `invite_test.go`, `transport.rs` | docs/en-US/team-sync.md — Fluxo de convite |
 | R-098 | coberta | Mudança de papel é assinada paprika-role/1; remoção é assinada paprika-remove/1 com corte upto por documento/autor; o fundador atual não pode ser removido nem sair antes de entregar o papel; rotação de chave é assinada por ambas as chaves (paprika-rotate/1), exige pelo menos outro membro online e revoga todos os convites ativos | — | — | — | `keys_test.go`, `hardening_test.go`, `hardening_wave2_test.go`, `team.rs` | docs/en-US/team-sync.md — Papéis e chaves |
 | R-099 | coberta | Protocolo peer: ALPN paprika/sync/1, stream QUIC único com frames length-prefix u32 big-endian + JSON até 64 MiB; format ou teamFormat divergente recusa o sync (application error code 3); envelope com sig cobrindo paprika-env/1, doc, author, seq e SHA-256 do blob; peer só aceita envelope de membro atual ou agente com certificado válido e senão descarta incrementando status.rejected | — | — | — | `hardening_test.go`, `transport_test.go`, `transport.rs`, `sync.rs` | docs/en-US/team-sync.md — Protocolo |
-| R-100 | coberta | Certificado de agente {member, agent, name, cap?, sig} é assinado pelo membro que roda o agente; cap (editor/commenter/viewer) limita os agentes daquele membro e o cap efetivo nunca excede o papel do membro; agente com token próprio assina com o escopo do token como cap | — | — | — | `scope_test.go`, `hardening_wave2_test.go` | docs/en-US/team-sync.md — Certificados |
+| R-100 | coberta | Certificado de agente {member, agent, name, cap?, sig} é assinado pelo membro que roda o agente; cap (editor/commenter/viewer) limita os agentes daquele membro e o cap efetivo nunca excede o papel do membro; agente com token próprio assina com o escopo do token como cap | `colaboracao-time.feature` | — | — | `scope_test.go`, `hardening_wave2_test.go` | docs/en-US/team-sync.md — Certificados |
 | R-101 | coberta | Change set local: moves precedem deletes; definir campo ou token como null o remove; dados derivados nunca cruzam o wire (cópias de instância, x/y/width/height/d de conector e width/height de grupo) | — | — | — | `diff_test.go`, `sync_test.go` | docs/en-US/team-sync.md — Change set |
 | R-102 | coberta | Versões de biblioteca compartilhadas viajam no documento <doc>/versions aceitando envelopes só de editores e admins; versões não podem ser removidas; duas publicações offline concorrentes são ordenadas por createdAt e depois pela chave | — | — | — | `library_sync_test.go`, `libraries_sync_test.go`, `libraries_team_test.go` | docs/en-US/team-sync.md — Versões |
-| R-103 | parcial | Undo local reverte apenas transações locais e pode falhar parcialmente se um peer deletou nó tocado; merge CRDT rejeitado pelo core leva o Go a aplicar operação a operação e reportar as rejeitadas | `historico-undo-por-autor.feature` | — | — | `sync_test.go` | docs/en-US/team-sync.md — Limites v1 |
+| R-103 | coberta | Undo local reverte apenas transações locais e pode falhar parcialmente se um peer deletou nó tocado; merge CRDT rejeitado pelo core leva o Go a aplicar operação a operação e reportar as rejeitadas | `historico-undo-por-autor.feature`, `colaboracao-time.feature` | — | — | `sync_test.go` | docs/en-US/team-sync.md — Limites v1 |
 
 ### RF-08 — Importação & Exportação (4/4 cobertas)
 
@@ -252,13 +250,13 @@
 | R-144 | coberta | WCAG 2.2 AA — teclado (toolbar um tab stop, setas, Esc em menus/diálogos), landmarks e nomes acessíveis (aria-label, aria-keyshortcuts, aria-current), campos numéricos com aria-invalid/alert, anel de foco visível e contraste ≥4.5:1 / ≥3:1 | — | `a11y.e2e.test.ts`, `canvas.e2e.test.ts` | — | `focus-ring.test.ts`, `numeric-field.test.tsx` | ACCESSIBILITY.md / qa/PLANO-DE-TESTES.md RF-10 |
 | R-145 | coberta | Auditoria automatizada axe-core (overview e canvas sem violações serious/critical wcag2a/2aa/21a/21aa), <html lang> dinâmico por locale, região status ao vivo no editor-header e reflow sem rolagem horizontal em viewport estreita | `acessibilidade-auditoria.feature` | — | — | — | ACCESSIBILITY.md / qa/PLANO-DE-TESTES.md §9 G3 |
 
-### RF-11 — Performance (1/3 cobertas)
+### RF-11 — Performance (2/3 cobertas)
 
 | ID | Status | Regra | BDD | E2E | API | Unit | Fonte |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-112 | parcial | Memória em container: workspace ativo fica em memória junto com os 2 mais recentemente lidos; workspace ocioso por 5 minutos volta ao banco; workspace de 15.000 nós usa ~75 MiB de heap Go; screenshot segura pixmap de 4 bytes/px; heap Go tem soft limit de 60% do limite de memória com warning acima de 80% no máximo 1x/10 min | — | — | — | `aside_memory_test.go`, `memlimit_test.go` | docs/en-US/docker.md — Memória |
 | R-137 | coberta | Cache de snapshot (workspace, version) no servidor e árvore de camadas 5k (PAP-A-074, PAP-A-085): snapshotCache limitado por engine cacheia JSON serializado por versão sem alterar contrato; LayersPanel evita rebuilds completos e re-renders de linhas inalteradas em rename/collapse/scroll, com budgets server-snapshot e layers-5k enforçados na suíte perf | — | `perf.test.ts` | — | `snapshot_cache_test.go`, `layers-panel.stable.test.tsx`, `tree-data.test.ts`, `budgets.test.ts` | CHANGELOG.md — 2.1.0 (PAP-A-074, PAP-A-085) / docs/en-US/performance.md |
-| R-146 | parcial | Suíte perf worst-case com budgets 100% enforçados (pan/zoom p95, resize de painel, incoming write, frame de 200 nós por agente, escrita de componente com 1k instâncias, sprite stroke/scrub/onion) | — | `perf.test.ts` | — | `budgets.test.ts`, `desktop-perf.test.ts` | docs/en-US/performance.md / AGENTS.md regra 7 |
+| R-146 | coberta | Suíte perf worst-case com budgets 100% enforçados (pan/zoom p95, resize de painel, incoming write, frame de 200 nós por agente, escrita de componente com 1k instâncias, sprite stroke/scrub/onion) | — | `perf.test.ts`, `perf.yml` | — | `budgets.test.ts`, `desktop-perf.test.ts`, `ci-plan.test.mjs` | docs/en-US/performance.md / AGENTS.md regra 7 |
 
 ### RF-12 — Instalação & Distribuição (8/12 cobertas)
 
@@ -277,9 +275,9 @@
 | R-147 | parcial | Desktop Tauri — renderizador Vulkan nativo padrão no Linux com fallback DOM/CPU (ADR 0026) e permissão de navegação about:srcdoc em subframes sandboxed para previews de componentes do Design System | `superficies-2-0.feature` | — | — | `native-gpu.test.ts`, `desktop-gpu-transport.test.ts` | CHANGELOG.md — 2.0.0 / docs/en-US/adr/0026-desktop-native-gpu-canvas-linux.md |
 | R-148 | gap | Shell desktop Tauri (ADR 0017): chrome de janela unificado, menu nativo de aplicação (File/Edit/View/Help), tela de splash com recuperação de erro e ciclo de vida limpo dos sidecars (paprika, paprika-render, paprika-sync) | — | — | — | `desktop-chrome.test.tsx`, `desktop_test.go` | docs/en-US/adr/0017-desktop-app-tauri.md / qa/DESKTOP-QA.md |
 
-### RF-VV — Verificação Visual (1/2 cobertas)
+### RF-VV — Verificação Visual (2/2 cobertas)
 
 | ID | Status | Regra | BDD | E2E | API | Unit | Fonte |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R-122 | parcial | Loop de verificação visual: referência aprovada em light e dark; gerador atualiza até screenshot com ≥95% de similaridade; discriminador independente reprova; máximo 3 rodadas, depois humano decide | `verificacao-visual.feature` | `verify-report.e2e.test.ts`, `visual-capture.e2e.test.ts` | — | `discriminator_test.go`, `rounds_test.go`, `visualdiff_test.go`, `verify-report.test.tsx` | docs/en-US/visual-verification.md |
+| R-122 | coberta | Loop de verificação visual: referência aprovada em light e dark; gerador atualiza até screenshot com ≥95% de similaridade; discriminador independente reprova; máximo 3 rodadas, depois humano decide | `verificacao-visual.feature` | `verify-report.e2e.test.ts`, `visual-capture.e2e.test.ts` | — | `discriminator_test.go`, `rounds_test.go`, `visualdiff_test.go`, `verify-report.test.tsx` | docs/en-US/visual-verification.md |
 | R-123 | coberta | paprika verify refs cria *.manifest.json com frameId, mode, width×height, masks, frameHash e pngHash (SHA-256) (PAP-A-150); paprika verify loop suporta --max-rounds, --generator-cmd, --session e --publish | `verificacao-visual.feature` | — | — | `verify_test.go`, `verify_test.go`, `verify_http_test.go` | docs/en-US/visual-verification.md |

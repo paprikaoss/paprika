@@ -12,9 +12,9 @@ import { PaprikaWorld } from "../world.js";
 type BrowserContext = Awaited<ReturnType<NonNullable<PaprikaWorld["session"]>["browser"]["newContext"]>>;
 
 /**
- * Steps BDD de segurança de acesso (RF-09 / Gap G6).
- * Exercita o binário Go real `server/bin/paprika` em instâncias isoladas
- * (`--port 0` em diretórios temporários), com limpeza garantida no hook `After`.
+ * BDD steps for access security (RF-09 / Gap G6).
+ * Exercises the real Go binary `server/bin/paprika` in isolated instances
+ * (`--port 0` in temporary directories), with guaranteed cleanup in the `After` hook.
  */
 
 type ToolCallResult = {
@@ -66,7 +66,7 @@ function secState(world: PaprikaWorld): SecurityState {
   return world.data.security as SecurityState;
 }
 
-// Import dinâmico: evita require() de módulos ESM/vitest pelo cucumber-js (pitfall #1).
+// Dynamic import: avoids CJS require() of ESM/vitest modules by cucumber-js (pitfall #1).
 async function harnessModule() {
   return import("../../../e2e/test/harness.js");
 }
@@ -118,7 +118,7 @@ function decodeBase32(input: string): Buffer {
   const bytes: number[] = [];
   for (const ch of cleaned) {
     const idx = alphabet.indexOf(ch);
-    if (idx === -1) throw new Error(`caractere Base32 inválido: ${ch}`);
+    if (idx === -1) throw new Error(`invalid Base32 character: ${ch}`);
     value = (value << 5) | idx;
     bits += 5;
     if (bits >= 8) {
@@ -148,13 +148,13 @@ function toolResultText(result: ToolCallResult): string {
 
 function portOf(url: string): number {
   const port = Number(new URL(url).port);
-  assert.ok(Number.isInteger(port) && port > 0, `porta inválida em ${url}`);
+  assert.ok(Number.isInteger(port) && port > 0, `invalid port in ${url}`);
   return port;
 }
 
-// ---------------------------------------------------------------- Cenário 1: setup-link
+// ---------------------------------------------------------------- Scenario 1: setup-link
 
-When("solicito um setup-link em uma instância com login", async function (this: PaprikaWorld) {
+When("I request a setup-link on a login-protected instance", async function (this: PaprikaWorld) {
   const state = secState(this);
   const { startServer, serverBin } = await harnessModule();
   const { webDist } = await seededCanvasModule();
@@ -171,30 +171,28 @@ When("solicito um setup-link em uma instância com login", async function (this:
   assert.equal(authState.state, "setup");
 
   const cli = runPaprika(serverBin, ["setup-link", "--port", String(port)]);
-  assert.equal(cli.status, 0, `setup-link falhou (${cli.status}): ${cli.stdout}${cli.stderr}`);
+  assert.equal(cli.status, 0, `setup-link failed (${cli.status}): ${cli.stdout}${cli.stderr}`);
   state.setupLink = cli.stdout.trim();
   state.setupLinkStderr = cli.stderr;
 });
 
-Then("recebo um link de uso único com validade de 10 minutos", async function (this: PaprikaWorld) {
+Then("I receive a single-use link valid for 10 minutes", async function (this: PaprikaWorld) {
   const state = secState(this);
-  assert.ok(state.setupLink, "setup-link não retornou URL");
-  assert.ok(state.setupServer, "servidor de setup não iniciado");
+  assert.ok(state.setupLink, "setup-link did not return a URL");
+  assert.ok(state.setupServer, "setup server not started");
 
   const port = portOf(state.setupServer.url);
-  assert.match(
-    state.setupLink,
-    new RegExp(`^http://localhost:${port}/\\?setup=[A-Za-z0-9_-]+$`),
-    `link inesperado: ${state.setupLink}`,
-  );
-  assert.match(state.setupLinkStderr ?? "", /uma vez/i, `stderr sem aviso de uso único: ${state.setupLinkStderr}`);
-  assert.match(state.setupLinkStderr ?? "", /10 minutos/i, `stderr sem validade de 10 minutos: ${state.setupLinkStderr}`);
+  const expectedPrefix = `http://localhost:${port}/?setup=`;
+  assert.ok(state.setupLink.startsWith(expectedPrefix), `unexpected setup link: ${state.setupLink}`);
+  assert.match(state.setupLink.slice(expectedPrefix.length), /^[A-Za-z0-9_-]+$/, `unexpected setup token: ${state.setupLink}`);
+  assert.match(state.setupLinkStderr ?? "", /uma vez/i, `stderr missing single-use notice: ${state.setupLinkStderr}`);
+  assert.match(state.setupLinkStderr ?? "", /10 minutos/i, `stderr missing 10-minute TTL notice: ${state.setupLinkStderr}`);
 });
 
-Then("concluo a configuração da senha no navegador", async function (this: PaprikaWorld) {
+Then("I complete the password setup in the browser", async function (this: PaprikaWorld) {
   const state = secState(this);
-  assert.ok(state.setupServer && state.setupLink, "setup-link não preparado");
-  assert.ok(this.session, "browser não inicializado pelo hook");
+  assert.ok(state.setupServer && state.setupLink, "setup-link not prepared");
+  assert.ok(this.session, "browser not initialized by hook");
 
   const { serverBin } = await harnessModule();
   const { pinLocale } = await localeModule();
@@ -204,33 +202,33 @@ Then("concluo a configuração da senha no navegador", async function (this: Pap
   const page = await context.newPage();
   await pinLocale(page, "pt-BR");
 
-  // Abre o link de uso único no navegador (redireciona para / e grava o cookie paprika_setup).
+  // Open the single-use link in the browser (redirects to / and sets the paprika_setup cookie).
   await page.goto(state.setupLink);
   await page.getByRole("heading", { name: "Crie o perfil do dono" }).waitFor({ state: "visible", timeout: 15_000 });
 
-  // O mesmo link já foi consumido: segunda visita anônima não recebe cookie de setup.
+  // The same link is already consumed: a second anonymous visit does not receive a setup cookie.
   const reuseRes = await fetch(state.setupLink, { redirect: "manual" });
-  assert.equal(extractCookieValue(reuseRes, "paprika_setup"), "", "link de uso único não pode reservar o setup duas vezes");
+  assert.equal(extractCookieValue(reuseRes, "paprika_setup"), "", "single-use link must not reserve setup twice");
 
-  // Novo setup-link enquanto o setup está reservado deve ser recusado.
+  // Requesting a new setup-link while setup is already reserved must fail.
   const secondLink = runPaprika(serverBin, ["setup-link", "--port", String(portOf(state.setupServer.url))]);
-  assert.notEqual(secondLink.status, 0, "segundo setup-link deveria falhar com setup já reservado");
+  assert.notEqual(secondLink.status, 0, "second setup-link should fail while setup is already reserved");
 
-  // Preenche o wizard de criação do dono e confirma um código de recuperação.
+  // Complete the owner creation wizard and confirm a recovery code.
   const password = "bdd-setup-password-2026";
   state.setupPassword = password;
-  await page.getByLabel("Seu nome", { exact: true }).fill("Operador BDD");
+  await page.getByLabel("Seu nome", { exact: true }).fill("BDD Operator");
   await page.getByLabel("Senha", { exact: true }).fill(password);
   await page.getByLabel("Repita a senha", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Continuar" }).click();
 
   await page.getByRole("heading", { name: "Guarde os códigos de recuperação" }).waitFor({ state: "visible", timeout: 15_000 });
   const firstCode = (await page.getByRole("list", { name: "Códigos de recuperação" }).locator("code").first().innerText()).trim();
-  assert.ok(firstCode.length >= 10, `código de recuperação inesperado: ${firstCode}`);
+  assert.ok(firstCode.length >= 10, `unexpected recovery code: ${firstCode}`);
   await page.getByLabel("Digite um dos códigos para continuar", { exact: true }).fill(firstCode);
   await page.getByRole("button", { name: "Continuar" }).click();
 
-  // Etapas opcionais: 2FA (Pular), Backup automático (Continuar), Agente (Pular).
+  // Optional wizard steps: 2FA (Skip), Automatic backup (Continue), Agent (Skip).
   await page.getByRole("heading", { name: "Verificação em duas etapas" }).waitFor({ state: "visible", timeout: 15_000 });
   await page.getByRole("button", { name: "Pular" }).click();
   await page.getByRole("heading", { name: "Backup automático" }).waitFor({ state: "visible", timeout: 15_000 });
@@ -240,11 +238,11 @@ Then("concluo a configuração da senha no navegador", async function (this: Pap
 
   await page.getByRole("button", { name: /Novo workspace/ }).waitFor({ state: "visible", timeout: 15_000 });
 
-  // Sessão HttpOnly ativa, estado destravado e chaveiro com permissão 0600.
+  // Active HttpOnly session, unlocked state, and keyring with 0600 permissions.
   const cookies = await context.cookies();
   const sessionCookie = cookies.find((c) => c.name === "paprika_session");
-  assert.ok(sessionCookie?.value, "cookie paprika_session não emitido após setup");
-  assert.equal(sessionCookie.httpOnly, true, "cookie paprika_session deve ser HttpOnly");
+  assert.ok(sessionCookie?.value, "paprika_session cookie not issued after setup");
+  assert.equal(sessionCookie.httpOnly, true, "paprika_session cookie must be HttpOnly");
 
   const finalStateRes = await fetch(`${state.setupServer.url}/api/auth/state`, {
     headers: { Cookie: `paprika_session=${sessionCookie.value}` },
@@ -254,13 +252,13 @@ Then("concluo a configuração da senha no navegador", async function (this: Pap
   assert.equal(finalState.authenticated, true);
 
   const keysPath = `${state.setupServer.db}.keys`;
-  assert.equal(existsSync(keysPath), true, `chaveiro ${keysPath} não foi gravado`);
-  assert.equal(statSync(keysPath).mode & 0o777, 0o600, "chaveiro deve ter permissão 0600");
+  assert.equal(existsSync(keysPath), true, `keyring ${keysPath} was not written`);
+  assert.equal(statSync(keysPath).mode & 0o777, 0o600, "keyring must have 0600 permissions");
 });
 
-// ---------------------------------------------------------------- Cenário 2: 5 falhas → 429 com backoff crescente
+// ---------------------------------------------------------------- Scenario 2: 5 failures -> 429 with increasing backoff
 
-When("erra a senha 5 vezes seguidas", async function (this: PaprikaWorld) {
+When("the wrong password is entered 5 times in a row", async function (this: PaprikaWorld) {
   const state = secState(this);
   const { startServer } = await harnessModule();
 
@@ -268,59 +266,59 @@ When("erra a senha 5 vezes seguidas", async function (this: PaprikaWorld) {
   state.servers.push(srv);
   state.backoffServer = srv;
 
-  // Trava a instância para exercitar o fluxo de desbloqueio real.
+  // Lock the instance to exercise the real unlock flow.
   const lockRes = await srv.fetch("/api/auth/lock", { method: "POST" });
-  assert.equal(lockRes.status, 200, `falha ao travar instância: ${lockRes.status}`);
+  assert.equal(lockRes.status, 200, `failed to lock instance: ${lockRes.status}`);
 
   for (let i = 0; i < 5; i++) {
     const res = await fetch(`${srv.url}/api/auth/unlock`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ password: `senha-incorreta-${i}-xxxx` }),
+      body: JSON.stringify({ password: `wrong-password-${i}-xxxx` }),
     });
-    assert.equal(res.status, 401, `tentativa ${i + 1} deveria retornar 401, retornou ${res.status}`);
+    assert.equal(res.status, 401, `attempt ${i + 1} should return 401, got ${res.status}`);
   }
 
-  // 6ª tentativa imediata deve bater no bloqueio 429 com Retry-After >= 1.
+  // Immediate 6th attempt should hit 429 lockout with Retry-After >= 1.
   const blocked = await fetch(`${srv.url}/api/auth/unlock`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ password: "outra-senha-errada-xxxx" }),
+    body: JSON.stringify({ password: "another-wrong-password-xxxx" }),
   });
   state.backoffFirstStatus = blocked.status;
   state.backoffFirstRetryAfter = Number(blocked.headers.get("retry-after") ?? "0");
 });
 
-Then("o login retorna 429 com backoff crescente", async function (this: PaprikaWorld) {
+Then("login returns 429 with increasing backoff", async function (this: PaprikaWorld) {
   const state = secState(this);
-  assert.ok(state.backoffServer, "servidor de backoff não iniciado");
-  assert.equal(state.backoffFirstStatus, 429, `esperava 429 após 5 falhas, recebeu ${state.backoffFirstStatus}`);
+  assert.ok(state.backoffServer, "backoff server not started");
+  assert.equal(state.backoffFirstStatus, 429, `expected 429 after 5 failures, got ${state.backoffFirstStatus}`);
   const firstWait = state.backoffFirstRetryAfter ?? 0;
-  assert.ok(firstWait >= 1, `Retry-After inicial inválido: ${firstWait}`);
+  assert.ok(firstWait >= 1, `invalid initial Retry-After: ${firstWait}`);
 
-  // Aguarda a primeira janela de backoff expirar, erra mais uma vez e confirma que o backoff cresce.
+  // Wait for the first backoff window to expire, fail once more, and confirm backoff grows.
   await new Promise((r) => setTimeout(r, firstWait * 1000 + 200));
 
   const sixthFail = await fetch(`${state.backoffServer.url}/api/auth/unlock`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ password: "sexta-senha-errada-xxxx" }),
+    body: JSON.stringify({ password: "sixth-wrong-password-xxxx" }),
   });
-  assert.equal(sixthFail.status, 401, `após esperar ${firstWait}s, nova falha deveria retornar 401, retornou ${sixthFail.status}`);
+  assert.equal(sixthFail.status, 401, `after waiting ${firstWait}s, next failure should return 401, got ${sixthFail.status}`);
 
   const secondBlocked = await fetch(`${state.backoffServer.url}/api/auth/unlock`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ password: "setima-tentativa-bloqueada" }),
+    body: JSON.stringify({ password: "seventh-blocked-attempt" }),
   });
-  assert.equal(secondBlocked.status, 429, `esperava 429 após a 6ª falha, recebeu ${secondBlocked.status}`);
+  assert.equal(secondBlocked.status, 429, `expected 429 after 6th failure, got ${secondBlocked.status}`);
   const secondWait = Number(secondBlocked.headers.get("retry-after") ?? "0");
-  assert.ok(secondWait > firstWait, `backoff deveria crescer: primeiro=${firstWait}s, segundo=${secondWait}s`);
+  assert.ok(secondWait > firstWait, `backoff should increase: first=${firstWait}s, second=${secondWait}s`);
 });
 
-// ---------------------------------------------------------------- Cenário 3: TOTP 6 dígitos / 30 s + rejeição de reuso
+// ---------------------------------------------------------------- Scenario 3: 6-digit / 30s TOTP + replay rejection
 
-Given("que a verificação em duas etapas TOTP está ativa na instância", async function (this: PaprikaWorld) {
+Given("TOTP two-factor authentication is enabled on the instance", async function (this: PaprikaWorld) {
   const state = secState(this);
   const { startServer, E2E_OWNER_PASSWORD } = await harnessModule();
 
@@ -329,16 +327,16 @@ Given("que a verificação em duas etapas TOTP está ativa na instância", async
   state.totpServer = srv;
 
   const setupRes = await srv.fetch("/api/auth/2fa/setup", { method: "POST" });
-  assert.equal(setupRes.status, 200, `2fa/setup falhou: ${setupRes.status}`);
+  assert.equal(setupRes.status, 200, `2fa/setup failed: ${setupRes.status}`);
   const { secret: encodedSecret, uri } = (await setupRes.json()) as { secret: string; uri: string };
-  assert.match(uri, /^otpauth:\/\/totp\/Paprika:/, `URI otpauth inválida: ${uri}`);
+  assert.match(uri, /^otpauth:\/\/totp\/Paprika:/, `invalid otpauth URI: ${uri}`);
 
   const secret = decodeBase32(encodedSecret);
-  assert.equal(secret.length, 20, "segredo TOTP deve ter 20 bytes");
+  assert.equal(secret.length, 20, "TOTP secret must be 20 bytes");
   state.totpSecret = secret;
 
-  // Habilita usando o passo anterior (step - 1, aceito dentro do skew ±1),
-  // deixando o passo atual (step) livre para o unlock imediato sem esperar 30s.
+  // Enable using the previous step (step - 1, accepted within +-1 skew),
+  // leaving the current step free for immediate unlock without waiting 30s.
   let enabledStep = totpStep(Date.now()) - 1;
   let enableRes = await srv.fetch("/api/auth/2fa/enable", {
     method: "POST",
@@ -346,7 +344,7 @@ Given("que a verificação em duas etapas TOTP está ativa na instância", async
     body: JSON.stringify({ code: totpCode(secret, enabledStep) }),
   });
   if (enableRes.status === 401) {
-    // Se o relógio virou uma fronteira de 30s exatamente durante a chamada, recalcula uma vez.
+    // If the clock crossed a 30s boundary right during the call, recalculate once.
     enabledStep = totpStep(Date.now()) - 1;
     enableRes = await srv.fetch("/api/auth/2fa/enable", {
       method: "POST",
@@ -355,11 +353,11 @@ Given("que a verificação em duas etapas TOTP está ativa na instância", async
     });
   }
   if (enableRes.status !== 200) {
-    assert.fail(`2fa/enable falhou: ${enableRes.status} ${await enableRes.text()}`);
+    assert.fail(`2fa/enable failed: ${enableRes.status} ${await enableRes.text()}`);
   }
   state.totpEnabledStep = enabledStep;
 
-  // Trava a instância e confirma que senha sozinha e código fora da janela são recusados.
+  // Lock the instance and confirm password-only and out-of-window codes are rejected.
   const lockRes = await srv.fetch("/api/auth/lock", { method: "POST" });
   assert.equal(lockRes.status, 200);
 
@@ -370,7 +368,7 @@ Given("que a verificação em duas etapas TOTP está ativa na instância", async
   });
   assert.equal(noCodeRes.status, 401);
   const noCodeBody = (await noCodeRes.json()) as { twoFactor?: boolean };
-  assert.equal(noCodeBody.twoFactor, true, "unlock sem TOTP deve sinalizar twoFactor: true");
+  assert.equal(noCodeBody.twoFactor, true, "unlock without TOTP must signal twoFactor: true");
 
   const staleCode = totpCode(secret, enabledStep - 5);
   const staleRes = await fetch(`${srv.url}/api/auth/unlock`, {
@@ -378,17 +376,17 @@ Given("que a verificação em duas etapas TOTP está ativa na instância", async
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ password: E2E_OWNER_PASSWORD, totp: staleCode }),
   });
-  assert.equal(staleRes.status, 401, "código TOTP fora da janela de 30s deveria ser recusado");
+  assert.equal(staleRes.status, 401, "TOTP code outside the 30s window should be rejected");
 });
 
-When("informo o código TOTP vigente", async function (this: PaprikaWorld) {
+When("I submit the current TOTP code", async function (this: PaprikaWorld) {
   const state = secState(this);
-  assert.ok(state.totpServer && state.totpSecret && state.totpEnabledStep !== undefined, "TOTP não inicializado");
+  assert.ok(state.totpServer && state.totpSecret && state.totpEnabledStep !== undefined, "TOTP not initialized");
   const { E2E_OWNER_PASSWORD } = await harnessModule();
 
   const currentStep = Math.max(state.totpEnabledStep + 1, totpStep(Date.now()));
   const code = totpCode(state.totpSecret, currentStep);
-  assert.match(code, /^\d{6}$/, `código TOTP deve ter 6 dígitos: ${code}`);
+  assert.match(code, /^\d{6}$/, `TOTP code must have 6 digits: ${code}`);
   state.totpUsedCode = code;
 
   const unlockRes = await fetch(`${state.totpServer.url}/api/auth/unlock`, {
@@ -400,21 +398,21 @@ When("informo o código TOTP vigente", async function (this: PaprikaWorld) {
   state.totpUnlockCookie = extractCookieValue(unlockRes, "paprika_session");
 });
 
-Then("o segundo fator é aceito", async function (this: PaprikaWorld) {
+Then("the second factor is accepted", async function (this: PaprikaWorld) {
   const state = secState(this);
-  assert.ok(state.totpServer, "servidor TOTP não iniciado");
-  assert.equal(state.totpUnlockStatus, 200, `unlock com TOTP vigente falhou: ${state.totpUnlockStatus}`);
-  assert.ok(state.totpUnlockCookie, "cookie paprika_session não emitido após unlock com TOTP");
+  assert.ok(state.totpServer, "TOTP server not started");
+  assert.equal(state.totpUnlockStatus, 200, `unlock with current TOTP failed: ${state.totpUnlockStatus}`);
+  assert.ok(state.totpUnlockCookie, "paprika_session cookie not issued after TOTP unlock");
 
   const docRes = await fetch(`${state.totpServer.url}/api/document`, {
     headers: { Cookie: `paprika_session=${state.totpUnlockCookie}` },
   });
-  assert.equal(docRes.status, 200, "sessão autenticada com TOTP deveria acessar /api/document");
+  assert.equal(docRes.status, 200, "TOTP-authenticated session should access /api/document");
 });
 
-Then("o reuso do mesmo código TOTP é rejeitado", async function (this: PaprikaWorld) {
+Then("reusing the same TOTP code is rejected", async function (this: PaprikaWorld) {
   const state = secState(this);
-  assert.ok(state.totpServer && state.totpUsedCode, "código TOTP anterior ausente");
+  assert.ok(state.totpServer && state.totpUsedCode, "previous TOTP code missing");
   const { E2E_OWNER_PASSWORD } = await harnessModule();
 
   const replayRes = await fetch(`${state.totpServer.url}/api/auth/unlock`, {
@@ -422,21 +420,21 @@ Then("o reuso do mesmo código TOTP é rejeitado", async function (this: Paprika
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ password: E2E_OWNER_PASSWORD, totp: state.totpUsedCode }),
   });
-  assert.equal(replayRes.status, 401, `reuso do mesmo código TOTP deveria retornar 401, retornou ${replayRes.status}`);
+  assert.equal(replayRes.status, 401, `reusing the same TOTP code should return 401, got ${replayRes.status}`);
 });
 
-// ---------------------------------------------------------------- Cenário 4: key-file nunca sobrescreve
+// ---------------------------------------------------------------- Scenario 4: key-file never overwrites
 
-When("rodo key-file com --out apontando para arquivo existente", async function (this: PaprikaWorld) {
+When("I run key-file with --out pointing to an existing file", async function (this: PaprikaWorld) {
   const state = secState(this);
   const { serverBin, E2E_OWNER_PASSWORD } = await harnessModule();
-  assert.ok(this.session, "sessão não inicializada");
+  assert.ok(this.session, "session not initialized");
 
   const dir = mkdtempSync(join(tmpdir(), "paprika-bdd-keyfile-"));
   state.dirs.push(dir);
 
-  const existingPath = join(dir, "chave-existente.key");
-  const originalContent = "sentinela-chave-original-nao-sobrescrever\n";
+  const existingPath = join(dir, "existing-key.key");
+  const originalContent = "sentinel-original-key-do-not-overwrite\n";
   writeFileSync(existingPath, originalContent, { mode: 0o600 });
 
   state.keyFilePath = existingPath;
@@ -447,39 +445,39 @@ When("rodo key-file com --out apontando para arquivo existente", async function 
     `${E2E_OWNER_PASSWORD}\n`,
   );
 
-  // Também valida que um destino novo grava corretamente com permissão 0600.
-  const freshPath = join(dir, "chave-nova.key");
+  // Also verify that a fresh destination writes properly with 0600 permissions.
+  const freshPath = join(dir, "fresh-key.key");
   const createRes = runPaprika(
     serverBin,
     ["key-file", "--db", this.session.external.db, "--out", freshPath],
     `${E2E_OWNER_PASSWORD}\n`,
   );
-  assert.equal(createRes.status, 0, `key-file em caminho novo falhou (${createRes.status}): ${createRes.stdout}${createRes.stderr}`);
+  assert.equal(createRes.status, 0, `key-file on fresh path failed (${createRes.status}): ${createRes.stdout}${createRes.stderr}`);
   state.keyFileNewPath = freshPath;
 });
 
-Then("o comando falha sem sobrescrever o arquivo", async function (this: PaprikaWorld) {
+Then("the key-file command fails without overwriting the file", async function (this: PaprikaWorld) {
   const state = secState(this);
-  assert.ok(state.keyFileResult && state.keyFilePath && state.keyFileOriginal !== undefined, "key-file não foi executado");
+  assert.ok(state.keyFileResult && state.keyFilePath && state.keyFileOriginal !== undefined, "key-file was not run");
 
-  assert.notEqual(state.keyFileResult.status, 0, "key-file deveria falhar quando --out já existe");
+  assert.notEqual(state.keyFileResult.status, 0, "key-file should fail when --out already exists");
   assert.match(
     `${state.keyFileResult.stdout}${state.keyFileResult.stderr}`,
     /já existe/i,
-    `mensagem esperada 'já existe' ausente: ${state.keyFileResult.stdout}${state.keyFileResult.stderr}`,
+    `expected 'já existe' message missing: ${state.keyFileResult.stdout}${state.keyFileResult.stderr}`,
   );
-  assert.equal(readFileSync(state.keyFilePath, "utf8"), state.keyFileOriginal, "arquivo existente foi modificado");
+  assert.equal(readFileSync(state.keyFilePath, "utf8"), state.keyFileOriginal, "existing file was modified");
 
-  assert.ok(state.keyFileNewPath && existsSync(state.keyFileNewPath), "arquivo novo de key-file não foi criado");
-  assert.equal(statSync(state.keyFileNewPath).mode & 0o777, 0o600, "key-file novo deve ter permissão 0600");
+  assert.ok(state.keyFileNewPath && existsSync(state.keyFileNewPath), "new key-file output was not created");
+  assert.equal(statSync(state.keyFileNewPath).mode & 0o777, 0o600, "new key-file must have 0600 permissions");
 });
 
-// ---------------------------------------------------------------- Cenários 5 e 6: tokens de agente viewer / commenter
+// ---------------------------------------------------------------- Scenarios 5 and 6: viewer / commenter agent tokens
 
-Given("que criei um token de agente {string} com escopo {string}", async function (this: PaprikaWorld, name: string, scope: string) {
+Given("I created an agent token {string} with scope {string}", async function (this: PaprikaWorld, name: string, scope: string) {
   const state = secState(this);
-  assert.ok(this.session, "sessão não inicializada");
-  assert.ok(scope === "viewer" || scope === "commenter" || scope === "editor", `escopo inválido: ${scope}`);
+  assert.ok(this.session, "session not initialized");
+  assert.ok(scope === "viewer" || scope === "commenter" || scope === "editor", `invalid scope: ${scope}`);
 
   const { mcpTransport } = await harnessModule();
   const Client = await mcpClientClass();
@@ -490,10 +488,10 @@ Given("que criei um token de agente {string} com escopo {string}", async functio
     body: JSON.stringify({ name, scope }),
   });
   if (res.status !== 201) {
-    assert.fail(`criação do token de agente falhou: ${res.status} ${await res.text()}`);
+    assert.fail(`agent token creation failed: ${res.status} ${await res.text()}`);
   }
   const payload = (await res.json()) as { token: string; agent: { name: string; scope: string } };
-  assert.ok(payload.token.startsWith("ppk_"), `token de agente deve começar com ppk_: ${payload.token.slice(0, 8)}`);
+  assert.ok(payload.token.startsWith("ppk_"), `agent token must start with ppk_: ${payload.token.slice(0, 8)}`);
   assert.equal(payload.agent.scope, scope);
   state.agentToken = payload.token;
 
@@ -503,98 +501,98 @@ Given("que criei um token de agente {string} com escopo {string}", async functio
   state.agentClient = client;
 });
 
-When("o agente autenticado por token chama get_document_outline", async function (this: PaprikaWorld) {
+When("the token-authenticated agent calls get_document_outline", async function (this: PaprikaWorld) {
   const state = secState(this);
-  assert.ok(state.agentClient, "cliente MCP do agente não conectado");
+  assert.ok(state.agentClient, "agent MCP client not connected");
   state.lastReadResult = (await state.agentClient.callTool({
     name: "get_document_outline",
     arguments: {},
   })) as ToolCallResult;
 });
 
-Then("a chamada de leitura no MCP é aceita", async function (this: PaprikaWorld) {
+Then("the MCP read call is accepted", async function (this: PaprikaWorld) {
   const state = secState(this);
-  assert.ok(state.lastReadResult, "nenhuma chamada de leitura registrada");
-  assert.notEqual(state.lastReadResult.isError, true, `leitura recusada: ${toolResultText(state.lastReadResult)}`);
-  assert.match(toolResultText(state.lastReadResult), /Demo Paprika/, "outline não retornou o workspace esperado");
+  assert.ok(state.lastReadResult, "no read call recorded");
+  assert.notEqual(state.lastReadResult.isError, true, `read rejected: ${toolResultText(state.lastReadResult)}`);
+  assert.match(toolResultText(state.lastReadResult), /Demo Paprika/, "outline did not return the expected workspace");
 });
 
-When("o agente autenticado por token envia uma mensagem no chat e responde a um pin", async function (this: PaprikaWorld) {
+When("the token-authenticated agent posts a chat message and replies to a pin", async function (this: PaprikaWorld) {
   const state = secState(this);
-  assert.ok(this.session && state.agentClient, "sessão ou agente MCP não conectado");
+  assert.ok(this.session && state.agentClient, "session or MCP agent not connected");
 
-  // Cria um pin real como dono para que o agente commenter responda ao thread.
+  // Create a real pin as the owner so the commenter agent can reply to its thread.
   const pinRes = await this.session.external.fetch("/api/pins", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       nodeId: "login",
       region: { x: 10, y: 10, width: 40, height: 40 },
-      text: "Revisar contraste do botão",
+      text: "Review button contrast",
     }),
   });
   if (pinRes.status !== 201) {
-    assert.fail(`falha ao criar pin: ${pinRes.status} ${await pinRes.text()}`);
+    assert.fail(`failed to create pin: ${pinRes.status} ${await pinRes.text()}`);
   }
   const { pin } = (await pinRes.json()) as { pin: { id: string } };
-  assert.ok(pin?.id, "pin criado sem id");
+  assert.ok(pin?.id, "created pin missing id");
 
   const chat = (await state.agentClient.callTool({
     name: "post_chat",
-    arguments: { text: "Comentário enviado pelo agente commenter" },
+    arguments: { text: "Comment sent by the commenter agent" },
   })) as ToolCallResult;
 
   const pinReply = (await state.agentClient.callTool({
     name: "act_on_pin",
-    arguments: { action: "reply", id: pin.id, text: "Resposta do agente commenter no pin" },
+    arguments: { action: "reply", id: pin.id, text: "Reply from commenter agent on pin" },
   })) as ToolCallResult;
 
   state.lastCommentResults = { chat, pin: pinReply };
 });
 
-Then("as ações de comentário no MCP são aceitas", async function (this: PaprikaWorld) {
+Then("the MCP comment actions are accepted", async function (this: PaprikaWorld) {
   const state = secState(this);
-  assert.ok(state.lastCommentResults, "ações de comentário não registradas");
+  assert.ok(state.lastCommentResults, "comment actions not recorded");
   assert.notEqual(
     state.lastCommentResults.chat.isError,
     true,
-    `post_chat falhou para commenter: ${toolResultText(state.lastCommentResults.chat)}`,
+    `post_chat failed for commenter: ${toolResultText(state.lastCommentResults.chat)}`,
   );
   assert.notEqual(
     state.lastCommentResults.pin.isError,
     true,
-    `act_on_pin falhou para commenter: ${toolResultText(state.lastCommentResults.pin)}`,
+    `act_on_pin failed for commenter: ${toolResultText(state.lastCommentResults.pin)}`,
   );
 });
 
-When("o agente autenticado por token tenta chamar create_nodes", async function (this: PaprikaWorld) {
+When("the token-authenticated agent attempts to call create_nodes", async function (this: PaprikaWorld) {
   const state = secState(this);
-  assert.ok(this.session && state.agentClient, "sessão ou agente MCP não conectado");
+  assert.ok(this.session && state.agentClient, "session or MCP agent not connected");
 
   state.versionBeforeWrite = await this.session.external.version();
   state.lastWriteResult = (await state.agentClient.callTool({
     name: "create_nodes",
     arguments: {
-      nodes: [{ type: "rect", name: "Mutação bloqueada", x: 20, y: 20, width: 80, height: 40 }],
+      nodes: [{ type: "rect", name: "Blocked Mutation", x: 20, y: 20, width: 80, height: 40 }],
     },
   })) as ToolCallResult;
 });
 
-Then("a escrita no MCP é recusada pelo escopo {string}", async function (this: PaprikaWorld, scope: string) {
+Then("the MCP write is rejected by the {string} scope", async function (this: PaprikaWorld, scope: string) {
   const state = secState(this);
-  assert.ok(this.session && state.lastWriteResult, "tentativa de escrita não registrada");
-  assert.equal(state.lastWriteResult.isError, true, `create_nodes deveria ser recusado para escopo ${scope}`);
-  assert.match(
-    toolResultText(state.lastWriteResult),
-    new RegExp(scope, "i"),
-    `mensagem de recusa não nomeia o escopo ${scope}: ${toolResultText(state.lastWriteResult)}`,
+  assert.ok(this.session && state.lastWriteResult, "write attempt not recorded");
+  assert.equal(state.lastWriteResult.isError, true, `create_nodes should be rejected for scope ${scope}`);
+  const resultText = toolResultText(state.lastWriteResult);
+  assert.ok(
+    resultText.toLowerCase().includes(scope.toLowerCase()),
+    `rejection message does not name scope ${scope}: ${resultText}`,
   );
-  assert.equal(await this.session.external.version(), state.versionBeforeWrite, "documento não pode ter sido alterado");
+  assert.equal(await this.session.external.version(), state.versionBeforeWrite, "document must not have been modified");
 });
 
-// ---------------------------------------------------------------- Cenário 7: /mcp 401 vs /api/health e paprika health
+// ---------------------------------------------------------------- Scenario 7: /mcp 401 vs /api/health and paprika health
 
-When("faço uma requisição sem autenticação ao endpoint MCP", async function (this: PaprikaWorld) {
+When("I send an unauthenticated request to the MCP endpoint", async function (this: PaprikaWorld) {
   const state = secState(this);
   const res = await fetch(`${this.url}/mcp`, {
     method: "POST",
@@ -608,30 +606,30 @@ When("faço uma requisição sem autenticação ao endpoint MCP", async function
   state.unauthMcpWwwAuth = res.headers.get("www-authenticate") ?? "";
 });
 
-Then("o endpoint MCP responde 401 exigindo Bearer", async function (this: PaprikaWorld) {
+Then("the MCP endpoint responds 401 requiring Bearer", async function (this: PaprikaWorld) {
   const state = secState(this);
-  assert.equal(state.unauthMcpStatus, 401, `esperava 401 em /mcp sem token, recebeu ${state.unauthMcpStatus}`);
-  assert.match(state.unauthMcpWwwAuth ?? "", /Bearer/i, `WWW-Authenticate sem Bearer: ${state.unauthMcpWwwAuth}`);
+  assert.equal(state.unauthMcpStatus, 401, `expected 401 on unauthenticated /mcp, got ${state.unauthMcpStatus}`);
+  assert.match(state.unauthMcpWwwAuth ?? "", /Bearer/i, `WWW-Authenticate missing Bearer: ${state.unauthMcpWwwAuth}`);
 });
 
-When("consulto o endpoint de health sem autenticação", async function (this: PaprikaWorld) {
+When("I query the health endpoint without authentication", async function (this: PaprikaWorld) {
   const state = secState(this);
   const res = await fetch(`${this.url}/api/health`);
   state.healthStatus = res.status;
   state.healthBody = await res.json();
 });
 
-Then("o endpoint de health responde apenas ok true", async function (this: PaprikaWorld) {
+Then("the health endpoint responds only with ok true", async function (this: PaprikaWorld) {
   const state = secState(this);
-  assert.equal(state.healthStatus, 200, `esperava 200 em /api/health, recebeu ${state.healthStatus}`);
-  assert.deepEqual(state.healthBody, { ok: true }, `health sem auth não pode expor metadados extras: ${JSON.stringify(state.healthBody)}`);
+  assert.equal(state.healthStatus, 200, `expected 200 on /api/health, got ${state.healthStatus}`);
+  assert.deepEqual(state.healthBody, { ok: true }, `unauthenticated health must not expose extra metadata: ${JSON.stringify(state.healthBody)}`);
 });
 
-Then("o comando paprika health confirma que a instância está saudável", async function (this: PaprikaWorld) {
+Then("the paprika health command confirms the instance is healthy", async function (this: PaprikaWorld) {
   const { serverBin } = await harnessModule();
   const port = portOf(this.url);
   const res = runPaprika(serverBin, ["health", "--port", String(port)]);
-  assert.equal(res.status, 0, `paprika health falhou (${res.status}): ${res.stdout}${res.stderr}`);
+  assert.equal(res.status, 0, `paprika health failed (${res.status}): ${res.stdout}${res.stderr}`);
 });
 
 // ---------------------------------------------------------------- Cleanup
@@ -644,21 +642,21 @@ After(async function (this: PaprikaWorld) {
     try {
       await context.close();
     } catch (err) {
-      console.error("[bdd] cleanup contexto de segurança falhou:", err);
+      console.error("[bdd] security browser context cleanup failed:", err);
     }
   }
   for (const srv of state.servers) {
     try {
       await srv.stop();
     } catch (err) {
-      console.error("[bdd] cleanup servidor de segurança falhou:", err);
+      console.error("[bdd] security server cleanup failed:", err);
     }
   }
   for (const dir of state.dirs) {
     try {
       rmSync(dir, { recursive: true, force: true });
     } catch (err) {
-      console.error("[bdd] cleanup diretório de segurança falhou:", err);
+      console.error("[bdd] security temp directory cleanup failed:", err);
     }
   }
 });

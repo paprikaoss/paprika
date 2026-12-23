@@ -1,4 +1,5 @@
-import { hasPageFlows, interactionsOf, pageRoots, type Document, type Node } from "@paprika/core";
+import { hasPageFlows, hasShaderFilter, interactionsOf, pageRoots, type Document, type Node } from "@paprika/core";
+import { collectShaderFilters, sameShaderFilters, type ShaderFilterEntry } from "../_shared";
 
 export function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -144,6 +145,9 @@ export type RenderStore = {
   /** Notifies only when interactive flows exist on the active page or appear/disappear (zero-commit when idle). */
   subscribeFlows: (listener: () => void) => () => void;
   flowsVersion: () => number;
+  /** Unique SVG shader filter defs active in the document (empty array until a node uses texture/glass/distortion). */
+  shaderFilters: () => readonly ShaderFilterEntry[];
+  subscribeShaderFilters: (listener: () => void) => () => void;
   /** The element a node is painted in, by id (set by the node itself): a lookup, not a scan of the page, so measuring a few nodes stays cheap with thousands. */
   element: (id: string) => HTMLElement | null;
   /** A node tells where it is painted; returns the way to forget it. */
@@ -183,10 +187,12 @@ export function createRenderStore(initial: Document | null = null, pageId: strin
   const rootListeners = new Set<() => void>();
   const docListeners = new Set<() => void>();
   const flowListeners = new Set<() => void>();
+  const shaderListeners = new Set<() => void>();
   let renders = 0;
   let docVersion = 0;
   let flowsActive = hasPageFlows(current, pageId);
   let flowsVersion = flowsActive ? 1 : 0;
+  let shaderFilters: readonly ShaderFilterEntry[] = collectShaderFilters(current);
   const watchers = new Set<(id: string) => void>();
   const elements = new Map<string, HTMLElement>();
   const slots = new WeakMap<object, unknown>();
@@ -250,6 +256,24 @@ export function createRenderStore(initial: Document | null = null, pageId: strin
           flowsVersion += 1;
           for (const listener of [...flowListeners]) listener();
         }
+        let checkShaders = shaderFilters.length > 0;
+        if (!checkShaders) {
+          for (const id of diff.changed) {
+            const n = doc.nodes[id];
+            if (!n) continue;
+            if (("filter" in n && hasShaderFilter(n.filter)) || ("backdropFilter" in n && hasShaderFilter(n.backdropFilter))) {
+              checkShaders = true;
+              break;
+            }
+          }
+        }
+        if (checkShaders) {
+          const nextShaders = collectShaderFilters(doc);
+          if (!sameShaderFilters(shaderFilters, nextShaders)) {
+            shaderFilters = nextShaders;
+            for (const listener of [...shaderListeners]) listener();
+          }
+        }
       }
     },
     subscribe: (id, listener) => {
@@ -279,6 +303,11 @@ export function createRenderStore(initial: Document | null = null, pageId: strin
       return () => void flowListeners.delete(listener);
     },
     flowsVersion: () => flowsVersion,
+    shaderFilters: () => shaderFilters,
+    subscribeShaderFilters: (listener) => {
+      shaderListeners.add(listener);
+      return () => void shaderListeners.delete(listener);
+    },
     element: (id) => elements.get(id) ?? null,
     attach: (id, el) => {
       elements.set(id, el);

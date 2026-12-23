@@ -1,45 +1,44 @@
-# language: pt
 @smoke
-Funcionalidade: Spacing handles (padding e gap)
-  Como designer ajustando o espaçamento de um frame com auto-layout
-  Quero editar padding e gap arrastando as barras de spacing
-  Para ajustar o layout sem abrir o inspetor
+Feature: Spacing handles (padding and gap)
+  As a designer adjusting the spacing of an auto-layout frame
+  I want to edit padding and gap by dragging the spacing bars
+  So that I can tune layout without opening the inspector
 
-  # Comportamento validado contra apps/web/src/components/frontends/canvas/
-  # overlays/spacing-handles.tsx + gestures/spacing-handle.ts (arrasto 1:1 em px,
-  # Alt iguala os quatro lados) e o spec e2e handle-hints.e2e.test.ts
+  # Behavior validated against apps/web/src/components/frontends/canvas/
+  # overlays/spacing-handles.tsx + gestures/spacing-handle.ts (1:1 drag in px,
+  # Alt equalizes all four sides) and e2e spec handle-hints.e2e.test.ts
   # ([data-spacing="padding-top"], [data-spacing="gap-0"], hint "Padding superior").
-  # Cada cenário cria um frame controlado (padding 0, gap 0, 2 filhos) via agente
-  # MCP — o Contexto seleciona esse frame.
+  # Each scenario creates a controlled frame (padding 0, gap 0, 2 children) via the
+  # MCP agent — the Background selects that frame.
 
-  Contexto:
-    Dado que o servidor Paprika está rodando com a fixture "demo"
-    E que o canvas está aberto com um frame com auto-layout selecionado
+  Background:
+    Given the Paprika server is running with the "demo" fixture
+    And the canvas is open with an auto-layout frame selected
 
-  Cenário: Barra de padding edita o lado arrastado
-    Quando eu arrasto a barra de padding do topo em 12px
-    Então o padding top do frame é 12
-    E os outros três lados permanecem 0
+  Scenario: Padding bar edits the dragged side
+    When I drag the top padding bar by 12px
+    Then the frame top padding is 12
+    And the other three sides remain 0
 
-  Cenário: Alt iguala os quatro lados
-    Quando eu seguro Alt e arrasto a barra de padding do topo em 8px
-    Então os quatro lados do padding são 8
+  Scenario: Alt equalizes all four sides
+    When I hold Alt and drag the top padding bar by 8px
+    Then all four padding sides are 8
 
-  Cenário: Commit do drag é um único passo de undo
-    Quando eu arrasto a barra de padding do topo em 10px
-    E eu pressiono "Ctrl+Z"
-    Então o padding volta ao valor original em um único undo
+  Scenario: Drag commit is a single undo step
+    When I drag the top padding bar by 10px
+    And I press "Ctrl+Z"
+    Then padding returns to its original value in a single undo
 
-  Cenário: Clique sem arrasto não escreve nada
-    Quando eu clico na barra de padding sem arrastar
-    Então a versão do documento não muda
+  Scenario: Click without drag writes nothing
+    When I click the padding bar without dragging
+    Then the document version does not change
 
-  Cenário: Barra de vão edita layout.gap
-    Quando eu arrasto a barra de vão para a direita em 6px
-    Então o layout.gap do frame é 6
+  Scenario: Gap bar edits layout.gap
+    When I drag the gap bar to the right by 6px
+    Then the frame layout.gap is 6
 
-  Cenário: Barras ficam ocultas em frame travado ou instância
-    Dado que o frame selecionado está travado
-    Então as barras de spacing não são exibidas
-    Dado que o nó selecionado é uma instância de componente
-    Então as barras de spacing não são exibidas
+  Scenario: Bars are hidden on a locked frame or component instance
+    Given the selected frame is locked
+    Then the spacing bars are not displayed
+    Given the selected node is a component instance
+    Then the spacing bars are not displayed

@@ -249,6 +249,22 @@ func fillsCSS(doc *Document, node *Node, mode string, vars bool) (fillsCSSResult
 			sizes = append(sizes, tile+"px "+tile+"px")
 			repeats = append(repeats, "repeat")
 			positions = append(positions, "0 0")
+		case "mesh", "halftone", "warp":
+			pr, ok := proceduralLayerRender(doc, layer, mode, op)
+			if !ok {
+				continue
+			}
+			hasImageOrNoise = true
+			images = append(images, `url("`+pr.uri+`")`)
+			if pr.tiled {
+				ts := jsonv.FormatNumber(pr.tileSize)
+				sizes = append(sizes, ts+"px "+ts+"px")
+				repeats = append(repeats, "repeat")
+			} else {
+				sizes = append(sizes, "100% 100%")
+				repeats = append(repeats, "no-repeat")
+			}
+			positions = append(positions, "0 0")
 		default:
 			continue
 		}
@@ -316,8 +332,9 @@ func svgGradientDef(doc *Document, g *jsonv.Object, id string, w, h float64, mod
 	return `<radialGradient id="` + id + `" gradientUnits="objectBoundingBox" cx="` + jsonv.FormatNumber(round2(g.Num("cx"))) + `" cy="` + jsonv.FormatNumber(round2(g.Num("cy"))) + `" r="` + jsonv.FormatNumber(round2(g.Num("radius"))) + `">` + stops + `</radialGradient>`
 }
 
-func svgImagePatternDef(doc *Document, layer *jsonv.Object, id string, w, h float64) (string, bool) {
-	if layer.Str("kind") == "noise" {
+func svgImagePatternDef(doc *Document, layer *jsonv.Object, id string, w, h float64, mode string) (string, bool) {
+	kind := layer.Str("kind")
+	if kind == "noise" {
 		amount, scale, mono, seed := layerNoiseParams(layer)
 		uri := NoiseDataURI(amount, mono, seed, layerOpacity(layer))
 		if uri == "" {
@@ -325,6 +342,26 @@ func svgImagePatternDef(doc *Document, layer *jsonv.Object, id string, w, h floa
 		}
 		tile := jsonv.FormatNumber(round2(noiseTileSize * scale))
 		return `<pattern id="` + id + `" width="` + tile + `" height="` + tile + `" patternUnits="userSpaceOnUse"><image href="` + uri + `" width="` + tile + `" height="` + tile + `" preserveAspectRatio="none"/></pattern>`, true
+	}
+	if kind == "mesh" || kind == "halftone" || kind == "warp" {
+		pr, ok := proceduralLayerRender(doc, layer, mode, layerOpacity(layer))
+		if !ok {
+			return "", false
+		}
+		if pr.tiled {
+			ts := jsonv.FormatNumber(pr.tileSize)
+			return `<pattern id="` + id + `" width="` + ts + `" height="` + ts + `" patternUnits="userSpaceOnUse"><image href="` + pr.uri + `" width="` + ts + `" height="` + ts + `" preserveAspectRatio="none"/></pattern>`, true
+		}
+		bw, bh := w, h
+		if bw <= 0 {
+			bw = 1
+		}
+		if bh <= 0 {
+			bh = 1
+		}
+		bws := jsonv.FormatNumber(round2(bw))
+		bhs := jsonv.FormatNumber(round2(bh))
+		return `<pattern id="` + id + `" width="` + bws + `" height="` + bhs + `" patternUnits="userSpaceOnUse"><image href="` + pr.uri + `" width="` + bws + `" height="` + bhs + `" preserveAspectRatio="none"/></pattern>`, true
 	}
 	resolved := ResolveAsset(doc, layer.Str("src"))
 	if resolved == "" {
@@ -408,16 +445,16 @@ func svgFillsInner(doc *Document, node *Node, w, h float64, pathD, fillRule stri
 			body.WriteString(`<path d="` + dEsc + `" fill="` + c + `"` + frAttr + opAttr + bmAttr + `/>`)
 			continue
 		}
-		if kind == "image" || kind == "noise" {
+		if kind == "image" || kind == "noise" || kind == "mesh" || kind == "halftone" || kind == "warp" {
 			pid := baseID + "-p-" + jsonv.FormatNumber(float64(idx))
-			def, ok := svgImagePatternDef(doc, layer, pid, w, h)
+			def, ok := svgImagePatternDef(doc, layer, pid, w, h, mode)
 			if !ok {
 				continue
 			}
 			defs.WriteString(def)
-			layerOp := opAttr
-			if kind == "noise" {
-				layerOp = ""
+			layerOp := ""
+			if kind == "image" {
+				layerOp = opAttr
 			}
 			body.WriteString(`<path d="` + dEsc + `" fill="url(#` + pid + `)"` + frAttr + layerOp + bmAttr + `/>`)
 			continue

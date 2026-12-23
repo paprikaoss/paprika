@@ -896,6 +896,89 @@ function handDrawn() {
   );
 }
 
+function proceduralShaders() {
+  return parseDocument(
+    applyOps(createDocument("Procedural Shaders", "ps"), [
+      { op: "set_tokens", type: "color", tokens: { warm: "#ee4a35", gold: "#ffc233", teal: "#1fa3b5" } },
+      {
+        op: "create",
+        node: {
+          type: "frame",
+          id: "board",
+          name: "Shader Board",
+          width: 480,
+          height: 320,
+          fill: "#141827",
+          children: [
+            {
+              type: "rect",
+              id: "meshCard",
+              x: 20,
+              y: 20,
+              width: 140,
+              height: 120,
+              radius: 12,
+              fills: [
+                {
+                  kind: "mesh",
+                  smoothness: 2,
+                  points: [
+                    { x: 0.15, y: 0.2, color: "$warm" },
+                    { x: 0.85, y: 0.25, color: "$gold" },
+                    { x: 0.5, y: 0.85, color: "$teal" },
+                  ],
+                },
+                {
+                  kind: "halftone",
+                  shape: "dot",
+                  size: 10,
+                  density: 0.4,
+                  angle: 45,
+                  color: "#ffffff",
+                  opacity: 0.35,
+                  blendMode: "overlay",
+                },
+              ],
+            },
+            {
+              type: "rect",
+              id: "warpCard",
+              x: 180,
+              y: 20,
+              width: 140,
+              height: 120,
+              radius: 12,
+              fills: [
+                {
+                  kind: "warp",
+                  style: "fluid",
+                  colors: ["$warm", "$gold", "$teal"],
+                  amplitude: 0.5,
+                  frequency: 2.2,
+                  seed: 7,
+                },
+              ],
+              filter: { texture: 0.45, distortion: 0.2 },
+            },
+            {
+              type: "rect",
+              id: "glassCard",
+              x: 340,
+              y: 20,
+              width: 120,
+              height: 120,
+              radius: 12,
+              fill: "rgba(255,255,255,0.22)",
+              filter: { blur: 1, glass: 0.6 },
+              backdropFilter: { blur: 8, glass: 0.4 },
+            },
+          ],
+        },
+      },
+    ]).doc,
+  );
+}
+
 const docs = {
   empty: base(),
   rich: rich(),
@@ -934,6 +1017,7 @@ const docs = {
   danglingSlot: danglingSlot(),
   vectorNetwork: vectorNetwork(),
   handDrawn: handDrawn(),
+  proceduralShaders: proceduralShaders(),
 };
 
 const chain = (n, p) => {

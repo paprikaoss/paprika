@@ -109,16 +109,19 @@ var (
 		z.Field{Name: "sepia", Schema: z.Optional(z.Number().Min(0).Max(1))},
 		z.Field{Name: "invert", Schema: z.Optional(z.Number().Min(0).Max(1))},
 		z.Field{Name: "hueRotate", Schema: z.Optional(z.Number().Min(-360).Max(360))},
+		z.Field{Name: "texture", Schema: z.Optional(z.Number().Min(0).Max(1))},
+		z.Field{Name: "glass", Schema: z.Optional(z.Number().Min(0).Max(1))},
+		z.Field{Name: "distortion", Schema: z.Optional(z.Number().Min(0).Max(1))},
 	).Check(func(v any) string {
 		o, _ := v.(*jsonv.Object)
 		if o != nil {
-			for _, k := range []string{"blur", "saturate", "grayscale", "brightness", "sepia", "invert", "hueRotate"} {
+			for _, k := range []string{"blur", "saturate", "grayscale", "brightness", "sepia", "invert", "hueRotate", "texture", "glass", "distortion"} {
 				if _, ok := o.Get(k); ok {
 					return ""
 				}
 			}
 		}
-		return "filter needs at least one of blur, saturate, grayscale, brightness, sepia, invert, hueRotate"
+		return "filter needs at least one of blur, saturate, grayscale, brightness, sepia, invert, hueRotate, texture, glass, distortion"
 	})
 	padLength     = lengthMin(0)
 	paddingSchema = paddingValue()
@@ -181,12 +184,51 @@ var (
 		z.Field{Name: "blendMode", Schema: z.Default(blendModeSchema, "normal")},
 		z.Field{Name: "visible", Schema: z.Default(z.Bool(), true)},
 	)
+	meshPointSchema = z.Object(
+		z.Field{Name: "x", Schema: z.Number().Min(0).Max(1)},
+		z.Field{Name: "y", Schema: z.Number().Min(0).Max(1)},
+		z.Field{Name: "color", Schema: colorValue()},
+	)
+	meshPaintLayerSchema = z.Object(
+		z.Field{Name: "kind", Schema: z.Literal("mesh")},
+		z.Field{Name: "points", Schema: z.Array(meshPointSchema).Min(2).Max(16)},
+		z.Field{Name: "smoothness", Schema: z.Default(z.Number().Min(0.5).Max(6), 2.0)},
+		z.Field{Name: "opacity", Schema: z.Default(z.Number().Min(0).Max(1), 1.0)},
+		z.Field{Name: "blendMode", Schema: z.Default(blendModeSchema, "normal")},
+		z.Field{Name: "visible", Schema: z.Default(z.Bool(), true)},
+	)
+	halftonePaintLayerSchema = z.Object(
+		z.Field{Name: "kind", Schema: z.Literal("halftone")},
+		z.Field{Name: "color", Schema: z.Default(colorValue(), "#000000")},
+		z.Field{Name: "background", Schema: z.Optional(colorValue())},
+		z.Field{Name: "size", Schema: z.Default(z.Number().Min(4).Max(64), 12.0)},
+		z.Field{Name: "density", Schema: z.Default(z.Number().Min(0.05).Max(0.95), 0.45)},
+		z.Field{Name: "angle", Schema: z.Default(z.Number().Min(-180).Max(180), 45.0)},
+		z.Field{Name: "shape", Schema: z.Default(z.Enum("dot", "line", "diamond"), "dot")},
+		z.Field{Name: "opacity", Schema: z.Default(z.Number().Min(0).Max(1), 1.0)},
+		z.Field{Name: "blendMode", Schema: z.Default(blendModeSchema, "normal")},
+		z.Field{Name: "visible", Schema: z.Default(z.Bool(), true)},
+	)
+	warpPaintLayerSchema = z.Object(
+		z.Field{Name: "kind", Schema: z.Literal("warp")},
+		z.Field{Name: "colors", Schema: z.Array(colorValue()).Min(2).Max(4)},
+		z.Field{Name: "style", Schema: z.Default(z.Enum("fluid", "wave", "swirl"), "fluid")},
+		z.Field{Name: "amplitude", Schema: z.Default(z.Number().Min(0).Max(2), 0.45)},
+		z.Field{Name: "frequency", Schema: z.Default(z.Number().Min(0.5).Max(8), 2.0)},
+		z.Field{Name: "seed", Schema: z.Default(z.Int().Min(0).Max(999_999), 1.0)},
+		z.Field{Name: "opacity", Schema: z.Default(z.Number().Min(0).Max(1), 1.0)},
+		z.Field{Name: "blendMode", Schema: z.Default(blendModeSchema, "normal")},
+		z.Field{Name: "visible", Schema: z.Default(z.Bool(), true)},
+	)
 	paintLayerSchema = z.DiscriminatedUnion(
 		"kind",
 		z.Option("solid", solidPaintLayerSchema),
 		z.Option("gradient", gradientPaintLayerSchema),
 		z.Option("image", imagePaintLayerSchema),
 		z.Option("noise", noisePaintLayerSchema),
+		z.Option("mesh", meshPaintLayerSchema),
+		z.Option("halftone", halftonePaintLayerSchema),
+		z.Option("warp", warpPaintLayerSchema),
 	)
 	paintLayersSchema = z.Array(paintLayerSchema).Min(1).Max(8)
 	layoutSchema      = z.Object(

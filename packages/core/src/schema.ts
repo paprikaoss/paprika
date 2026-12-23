@@ -92,11 +92,63 @@ export const NoisePaintLayer = z.object({
   ...PaintLayerBase,
 });
 
-export const PaintLayer = z.discriminatedUnion("kind", [SolidPaintLayer, GradientPaintLayer, ImagePaintLayer, NoisePaintLayer]);
+export const MeshPoint = z.object({
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  color: ColorValue,
+});
+export type MeshPoint = z.infer<typeof MeshPoint>;
+
+export const MeshPaintLayer = z.object({
+  kind: z.literal("mesh"),
+  points: z.array(MeshPoint).min(2).max(16),
+  smoothness: z.number().min(0.5).max(6).default(2),
+  ...PaintLayerBase,
+});
+
+export const HalftoneShape = z.enum(["dot", "line", "diamond"]);
+export type HalftoneShape = z.infer<typeof HalftoneShape>;
+
+export const HalftonePaintLayer = z.object({
+  kind: z.literal("halftone"),
+  color: ColorValue.default("#000000"),
+  background: ColorValue.optional(),
+  size: z.number().min(4).max(64).default(12),
+  density: z.number().min(0.05).max(0.95).default(0.45),
+  angle: z.number().min(-180).max(180).default(45),
+  shape: HalftoneShape.default("dot"),
+  ...PaintLayerBase,
+});
+
+export const WarpStyle = z.enum(["fluid", "wave", "swirl"]);
+export type WarpStyle = z.infer<typeof WarpStyle>;
+
+export const WarpPaintLayer = z.object({
+  kind: z.literal("warp"),
+  colors: z.array(ColorValue).min(2).max(4),
+  style: WarpStyle.default("fluid"),
+  amplitude: z.number().min(0).max(2).default(0.45),
+  frequency: z.number().min(0.5).max(8).default(2),
+  seed: z.number().int().min(0).max(999_999).default(1),
+  ...PaintLayerBase,
+});
+
+export const PaintLayer = z.discriminatedUnion("kind", [
+  SolidPaintLayer,
+  GradientPaintLayer,
+  ImagePaintLayer,
+  NoisePaintLayer,
+  MeshPaintLayer,
+  HalftonePaintLayer,
+  WarpPaintLayer,
+]);
 export type SolidPaintLayer = z.infer<typeof SolidPaintLayer>;
 export type GradientPaintLayer = z.infer<typeof GradientPaintLayer>;
 export type ImagePaintLayer = z.infer<typeof ImagePaintLayer>;
 export type NoisePaintLayer = z.infer<typeof NoisePaintLayer>;
+export type MeshPaintLayer = z.infer<typeof MeshPaintLayer>;
+export type HalftonePaintLayer = z.infer<typeof HalftonePaintLayer>;
+export type WarpPaintLayer = z.infer<typeof WarpPaintLayer>;
 export type PaintLayer = z.infer<typeof PaintLayer>;
 export const PaintLayers = z.array(PaintLayer).min(1).max(8);
 
@@ -246,7 +298,18 @@ export const Outline = z.object({
   offset: lengthValue(-1000, 1000).optional(),
 });
 
-const FILTER_KEYS = ["blur", "saturate", "grayscale", "brightness", "sepia", "invert", "hueRotate"] as const;
+const FILTER_KEYS = [
+  "blur",
+  "saturate",
+  "grayscale",
+  "brightness",
+  "sepia",
+  "invert",
+  "hueRotate",
+  "texture",
+  "glass",
+  "distortion",
+] as const;
 
 export const FilterEffects = z
   .object({
@@ -257,13 +320,17 @@ export const FilterEffects = z
     sepia: z.number().min(0).max(1).optional(),
     invert: z.number().min(0).max(1).optional(),
     hueRotate: z.number().min(-360).max(360).optional(),
+    texture: z.number().min(0).max(1).optional(),
+    glass: z.number().min(0).max(1).optional(),
+    distortion: z.number().min(0).max(1).optional(),
   })
   .check((ctx) => {
     const v = ctx.value as Record<string, unknown> | undefined;
     if (!v || FILTER_KEYS.every((k) => v[k] === undefined)) {
       ctx.issues.push({
         code: "custom",
-        message: "filter needs at least one of blur, saturate, grayscale, brightness, sepia, invert, hueRotate",
+        message:
+          "filter needs at least one of blur, saturate, grayscale, brightness, sepia, invert, hueRotate, texture, glass, distortion",
         input: ctx.value,
       });
     }

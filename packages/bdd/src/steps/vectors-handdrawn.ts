@@ -1,6 +1,6 @@
-// Steps BDD para Vetores Avançados (PR #744) e Snapping Vetorial + Estilo Hand-Drawn (PR #741).
-// Contratos conferidos em server/contract/mcp.json, packages/core/src/{mirror,shapeBuilder,vectorNetwork,sketch}.ts
-// e apps/web/src/components/frontends/canvas/{snap,gestures/path-edit,overlays/path-edit}.ts(x).
+// BDD steps for Advanced Vectors (PR #744) and Vector Snapping + Hand-Drawn Style (PR #741).
+// Contracts verified in server/contract/mcp.json, packages/core/src/{mirror,shapeBuilder,vectorNetwork,sketch}.ts,
+// and apps/web/src/components/frontends/canvas/{snap,gestures/path-edit,overlays/path-edit}.ts(x).
 import assert from "node:assert/strict";
 import { After, Given, Then, When } from "@cucumber/cucumber";
 import { PaprikaWorld } from "../world.js";
@@ -36,7 +36,7 @@ type ShapeBuilderInspectResult = {
 async function callOk(world: PaprikaWorld, tool: string, args: Record<string, unknown>): Promise<ToolResult> {
   const res = (await callAgentTool(world, tool, args)) as ToolResult;
   const text = res.content?.find((c) => c.type === "text")?.text ?? "";
-  assert.ok(!res.isError, `ferramenta MCP ${tool} falhou: ${text}`);
+  assert.ok(!res.isError, `MCP tool ${tool} failed: ${text}`);
   return res;
 }
 
@@ -46,7 +46,7 @@ function textOf(res: ToolResult): string {
 
 function jsonOf<T>(res: ToolResult): T {
   const raw = textOf(res);
-  assert.ok(raw.length > 0, "resposta MCP sem conteúdo textual JSON");
+  assert.ok(raw.length > 0, "MCP response missing JSON text content");
   return JSON.parse(raw) as T;
 }
 
@@ -130,21 +130,21 @@ function pickHalfPixelScreenDelta(originLocal: number, targetWorldDelta: number,
   return best;
 }
 
-After({ tags: "@vetores" }, async function (this: PaprikaWorld) {
+After({ tags: "@vectors" }, async function (this: PaprikaWorld) {
   if (!this.session) return;
   try {
     await this.page.keyboard.up("Shift").catch(() => undefined);
     await this.page.keyboard.up("Control").catch(() => undefined);
     await this.page.mouse.up().catch(() => undefined);
   } catch (err) {
-    console.error("[bdd][vetores] falha ao liberar teclado/mouse no After:", err);
+    console.error("[bdd][vectors] failed to release keyboard/mouse in After hook:", err);
   }
 });
 
-// ---------------------------------------------------------------- 1. mirror_nodes horizontal in-place (#744)
+// ---------------------------------------------------------------- 1. Horizontal in-place mirror_nodes (#744)
 
 When(
-  "o agente cria um path com arco e rotação e um frame row ordenado para espelhamento",
+  "the agent creates an arc path with rotation and an ordered row frame for mirroring",
   async function (this: PaprikaWorld) {
     const pathId = "bdd-mir-arrow";
     const frameId = "bdd-mir-row";
@@ -169,7 +169,7 @@ When(
         {
           type: "path",
           id: pathId,
-          name: "Seta Arco",
+          name: "Arc Arrow",
           x: 900,
           y: 120,
           width: 40,
@@ -181,7 +181,7 @@ When(
         {
           type: "frame",
           id: frameId,
-          name: "Linha Espelho",
+          name: "Mirror Row",
           x: 980,
           y: 120,
           width: 140,
@@ -200,7 +200,7 @@ When(
 );
 
 When(
-  "o agente chama mirror_nodes horizontalmente no path e no frame em uma única chamada",
+  "the agent calls mirror_nodes horizontally on the path and frame in a single call",
   async function (this: PaprikaWorld) {
     const pathId = this.data.mirrorPathId as string;
     const frameId = this.data.mirrorFrameId as string;
@@ -212,33 +212,33 @@ When(
 );
 
 Then(
-  "o path espelhado tem geometria de arco invertida, rotação negada e posição refletida no documento",
+  "the mirrored path has inverted arc geometry, negated rotation, and reflected position in the document",
   async function (this: PaprikaWorld) {
     const pathId = this.data.mirrorPathId as string;
-    // Bounding box do grupo: minX=900 (arrow 900..940), maxX=1120 (row 980..1120).
-    // Espelho horizontal do path: newX = 900 + (1120 - 940) = 1080.
-    // Espelho horizontal do d: M0 0 L30 0 A10 10 0 0 1 40 10 -> M40 0 L10 0 A10 10 0 0 0 0 10.
+    // Group bounding box: minX=900 (arrow 900..940), maxX=1120 (row 980..1120).
+    // Horizontal mirror of path: newX = 900 + (1120 - 940) = 1080.
+    // Horizontal mirror of d: M0 0 L30 0 A10 10 0 0 1 40 10 -> M40 0 L10 0 A10 10 0 0 0 0 10.
     await pollUntil(async () => {
       const node = await nodeById(this, pathId);
-      assert.equal(node.d, "M40 0 L10 0 A10 10 0 0 0 0 10", `d espelhado inesperado: ${String(node.d)}`);
-      assert.equal(node.rotation, -15, `rotação esperada -15, obtida ${String(node.rotation)}`);
-      assert.equal(node.x, 1080, `posição x refletida esperada 1080, obtida ${String(node.x)}`);
+      assert.equal(node.d, "M40 0 L10 0 A10 10 0 0 0 0 10", `unexpected mirrored d: ${String(node.d)}`);
+      assert.equal(node.rotation, -15, `expected rotation -15, got ${String(node.rotation)}`);
+      assert.equal(node.x, 1080, `expected reflected x position 1080, got ${String(node.x)}`);
     });
   },
 );
 
-Then("os filhos do frame row têm sua ordem invertida no documento", async function (this: PaprikaWorld) {
+Then("the row frame children have their order reversed in the document", async function (this: PaprikaWorld) {
   const frameId = this.data.mirrorFrameId as string;
-  // Espelho horizontal do frame row: newX = 900 + (1120 - 1120) = 900; children invertidos.
+  // Horizontal mirror of row frame: newX = 900 + (1120 - 1120) = 900; children reversed.
   await pollUntil(async () => {
     const frame = await nodeById(this, frameId);
     assert.deepEqual(frame.children, ["bdd-mir-c2", "bdd-mir-c1"]);
-    assert.equal(frame.x, 900, `posição x do frame esperada 900, obtida ${String(frame.x)}`);
+    assert.equal(frame.x, 900, `expected frame x position 900, got ${String(frame.x)}`);
   });
 });
 
 Then(
-  "o path e o frame row restauram integralmente geometria, posições, rotação e ordem original",
+  "the path and row frame fully restore their original geometry, positions, rotation, and order",
   async function (this: PaprikaWorld) {
     const pathId = this.data.mirrorPathId as string;
     const frameId = this.data.mirrorFrameId as string;
@@ -257,9 +257,9 @@ Then(
   },
 );
 
-// ---------------------------------------------------------------- 2. mirror_nodes vertical com cópia (#744)
+// ---------------------------------------------------------------- 2. Vertical mirror_nodes with copy (#744)
 
-When("o agente cria um path assimétrico para cópia espelhada vertical", async function (this: PaprikaWorld) {
+When("the agent creates an asymmetric path for a vertical mirrored copy", async function (this: PaprikaWorld) {
   const id = "bdd-mir-vert";
   this.data.mirrorVertId = id;
   await callOk(this, "create_nodes", {
@@ -268,7 +268,7 @@ When("o agente cria um path assimétrico para cópia espelhada vertical", async 
       {
         type: "path",
         id,
-        name: "Bandeira",
+        name: "Flag",
         x: 920,
         y: 260,
         width: 80,
@@ -282,7 +282,7 @@ When("o agente cria um path assimétrico para cópia espelhada vertical", async 
 });
 
 When(
-  "o agente chama mirror_nodes verticalmente com cópia e espaçamento {int}",
+  "the agent calls mirror_nodes vertically with copy and gap {int}",
   async function (this: PaprikaWorld, gap: number) {
     const id = this.data.mirrorVertId as string;
     const res = await callOk(this, "mirror_nodes", {
@@ -292,14 +292,14 @@ When(
       gap,
     });
     const payload = jsonOf<{ ids: string[] }>(res);
-    assert.equal(payload.ids.length, 1, `esperava 1 cópia espelhada, recebi ${JSON.stringify(payload)}`);
+    assert.equal(payload.ids.length, 1, `expected 1 mirrored copy, got ${JSON.stringify(payload)}`);
     this.data.mirrorVertCopyId = payload.ids[0];
     this.data.mirrorVertGap = gap;
   },
 );
 
 Then(
-  "a cópia espelhada vertical aparece posicionada abaixo com geometria invertida no documento e no canvas",
+  "the vertically mirrored copy appears positioned below with inverted geometry in the document and on the canvas",
   async function (this: PaprikaWorld) {
     const origId = this.data.mirrorVertId as string;
     const copyId = this.data.mirrorVertCopyId as string;
@@ -310,23 +310,23 @@ Then(
       const copy = await nodeById(this, copyId);
       assert.equal(copy.x, orig.x);
       assert.equal(copy.y, (orig.y as number) + (orig.height as number) + gap);
-      assert.equal(copy.d, "M0 40 L80 40 L40 0 Z", `geometria vertical inesperada: ${String(copy.d)}`);
+      assert.equal(copy.d, "M0 40 L80 40 L40 0 Z", `unexpected vertical geometry: ${String(copy.d)}`);
     });
   },
 );
 
-Then("a cópia espelhada vertical é removida do documento e do canvas", async function (this: PaprikaWorld) {
+Then("the vertically mirrored copy is removed from the document and canvas", async function (this: PaprikaWorld) {
   const copyId = this.data.mirrorVertCopyId as string;
   await waitForNode(this, copyId, "detached");
   await pollUntil(async () => {
     const nodes = await getDocNodes(this);
-    assert.ok(!nodes.has(copyId), `cópia "${copyId}" ainda presente no documento após undo`);
+    assert.ok(!nodes.has(copyId), `copy "${copyId}" still present in document after undo`);
   });
 });
 
 // ---------------------------------------------------------------- 3. shape_builder (#744)
 
-When("o agente cria dois retângulos sobrepostos para o shape_builder", async function (this: PaprikaWorld) {
+When("the agent creates two overlapping rectangles for shape_builder", async function (this: PaprikaWorld) {
   const idA = "bdd-sb-a";
   const idB = "bdd-sb-b";
   this.data.sbIds = [idA, idB] as const;
@@ -341,50 +341,50 @@ When("o agente cria dois retângulos sobrepostos para o shape_builder", async fu
   await waitForNode(this, idB);
 });
 
-When("o agente inspeciona as regiões via shape_builder", async function (this: PaprikaWorld) {
+When("the agent inspects the regions via shape_builder", async function (this: PaprikaWorld) {
   const ids = [...(this.data.sbIds as readonly string[])];
   const res = await callOk(this, "shape_builder", { ids, action: "inspect" });
   this.data.sbInspect = jsonOf<ShapeBuilderInspectResult>(res);
 });
 
 Then(
-  "o shape_builder reporta {int} regiões elementares sem alterar o documento",
+  "shape_builder reports {int} elementary regions without modifying the document",
   async function (this: PaprikaWorld, expectedTotal: number) {
     const info = this.data.sbInspect as ShapeBuilderInspectResult;
-    assert.equal(info.total, expectedTotal, `total de regiões esperado ${expectedTotal}, obtido ${info.total}`);
+    assert.equal(info.total, expectedTotal, `expected ${expectedTotal} regions, got ${info.total}`);
     assert.equal(info.regions.length, expectedTotal);
     const sources = info.regions.map((r) => [...r.sources]);
     assert.deepEqual(sources, [["bdd-sb-a"], ["bdd-sb-a", "bdd-sb-b"], ["bdd-sb-b"]]);
     const nodes = await getDocNodes(this);
-    assert.ok(nodes.has("bdd-sb-a") && nodes.has("bdd-sb-b"), "inspect não deve modificar o documento");
+    assert.ok(nodes.has("bdd-sb-a") && nodes.has("bdd-sb-b"), "inspect must not modify the document");
   },
 );
 
-When("o agente subtrai a região central e une as restantes via shape_builder", async function (this: PaprikaWorld) {
+When("the agent subtracts the center region and merges the remaining ones via shape_builder", async function (this: PaprikaWorld) {
   const ids = [...(this.data.sbIds as readonly string[])];
   const res = await callOk(this, "shape_builder", {
     ids,
     action: "build",
     remove: [1],
     merge: true,
-    name: "Recorte SB",
+    name: "SB Cutout",
   });
   const payload = jsonOf<{ paths: string[] }>(res);
-  assert.equal(payload.paths.length, 1, `esperava 1 path gerado, recebi ${JSON.stringify(payload)}`);
+  assert.equal(payload.paths.length, 1, `expected 1 generated path, got ${JSON.stringify(payload)}`);
   this.data.sbBuiltId = payload.paths[0];
 });
 
-Then("o resultado vetorial substitui os retângulos originais no documento e no canvas", async function (this: PaprikaWorld) {
+Then("the vector result replaces the original rectangles in the document and on the canvas", async function (this: PaprikaWorld) {
   const builtId = this.data.sbBuiltId as string;
   await waitForNode(this, builtId);
   await waitForNode(this, "bdd-sb-a", "detached");
   await waitForNode(this, "bdd-sb-b", "detached");
   await pollUntil(async () => {
     const nodes = await getDocNodes(this);
-    assert.ok(!nodes.has("bdd-sb-a"), "bdd-sb-a deveria ter sido removido");
-    assert.ok(!nodes.has("bdd-sb-b"), "bdd-sb-b deveria ter sido removido");
+    assert.ok(!nodes.has("bdd-sb-a"), "bdd-sb-a should have been removed");
+    assert.ok(!nodes.has("bdd-sb-b"), "bdd-sb-b should have been removed");
     const built = nodes.get(builtId);
-    assert.ok(built, `nó "${builtId}" não encontrado no documento`);
+    assert.ok(built, `node "${builtId}" not found in document`);
     assert.equal(built.type, "path");
     assert.equal(built.width, 150);
     assert.equal(built.height, 100);
@@ -392,7 +392,7 @@ Then("o resultado vetorial substitui os retângulos originais no documento e no 
 });
 
 Then(
-  "os dois retângulos originais do shape_builder retornam ao documento e ao canvas",
+  "the two original shape_builder rectangles return to the document and canvas",
   async function (this: PaprikaWorld) {
     const builtId = this.data.sbBuiltId as string;
     await waitForNode(this, "bdd-sb-a");
@@ -406,7 +406,7 @@ Then(
   },
 );
 
-When("o agente une duas regiões adjacentes preservando as origens via shape_builder", async function (this: PaprikaWorld) {
+When("the agent merges two adjacent regions preserving the sources via shape_builder", async function (this: PaprikaWorld) {
   const ids = [...(this.data.sbIds as readonly string[])];
   const res = await callOk(this, "shape_builder", {
     ids,
@@ -414,7 +414,7 @@ When("o agente une duas regiões adjacentes preservando as origens via shape_bui
     keep: [0, 1],
     merge: true,
     keepSources: true,
-    name: "União Adjacente",
+    name: "Adjacent Union",
   });
   const payload = jsonOf<{ paths: string[] }>(res);
   assert.equal(payload.paths.length, 1);
@@ -422,15 +422,15 @@ When("o agente une duas regiões adjacentes preservando as origens via shape_bui
 });
 
 Then(
-  "o novo path unido coexiste com os retângulos originais e é removido ao desfazer",
+  "the newly merged path coexists with the original rectangles and is removed on undo",
   async function (this: PaprikaWorld) {
     const keptId = this.data.sbKeptId as string;
     await waitForNode(this, keptId);
     await pollUntil(async () => {
       const nodes = await getDocNodes(this);
-      assert.ok(nodes.has("bdd-sb-a") && nodes.has("bdd-sb-b"), "origens deveriam ser preservadas com keepSources");
+      assert.ok(nodes.has("bdd-sb-a") && nodes.has("bdd-sb-b"), "sources should be preserved with keepSources");
       const kept = nodes.get(keptId);
-      assert.ok(kept, `path unido "${keptId}" ausente`);
+      assert.ok(kept, `merged path "${keptId}" missing`);
       assert.equal(kept.type, "path");
       assert.equal(kept.width, 100);
       assert.equal(kept.height, 100);
@@ -439,7 +439,7 @@ Then(
     await waitForNode(this, keptId, "detached");
     await pollUntil(async () => {
       const nodes = await getDocNodes(this);
-      assert.ok(!nodes.has(keptId), "path unido deveria sair após undo");
+      assert.ok(!nodes.has(keptId), "merged path should be removed after undo");
       assert.ok(nodes.has("bdd-sb-a") && nodes.has("bdd-sb-b"));
     });
   },
@@ -448,7 +448,7 @@ Then(
 // ---------------------------------------------------------------- 4. Vector networks (#744)
 
 When(
-  "o agente cria uma vector network com região fechada, junção em T e curva Bézier",
+  "the agent creates a vector network with a closed region, T-junction, and Bezier curve",
   async function (this: PaprikaWorld) {
     const id = "bdd-vnet-1";
     this.data.vnetId = id;
@@ -458,7 +458,7 @@ When(
         {
           type: "path",
           id,
-          name: "Rede Vetorial",
+          name: "Vector Network",
           x: 900,
           y: 540,
           fill: "#dbeafe",
@@ -490,7 +490,7 @@ When(
 );
 
 Then(
-  "a vector network persiste vértices, segmentos e região com path compilado no documento e no canvas",
+  "the vector network persists vertices, segments, and region with a compiled path in the document and on the canvas",
   async function (this: PaprikaWorld) {
     const id = this.data.vnetId as string;
     await pollUntil(async () => {
@@ -498,22 +498,22 @@ Then(
       const net = node.network as
         | { vertices?: unknown[]; segments?: unknown[]; regions?: unknown[] }
         | undefined;
-      assert.ok(net, "propriedade network não persistida no path");
+      assert.ok(net, "network property not persisted on path");
       assert.equal(net.vertices?.length, 6);
       assert.equal(net.segments?.length, 6);
       assert.equal(net.regions?.length, 1);
       const d = String(node.d ?? "");
-      assert.ok(d.includes("Z"), `path compilado deveria conter fechamento Z: ${d}`);
-      assert.ok(d.includes("C"), `path compilado deveria conter curva cúbica C: ${d}`);
+      assert.ok(d.includes("Z"), `compiled path should contain Z close command: ${d}`);
+      assert.ok(d.includes("C"), `compiled path should contain cubic curve C: ${d}`);
       assert.equal(node.width, 140);
       assert.equal(node.height, 100);
       const box = await this.page.locator(`[data-paprika-id="${id}"]`).boundingBox();
-      assert.ok(box && box.width > 10 && box.height > 10, "vector network não renderizada com dimensões visíveis no canvas");
+      assert.ok(box && box.width > 10 && box.height > 10, "vector network not rendered with visible dimensions on canvas");
     });
   },
 );
 
-When("o agente atualiza os vértices da vector network", async function (this: PaprikaWorld) {
+When("the agent updates the vector network vertices", async function (this: PaprikaWorld) {
   const id = this.data.vnetId as string;
   await callOk(this, "update_nodes", {
     updates: [
@@ -546,7 +546,7 @@ When("o agente atualiza os vértices da vector network", async function (this: P
 });
 
 Then(
-  "o path compilado e as dimensões da vector network são recalculados no documento",
+  "the compiled path and dimensions of the vector network are recalculated in the document",
   async function (this: PaprikaWorld) {
     const id = this.data.vnetId as string;
     await pollUntil(async () => {
@@ -554,24 +554,24 @@ Then(
       assert.equal(node.width, 110);
       assert.equal(node.height, 60);
       const d = String(node.d ?? "");
-      assert.ok(d.includes("Z") && d.includes("C"), `path recompilado inesperado: ${d}`);
-      assert.ok(d.includes("110"), `path recompilado não reflete vértice atualizado (x=110): ${d}`);
+      assert.ok(d.includes("Z") && d.includes("C"), `unexpected recompiled path: ${d}`);
+      assert.ok(d.includes("110"), `recompiled path does not reflect updated vertex (x=110): ${d}`);
     });
   },
 );
 
-Then("o export_code em SVG da vector network preserva a geometria compilada", async function (this: PaprikaWorld) {
+Then("export_code in SVG for the vector network preserves the compiled geometry", async function (this: PaprikaWorld) {
   const id = this.data.vnetId as string;
   const res = await callOk(this, "export_code", { rootId: id, format: "svg" });
   const svg = textOf(res);
-  assert.ok(svg.includes("<svg"), `export_code SVG sem tag <svg>: ${svg.slice(0, 120)}`);
+  assert.ok(svg.includes("<svg"), `SVG export_code missing <svg> tag: ${svg.slice(0, 120)}`);
   const d = extractFirstPathDFromSvg(svg);
-  assert.ok(d, `export_code SVG sem atributo d em <path>: ${svg.slice(0, 200)}`);
-  assert.ok(d.includes("Z") && d.includes("C"), `SVG exportado sem região fechada/curva da vector network: ${d}`);
+  assert.ok(d, `SVG export_code missing d attribute on <path>: ${svg.slice(0, 200)}`);
+  assert.ok(d.includes("Z") && d.includes("C"), `exported SVG missing closed region/curve from vector network: ${d}`);
 });
 
 Then(
-  "o agente recebe erro ao enviar uma vector network com índice de segmento inválido",
+  "the agent receives an error when sending a vector network with an invalid segment index",
   async function (this: PaprikaWorld) {
     const client = await ensureAgent(this);
     const res = (await client.callTool({
@@ -592,16 +592,16 @@ Then(
         ],
       },
     })) as ToolResult;
-    assert.ok(res.isError, "esperava erro MCP ao enviar índice de segmento fora do intervalo");
+    assert.ok(res.isError, "expected MCP error when sending an out-of-range segment index");
     const msg = textOf(res);
-    assert.ok(msg.toLowerCase().includes("out of range") || msg.toLowerCase().includes("invalid"), `mensagem inesperada: ${msg}`);
+    assert.ok(msg.toLowerCase().includes("out of range") || msg.toLowerCase().includes("invalid"), `unexpected error message: ${msg}`);
   },
 );
 
-// ---------------------------------------------------------------- 5. Estilo hand-drawn (#741)
+// ---------------------------------------------------------------- 5. Hand-drawn style (#741)
 
 When(
-  "o agente cria um diagrama e um path com estilo hand-drawn e rugosidade configurada",
+  "the agent creates a diagram and a path with hand-drawn style and configured roughness",
   async function (this: PaprikaWorld) {
     this.data.hdShapeA = "bdd-hd-start";
     this.data.hdShapeB = "bdd-hd-end";
@@ -613,10 +613,10 @@ When(
       handDrawn: true,
       roughness: 1.4,
       nodes: [
-        { id: "bdd-hd-start", text: "Início", shape: "note", x: 900, y: 700, width: 160, height: 80 },
-        { id: "bdd-hd-end", text: "Fim", shape: "rect", x: 1140, y: 700, width: 160, height: 80 },
+        { id: "bdd-hd-start", text: "Start", shape: "note", x: 900, y: 700, width: 160, height: 80 },
+        { id: "bdd-hd-end", text: "End", shape: "rect", x: 1140, y: 700, width: 160, height: 80 },
       ],
-      edges: [{ from: "bdd-hd-start", to: "bdd-hd-end", id: "bdd-hd-edge", label: "segue" }],
+      edges: [{ from: "bdd-hd-start", to: "bdd-hd-end", id: "bdd-hd-edge", label: "next" }],
     });
     await callOk(this, "create_nodes", {
       place: "none",
@@ -624,7 +624,7 @@ When(
         {
           type: "path",
           id: "bdd-hd-path",
-          name: "Quadro Rabisco",
+          name: "Sketch Box",
           x: 900,
           y: 820,
           width: 120,
@@ -643,7 +643,7 @@ When(
   },
 );
 
-Then("o documento persiste handDrawn e roughness nas formas, conector e path", async function (this: PaprikaWorld) {
+Then("the document persists handDrawn and roughness on the shapes, connector, and path", async function (this: PaprikaWorld) {
   await pollUntil(async () => {
     const start = await nodeById(this, this.data.hdShapeA as string);
     const end = await nodeById(this, this.data.hdShapeB as string);
@@ -661,31 +661,31 @@ Then("o documento persiste handDrawn e roughness nas formas, conector e path", a
 });
 
 Then(
-  "o canvas e o export_code em SVG renderizam curvas orgânicas determinísticas para o estilo hand-drawn",
+  "the canvas and SVG export_code render deterministic organic curves for the hand-drawn style",
   async function (this: PaprikaWorld) {
     const shapeId = this.data.hdShapeA as string;
     const pathId = this.data.hdPath as string;
     const rawD = this.data.hdRawD as string;
 
-    // handDrawn: true cai para renderização DOM (wasmFallbackRule "hand-drawn"), expondo o <path d="...">.
+    // handDrawn: true falls back to DOM rendering (wasmFallbackRule "hand-drawn"), exposing <path d="...">.
     await pollUntil(async () => {
       const shapeD = await this.page.locator(`[data-paprika-id="${shapeId}"] svg path`).first().getAttribute("d");
-      assert.ok(shapeD && shapeD.includes("C"), `forma hand-drawn deveria renderizar curvas C no DOM: ${String(shapeD)}`);
+      assert.ok(shapeD && shapeD.includes("C"), `hand-drawn shape should render C curves in DOM: ${String(shapeD)}`);
       const pathD = await this.page.locator(`svg[data-paprika-id="${pathId}"] path`).first().getAttribute("d");
-      assert.ok(pathD && pathD.includes("C") && pathD !== rawD, `path hand-drawn deveria renderizar curvas C: ${String(pathD)}`);
+      assert.ok(pathD && pathD.includes("C") && pathD !== rawD, `hand-drawn path should render C curves: ${String(pathD)}`);
       this.data.hdRenderedD = pathD;
     });
 
-    // Determinismo: duas exportações SVG consecutivas devem ser idênticas byte a byte e conter curvas C.
+    // Determinism: two consecutive SVG exports must match byte-for-byte and contain C curves.
     const svg1 = textOf(await callOk(this, "export_code", { rootId: shapeId, format: "svg" }));
     const svg2 = textOf(await callOk(this, "export_code", { rootId: shapeId, format: "svg" }));
-    assert.equal(svg1, svg2, "exportação SVG hand-drawn deveria ser determinística para o mesmo nó");
+    assert.equal(svg1, svg2, "hand-drawn SVG export should be deterministic for the same node");
     const exportedD = extractFirstPathDFromSvg(svg1);
-    assert.ok(exportedD && exportedD.includes("C"), `SVG exportado hand-drawn sem curvas C: ${String(exportedD)}`);
+    assert.ok(exportedD && exportedD.includes("C"), `exported hand-drawn SVG missing C curves: ${String(exportedD)}`);
   },
 );
 
-When("o agente desativa o estilo hand-drawn do path e desfaz com step_history", async function (this: PaprikaWorld) {
+When("the agent disables hand-drawn style on the path and undoes with step_history", async function (this: PaprikaWorld) {
   const pathId = this.data.hdPath as string;
   await callOk(this, "update_nodes", {
     updates: [{ id: pathId, props: { handDrawn: false } }],
@@ -697,7 +697,7 @@ When("o agente desativa o estilo hand-drawn do path e desfaz com step_history", 
   await callOk(this, "step_history", { direction: "undo" });
 });
 
-Then("o path restaura o estilo hand-drawn anterior no documento e no canvas", async function (this: PaprikaWorld) {
+Then("the path restores its previous hand-drawn style in the document and on the canvas", async function (this: PaprikaWorld) {
   const pathId = this.data.hdPath as string;
   const expectedRenderedD = this.data.hdRenderedD as string;
   await pollUntil(async () => {
@@ -705,11 +705,11 @@ Then("o path restaura o estilo hand-drawn anterior no documento e no canvas", as
     assert.equal(node.handDrawn, true);
     assert.equal(node.roughness, 1.8);
     const renderedD = await this.page.locator(`svg[data-paprika-id="${pathId}"] path`).first().getAttribute("d");
-    assert.equal(renderedD, expectedRenderedD, "o traço hand-drawn determinístico deveria voltar idêntico após undo");
+    assert.equal(renderedD, expectedRenderedD, "deterministic hand-drawn stroke should return identically after undo");
   });
 });
 
-// ---------------------------------------------------------------- 6. Snapping de ponto vetorial & meio-pixel (#741)
+// ---------------------------------------------------------------- 6. Vector point & half-pixel snapping (#741)
 
 async function canvasZoom(world: PaprikaWorld): Promise<number> {
   return world.page.evaluate(() => {
@@ -726,9 +726,9 @@ async function canvasZoom(world: PaprikaWorld): Promise<number> {
 }
 
 Given(
-  "que existe uma página dedicada com um retângulo de referência e um path com traço de 1px",
+  "a dedicated page exists with a reference rectangle and a 1px-stroke path",
   async function (this: PaprikaWorld) {
-    const created = jsonOf<{ page: string }>(await callOk(this, "create_page", { name: "Snap Vetorial" }));
+    const created = jsonOf<{ page: string }>(await callOk(this, "create_page", { name: "Vector Snap" }));
     const pageId = created.page;
     this.data.snapPageId = pageId;
     this.data.snapRefId = "bdd-vsnap-ref";
@@ -741,7 +741,7 @@ Given(
         {
           type: "rect",
           id: "bdd-vsnap-ref",
-          name: "Ref Snap",
+          name: "Snap Ref",
           x: 320,
           y: 100,
           width: 100,
@@ -751,7 +751,7 @@ Given(
         {
           type: "path",
           id: "bdd-vsnap-path",
-          name: "Path Snap 1px",
+          name: "1px Snap Path",
           x: 100,
           y: 100,
           d: "M0 0 L120 0 L120 120 Z",
@@ -761,15 +761,15 @@ Given(
       ],
     });
 
-    // Abre a página em ?renderer=dom para estabilidade de hit-test e DOM (mesmo padrão de smart-snap.e2e.test.ts).
+    // Open the page with ?renderer=dom for stable hit-testing and DOM inspection (same pattern as smart-snap.e2e.test.ts).
     const activeRes = (await (await this.session!.external.fetch("/api/workspaces")).json()) as { active: string };
     await this.page.goto(`${this.url}/w/${encodeURIComponent(activeRes.active)}?renderer=dom`);
     await this.page.waitForSelector('[data-testid="snap-toggle"]');
-    await this.page.getByRole("button", { name: "Snap Vetorial" }).click();
+    await this.page.getByRole("button", { name: "Vector Snap" }).click();
     await waitForNode(this, "bdd-vsnap-path");
     await waitForNode(this, "bdd-vsnap-ref");
-    // Enquadra os nós no centro útil do canvas e aplica zoom >= 1.5x para que pixels de tela
-    // mapeiem para sub-pixels no mundo (permitindo exercitar o grid de meio-pixel .5).
+    // Fit nodes in the canvas viewport and zoom >= 1.5x so screen pixels map to sub-pixels in world space
+    // (allowing us to exercise the .5 half-pixel grid).
     await this.page.getByRole("button", { name: "Enquadrar" }).click();
     const zoomIn = this.page.getByRole("button", { name: "Aumentar zoom" });
     for (let i = 0; i < 6 && (await canvasZoom(this)) < 1.5; i++) {
@@ -783,16 +783,16 @@ Given(
   },
 );
 
-When("eu entro na edição de pontos do path no canvas", async function (this: PaprikaWorld) {
+When("I enter path point editing on the canvas", async function (this: PaprikaWorld) {
   const pathId = this.data.snapPathId as string;
   await selectLayerViaPanel(this, pathId);
   await pollUntil(async () => {
     const sel = await this.page.locator(`[data-selection-box="${pathId}"]`).count();
-    assert.equal(sel, 1, "caixa de seleção do path não apareceu");
+    assert.equal(sel, 1, "path selection box did not appear");
   });
-  // Duplo clique sobre a área preenchida do path já selecionado ativa startPathEdit (gestures/path-edit.ts).
+  // Double-clicking the filled region of the selected path activates startPathEdit (gestures/path-edit.ts).
   const box = await this.page.locator(`[data-canvas-world] [data-paprika-id="${pathId}"]`).boundingBox();
-  assert.ok(box, "boundingBox do path não encontrado");
+  assert.ok(box, "path boundingBox not found");
   await this.page.mouse.dblclick(box.x + box.width * 0.75, box.y + box.height * 0.25);
   await this.page.waitForSelector('svg[data-path-edit] [data-path-anchor="0:1"]', {
     state: "visible",
@@ -801,15 +801,15 @@ When("eu entro na edição de pontos do path no canvas", async function (this: P
 });
 
 When(
-  "arrasto uma âncora do path para perto da borda do retângulo de referência",
+  "I drag a path anchor close to the reference rectangle edge",
   async function (this: PaprikaWorld) {
-    // Âncora 0:1 está em local (120, 0) => world (220, 100).
-    // Borda esquerda do retângulo de referência está em world x=320 => deltaX = +100.
-    // Arrastamos para +98.5 (1.5px antes da borda, bem dentro do limiar de snap) e conferimos guias + snap para local x=220 (world 320).
+    // Anchor 0:1 is at local (120, 0) => world (220, 100).
+    // Reference rectangle left edge is at world x=320 => deltaX = +100.
+    // Drag to +98.5 (1.5px short of the edge, well within snap threshold) and verify guides + snap to local x=220 (world 320).
     const z = await canvasZoom(this);
     const anchor = this.page.locator('svg[data-path-edit] [data-path-anchor="0:1"]');
     const aBox = await anchor.boundingBox();
-    assert.ok(aBox, "âncora 0:1 não encontrada");
+    assert.ok(aBox, "anchor 0:1 not found");
     const cx = aBox.x + aBox.width / 2;
     const cy = aBox.y + aBox.height / 2;
 
@@ -823,8 +823,8 @@ When(
         const el = document.querySelector<HTMLElement>('[data-testid="smart-guides"]');
         return { display: el?.style.display ?? "", guides: Number(el?.dataset.guides ?? "0") };
       });
-      assert.equal(state.display, "block", "smart-guides não ficou visível durante arraste de âncora");
-      assert.ok(state.guides >= 1, `esperava ao menos 1 guia de alinhamento, recebi ${state.guides}`);
+      assert.equal(state.display, "block", "smart-guides did not become visible while dragging anchor");
+      assert.ok(state.guides >= 1, `expected at least 1 alignment guide, got ${state.guides}`);
       guideCount = state.guides;
     }, 8_000);
     this.data.snapGuideCount = guideCount;
@@ -834,42 +834,42 @@ When(
 );
 
 Then(
-  "as guias de alinhamento aparecem durante o arraste e a âncora encaixa na borda do retângulo",
+  "alignment guides appear during the drag and the anchor snaps to the rectangle edge",
   async function (this: PaprikaWorld) {
-    assert.ok((this.data.snapGuideCount as number) >= 1, "nenhuma guia registrada durante o arraste");
+    assert.ok((this.data.snapGuideCount as number) >= 1, "no alignment guide recorded during drag");
     const pathId = this.data.snapPathId as string;
-    // Borda esquerda de bdd-vsnap-ref é world x=320; path.x=100 => âncora 0:1 deve encaixar exatamente em local x=220.
+    // Left edge of bdd-vsnap-ref is world x=320; path.x=100 => anchor 0:1 should snap exactly to local x=220.
     await pollUntil(async () => {
       const node = await nodeById(this, pathId);
       const pts = parseMoveAndLinePoints(String(node.d ?? ""));
-      assert.ok(pts.length >= 2, `pontos insuficientes em d="${String(node.d)}"`);
+      assert.ok(pts.length >= 2, `insufficient points in d="${String(node.d)}"`);
       const worldX = (node.x as number) + pts[1]!.x;
-      assert.equal(worldX, 320, `âncora 0:1 deveria encaixar na borda x=320, obtido worldX=${worldX} (d="${String(node.d)}")`);
+      assert.equal(worldX, 320, `anchor 0:1 should snap to edge x=320, got worldX=${worldX} (d="${String(node.d)}")`);
     });
   },
 );
 
 When(
-  "arrasto a âncora do path de traço 1px para uma posição livre sem alinhamento",
+  "I drag the 1px-stroke path anchor to a free position without alignment",
   async function (this: PaprikaWorld) {
     const z = await canvasZoom(this);
-    assert.ok(z >= 1.5, `zoom insuficiente para testar meio-pixel: ${z}`);
+    assert.ok(z >= 1.5, `zoom too low to test half-pixel snapping: ${z}`);
 
     const pathId = this.data.snapPathId as string;
     const beforeNode = await nodeById(this, pathId);
     const beforeD = String(beforeNode.d ?? "");
     const pts = parseMoveAndLinePoints(beforeD);
-    assert.ok(pts.length >= 2, `pontos insuficientes antes do arraste livre: ${beforeD}`);
+    assert.ok(pts.length >= 2, `insufficient points before free drag: ${beforeD}`);
     this.data.beforeFreeD = beforeD;
 
     const anchor = this.page.locator('svg[data-path-edit] [data-path-anchor="0:1"]');
     const aBox = await anchor.boundingBox();
-    assert.ok(aBox, "âncora 0:1 não encontrada para arraste livre");
+    assert.ok(aBox, "anchor 0:1 not found for free drag");
     const cx = Math.round(aBox.x + aBox.width / 2);
     const cy = Math.round(aBox.y + aBox.height / 2);
 
-    // Zona livre: ~ -55px em X (world ~265, longe de 100/220/320/370/420) e ~ -18px em Y (longe de 100/160/220).
-    // Como stroke.width=1 (ímpar centralizado), preferHalfPixel(node) é true e o eixo livre fixa em .5.
+    // Free zone: ~ -55px in X (world ~265, far from 100/220/320/370/420) and ~ -18px in Y (far from 100/160/220).
+    // Since stroke.width=1 (odd centered), preferHalfPixel(node) is true and the free axis snaps to .5.
     const dxScreen = pickHalfPixelScreenDelta(pts[1]!.x, -55, z);
     const dyScreen = pickHalfPixelScreenDelta(pts[1]!.y, -18, z);
 
@@ -880,29 +880,29 @@ When(
   },
 );
 
-Then("a coordenada gravada no path obedece ao grid de meio-pixel", async function (this: PaprikaWorld) {
+Then("the coordinate saved on the path follows the half-pixel grid", async function (this: PaprikaWorld) {
   const pathId = this.data.snapPathId as string;
   const beforeD = this.data.beforeFreeD as string;
   await pollUntil(async () => {
     const node = await nodeById(this, pathId);
     const d = String(node.d ?? "");
-    assert.notEqual(d, beforeD, "o path não foi atualizado após o arraste livre da âncora");
+    assert.notEqual(d, beforeD, "path was not updated after free anchor drag");
     const pts = parseMoveAndLinePoints(d);
-    assert.ok(pts.length >= 2, `pontos insuficientes em d="${d}"`);
+    assert.ok(pts.length >= 2, `insufficient points in d="${d}"`);
     const p1 = pts[1]!;
     assert.ok(
       isHalfPixelGrid(p1.x) && isHalfPixelGrid(p1.y),
-      `coordenadas da âncora (${p1.x}, ${p1.y}) fora do grid de meio-pixel (d="${d}")`,
+      `anchor coordinates (${p1.x}, ${p1.y}) are off the half-pixel grid (d="${d}")`,
     );
     assert.ok(
       hasHalfPixelFraction(p1.x) || hasHalfPixelFraction(p1.y),
-      `esperava ao menos uma coordenada em meio-pixel (.5) para traço de 1px, obtido (${p1.x}, ${p1.y}) em d="${d}"`,
+      `expected at least one half-pixel (.5) coordinate for 1px stroke, got (${p1.x}, ${p1.y}) in d="${d}"`,
     );
   });
 });
 
 When(
-  "eu desativo o snap na barra de zoom e arrasto a âncora perto da borda de referência",
+  "I disable snap in the zoom bar and drag the anchor near the reference edge",
   async function (this: PaprikaWorld) {
     const toggle = this.page.getByTestId("snap-toggle");
     await toggle.click();
@@ -910,14 +910,14 @@ When(
       assert.equal(await toggle.getAttribute("aria-pressed"), "false");
     });
 
-    // Garante que ainda estamos em modo de edição de pontos (clicar na barra de zoom não limpa seleção,
-    // mas reabre se tiver saído).
+    // Ensure we are still in path point editing mode (clicking the zoom bar preserves selection,
+    // but re-enter if it exited).
     const anchorSel = 'svg[data-path-edit] [data-path-anchor="0:1"]';
     if ((await this.page.locator(anchorSel).count()) === 0) {
       const pathId = this.data.snapPathId as string;
       await selectLayerViaPanel(this, pathId);
       const box = await this.page.locator(`[data-canvas-world] [data-paprika-id="${pathId}"]`).boundingBox();
-      assert.ok(box, "boundingBox do path ausente ao reentrar em edição");
+      assert.ok(box, "path boundingBox missing when re-entering edit mode");
       await this.page.mouse.dblclick(box.x + box.width * 0.75, box.y + box.height * 0.25);
       await this.page.waitForSelector(anchorSel, { state: "visible", timeout: 10_000 });
     }
@@ -926,11 +926,11 @@ When(
     const nodeBefore = await nodeById(this, this.data.snapPathId as string);
     const ptsBefore = parseMoveAndLinePoints(String(nodeBefore.d ?? ""));
     const curWorldX = (nodeBefore.x as number) + ptsBefore[1]!.x;
-    // Move até x ≈ 317 (3px antes da borda esquerda do retângulo de referência x=320).
+    // Move to x ~= 317 (3px short of reference rectangle left edge x=320).
     const dxWorld = 317 - curWorldX;
 
     const aBox = await this.page.locator(anchorSel).boundingBox();
-    assert.ok(aBox, "âncora 0:1 não encontrada com snap desligado");
+    assert.ok(aBox, "anchor 0:1 not found with snap disabled");
     const cx = aBox.x + aBox.width / 2;
     const cy = aBox.y + aBox.height / 2;
 
@@ -948,28 +948,28 @@ When(
     this.data.beforeSnapOffD = beforeSnapOffD;
 
     await this.page.mouse.up();
-    // Restaura snap ligado no estado da UI.
+    // Restore snap enabled in UI state.
     await toggle.click();
   },
 );
 
 Then(
-  "as guias de alinhamento não aparecem durante o arraste com snap desligado",
+  "alignment guides do not appear during the drag with snap disabled",
   async function (this: PaprikaWorld) {
     const state = this.data.guidesWhileSnapOff as { display: string };
-    assert.notEqual(state.display, "block", "smart-guides não deveria ficar visível com snap desligado");
+    assert.notEqual(state.display, "block", "smart-guides should not be visible with snap disabled");
     const pathId = this.data.snapPathId as string;
     const beforeD = this.data.beforeSnapOffD as string;
     await pollUntil(async () => {
       const node = await nodeById(this, pathId);
       const d = String(node.d ?? "");
-      assert.notEqual(d, beforeD, "o path não foi atualizado após arraste com snap desligado");
+      assert.notEqual(d, beforeD, "path was not updated after drag with snap disabled");
       const pts = parseMoveAndLinePoints(d);
-      assert.ok(pts.length >= 2, `pontos insuficientes em d="${d}"`);
+      assert.ok(pts.length >= 2, `insufficient points in d="${d}"`);
       const worldX = (node.x as number) + pts[1]!.x;
       assert.ok(
         Math.abs(worldX - 320) >= 1,
-        `âncora não deveria ter encaixado na borda x=320 com snap desligado (obtido worldX=${worldX})`,
+        `anchor should not snap to edge x=320 with snap disabled (got worldX=${worldX})`,
       );
     });
   },

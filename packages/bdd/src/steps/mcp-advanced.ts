@@ -23,7 +23,7 @@ async function seededCanvasModule() {
 async function ensureAdvancedAgent(world: PaprikaWorld) {
   if (!world.agent) {
     const { connectAgent } = await seededCanvasModule();
-    world.agent = await connectAgent(world.url, "bdd-mcp-avancado", world.clients);
+    world.agent = await connectAgent(world.url, "bdd-mcp-advanced", world.clients);
   }
   return world.agent;
 }
@@ -44,7 +44,7 @@ async function callOk(
 ): Promise<RawToolResult> {
   const res = await callRaw(world, tool, args);
   const text = res.content.map((c) => c.text ?? "").join("\n");
-  assert.ok(!res.isError, `${tool} falhou: ${text}`);
+  assert.ok(!res.isError, `${tool} failed: ${text}`);
   return res;
 }
 
@@ -61,8 +61,8 @@ function boxesOverlap(a: Box, b: Box): boolean {
 }
 
 function nodeBox(doc: { nodes: Record<string, Record<string, unknown>> }, id: string): Box {
-  const n = doc.nodes[id];
-  assert.ok(n, `nó "${id}" não encontrado no documento`);
+  const n = new Map(Object.entries(doc.nodes)).get(id);
+  assert.ok(n, `node "${id}" not found in document`);
   return {
     x: Number(n.x ?? 0),
     y: Number(n.y ?? 0),
@@ -71,7 +71,7 @@ function nodeBox(doc: { nodes: Record<string, Record<string, unknown>> }, id: st
   };
 }
 
-// ---------------------------------------------------------------- PNG determinístico em memória (sem deps)
+// ---------------------------------------------------------------- Deterministic in-memory PNG (zero deps)
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -147,17 +147,18 @@ function makeScenePngDataUrl(
   return `data:image/png;base64,${png.toString("base64")}`;
 }
 
-// ---------------------------------------------------------------- Cenário 1: create_nodes com place e overlap
+// ---------------------------------------------------------------- Scenario 1: create_nodes with place and overlap
 
 When(
-  "o agente cria frames usando os modos de place free, right e below",
+  "the agent creates frames using place modes free, right, and below",
   async function (this: PaprikaWorld) {
     const docBefore = (await this.doc()) as unknown as {
       rootIds: string[];
       nodes: Record<string, Record<string, unknown>>;
     };
-    // Captura caixas raiz existentes antes de criar os novos frames.
-    const existingIds = docBefore.rootIds.filter((id) => docBefore.nodes[id]?.type !== "page");
+    const nodesMap = new Map(Object.entries(docBefore.nodes));
+    // Capture existing root boxes before creating the new frames.
+    const existingIds = docBefore.rootIds.filter((id) => nodesMap.get(id)?.type !== "page");
     this.data.placeExistingBoxes = existingIds.map((id) => nodeBox(docBefore, id));
 
     await callOk(this, "create_nodes", {
@@ -180,7 +181,7 @@ When(
 );
 
 Then(
-  "os novos frames ficam posicionados sem sobreposição entre si nem com o conteúdo existente",
+  "the new frames are positioned without overlapping each other or existing content",
   async function (this: PaprikaWorld) {
     const doc = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
     const existing = this.data.placeExistingBoxes as Box[];
@@ -193,12 +194,12 @@ Then(
       { id: "bdd-place-below", box: belowBox },
     ];
 
-    // Nenhum dos criados pode sobrepor nós existentes nem uns aos outros.
+    // None of the created frames may overlap existing nodes or each other.
     for (const item of created) {
       for (const prev of existing) {
         assert.ok(
           !boxesOverlap(item.box, prev),
-          `${item.id} (${JSON.stringify(item.box)}) sobrepõe conteúdo existente (${JSON.stringify(prev)})`,
+          `${item.id} (${JSON.stringify(item.box)}) overlaps existing content (${JSON.stringify(prev)})`,
         );
       }
     }
@@ -206,15 +207,15 @@ Then(
       for (let j = i + 1; j < created.length; j++) {
         assert.ok(
           !boxesOverlap(created[i]!.box, created[j]!.box),
-          `${created[i]!.id} sobrepõe ${created[j]!.id}`,
+          `${created[i]!.id} overlaps ${created[j]!.id}`,
         );
       }
     }
 
-    // Verifica direção esperada: right à direita de free, below abaixo da base de free/right.
+    // Verify expected direction: right to the right of free, below under the bottom of free/right.
     assert.ok(
       rightBox.x >= freeBox.x + freeBox.width,
-      `place: "right" deveria ficar à direita de free (right.x=${rightBox.x}, free end=${freeBox.x + freeBox.width})`,
+      `place: "right" should sit to the right of free (right.x=${rightBox.x}, free end=${freeBox.x + freeBox.width})`,
     );
     const maxBottomBeforeBelow = Math.max(
       ...existing.map((b) => b.y + b.height),
@@ -223,13 +224,13 @@ Then(
     );
     assert.ok(
       belowBox.y >= maxBottomBeforeBelow,
-      `place: "below" deveria ficar abaixo do conteúdo (below.y=${belowBox.y}, maxBottom=${maxBottomBeforeBelow})`,
+      `place: "below" should sit below content (below.y=${belowBox.y}, maxBottom=${maxBottomBeforeBelow})`,
     );
   },
 );
 
 When(
-  "o agente cria um frame sobreposto intencionalmente com place none",
+  "the agent creates an intentionally overlapping frame with place none",
   async function (this: PaprikaWorld) {
     const doc = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
     const target = nodeBox(doc, "bdd-place-free");
@@ -239,7 +240,7 @@ When(
         {
           type: "frame",
           id: "bdd-place-overlap",
-          name: "Overlap Intencional",
+          name: "Intentional Overlap",
           x: target.x + 20,
           y: target.y + 20,
           width: 200,
@@ -252,17 +253,17 @@ When(
 );
 
 Then(
-  "a resposta do MCP inclui um aviso de sobreposição com espaço livre sugerido",
+  "the MCP response includes an overlap warning with a suggested free spot",
   async function (this: PaprikaWorld) {
     const res = this.data.overlapResult as RawToolResult | undefined;
-    assert.ok(res, "create_nodes com overlap não foi chamado");
+    assert.ok(res, "overlapping create_nodes was not called");
     const out = textOf(res);
-    assert.ok(out.includes("overlaps"), `resposta sem aviso de overlap: ${out}`);
-    assert.ok(out.includes("nearest free spot"), `resposta sem sugestão de espaço livre: ${out}`);
+    assert.ok(out.includes("overlaps"), `response missing overlap warning: ${out}`);
+    assert.ok(out.includes("nearest free spot"), `response missing suggested free spot: ${out}`);
   },
 );
 
-// ---------------------------------------------------------------- Cenário 2: draw_diagram e relayout com 1 undo
+// ---------------------------------------------------------------- Scenario 2: draw_diagram and relayout with 1 undo
 
 function routeHitsBox(conn: { x: number; y: number; d: string }, box: Box): boolean {
   const nums = conn.d.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
@@ -287,17 +288,17 @@ function routeHitsBox(conn: { x: number; y: number; d: string }, box: Box): bool
 }
 
 When(
-  "o agente chama draw_diagram com formas e conectores elbow e straight",
+  "the agent calls draw_diagram with shapes and elbow and straight connectors",
   async function (this: PaprikaWorld) {
     this.data.diagBlocker = { x: 1040, y: 160, width: 80, height: 40 } satisfies Box;
     await callOk(this, "draw_diagram", {
       nodes: [
-        { id: "bdd-diag-a", text: "Início", shape: "ellipse", x: 1000, y: 0, width: 160, height: 80 },
-        { id: "bdd-diag-b", text: "Fim", shape: "diamond", x: 1000, y: 300, width: 160, height: 80 },
-        { id: "bdd-diag-block", text: "Obstáculo", shape: "rect", x: 1040, y: 160, width: 80, height: 40 },
+        { id: "bdd-diag-a", text: "Start", shape: "ellipse", x: 1000, y: 0, width: 160, height: 80 },
+        { id: "bdd-diag-b", text: "End", shape: "diamond", x: 1000, y: 300, width: 160, height: 80 },
+        { id: "bdd-diag-block", text: "Obstacle", shape: "rect", x: 1040, y: 160, width: 80, height: 40 },
       ],
       edges: [
-        { from: "bdd-diag-a", to: "bdd-diag-b", id: "bdd-edge-elbow", route: "elbow", label: "sim" },
+        { from: "bdd-diag-a", to: "bdd-diag-b", id: "bdd-edge-elbow", route: "elbow", label: "yes" },
         { from: "bdd-diag-a", to: "bdd-diag-b", id: "bdd-edge-straight", route: "straight" },
       ],
     });
@@ -308,7 +309,7 @@ When(
 );
 
 Then(
-  "as formas e conectores aparecem no canvas com o cotovelo contornando o obstáculo",
+  "the shapes and connectors appear on the canvas with the elbow routing around the obstacle",
   async function (this: PaprikaWorld) {
     const doc = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
     const elbow = doc.nodes["bdd-edge-elbow"] as { x: number; y: number; d: string; route: string; label?: string };
@@ -316,15 +317,15 @@ Then(
     const blocker = this.data.diagBlocker as Box;
 
     assert.equal(elbow.route, "elbow");
-    assert.equal(elbow.label, "sim");
+    assert.equal(elbow.label, "yes");
     assert.equal(straight.route, "straight");
-    assert.equal(routeHitsBox(elbow, blocker), false, "conector elbow deveria contornar o obstáculo");
-    assert.equal(routeHitsBox(straight, blocker), true, "conector straight deveria cruzar o obstáculo");
+    assert.equal(routeHitsBox(elbow, blocker), false, "elbow connector should route around the obstacle");
+    assert.equal(routeHitsBox(straight, blocker), true, "straight connector should cross the obstacle");
   },
 );
 
 When(
-  "o agente chama draw_diagram com relayout true movendo uma forma",
+  "the agent calls draw_diagram with relayout true moving a shape",
   async function (this: PaprikaWorld) {
     const histBefore = JSON.parse(textOf(await callOk(this, "get_history", { limit: 20 }))) as {
       entries: unknown[];
@@ -342,14 +343,14 @@ When(
 );
 
 Then(
-  "a forma e os conectores são atualizados em um único passo de histórico",
+  "the shape and connectors update in a single history step",
   async function (this: PaprikaWorld) {
     const doc = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
-    assert.equal(doc.nodes["bdd-diag-a"]?.y, 24, "relayout não moveu a forma bdd-diag-a para y=24");
+    assert.equal(doc.nodes["bdd-diag-a"]?.y, 24, "relayout did not move shape bdd-diag-a to y=24");
 
     const elbow = doc.nodes["bdd-edge-elbow"] as { x: number; y: number; d: string };
     const blocker = this.data.diagBlocker as Box;
-    assert.equal(routeHitsBox(elbow, blocker), false, "após relayout, elbow ainda deve contornar o obstáculo");
+    assert.equal(routeHitsBox(elbow, blocker), false, "after relayout, elbow must still route around the obstacle");
 
     const histAfter = JSON.parse(textOf(await callOk(this, "get_history", { limit: 20 }))) as {
       entries: unknown[];
@@ -357,28 +358,28 @@ Then(
     assert.equal(
       histAfter.entries.length,
       (this.data.diagHistoryBefore as number) + 1,
-      `relayout deveria contar como 1 passo de histórico (${histAfter.entries.length} vs ${this.data.diagHistoryBefore})`,
+      `relayout should count as 1 history step (${histAfter.entries.length} vs ${this.data.diagHistoryBefore})`,
     );
   },
 );
 
-When("o agente desfaz o relayout via step_history", async function (this: PaprikaWorld) {
+When("the agent undoes the relayout via step_history", async function (this: PaprikaWorld) {
   await callOk(this, "step_history", { direction: "undo" });
 });
 
-Then("a forma do diagrama volta à posição anterior ao relayout", async function (this: PaprikaWorld) {
+Then("the diagram shape returns to its pre-relayout position", async function (this: PaprikaWorld) {
   const doc = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
   assert.equal(
     doc.nodes["bdd-diag-a"]?.y,
     this.data.diagAYBefore,
-    `undo do relayout não restaurou y=${this.data.diagAYBefore}`,
+    `relayout undo did not restore y=${this.data.diagAYBefore}`,
   );
 });
 
-// ---------------------------------------------------------------- Cenário 3: fit_to_reference
+// ---------------------------------------------------------------- Scenario 3: fit_to_reference
 
 Given(
-  "que existe um frame de ajuste com um retângulo desalinhado em relação à referência",
+  "a fitting frame exists with a rectangle misaligned relative to the reference",
   async function (this: PaprikaWorld) {
     await callOk(this, "create_nodes", {
       place: "free",
@@ -394,7 +395,7 @@ Given(
             {
               type: "rect",
               id: "bdd-fit-rect",
-              name: "Alvo",
+              name: "Target",
               x: 115,
               y: 75,
               width: 108,
@@ -410,7 +411,7 @@ Given(
   },
 );
 
-When("o agente chama fit_to_reference com a imagem de referência", async function (this: PaprikaWorld) {
+When("the agent calls fit_to_reference with the reference image", async function (this: PaprikaWorld) {
   this.data.fitFirst = await callOk(this, "fit_to_reference", {
     rootId: "bdd-fit-frame",
     ids: ["bdd-fit-rect"],
@@ -426,7 +427,7 @@ When("o agente chama fit_to_reference com a imagem de referência", async functi
 });
 
 Then(
-  "o ajuste é aplicado aumentando o IoU renderizado de forma determinística",
+  "the fit is applied improving rendered IoU deterministically",
   async function (this: PaprikaWorld) {
     const first = (this.data.fitFirst as RawToolResult).structuredContent as {
       applied: boolean;
@@ -437,36 +438,36 @@ Then(
       iou: { rendered: { before: number; after: number } };
     };
 
-    assert.equal(first.applied, true, `fit_to_reference deveria ter aplicado o ajuste: ${JSON.stringify(first)}`);
+    assert.equal(first.applied, true, `fit_to_reference should have applied the fit: ${JSON.stringify(first)}`);
     assert.ok(
       first.iou.rendered.after > first.iou.rendered.before,
-      `IoU renderizado não melhorou (${first.iou.rendered.before} -> ${first.iou.rendered.after})`,
+      `rendered IoU did not improve (${first.iou.rendered.before} -> ${first.iou.rendered.after})`,
     );
     assert.ok(
       first.iou.rendered.after >= 0.95,
-      `IoU renderizado após convergência abaixo de 0.95: ${first.iou.rendered.after}`,
+      `rendered IoU after convergence below 0.95: ${first.iou.rendered.after}`,
     );
 
-    // Determinismo: segunda chamada sobre o mesmo estado já convergido mede o mesmo IoU inicial e não reescreve.
+    // Determinism: a second call on the converged state measures the same initial IoU and does not rewrite.
     assert.equal(
       second.iou.rendered.before,
       first.iou.rendered.after,
-      `IoU determinístico divergiu (${second.iou.rendered.before} vs ${first.iou.rendered.after})`,
+      `deterministic IoU diverged (${second.iou.rendered.before} vs ${first.iou.rendered.after})`,
     );
-    assert.equal(second.applied, false, "segunda execução já convergida não deveria reescrever");
+    assert.equal(second.applied, false, "second run on converged state should not rewrite");
     assert.equal(this.data.fitVersionAfterSecond, this.data.fitVersionAfterFirst);
   },
 );
 
 Given(
-  "que existe um frame recortado cujo ajuste pioraria o IoU renderizado",
+  "a clipped frame exists whose adjustment would worsen rendered IoU",
   async function (this: PaprikaWorld) {
-    // O rasterizador de máscara de fit_to_reference não modela clip: true do ancestral.
-    // A referência forma um degrau contínuo: faixa mais baixa dentro do recorte (x=60..140, y=70..130)
-    // ligada a um bloco mais alto fora do recorte (x=140..240, y=50..150).
-    // Com params: ["position"], mover o retângulo 80×100 para a direita aumenta monotonicamente o IoU
-    // da máscara (de 60→160), mas o paprika-render recorta tudo após x=140, derrubando o IoU renderizado
-    // para 0 e acionando a guarda contra regressão.
+    // fit_to_reference's mask rasterizer does not model ancestor clip: true.
+    // The reference forms a continuous step: lower band inside the clip (x=60..140, y=70..130)
+    // joined to a taller block outside the clip (x=140..240, y=50..150).
+    // With params: ["position"], moving the 80x100 rectangle right monotonically increases mask IoU
+    // (from 60->160), but paprika-render clips everything past x=140, dropping rendered IoU to 0
+    // and triggering the regression guard.
     await callOk(this, "create_nodes", {
       place: "free",
       nodes: [
@@ -481,7 +482,7 @@ Given(
             {
               type: "frame",
               id: "bdd-fit-clip-inner",
-              name: "Janela Recortada",
+              name: "Clipped Window",
               x: 0,
               y: 0,
               width: 140,
@@ -491,7 +492,7 @@ Given(
                 {
                   type: "rect",
                   id: "bdd-fit-clip-rect",
-                  name: "Alvo Recortado",
+                  name: "Clipped Target",
                   x: 60,
                   y: 50,
                   width: 80,
@@ -515,7 +516,7 @@ Given(
   },
 );
 
-When("o agente chama fit_to_reference no retângulo recortado", async function (this: PaprikaWorld) {
+When("the agent calls fit_to_reference on the clipped rectangle", async function (this: PaprikaWorld) {
   this.data.fitClipResult = await callOk(this, "fit_to_reference", {
     rootId: "bdd-fit-clip-root",
     ids: ["bdd-fit-clip-rect"],
@@ -525,7 +526,7 @@ When("o agente chama fit_to_reference no retângulo recortado", async function (
 });
 
 Then(
-  "fit_to_reference não sobrescreve o documento quando a mudança piora o encaixe",
+  "fit_to_reference does not overwrite the document when the change worsens the fit",
   async function (this: PaprikaWorld) {
     const res = this.data.fitClipResult as RawToolResult;
     const sc = res.structuredContent as {
@@ -537,29 +538,29 @@ Then(
     const doc = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
     const boxAfter = nodeBox(doc, "bdd-fit-clip-rect");
 
-    assert.equal(sc.applied, false, `não deveria aplicar quando o IoU renderizado piora: ${JSON.stringify(sc)}`);
+    assert.equal(sc.applied, false, `should not apply when rendered IoU worsens: ${JSON.stringify(sc)}`);
     assert.ok(
       sc.iou.rendered.after < sc.iou.rendered.before,
-      `esperava IoU renderizado pior após proposta da máscara (${sc.iou.rendered.before} -> ${sc.iou.rendered.after})`,
+      `expected worse rendered IoU after mask proposal (${sc.iou.rendered.before} -> ${sc.iou.rendered.after})`,
     );
     assert.ok(
       sc.warnings.some((w) => w.includes("not applied") && w.includes("worse")),
-      `aviso de rejeição por regressão ausente: ${JSON.stringify(sc.warnings)}`,
+      `regression rejection warning missing: ${JSON.stringify(sc.warnings)}`,
     );
-    assert.equal(versionAfter, this.data.fitClipVersionBefore, "versão do documento mudou mesmo sem aplicar");
-    assert.deepEqual(boxAfter, this.data.fitClipBoxBefore, "geometria do nó mudou mesmo sem aplicar");
+    assert.equal(versionAfter, this.data.fitClipVersionBefore, "document version changed even though fit was not applied");
+    assert.deepEqual(boxAfter, this.data.fitClipBoxBefore, "node geometry changed even though fit was not applied");
   },
 );
 
-// ---------------------------------------------------------------- Cenário 4: create_shape_path, round_path_corners e normalize_paths
+// ---------------------------------------------------------------- Scenario 4: create_shape_path, round_path_corners, and normalize_paths
 
 When(
-  "o agente cria uma estrela e um polígono com create_shape_path",
+  "the agent creates a star and a polygon with create_shape_path",
   async function (this: PaprikaWorld) {
     await callOk(this, "create_shape_path", {
       kind: "star",
       id: "bdd-star",
-      name: "Estrela BDD",
+      name: "BDD Star",
       x: 1000,
       y: 120,
       points: 5,
@@ -569,7 +570,7 @@ When(
     await callOk(this, "create_shape_path", {
       kind: "polygon",
       id: "bdd-poly",
-      name: "Hexágono BDD",
+      name: "BDD Hexagon",
       x: 1140,
       y: 120,
       sides: 6,
@@ -581,17 +582,17 @@ When(
   },
 );
 
-Then("ambos os nós são criados como path e exibidos no canvas", async function (this: PaprikaWorld) {
+Then("both nodes are created as paths and displayed on the canvas", async function (this: PaprikaWorld) {
   const doc = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
   assert.equal(doc.nodes["bdd-star"]?.type, "path");
   assert.equal(doc.nodes["bdd-poly"]?.type, "path");
   this.data.polySharpD = String(doc.nodes["bdd-poly"]?.d ?? "");
-  assert.ok(this.data.polySharpD.length > 0, "polígono criado sem path data d");
-  assert.ok(!this.data.polySharpD.includes("A"), "polígono sem cornerRadius não deveria conter arcos");
+  assert.ok(this.data.polySharpD.length > 0, "polygon created without path data d");
+  assert.ok(!this.data.polySharpD.includes("A"), "polygon without cornerRadius should not contain arcs");
 });
 
 When(
-  "o agente arredonda os cantos do polígono com round_path_corners",
+  "the agent rounds the polygon corners with round_path_corners",
   async function (this: PaprikaWorld) {
     await callOk(this, "round_path_corners", {
       id: "bdd-poly",
@@ -601,24 +602,24 @@ When(
 );
 
 Then(
-  "o caminho do polígono passa a conter arcos e o undo restaura os cantos retos",
+  "the polygon path contains arcs and undo restores the sharp corners",
   async function (this: PaprikaWorld) {
     const docRounded = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
     const roundedD = String(docRounded.nodes["bdd-poly"]?.d ?? "");
-    assert.ok(roundedD.includes("A"), `round_path_corners não gerou comandos de arco: ${roundedD}`);
+    assert.ok(roundedD.includes("A"), `round_path_corners did not generate arc commands: ${roundedD}`);
 
     await callOk(this, "step_history", { direction: "undo" });
     const docUndone = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
     assert.equal(
       docUndone.nodes["bdd-poly"]?.d,
       this.data.polySharpD,
-      "undo de round_path_corners não restaurou os cantos retos originais",
+      "round_path_corners undo did not restore original sharp corners",
     );
   },
 );
 
 When(
-  "o agente normaliza caminhos desalinhados com normalize_paths",
+  "the agent normalizes offset paths with normalize_paths",
   async function (this: PaprikaWorld) {
     await callOk(this, "create_nodes", {
       place: "free",
@@ -634,7 +635,7 @@ When(
             {
               type: "path",
               id: "bdd-norm-offset",
-              name: "Path Desalinhado",
+              name: "Offset Path",
               x: 0,
               y: 0,
               d: "M120 80 L180 80 L150 140 Z",
@@ -644,7 +645,7 @@ When(
             {
               type: "path",
               id: "bdd-norm-vb",
-              name: "Path ViewBox",
+              name: "ViewBox Path",
               x: 10,
               y: 10,
               width: 24,
@@ -665,10 +666,10 @@ When(
 );
 
 Then(
-  "a caixa do caminho passa a abraçar a tinta, paths com viewBox são pulados e o undo restaura a caixa original",
+  "the path bounding box hugs the ink, viewBox paths are skipped, and undo restores the original box",
   async function (this: PaprikaWorld) {
     const out = textOf(this.data.normResult as RawToolResult);
-    assert.ok(out.includes("viewBox"), `normalize_paths deveria relatar skip de viewBox: ${out}`);
+    assert.ok(out.includes("viewBox"), `normalize_paths should report skipping viewBox: ${out}`);
 
     const docAfter = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
     const afterBox = nodeBox(docAfter, "bdd-norm-offset");
@@ -682,7 +683,7 @@ Then(
     assert.deepEqual(
       nodeBox(docUndone, "bdd-norm-offset"),
       this.data.normBeforeBox,
-      "undo de normalize_paths não restaurou a caixa original",
+      "normalize_paths undo did not restore original bounding box",
     );
   },
 );

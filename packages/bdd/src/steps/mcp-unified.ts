@@ -37,7 +37,7 @@ const repoRoot = resolve(import.meta.dirname, "../../../..");
 
 const MODERN_META = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-  "io.modelcontextprotocol/clientInfo": { name: "bdd-mcp-unificado", version: "1" },
+  "io.modelcontextprotocol/clientInfo": { name: "bdd-mcp-unified", version: "1" },
   "io.modelcontextprotocol/clientCapabilities": {},
 } as const;
 
@@ -55,7 +55,7 @@ async function harnessModule() {
 async function ensureUnifiedAgent(world: PaprikaWorld) {
   if (!world.agent) {
     const { connectAgent } = await seededCanvasModule();
-    world.agent = await connectAgent(world.url, "bdd-mcp-unificado", world.clients);
+    world.agent = await connectAgent(world.url, "bdd-mcp-unified", world.clients);
   }
   return world.agent;
 }
@@ -63,7 +63,7 @@ async function ensureUnifiedAgent(world: PaprikaWorld) {
 async function ensureHttpBearer(world: PaprikaWorld): Promise<string> {
   if (typeof world.data.v23Bearer !== "string") {
     const { createAgentToken } = await harnessModule();
-    world.data.v23Bearer = await createAgentToken(world.url, "bdd-mcp-unificado-http");
+    world.data.v23Bearer = await createAgentToken(world.url, "bdd-mcp-unified-http");
   }
   return world.data.v23Bearer as string;
 }
@@ -84,7 +84,7 @@ async function callOk(
 ): Promise<RawToolResult> {
   const res = await callRaw(world, tool, args);
   const text = textOf(res);
-  assert.ok(!res.isError, `${tool} falhou: ${text}`);
+  assert.ok(!res.isError, `${tool} failed: ${text}`);
   return res;
 }
 
@@ -149,54 +149,54 @@ After({ tags: "@mcp-v23" }, async function (this: PaprikaWorld) {
     try {
       ac.abort();
     } catch (err) {
-      console.error("[bdd] falha ao abortar controlador em @mcp-v23:", err);
+      console.error("[bdd] failed to abort controller in @mcp-v23:", err);
     }
   }
 });
 
-// ---------------------------------------------------------------- Cenário 1: Superfície unificada (73 tools)
+// ---------------------------------------------------------------- Scenario 1: Unified surface (73 tools)
 
-When(/^o agente consulta a lista de ferramentas via tools\/list$/, async function (this: PaprikaWorld) {
+When(/^the agent queries the tool list via tools\/list$/, async function (this: PaprikaWorld) {
   const client = await ensureUnifiedAgent(this);
   const listed = await client.listTools();
   this.data.v23Tools = listed.tools as unknown as ListedTool[];
 });
 
 Then(
-  /^tools\/list expõe exatamente 73 ferramentas unificadas com annotations completas e descrição em todos os parâmetros$/,
+  /^tools\/list exposes exactly 73 unified tools with complete annotations and descriptions on every parameter$/,
   async function (this: PaprikaWorld) {
     const tools = this.data.v23Tools as ListedTool[] | undefined;
-    assert.ok(tools, "tools/list não foi executado");
+    assert.ok(tools, "tools/list was not called");
 
     const contract = JSON.parse(
       readFileSync(join(repoRoot, "server/contract/mcp.json"), "utf8"),
     ) as { tools: ListedTool[] };
 
-    assert.equal(contract.tools.length, 73, `contrato mcp.json deveria ter 73 tools, tem ${contract.tools.length}`);
-    assert.equal(tools.length, contract.tools.length, `tools/list retornou ${tools.length}, esperado ${contract.tools.length}`);
+    assert.equal(contract.tools.length, 73, `mcp.json contract should have 73 tools, has ${contract.tools.length}`);
+    assert.equal(tools.length, contract.tools.length, `tools/list returned ${tools.length}, expected ${contract.tools.length}`);
 
     const listedNames = tools.map((t) => t.name).sort();
     const contractNames = contract.tools.map((t) => t.name).sort();
-    assert.deepEqual(listedNames, contractNames, "nomes expostos em tools/list divergem de server/contract/mcp.json");
+    assert.deepEqual(listedNames, contractNames, "names exposed in tools/list diverge from server/contract/mcp.json");
 
     for (const tool of tools) {
-      assert.equal(tool.execution, undefined, `${tool.name} não deve declarar campo execution removido`);
+      assert.equal(tool.execution, undefined, `${tool.name} must not declare removed execution field`);
       const ann = tool.annotations;
-      assert.ok(ann, `${tool.name} não expõe annotations`);
-      assert.equal(typeof ann.readOnlyHint, "boolean", `${tool.name} sem readOnlyHint booleano`);
-      assert.equal(typeof ann.destructiveHint, "boolean", `${tool.name} sem destructiveHint booleano`);
-      assert.equal(typeof ann.idempotentHint, "boolean", `${tool.name} sem idempotentHint booleano`);
-      assert.equal(typeof ann.openWorldHint, "boolean", `${tool.name} sem openWorldHint booleano`);
+      assert.ok(ann, `${tool.name} does not expose annotations`);
+      assert.equal(typeof ann.readOnlyHint, "boolean", `${tool.name} missing boolean readOnlyHint`);
+      assert.equal(typeof ann.destructiveHint, "boolean", `${tool.name} missing boolean destructiveHint`);
+      assert.equal(typeof ann.idempotentHint, "boolean", `${tool.name} missing boolean idempotentHint`);
+      assert.equal(typeof ann.openWorldHint, "boolean", `${tool.name} missing boolean openWorldHint`);
       if (ann.readOnlyHint) {
-        assert.equal(ann.destructiveHint, false, `${tool.name} read-only deve ter destructiveHint=false`);
-        assert.equal(ann.idempotentHint, true, `${tool.name} read-only deve ter idempotentHint=true`);
+        assert.equal(ann.destructiveHint, false, `read-only ${tool.name} must have destructiveHint=false`);
+        assert.equal(ann.idempotentHint, true, `read-only ${tool.name} must have idempotentHint=true`);
       }
 
       const props = tool.inputSchema?.properties ?? {};
       for (const [paramName, schema] of Object.entries(props)) {
         assert.ok(
           typeof schema?.description === "string" && schema.description.trim().length > 0,
-          `${tool.name}.${paramName} sem description no inputSchema`,
+          `${tool.name}.${paramName} missing description in inputSchema`,
         );
       }
     }
@@ -204,7 +204,7 @@ Then(
 );
 
 Then(
-  /^ferramentas legadas absorvidas ficam ocultas em tools\/list mas continuam compatíveis como aliases$/,
+  /^absorbed legacy tools stay hidden in tools\/list while remaining compatible as aliases$/,
   async function (this: PaprikaWorld) {
     const tools = this.data.v23Tools as ListedTool[];
     const listedSet = new Set(tools.map((t) => t.name));
@@ -225,23 +225,23 @@ Then(
       "create_component",
     ];
     for (const legacy of absorbedLegacy) {
-      assert.equal(listedSet.has(legacy), false, `alias legado "${legacy}" não deve aparecer em tools/list`);
+      assert.equal(listedSet.has(legacy), false, `legacy alias "${legacy}" must not appear in tools/list`);
     }
 
-    // Confirma que uma ferramenta unificada (wait_for_events) e seu alias oculto (wait_for_pins) funcionam.
+    // Confirm both a unified tool (wait_for_events) and its hidden alias (wait_for_pins) work.
     const unified = await callOk(this, "wait_for_events", { channels: ["pins"], since: 0, timeoutMs: 0 });
-    assert.ok(unified.structuredContent, "wait_for_events deveria retornar structuredContent");
+    assert.ok(unified.structuredContent, "wait_for_events should return structuredContent");
 
     const aliasRes = await callOk(this, "wait_for_pins", { since: 0, timeoutMs: 0 });
-    assert.ok(aliasRes.structuredContent && "pins" in aliasRes.structuredContent, "alias oculto wait_for_pins deveria funcionar");
+    assert.ok(aliasRes.structuredContent && "pins" in aliasRes.structuredContent, "hidden alias wait_for_pins should work");
   },
 );
 
-Then("chamar uma ferramenta inexistente retorna erro claro no MCP", async function (this: PaprikaWorld) {
+Then("calling a nonexistent tool returns a clear MCP error", async function (this: PaprikaWorld) {
   let rejected = false;
   let detail = "";
   try {
-    const res = await callRaw(this, "ferramenta_legada_inexistente_v23", {});
+    const res = await callRaw(this, "nonexistent_legacy_tool_v23", {});
     if (res.isError) {
       rejected = true;
       detail = textOf(res);
@@ -250,13 +250,13 @@ Then("chamar uma ferramenta inexistente retorna erro claro no MCP", async functi
     rejected = true;
     detail = err instanceof Error ? err.message : String(err);
   }
-  assert.equal(rejected, true, "chamar ferramenta inexistente deveria falhar no MCP");
-  assert.ok(detail.length > 0, "erro de ferramenta inexistente deveria trazer mensagem clara");
+  assert.equal(rejected, true, "calling a nonexistent tool should fail in MCP");
+  assert.ok(detail.length > 0, "nonexistent tool error should include a clear message");
 });
 
-// ---------------------------------------------------------------- Cenário 2: Batch endurecido + openBatch
+// ---------------------------------------------------------------- Scenario 2: Hardened batch + openBatch
 
-When("o agente valida um batch apply_ops com dryRun e referências simbólicas", async function (this: PaprikaWorld) {
+When("the agent validates an apply_ops batch with dryRun and symbolic references", async function (this: PaprikaWorld) {
   this.data.dryVersionBefore = await this.session!.external.version();
   const histBefore = await callOk(this, "get_history", { limit: 20 });
   this.data.dryHistBefore = (histBefore.structuredContent?.entries as unknown[] | undefined)?.length ?? 0;
@@ -270,26 +270,26 @@ When("o agente valida um batch apply_ops com dryRun e referências simbólicas",
   });
 });
 
-Then("o documento e o histórico permanecem intactos após o dryRun", async function (this: PaprikaWorld) {
+Then("the document and history remain intact after dryRun", async function (this: PaprikaWorld) {
   const dryRes = this.data.dryRes as RawToolResult;
   const sc = dryRes.structuredContent as { dryRun?: boolean; refs?: Record<string, string> } | undefined;
-  assert.equal(sc?.dryRun, true, `dryRun deveria ser true: ${JSON.stringify(sc)}`);
+  assert.equal(sc?.dryRun, true, `dryRun should be true: ${JSON.stringify(sc)}`);
   const refs = new Map(Object.entries(sc?.refs ?? {}));
   const dryCardId = refs.get("dryCard");
-  assert.ok(dryCardId, "dryRun deveria resolver e retornar ref dryCard");
+  assert.ok(dryCardId, "dryRun should resolve and return ref dryCard");
 
   const versionAfter = await this.session!.external.version();
-  assert.equal(versionAfter, this.data.dryVersionBefore, "dryRun não pode alterar a versão do documento");
+  assert.equal(versionAfter, this.data.dryVersionBefore, "dryRun must not change document version");
 
   const doc = (await this.doc()) as unknown as { nodes: Record<string, unknown> };
-  assert.equal(Object.hasOwn(doc.nodes, dryCardId), false, "nó de dryRun não pode existir no documento");
+  assert.equal(Object.hasOwn(doc.nodes, dryCardId), false, "dryRun node must not exist in document");
 
   const histAfter = await callOk(this, "get_history", { limit: 20 });
   const lenAfter = (histAfter.structuredContent?.entries as unknown[] | undefined)?.length ?? 0;
-  assert.equal(lenAfter, this.data.dryHistBefore, "dryRun não pode adicionar entrada no histórico");
+  assert.equal(lenAfter, this.data.dryHistBefore, "dryRun must not add a history entry");
 });
 
-When("o agente envia um batch apply_ops com campo desconhecido que aciona dica estruturada", async function (this: PaprikaWorld) {
+When("the agent sends an apply_ops batch with an unknown field that triggers a structured hint", async function (this: PaprikaWorld) {
   this.data.atomicVersionBefore = await this.session!.external.version();
   this.data.atomicRes = await callRaw(this, "apply_ops", {
     ops: [
@@ -300,36 +300,36 @@ When("o agente envia um batch apply_ops com campo desconhecido que aciona dica e
 });
 
 Then(
-  "o batch com erro falha de forma atômica sem aplicar mutações parciais e sugere o campo correto",
+  "the failing batch aborts atomically without applying partial mutations and suggests the right field",
   async function (this: PaprikaWorld) {
     const res = this.data.atomicRes as RawToolResult;
-    assert.equal(res.isError, true, "batch com campo desconhecido cornerRadius deveria falhar");
+    assert.equal(res.isError, true, "batch with unknown field cornerRadius should fail");
 
     const errs = res.structuredContent?.errors as
       | Array<{ opIndex?: number; field?: string; code?: string; suggestion?: string }>
       | undefined;
     const text = textOf(res);
     if (errs && errs.length > 0) {
-      assert.equal(errs[0]?.opIndex, 1, `erro deveria apontar para opIndex 1: ${JSON.stringify(errs)}`);
+      assert.equal(errs[0]?.opIndex, 1, `error should point to opIndex 1: ${JSON.stringify(errs)}`);
       assert.equal(errs[0]?.field, "cornerRadius");
       assert.equal(errs[0]?.code, "unknown_field");
-      assert.ok((errs[0]?.suggestion ?? "").includes("radius"), `dica deveria sugerir radius: ${JSON.stringify(errs)}`);
+      assert.ok((errs[0]?.suggestion ?? "").includes("radius"), `hint should suggest radius: ${JSON.stringify(errs)}`);
     } else {
-      assert.ok(text.includes("cornerRadius") && text.includes("radius"), `erro deveria sugerir radius: ${text}`);
+      assert.ok(text.includes("cornerRadius") && text.includes("radius"), `error should suggest radius: ${text}`);
     }
 
     const versionAfter = await this.session!.external.version();
-    assert.equal(versionAfter, this.data.atomicVersionBefore, "batch com erro não pode alterar versão do documento");
+    assert.equal(versionAfter, this.data.atomicVersionBefore, "failing batch must not change document version");
     const doc = (await this.doc()) as unknown as { nodes: Record<string, unknown> };
-    assert.equal(Object.hasOwn(doc.nodes, "bdd-atomic-valid"), false, "operação anterior válida foi vazada em batch falho");
+    assert.equal(Object.hasOwn(doc.nodes, "bdd-atomic-valid"), false, "earlier valid op leaked from failing batch");
   },
 );
 
 When(
-  "o agente executa múltiplas mutações agrupadas no mesmo openBatch com referências simbólicas",
+  "the agent executes multiple mutations grouped in the same openBatch with symbolic references",
   async function (this: PaprikaWorld) {
     this.data.openBatchKey = "bdd-v23-batch";
-    this.data.openBatchLabel = "Lote Unificado BDD";
+    this.data.openBatchLabel = "Unified BDD Batch";
 
     const first = await callOk(this, "apply_ops", {
       batch: this.data.openBatchKey,
@@ -354,7 +354,7 @@ When(
           op: "create",
           ref: "headline",
           parentId: "$ref:hero",
-          node: { type: "text", x: 16, y: 56, text: "Lote V23" },
+          node: { type: "text", x: 16, y: 56, text: "V23 Batch" },
         },
       ],
     });
@@ -363,16 +363,16 @@ When(
     const heroId = refs.get("hero");
     const badgeId = refs.get("badge");
     const headlineId = refs.get("headline");
-    assert.ok(heroId && badgeId && headlineId, `refs simbólicas incompletas: ${JSON.stringify(first.structuredContent)}`);
+    assert.ok(heroId && badgeId && headlineId, `incomplete symbolic refs: ${JSON.stringify(first.structuredContent)}`);
 
     const histAfterFirst = await callOk(this, "get_history", { limit: 20 });
     const obFirst = histAfterFirst.structuredContent?.openBatch as { key?: string; actor?: string; label?: string } | undefined;
-    assert.ok(obFirst, `get_history deveria expor openBatch após a primeira chamada: ${JSON.stringify(histAfterFirst.structuredContent)}`);
+    assert.ok(obFirst, `get_history should expose openBatch after first call: ${JSON.stringify(histAfterFirst.structuredContent)}`);
     assert.equal(obFirst.key, this.data.openBatchKey);
     assert.equal(obFirst.label, this.data.openBatchLabel);
     this.data.openBatchHistCount = (histAfterFirst.structuredContent?.entries as unknown[] | undefined)?.length ?? 0;
 
-    // Segunda mutação no mesmo openBatch: deve agrupar no mesmo passo de histórico (sem criar nova entrada).
+    // Second mutation in the same openBatch: must group into the same history step (no new entry).
     await callOk(this, "update_nodes", {
       batch: this.data.openBatchKey,
       updates: [
@@ -386,72 +386,72 @@ When(
 );
 
 Then(
-  "get_history expõe o openBatch ativo e o undo via step_history desfaz todas as mutações de uma só vez encerrando o openBatch",
+  "get_history exposes the active openBatch and undo via step_history reverts all mutations at once closing the openBatch",
   async function (this: PaprikaWorld) {
     const ids = this.data.openBatchNodeIds as readonly string[];
     const docBeforeUndo = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
-    const badge = docBeforeUndo.nodes[ids[1]!];
-    assert.equal(badge?.fill, "#16a34a", "segunda mutação do openBatch não foi aplicada");
+    const badge = new Map(Object.entries(docBeforeUndo.nodes)).get(ids[1]!);
+    assert.equal(badge?.fill, "#16a34a", "second openBatch mutation was not applied");
 
     const histBefore = await callOk(this, "get_history", { limit: 20 });
     const entriesBefore = (histBefore.structuredContent?.entries as unknown[] | undefined)?.length ?? 0;
     assert.equal(
       entriesBefore,
       this.data.openBatchHistCount,
-      "segunda mutação com o mesmo batch deveria agrupar na mesma entrada do histórico",
+      "second mutation with the same batch should group into the same history entry",
     );
     const ob = histBefore.structuredContent?.openBatch as { key?: string; actor?: string; label?: string } | undefined;
-    assert.ok(ob, `get_history deveria expor openBatch: ${JSON.stringify(histBefore.structuredContent)}`);
+    assert.ok(ob, `get_history should expose openBatch: ${JSON.stringify(histBefore.structuredContent)}`);
     assert.equal(ob.key, this.data.openBatchKey);
     assert.equal(ob.label, this.data.openBatchKey);
-    assert.ok(typeof ob.actor === "string" && ob.actor.length > 0, "openBatch.actor ausente");
+    assert.ok(typeof ob.actor === "string" && ob.actor.length > 0, "openBatch.actor missing");
 
-    // Um único undo deve desfazer tanto o apply_ops quanto o update_nodes do mesmo batch.
+    // A single undo must revert both apply_ops and update_nodes from the same batch.
     await callOk(this, "step_history", { direction: "undo" });
 
     const docAfterUndo = (await this.doc()) as unknown as { nodes: Record<string, unknown> };
     for (const id of ids) {
-      assert.equal(Object.hasOwn(docAfterUndo.nodes, id), false, `nó "${id}" do openBatch não foi desfeito no undo único`);
+      assert.equal(Object.hasOwn(docAfterUndo.nodes, id), false, `openBatch node "${id}" was not reverted by single undo`);
     }
 
     const histAfter = await callOk(this, "get_history", { limit: 10 });
     assert.equal(
       histAfter.structuredContent?.openBatch,
       undefined,
-      `openBatch deveria ser encerrado após undo: ${JSON.stringify(histAfter.structuredContent)}`,
+      `openBatch should close after undo: ${JSON.stringify(histAfter.structuredContent)}`,
     );
   },
 );
 
-When("o agente executa um batch apply_ops em modo best_effort com uma operação inválida", async function (this: PaprikaWorld) {
+When("the agent executes an apply_ops batch in best_effort mode with an invalid operation", async function (this: PaprikaWorld) {
   this.data.bestEffortRes = await callOk(this, "apply_ops", {
     mode: "best_effort",
     ops: [
       { op: "create", ref: "beBox", node: { type: "rect", id: "bdd-be-box", x: 920, y: 240, width: 60, height: 40, fill: "#0f766e" } },
-      { op: "update", id: "no-inexistente-bdd", props: { opacity: 0.4 } },
+      { op: "update", id: "nonexistent-node-bdd", props: { opacity: 0.4 } },
       { op: "update", id: "$ref:beBox", props: { fill: "#0d9488" } },
     ],
   });
 });
 
-Then("as operações válidas são aplicadas com relatório estruturado das falhas", async function (this: PaprikaWorld) {
+Then("valid operations are applied with a structured failure report", async function (this: PaprikaWorld) {
   const res = this.data.bestEffortRes as RawToolResult;
   const sc = res.structuredContent as {
     succeeded?: number;
     failed?: Array<{ opIndex?: number; code?: string }>;
   };
-  assert.equal(sc?.succeeded, 2, `esperava 2 operações bem-sucedidas em best_effort: ${JSON.stringify(sc)}`);
-  assert.equal(sc?.failed?.length, 1, `esperava 1 falha reportada: ${JSON.stringify(sc)}`);
+  assert.equal(sc?.succeeded, 2, `expected 2 succeeded operations in best_effort: ${JSON.stringify(sc)}`);
+  assert.equal(sc?.failed?.length, 1, `expected 1 reported failure: ${JSON.stringify(sc)}`);
   assert.equal(sc.failed[0]?.opIndex, 1);
   assert.equal(sc.failed[0]?.code, "not_found");
 
   const doc = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
-  assert.equal(doc.nodes["bdd-be-box"]?.fill, "#0d9488", "atualização via $ref após falha em best_effort não foi aplicada");
+  assert.equal(doc.nodes["bdd-be-box"]?.fill, "#0d9488", "$ref update after best_effort failure was not applied");
 });
 
-// ---------------------------------------------------------------- Cenário 3: Paginação & extensões MCP 2026-07-28
+// ---------------------------------------------------------------- Scenario 3: Pagination & 2026-07-28 MCP extensions
 
-Given("que existem múltiplos retângulos e workspaces para percorrer de forma paginada", async function (this: PaprikaWorld) {
+Given("multiple rectangles and workspaces exist for paginated traversal", async function (this: PaprikaWorld) {
   const rectIds = ["bdd-pg-0", "bdd-pg-1", "bdd-pg-2", "bdd-pg-3", "bdd-pg-4"];
   this.data.pagRectIds = rectIds;
   await callOk(this, "create_nodes", {
@@ -460,7 +460,7 @@ Given("que existem múltiplos retângulos e workspaces para percorrer de forma p
       {
         type: "frame",
         id: "bdd-pg-frame",
-        name: "Frame Paginação",
+        name: "Pagination Frame",
         width: 400,
         height: 120,
         children: rectIds.map((id, i) => ({
@@ -481,11 +481,11 @@ Given("que existem múltiplos retângulos e workspaces para percorrer de forma p
   const wsB = await callOk(this, "create_workspace", { name: "Pag WS Beta" });
   const wsAId = (wsA.structuredContent?.workspace as { id?: string } | undefined)?.id;
   const wsBId = (wsB.structuredContent?.workspace as { id?: string } | undefined)?.id;
-  assert.ok(wsAId && wsBId, "create_workspace não retornou IDs esperados");
+  assert.ok(wsAId && wsBId, "create_workspace did not return expected IDs");
   this.data.pagWorkspaceIds = [wsAId, wsBId];
 });
 
-When("o agente percorre find_nodes e list_workspaces usando limit e nextCursor até o fim", async function (this: PaprikaWorld) {
+When("the agent iterates through find_nodes and list_workspaces using limit and nextCursor to the end", async function (this: PaprikaWorld) {
   const seenNodes: string[] = [];
   let nodeCursor: string | undefined;
   let firstNodeCursor: string | undefined;
@@ -525,41 +525,41 @@ When("o agente percorre find_nodes e list_workspaces usando limit e nextCursor a
 });
 
 Then(
-  "todos os itens são percorridos sem duplicação nem perda e cursores inválidos ou de outro filtro são rejeitados",
+  "all items are traversed without duplication or loss and invalid or mismatched-filter cursors are rejected",
   async function (this: PaprikaWorld) {
     const expectedNodes = this.data.pagRectIds as string[];
     const seenNodes = this.data.pagSeenNodes as string[];
-    assert.equal(seenNodes.length, expectedNodes.length, `find_nodes paginado retornou ${seenNodes.length}, esperado ${expectedNodes.length}`);
-    assert.equal(new Set(seenNodes).size, expectedNodes.length, `find_nodes paginado trouxe duplicatas: ${JSON.stringify(seenNodes)}`);
+    assert.equal(seenNodes.length, expectedNodes.length, `paginated find_nodes returned ${seenNodes.length}, expected ${expectedNodes.length}`);
+    assert.equal(new Set(seenNodes).size, expectedNodes.length, `paginated find_nodes returned duplicates: ${JSON.stringify(seenNodes)}`);
     assert.deepEqual([...seenNodes].sort(), [...expectedNodes].sort());
 
     const seenWorkspaces = this.data.pagSeenWorkspaces as string[];
-    assert.equal(new Set(seenWorkspaces).size, seenWorkspaces.length, `list_workspaces paginado trouxe duplicatas: ${JSON.stringify(seenWorkspaces)}`);
+    assert.equal(new Set(seenWorkspaces).size, seenWorkspaces.length, `paginated list_workspaces returned duplicates: ${JSON.stringify(seenWorkspaces)}`);
     for (const id of this.data.pagWorkspaceIds as string[]) {
-      assert.ok(seenWorkspaces.includes(id), `workspace "${id}" não apareceu na paginação de list_workspaces`);
+      assert.ok(seenWorkspaces.includes(id), `workspace "${id}" missing from paginated list_workspaces`);
     }
 
-    // Cursor malformado deve falhar.
+    // Malformed cursor must fail.
     const badCursor = await callRaw(this, "find_nodes", {
       within: "bdd-pg-frame",
       type: "rect",
-      cursor: "cursor-invalido-nao-base64",
+      cursor: "invalid-cursor-not-base64",
     });
-    assert.equal(badCursor.isError, true, "cursor malformado deveria ser rejeitado");
+    assert.equal(badCursor.isError, true, "malformed cursor should be rejected");
 
-    // Reusar cursor em consulta com filtro diferente deve falhar (query fingerprint mismatch).
+    // Reusing a cursor with a different filter must fail (query fingerprint mismatch).
     const firstCursor = this.data.pagFirstNodeCursor as string | undefined;
-    assert.ok(firstCursor, "esperava nextCursor na primeira página de find_nodes");
+    assert.ok(firstCursor, "expected nextCursor on first page of find_nodes");
     const mismatchCursor = await callRaw(this, "find_nodes", {
       within: "bdd-pg-frame",
       type: "frame",
       cursor: firstCursor,
     });
-    assert.equal(mismatchCursor.isError, true, "reuso de cursor em outro filtro deveria ser rejeitado");
+    assert.equal(mismatchCursor.isError, true, "reusing cursor with another filter should be rejected");
   },
 );
 
-When(/^o agente consulta server\/discover e as extensões MCP 2026-07-28 via HTTP$/, async function (this: PaprikaWorld) {
+When(/^the agent queries server\/discover and the 2026-07-28 MCP extensions over HTTP$/, async function (this: PaprikaWorld) {
   const discover = await rpc2026(this, "server/discover");
   const skillsList = await rpc2026(this, "skills/list");
   const skills = (skillsList.body.result?.skills as Array<{ uri: string; resources?: Array<{ digest?: string }> }> | undefined) ?? [];
@@ -583,10 +583,10 @@ When(/^o agente consulta server\/discover e as extensões MCP 2026-07-28 via HTT
   );
   const bootCursor = String(bootPoll.body.result?.cursor ?? "");
 
-  // Gera um evento real de documento para confirmar entrega incremental no poll.
+  // Trigger a real document event to confirm incremental delivery in poll.
   await callOk(this, "create_nodes", {
     place: "free",
-    nodes: [{ type: "rect", id: "bdd-ev-rect", name: "Evento 2026", width: 40, height: 40, fill: "#ec4899" }],
+    nodes: [{ type: "rect", id: "bdd-ev-rect", name: "Event 2026", width: 40, height: 40, fill: "#ec4899" }],
   });
   const nextPoll = await rpc2026(
     this,
@@ -595,12 +595,12 @@ When(/^o agente consulta server\/discover e as extensões MCP 2026-07-28 via HTT
     { "Mcp-Name": "document.changed" },
   );
 
-  const tasksNoCap = await rpc2026(this, "tasks/get", { taskId: "task_inexistente" }, { "Mcp-Name": "task_inexistente" });
+  const tasksNoCap = await rpc2026(this, "tasks/get", { taskId: "nonexistent_task" }, { "Mcp-Name": "nonexistent_task" });
   const tasksWithCap = await rpc2026(
     this,
     "tasks/get",
-    { taskId: "task_inexistente" },
-    { "Mcp-Name": "task_inexistente" },
+    { taskId: "nonexistent_task" },
+    { "Mcp-Name": "nonexistent_task" },
     { extensions: { "io.modelcontextprotocol/tasks": {} } },
   );
 
@@ -620,7 +620,7 @@ When(/^o agente consulta server\/discover e as extensões MCP 2026-07-28 via HTT
 });
 
 Then(
-  /^skills, resources, events\/poll e validação de capability de tasks respondem conforme o protocolo 2026-07-28$/,
+  /^skills, resources, events\/poll, and tasks capability gating respond according to the 2026-07-28 protocol$/,
   async function (this: PaprikaWorld) {
     const ext = this.data.ext2026 as {
       discover: RpcResponse;
@@ -639,30 +639,30 @@ Then(
     assert.equal(ext.discover.status, 200);
     const caps = ext.discover.body.result?.capabilities as { extensions?: Record<string, unknown> } | undefined;
     const extensions = new Map(Object.entries(caps?.extensions ?? {}));
-    assert.ok(extensions.has("io.modelcontextprotocol/skills"), "server/discover sem extensão skills");
-    assert.ok(extensions.has("io.modelcontextprotocol/events"), "server/discover sem extensão events");
-    assert.ok(extensions.has("io.modelcontextprotocol/tasks"), "server/discover sem extensão tasks");
+    assert.ok(extensions.has("io.modelcontextprotocol/skills"), "server/discover missing skills extension");
+    assert.ok(extensions.has("io.modelcontextprotocol/events"), "server/discover missing events extension");
+    assert.ok(extensions.has("io.modelcontextprotocol/tasks"), "server/discover missing tasks extension");
 
     // Skills & resources
     assert.equal(ext.skillsList.status, 200);
     const skills = ext.skillsList.body.result?.skills as Array<{ uri: string; resources?: Array<{ digest?: string }> }>;
-    assert.equal(skills.length, 6, `esperava 6 skills embarcadas, recebi ${skills.length}`);
+    assert.equal(skills.length, 6, `expected 6 bundled skills, got ${skills.length}`);
     assert.ok(skills[0]!.uri.startsWith("skill://paprika/") && skills[0]!.uri.endsWith("/SKILL.md"));
     assert.match(skills[0]!.resources?.[0]?.digest ?? "", /^sha256:[0-9a-f]{64}$/);
 
     assert.equal(ext.skillGet?.status, 200);
     assert.equal(ext.skillRead?.status, 200);
     const skillContents = ext.skillRead?.body.result?.contents as Array<{ text?: string }>;
-    assert.ok((skillContents[0]?.text ?? "").includes("---"), "conteúdo do SKILL.md sem frontmatter");
+    assert.ok((skillContents[0]?.text ?? "").includes("---"), "SKILL.md content missing frontmatter");
 
     assert.equal(ext.dirRead.status, 200);
     const dirResources = ext.dirRead.body.result?.resources as Array<{ uri: string }>;
-    assert.ok(dirResources.some((r) => r.uri.endsWith("/SKILL.md")), "resources/directory/read não listou SKILL.md");
+    assert.ok(dirResources.some((r) => r.uri.endsWith("/SKILL.md")), "resources/directory/read did not list SKILL.md");
 
     assert.equal(ext.dsRead.status, 200);
     const dsContents = ext.dsRead.body.result?.contents as Array<{ text?: string }>;
     const dsParsed = JSON.parse(dsContents[0]?.text ?? "{}") as Record<string, unknown>;
-    assert.ok(Object.hasOwn(dsParsed, "tokens"), "resource design-system sem campo tokens");
+    assert.ok(Object.hasOwn(dsParsed, "tokens"), "design-system resource missing tokens field");
 
     // Events
     assert.equal(ext.eventsList.status, 200);
@@ -681,38 +681,38 @@ Then(
 
     assert.equal(ext.nextPoll.status, 200);
     const delivered = (ext.nextPoll.body.result?.events as Array<{ name?: string }>) ?? [];
-    assert.ok(delivered.length >= 1, `events/poll não entregou document.changed: ${JSON.stringify(ext.nextPoll.body)}`);
+    assert.ok(delivered.length >= 1, `events/poll did not deliver document.changed: ${JSON.stringify(ext.nextPoll.body)}`);
     assert.equal(delivered[0]?.name, "document.changed");
 
     // Tasks capability gate
-    assert.equal(ext.tasksNoCap.body.error?.code, -32021, `tasks/get sem capability deveria falhar -32021: ${JSON.stringify(ext.tasksNoCap.body)}`);
-    assert.equal(ext.tasksWithCap.body.error?.code, -32602, `tasks/get com capability e ID desconhecido deveria falhar -32602: ${JSON.stringify(ext.tasksWithCap.body)}`);
+    assert.equal(ext.tasksNoCap.body.error?.code, -32021, `tasks/get without capability should fail -32021: ${JSON.stringify(ext.tasksNoCap.body)}`);
+    assert.equal(ext.tasksWithCap.body.error?.code, -32602, `tasks/get with capability and unknown ID should fail -32602: ${JSON.stringify(ext.tasksWithCap.body)}`);
   },
 );
 
-// ---------------------------------------------------------------- Cenário 4: sql_query somente leitura
+// ---------------------------------------------------------------- Scenario 4: Read-only sql_query
 
-Given("que o documento possui tokens, páginas, nós e um segundo workspace isolado", async function (this: PaprikaWorld) {
+Given("the document has tokens, pages, nodes, and an isolated second workspace", async function (this: PaprikaWorld) {
   await callOk(this, "set_tokens", { tokens: { "sql.brand": "#ff3300", "sql.gap": 12 } });
   await callOk(this, "set_tokens", { mode: "dark", tokens: { "sql.brand": "#0f172a" } });
-  await callOk(this, "create_page", { name: "Página SQL" });
+  await callOk(this, "create_page", { name: "SQL Page" });
   await callOk(this, "create_nodes", {
     nodes: [
       { type: "frame", id: "bdd-sql-card", name: "SQL Card", x: 900, y: 60, width: 200, height: 100, fill: "$sql.brand" },
-      { type: "text", id: "bdd-sql-title", name: "SQL Title", x: 920, y: 80, text: "Relatório SQL" },
+      { type: "text", id: "bdd-sql-title", name: "SQL Title", x: 920, y: 80, text: "SQL Report" },
     ],
   });
 
-  const secretWs = await callOk(this, "create_workspace", { name: "Workspace Secreto SQL" });
+  const secretWs = await callOk(this, "create_workspace", { name: "Secret SQL Workspace" });
   const secretWsId = (secretWs.structuredContent?.workspace as { id?: string } | undefined)?.id;
-  assert.ok(secretWsId, "create_workspace não retornou id");
+  assert.ok(secretWsId, "create_workspace did not return id");
   await callOk(this, "create_nodes", {
     workspaceId: secretWsId,
-    nodes: [{ type: "text", id: "bdd-sql-secret", name: "SegredoOutroWS", text: "Confidencial" }],
+    nodes: [{ type: "text", id: "bdd-sql-secret", name: "OtherWSSecret", text: "Confidential" }],
   });
 });
 
-When("o agente executa consultas SELECT com e sem limit via sql_query", async function (this: PaprikaWorld) {
+When("the agent executes SELECT queries with and without limit via sql_query", async function (this: PaprikaWorld) {
   const nodesRes = await callOk(this, "sql_query", {
     query: "SELECT id, type, name FROM nodes WHERE id IN ('bdd-sql-card', 'bdd-sql-title', 'bdd-sql-secret') ORDER BY id",
   });
@@ -737,7 +737,7 @@ When("o agente executa consultas SELECT com e sem limit via sql_query", async fu
 });
 
 Then(
-  "sql_query retorna linhas estruturadas do workspace ativo respeitando truncamento e sem vazar outros workspaces nem tabelas internas",
+  "sql_query returns structured rows from the active workspace respecting truncation without leaking other workspaces or internal tables",
   async function (this: PaprikaWorld) {
     const reads = this.data.sqlReads as {
       nodesRes: RawToolResult;
@@ -773,16 +773,16 @@ Then(
     ]);
 
     const pageSc = reads.pagesRes.structuredContent as { rows: unknown[][] };
-    assert.ok(pageSc.rows.length >= 2, `esperava >= 2 páginas na tabela pages: ${JSON.stringify(pageSc.rows)}`);
+    assert.ok(pageSc.rows.length >= 2, `expected >= 2 pages in pages table: ${JSON.stringify(pageSc.rows)}`);
 
     assert.ok(
       reads.internalErrors.every((failed) => failed === true),
-      `tabelas internas do SQLite persistente não podem ser acessíveis via sql_query: ${JSON.stringify(reads.internalErrors)}`,
+      `persistent SQLite internal tables must not be accessible via sql_query: ${JSON.stringify(reads.internalErrors)}`,
     );
   },
 );
 
-When("o agente tenta executar comandos SQL de escrita e PRAGMA destrutivo via sql_query", async function (this: PaprikaWorld) {
+When("the agent attempts to execute SQL write statements and destructive PRAGMA via sql_query", async function (this: PaprikaWorld) {
   this.data.sqlVersionBefore = await this.session!.external.version();
   const statements = [
     "INSERT INTO nodes(id, type, name, visible, component, children_count, json) VALUES('x','rect','x',1,0,0,'{}')",
@@ -800,21 +800,21 @@ When("o agente tenta executar comandos SQL de escrita e PRAGMA destrutivo via sq
   this.data.sqlWriteAttempts = results;
 });
 
-Then("todas as mutações SQL são recusadas mantendo o documento intacto", async function (this: PaprikaWorld) {
+Then("all SQL mutations are rejected keeping the document intact", async function (this: PaprikaWorld) {
   const attempts = this.data.sqlWriteAttempts as Array<{ sql: string; isError: boolean; text: string }>;
   for (const item of attempts) {
-    assert.equal(item.isError, true, `comando SQL "${item.sql}" deveria ter sido recusado, mas retornou: ${item.text}`);
+    assert.equal(item.isError, true, `SQL statement "${item.sql}" should have been rejected, got: ${item.text}`);
   }
 
   const versionAfter = await this.session!.external.version();
-  assert.equal(versionAfter, this.data.sqlVersionBefore, "tentativas SQL não podem alterar a versão do documento");
+  assert.equal(versionAfter, this.data.sqlVersionBefore, "SQL attempts must not change document version");
   const doc = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
-  assert.equal(doc.nodes["bdd-sql-card"]?.name, "SQL Card", "nó bdd-sql-card foi alterado indevidamente");
+  assert.equal(doc.nodes["bdd-sql-card"]?.name, "SQL Card", "node bdd-sql-card was unexpectedly modified");
 });
 
-// ---------------------------------------------------------------- Cenário 5: create_nodes pageId + get_nodes resolve
+// ---------------------------------------------------------------- Scenario 5: create_nodes pageId + get_nodes resolve
 
-Given("que existem duas páginas no documento e tokens com valores distintos para o modo dark", async function (this: PaprikaWorld) {
+Given("two pages exist in the document along with tokens having distinct dark mode values", async function (this: PaprikaWorld) {
   await callOk(this, "set_tokens", {
     tokens: {
       "res.bg": "#ffffff",
@@ -832,23 +832,24 @@ Given("que existem duas páginas no documento e tokens com valores distintos par
     },
   });
 
-  // No documento demo (sem páginas iniciais), create_page embrulha os nós raiz na Página 1 e cria a Página 2.
-  const p2Res = await callOk(this, "create_page", { name: "Página Alvo V23" });
+  // In the demo document (no initial pages), create_page wraps root nodes into Page 1 and creates Page 2.
+  const p2Res = await callOk(this, "create_page", { name: "Target Page V23" });
   const page2Id = String(p2Res.structuredContent?.page ?? "");
-  assert.ok(page2Id.length > 0, "create_page não retornou ID da segunda página");
+  assert.ok(page2Id.length > 0, "create_page did not return second page ID");
 
   const doc = (await this.doc()) as unknown as { rootIds: string[]; nodes: Record<string, Record<string, unknown>> };
-  const pageIds = doc.rootIds.filter((id) => doc.nodes[id]?.type === "page");
-  assert.ok(pageIds.length >= 2, `esperava ao menos 2 páginas, encontrei ${JSON.stringify(pageIds)}`);
+  const nodesMap = new Map(Object.entries(doc.nodes));
+  const pageIds = doc.rootIds.filter((id) => nodesMap.get(id)?.type === "page");
+  assert.ok(pageIds.length >= 2, `expected at least 2 pages, found ${JSON.stringify(pageIds)}`);
   this.data.resPage1Id = pageIds[0]!;
   this.data.resPage2Id = page2Id;
 });
 
-When("o agente cria nós diretamente na segunda página via pageId sem trocar a página ativa", async function (this: PaprikaWorld) {
+When("the agent creates nodes directly on the second page via pageId without switching the active page", async function (this: PaprikaWorld) {
   const page1Id = this.data.resPage1Id as string;
   const page2Id = this.data.resPage2Id as string;
 
-  // Criação na Página 2 via pageId explícito (sem trocar a página ativa).
+  // Create on Page 2 via explicit pageId (without switching the active page).
   await callOk(this, "create_nodes", {
     pageId: page2Id,
     nodes: [
@@ -864,7 +865,7 @@ When("o agente cria nós diretamente na segunda página via pageId sem trocar a 
         radius: "$res.rad",
         layout: { mode: "column", gap: "$res.gap" },
         children: [
-          { type: "text", id: "bdd-res-light-text", name: "Light Text", text: "Claro", color: "$res.fg", fontSize: "$res.fs" },
+          { type: "text", id: "bdd-res-light-text", name: "Light Text", text: "Light", color: "$res.fg", fontSize: "$res.fs" },
         ],
       },
       {
@@ -878,18 +879,18 @@ When("o agente cria nós diretamente na segunda página via pageId sem trocar a 
         height: 120,
         fill: "$res.bg",
         children: [
-          { type: "text", id: "bdd-res-dark-text", name: "Dark Text", text: "Escuro", color: "$res.fg", fontSize: "$res.fs" },
+          { type: "text", id: "bdd-res-dark-text", name: "Dark Text", text: "Dark", color: "$res.fg", fontSize: "$res.fs" },
         ],
       },
     ],
   });
 
-  // Criação omitindo parentId e pageId deve continuar indo para a página padrão (Página 1).
+  // Omitting parentId and pageId continues targeting the default page (Page 1).
   await callOk(this, "create_nodes", {
     nodes: [{ type: "rect", id: "bdd-res-default-p1", name: "Default P1", x: 900, y: 80, width: 40, height: 40, fill: "#22c55e" }],
   });
 
-  // Combinações inválidas: parentId + pageId simultâneos e pageId apontando para não-página.
+  // Invalid combinations: parentId + pageId together and pageId pointing to a non-page node.
   const bothErr = await callRaw(this, "create_nodes", {
     parentId: page1Id,
     pageId: page2Id,
@@ -903,24 +904,24 @@ When("o agente cria nós diretamente na segunda página via pageId sem trocar a 
   this.data.pageIdInvalidResults = { bothErr, nonPageErr };
 });
 
-Then("os nós ficam na segunda página e combinações inválidas de pageId são rejeitadas", async function (this: PaprikaWorld) {
+Then("the nodes reside on the second page and invalid pageId combinations are rejected", async function (this: PaprikaWorld) {
   const page1Id = this.data.resPage1Id as string;
   const page2Id = this.data.resPage2Id as string;
   const doc = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
 
-  assert.equal(doc.nodes["bdd-res-light-frame"]?.parentId, page2Id, "bdd-res-light-frame deveria ter parentId igual à Página 2");
-  assert.equal(doc.nodes["bdd-res-dark-frame"]?.parentId, page2Id, "bdd-res-dark-frame deveria ter parentId igual à Página 2");
-  assert.equal(doc.nodes["bdd-res-default-p1"]?.parentId, page1Id, "create_nodes sem pageId deveria permanecer na Página 1 ativa/padrão");
+  assert.equal(doc.nodes["bdd-res-light-frame"]?.parentId, page2Id, "bdd-res-light-frame should have Page 2 as parentId");
+  assert.equal(doc.nodes["bdd-res-dark-frame"]?.parentId, page2Id, "bdd-res-dark-frame should have Page 2 as parentId");
+  assert.equal(doc.nodes["bdd-res-default-p1"]?.parentId, page1Id, "create_nodes without pageId should stay on active/default Page 1");
 
-  // O canvas permanece na página inicial (nó "login" ainda visível no viewport).
+  // Canvas remains on the initial page ("login" node still visible in the viewport).
   await this.page.waitForSelector('[data-testid="viewport"] [data-paprika-id="login"]', { timeout: 5_000 });
 
   const invalid = this.data.pageIdInvalidResults as { bothErr: RawToolResult; nonPageErr: RawToolResult };
-  assert.equal(invalid.bothErr.isError, true, "passar parentId e pageId juntos deveria falhar");
-  assert.equal(invalid.nonPageErr.isError, true, "passar pageId de um nó que não é página deveria falhar");
+  assert.equal(invalid.bothErr.isError, true, "passing both parentId and pageId should fail");
+  assert.equal(invalid.nonPageErr.isError, true, "passing a non-page node as pageId should fail");
 });
 
-When("o agente consulta os nós via get_nodes sem e com resolve true", async function (this: PaprikaWorld) {
+When("the agent queries the nodes via get_nodes without and with resolve true", async function (this: PaprikaWorld) {
   this.data.getNodesPlain = await callOk(this, "get_nodes", {
     ids: ["bdd-res-light-frame"],
   });
@@ -931,11 +932,11 @@ When("o agente consulta os nós via get_nodes sem e com resolve true", async fun
 });
 
 Then(
-  "get_nodes omite resolved por padrão e com resolve true retorna os estilos computados respeitando o modo dark",
+  "get_nodes omits resolved by default and with resolve true returns computed styles respecting dark mode",
   async function (this: PaprikaWorld) {
     const plainNodes = (this.data.getNodesPlain as RawToolResult).structuredContent?.nodes as Array<Record<string, unknown>>;
     assert.equal(plainNodes.length, 1);
-    assert.equal(Object.hasOwn(plainNodes[0]!, "resolved"), false, "get_nodes sem resolve não deve incluir resolved");
+    assert.equal(Object.hasOwn(plainNodes[0]!, "resolved"), false, "get_nodes without resolve must not include resolved");
 
     const resolvedNodes = (this.data.getNodesResolved as RawToolResult).structuredContent?.nodes as Array<{
       id: string;
@@ -965,9 +966,9 @@ Then(
   },
 );
 
-// ---------------------------------------------------------------- Cenário 6: Capas live e exportadas
+// ---------------------------------------------------------------- Scenario 6: Live and exported covers
 
-Given("que existe um frame dedicado para capa do workspace", async function (this: PaprikaWorld) {
+Given("a dedicated frame exists for the workspace cover", async function (this: PaprikaWorld) {
   const doc = (await this.doc()) as unknown as { id: string };
   this.data.coverWsId = doc.id;
   await callOk(this, "create_nodes", {
@@ -976,7 +977,7 @@ Given("que existe um frame dedicado para capa do workspace", async function (thi
       {
         type: "frame",
         id: "bdd-cover-hero",
-        name: "Capa Live Hero",
+        name: "Live Cover Hero",
         width: 240,
         height: 120,
         fill: "#dc2626",
@@ -988,7 +989,7 @@ Given("que existe um frame dedicado para capa do workspace", async function (thi
   });
 });
 
-When("o agente configura a capa do workspace em modo live via manage_workspace e edita o frame", async function (this: PaprikaWorld) {
+When("the agent sets the workspace cover to live mode via manage_workspace and edits the frame", async function (this: PaprikaWorld) {
   const wsId = this.data.coverWsId as string;
 
   const setRes = await callOk(this, "manage_workspace", {
@@ -1004,7 +1005,7 @@ When("o agente configura a capa do workspace em modo live via manage_workspace e
   const cover1 = await fetchCoverPng(this, wsId);
   this.data.cover1 = cover1;
 
-  // Edita a cor do frame para disparar a atualização debounced (750ms) da capa live.
+  // Edit frame colors to trigger the debounced (750ms) live cover refresh.
   await callOk(this, "update_nodes", {
     updates: [
       { id: "bdd-cover-hero", props: { fill: "#16a34a" } },
@@ -1022,64 +1023,64 @@ When("o agente configura a capa do workspace em modo live via manage_workspace e
     },
     10_000,
     200,
-    "capa live não foi atualizada automaticamente após editar o frame",
+    "live cover was not automatically updated after editing the frame",
   );
   this.data.cover2 = cover2;
 });
 
-Then("a capa inicial é servida como PNG e atualiza automaticamente após a edição do frame", async function (this: PaprikaWorld) {
+Then("the initial cover is served as PNG and updates automatically after editing the frame", async function (this: PaprikaWorld) {
   const liveSet = this.data.liveSetRes as { live?: boolean } | undefined;
-  assert.equal(liveSet?.live, true, `manage_workspace set_cover deveria retornar live=true: ${JSON.stringify(liveSet)}`);
+  assert.equal(liveSet?.live, true, `manage_workspace set_cover should return live=true: ${JSON.stringify(liveSet)}`);
 
   const cover1 = this.data.cover1 as { status: number; contentType: string; bytes: Buffer };
   const cover2 = this.data.cover2 as { status: number; contentType: string; bytes: Buffer };
 
   assert.equal(cover1.status, 200);
-  assert.ok(cover1.contentType.includes("image/png"), `content-type inesperado na capa 1: ${cover1.contentType}`);
-  assert.ok(cover1.bytes.length > 8 && cover1.bytes[0] === 0x89 && cover1.bytes[1] === 0x50, "capa 1 não é PNG válido");
+  assert.ok(cover1.contentType.includes("image/png"), `unexpected content-type on cover 1: ${cover1.contentType}`);
+  assert.ok(cover1.bytes.length > 8 && cover1.bytes[0] === 0x89 && cover1.bytes[1] === 0x50, "cover 1 is not a valid PNG");
 
   assert.equal(cover2.status, 200);
-  assert.ok(cover2.contentType.includes("image/png"), `content-type inesperado na capa 2: ${cover2.contentType}`);
-  assert.equal(cover2.bytes.equals(cover1.bytes), false, "capa live deveria mudar após editar o frame");
+  assert.ok(cover2.contentType.includes("image/png"), `unexpected content-type on cover 2: ${cover2.contentType}`);
+  assert.equal(cover2.bytes.equals(cover1.bytes), false, "live cover should change after editing the frame");
 });
 
-When("o workspace com capa é exportado e reimportado como um novo workspace", async function (this: PaprikaWorld) {
+When("the workspace with cover is exported and reimported as a new workspace", async function (this: PaprikaWorld) {
   const wsId = this.data.coverWsId as string;
   const rawRes = await this.session!.external.fetch(`/api/workspaces/${encodeURIComponent(wsId)}/raw`);
-  assert.equal(rawRes.status, 200, `GET /api/workspaces/${wsId}/raw falhou com status ${rawRes.status}`);
+  assert.equal(rawRes.status, 200, `GET /api/workspaces/${wsId}/raw failed with status ${rawRes.status}`);
   const exported = (await rawRes.json()) as Record<string, unknown>;
   this.data.exportedCoverUrl = exported.cover;
 
   const impRes = await callOk(this, "import_document", {
     document: exported,
-    name: "Workspace Capa Importada BDD",
+    name: "Imported Cover Workspace BDD",
   });
   const importedId = (impRes.structuredContent?.workspace as { id?: string } | undefined)?.id;
-  assert.ok(importedId, `import_document não retornou id do workspace: ${JSON.stringify(impRes.structuredContent)}`);
+  assert.ok(importedId, `import_document did not return workspace id: ${JSON.stringify(impRes.structuredContent)}`);
   this.data.importedCoverWsId = importedId;
   this.data.importedCover = await fetchCoverPng(this, importedId);
 });
 
 Then(
-  "o novo workspace preserva a mesma capa PNG e combinações inválidas ou limpeza de capa funcionam como esperado",
+  "the new workspace preserves the same PNG cover and invalid combinations or cover clearing work as expected",
   async function (this: PaprikaWorld) {
     const cover2 = this.data.cover2 as { bytes: Buffer };
     const exportedCoverUrl = this.data.exportedCoverUrl as string | undefined;
     assert.ok(
       typeof exportedCoverUrl === "string" && exportedCoverUrl.startsWith("data:image/png;base64,"),
-      "JSON exportado deveria incluir cover como data:image/png;base64,...",
+      "exported JSON should include cover as data:image/png;base64,...",
     );
 
     const importedCover = this.data.importedCover as { status: number; contentType: string; bytes: Buffer };
-    assert.equal(importedCover.status, 200, "workspace reimportado deveria expor a capa preservada");
+    assert.equal(importedCover.status, 200, "reimported workspace should expose preserved cover");
     assert.ok(importedCover.contentType.includes("image/png"));
     assert.equal(
       importedCover.bytes.equals(cover2.bytes),
       true,
-      "bytes PNG da capa reimportada divergem da capa exportada",
+      "reimported cover PNG bytes differ from exported cover",
     );
 
-    // Combinações inválidas devem ser recusadas.
+    // Invalid combinations must be rejected.
     const wsId = this.data.coverWsId as string;
     const liveClear = await callRaw(this, "manage_workspace", {
       action: "set_cover",
@@ -1087,7 +1088,7 @@ Then(
       live: true,
       clear: true,
     });
-    assert.equal(liveClear.isError, true, "live + clear deveria falhar");
+    assert.equal(liveClear.isError, true, "live + clear should fail");
 
     const liveImage = await callRaw(this, "manage_workspace", {
       action: "set_cover",
@@ -1095,17 +1096,17 @@ Then(
       live: true,
       image: TINY_PNG_BASE64,
     });
-    assert.equal(liveImage.isError, true, "live + image deveria falhar");
+    assert.equal(liveImage.isError, true, "live + image should fail");
 
-    // Limpeza desativa o modo live e remove a capa servida por HTTP.
+    // Clearing disables live mode and removes the cover served over HTTP.
     const cleared = await callOk(this, "manage_workspace", {
       action: "set_cover",
       id: wsId,
       clear: true,
     });
-    assert.equal(cleared.structuredContent?.live, false, "clear deveria desativar live=false");
+    assert.equal(cleared.structuredContent?.live, false, "clear should set live=false");
 
     const afterClear = await fetchCoverPng(this, wsId);
-    assert.equal(afterClear.status, 404, `capa limpa deveria retornar 404, retornou ${afterClear.status}`);
+    assert.equal(afterClear.status, 404, `cleared cover should return 404, got ${afterClear.status}`);
   },
 );

@@ -1,6 +1,6 @@
-// Steps BDD das superfícies v2.1 / v2.2 (qa/features/superficies-2-2.feature).
-// Contratos conferidos em server/contract/mcp.json e seletores reais em
-// apps/web/src/components/frontends/overview/overview-header.tsx e canvas/node-view.tsx.
+// BDD steps for v2.1 / v2.2 surfaces (qa/features/surfaces-2-2.feature).
+// Contracts verified in server/contract/mcp.json and real selectors in
+// apps/web/src/components/frontends/overview/overview-header.tsx and canvas/node-view.tsx.
 import assert from "node:assert/strict";
 import { Then, When } from "@cucumber/cucumber";
 import { PaprikaWorld } from "../world.js";
@@ -23,7 +23,7 @@ const TINY_PNG =
 async function callOk(world: PaprikaWorld, tool: string, args: Record<string, unknown>): Promise<ToolResult> {
   const res = (await callAgentTool(world, tool, args)) as ToolResult;
   const text = res.content?.find((c) => c.type === "text")?.text ?? "";
-  assert.ok(!res.isError, `ferramenta MCP ${tool} falhou: ${text}`);
+  assert.ok(!res.isError, `MCP tool ${tool} failed: ${text}`);
   return res;
 }
 
@@ -50,10 +50,10 @@ async function waitForNodeVisible(world: PaprikaWorld, id: string) {
   await world.page.waitForSelector(`[data-paprika-id="${id}"]`, { state: "visible", timeout: 15_000 });
 }
 
-// ---------------------------------------------------------------- 1. Blend modes & múltiplos fills (PAP-A-102)
+// ---------------------------------------------------------------- 1. Blend modes & multiple fills (PAP-A-102)
 
 When(
-  "o agente cria um card {string} com múltiplos fills e blendMode {string}",
+  "the agent creates a card {string} with multiple fills and blendMode {string}",
   async function (this: PaprikaWorld, name: string, blendMode: string) {
     const id = "bdd-v22-blend";
     this.data.blendId = id;
@@ -100,12 +100,12 @@ When(
 );
 
 Then(
-  "o nó {string} persiste os múltiplos fills e blendMode {string} no documento",
+  "node {string} persists multiple fills and blendMode {string} in the document",
   async function (this: PaprikaWorld, _name: string, blendMode: string) {
     await pollUntil(async () => {
       const node = await nodeById(this, this.data.blendId as string);
-      assert.equal(node.blendMode, blendMode, `blendMode esperado "${blendMode}", obtido "${node.blendMode}"`);
-      assert.ok(Array.isArray(node.fills) && node.fills.length === 2, `esperava 2 fills, recebi ${JSON.stringify(node.fills)}`);
+      assert.equal(node.blendMode, blendMode, `expected blendMode "${blendMode}", got "${node.blendMode}"`);
+      assert.ok(Array.isArray(node.fills) && node.fills.length === 2, `expected 2 fills, got ${JSON.stringify(node.fills)}`);
       assert.equal(node.fills[0]?.kind, "gradient");
       assert.equal(node.fills[1]?.kind, "solid");
       assert.equal(node.fills[1]?.blendMode, "overlay");
@@ -114,7 +114,7 @@ Then(
 );
 
 Then(
-  "o canvas renderiza o nó {string} com mixBlendMode {string} e camadas de fill",
+  "the canvas renders node {string} with mixBlendMode {string} and fill layers",
   async function (this: PaprikaWorld, _name: string, blendMode: string) {
     const id = this.data.blendId as string;
     await pollUntil(async () => {
@@ -126,21 +126,21 @@ Then(
           backgroundBlendMode: cs.backgroundBlendMode,
         };
       });
-      assert.equal(styles.mixBlendMode, blendMode, `mixBlendMode no canvas: ${styles.mixBlendMode}`);
+      assert.equal(styles.mixBlendMode, blendMode, `mixBlendMode on canvas: ${styles.mixBlendMode}`);
       assert.ok(
         styles.backgroundImage.includes("linear-gradient") && styles.backgroundImage.split("linear-gradient").length >= 3,
-        `backgroundImage sem múltiplas camadas: ${styles.backgroundImage}`,
+        `backgroundImage missing multiple layers: ${styles.backgroundImage}`,
       );
       assert.ok(
         styles.backgroundBlendMode.includes("overlay"),
-        `backgroundBlendMode sem "overlay": ${styles.backgroundBlendMode}`,
+        `backgroundBlendMode missing "overlay": ${styles.backgroundBlendMode}`,
       );
     });
   },
 );
 
 When(
-  "o agente exporta o nó {string} em HTML e Tailwind",
+  "the agent exports node {string} in HTML and Tailwind",
   async function (this: PaprikaWorld, _name: string) {
     const rootId = this.data.blendId as string;
     this.data.blendHtml = textOf(await callOk(this, "export_code", { rootId, format: "html" }));
@@ -148,19 +148,19 @@ When(
   },
 );
 
-Then("as exportações preservam o blendMode e as camadas de fill do nó", async function (this: PaprikaWorld) {
+Then("the exports preserve the node's blendMode and fill layers", async function (this: PaprikaWorld) {
   const html = String(this.data.blendHtml ?? "");
   const tw = String(this.data.blendTailwind ?? "");
-  assert.ok(html.includes("mix-blend-mode:multiply"), `HTML sem mix-blend-mode:multiply: ${html.slice(0, 400)}`);
-  assert.ok(html.includes("background-blend-mode:overlay, normal"), `HTML sem background-blend-mode: ${html.slice(0, 400)}`);
-  assert.ok(tw.includes("mix-blend-multiply"), `Tailwind sem mix-blend-multiply: ${tw.slice(0, 400)}`);
-  assert.ok(tw.includes("backgroundBlendMode"), `Tailwind sem backgroundBlendMode: ${tw.slice(0, 400)}`);
+  assert.ok(html.includes("mix-blend-mode:multiply"), `HTML missing mix-blend-mode:multiply: ${html.slice(0, 400)}`);
+  assert.ok(html.includes("background-blend-mode:overlay, normal"), `HTML missing background-blend-mode: ${html.slice(0, 400)}`);
+  assert.ok(tw.includes("mix-blend-multiply"), `Tailwind missing mix-blend-multiply: ${tw.slice(0, 400)}`);
+  assert.ok(tw.includes("backgroundBlendMode"), `Tailwind missing backgroundBlendMode: ${tw.slice(0, 400)}`);
 });
 
-// ---------------------------------------------------------------- 2. Fills de imagem, padrão e ruído (PAP-A-103)
+// ---------------------------------------------------------------- 2. Image, tile pattern, and noise fills (PAP-A-103)
 
 When(
-  "o agente registra uma textura e cria um card {string} com fill de imagem tile e ruído procedural",
+  "the agent registers a texture and creates a card {string} with a tiled image fill and procedural noise",
   async function (this: PaprikaWorld, name: string) {
     const pageErrors: string[] = [];
     const onError = (err: Error) => pageErrors.push(err.message);
@@ -198,11 +198,11 @@ When(
 );
 
 Then(
-  "o nó {string} persiste os fills de imagem e ruído no documento",
+  "node {string} persists the image and noise fills in the document",
   async function (this: PaprikaWorld, _name: string) {
     await pollUntil(async () => {
       const node = await nodeById(this, this.data.textureId as string);
-      assert.ok(Array.isArray(node.fills) && node.fills.length === 3, `esperava 3 fills, obtido ${JSON.stringify(node.fills)}`);
+      assert.ok(Array.isArray(node.fills) && node.fills.length === 3, `expected 3 fills, got ${JSON.stringify(node.fills)}`);
       assert.equal(node.fills[1]?.kind, "image");
       assert.equal(node.fills[1]?.fit, "tile");
       assert.equal(node.fills[1]?.tileSize, 24);
@@ -214,13 +214,13 @@ Then(
 );
 
 Then(
-  "o canvas renderiza o nó {string} com repetição de padrão e sem erros de página",
+  "the canvas renders node {string} with pattern repeat and without page errors",
   async function (this: PaprikaWorld, _name: string) {
     const id = this.data.textureId as string;
     await pollUntil(async () => {
       const loc = this.page.locator(`[data-paprika-id="${id}"]`);
       const box = await loc.boundingBox();
-      assert.ok(box && box.width > 0 && box.height > 0, "nó com textura não tem bounding box visível");
+      assert.ok(box && box.width > 0 && box.height > 0, "textured node has no visible bounding box");
       const styles = await loc.evaluate((el) => {
         const cs = getComputedStyle(el);
         return {
@@ -229,19 +229,19 @@ Then(
           backgroundSize: cs.backgroundSize,
         };
       });
-      assert.ok(styles.backgroundRepeat.includes("repeat"), `backgroundRepeat esperado incluir repeat: ${styles.backgroundRepeat}`);
-      assert.ok(styles.backgroundImage.includes("url("), `backgroundImage sem url(): ${styles.backgroundImage}`);
-      assert.ok(styles.backgroundSize.includes("24px"), `backgroundSize sem tileSize 24px: ${styles.backgroundSize}`);
+      assert.ok(styles.backgroundRepeat.includes("repeat"), `expected backgroundRepeat to include repeat: ${styles.backgroundRepeat}`);
+      assert.ok(styles.backgroundImage.includes("url("), `backgroundImage missing url(): ${styles.backgroundImage}`);
+      assert.ok(styles.backgroundSize.includes("24px"), `backgroundSize missing tileSize 24px: ${styles.backgroundSize}`);
     });
     const errors = (this.data.texturePageErrors as string[] | undefined) ?? [];
-    assert.deepEqual(errors, [], `erros de página durante renderização de textura/ruído: ${errors.join("; ")}`);
+    assert.deepEqual(errors, [], `page errors while rendering texture/noise: ${errors.join("; ")}`);
   },
 );
 
-// ---------------------------------------------------------------- 3. Transformações 3D e perspectiva (PAP-A-104)
+// ---------------------------------------------------------------- 3. 3D transforms and perspective (PAP-A-104)
 
 When(
-  "o agente cria um palco plano {string} com o filho {string}",
+  "the agent creates a flat stage {string} with child {string}",
   async function (this: PaprikaWorld, stageName: string, childName: string) {
     this.data.stage3dId = "bdd-v22-stage3d";
     this.data.card3dId = "bdd-v22-card3d";
@@ -278,7 +278,7 @@ When(
 );
 
 When(
-  "o agente aplica perspectiva {int} e rotação 3D no {string} e no {string}",
+  "the agent applies perspective {int} and 3D rotation to {string} and {string}",
   async function (this: PaprikaWorld, perspective: number, _stageName: string, _childName: string) {
     await callOk(this, "update_nodes", {
       updates: [
@@ -296,7 +296,7 @@ When(
 );
 
 Then(
-  "o canvas aplica perspectiva {int}px no {string} e transformação 3D no {string}",
+  "the canvas applies {int}px perspective to {string} and a 3D transform to {string}",
   async function (this: PaprikaWorld, perspective: number, _stageName: string, _childName: string) {
     const stageId = this.data.stage3dId as string;
     const cardId = this.data.card3dId as string;
@@ -305,8 +305,8 @@ Then(
         const cs = getComputedStyle(el);
         return { perspective: cs.perspective, transformStyle: cs.transformStyle };
       });
-      assert.equal(stageStyle.perspective, `${perspective}px`, `perspective no DOM: ${stageStyle.perspective}`);
-      assert.equal(stageStyle.transformStyle, "preserve-3d", `transformStyle no DOM: ${stageStyle.transformStyle}`);
+      assert.equal(stageStyle.perspective, `${perspective}px`, `DOM perspective: ${stageStyle.perspective}`);
+      assert.equal(stageStyle.transformStyle, "preserve-3d", `DOM transformStyle: ${stageStyle.transformStyle}`);
 
       const cardStyle = await this.page.locator(`[data-paprika-id="${cardId}"]`).evaluate((el) => {
         const cs = getComputedStyle(el);
@@ -316,26 +316,26 @@ Then(
           backfaceVisibility: cs.backfaceVisibility,
         };
       });
-      assert.ok(cardStyle.inlineTransform.includes("rotateX(15deg)"), `transform sem rotateX: ${cardStyle.inlineTransform}`);
-      assert.ok(cardStyle.inlineTransform.includes("rotateY(-30deg)"), `transform sem rotateY: ${cardStyle.inlineTransform}`);
-      assert.ok(cardStyle.inlineTransform.includes("translateZ(40px)"), `transform sem translateZ: ${cardStyle.inlineTransform}`);
-      assert.ok(cardStyle.computedTransform.startsWith("matrix3d("), `computed transform não é matrix3d: ${cardStyle.computedTransform}`);
-      assert.equal(cardStyle.backfaceVisibility, "hidden", `backfaceVisibility esperado hidden: ${cardStyle.backfaceVisibility}`);
+      assert.ok(cardStyle.inlineTransform.includes("rotateX(15deg)"), `transform missing rotateX: ${cardStyle.inlineTransform}`);
+      assert.ok(cardStyle.inlineTransform.includes("rotateY(-30deg)"), `transform missing rotateY: ${cardStyle.inlineTransform}`);
+      assert.ok(cardStyle.inlineTransform.includes("translateZ(40px)"), `transform missing translateZ: ${cardStyle.inlineTransform}`);
+      assert.ok(cardStyle.computedTransform.startsWith("matrix3d("), `computed transform is not matrix3d: ${cardStyle.computedTransform}`);
+      assert.equal(cardStyle.backfaceVisibility, "hidden", `expected backfaceVisibility hidden: ${cardStyle.backfaceVisibility}`);
     });
   },
 );
 
 Then(
-  "a perspectiva do {string} e a transformação 3D do {string} são revertidas",
+  "the perspective on {string} and the 3D transform on {string} are reverted",
   async function (this: PaprikaWorld, _stageName: string, _childName: string) {
     const stageId = this.data.stage3dId as string;
     const cardId = this.data.card3dId as string;
     await pollUntil(async () => {
       const stageNode = await nodeById(this, stageId);
       const cardNode = await nodeById(this, cardId);
-      assert.equal(stageNode.perspective, undefined, `perspective ainda no doc: ${stageNode.perspective}`);
-      assert.equal(cardNode.rotateX, undefined, `rotateX ainda no doc: ${cardNode.rotateX}`);
-      assert.equal(cardNode.rotateY, undefined, `rotateY ainda no doc: ${cardNode.rotateY}`);
+      assert.equal(stageNode.perspective, undefined, `perspective still in doc: ${stageNode.perspective}`);
+      assert.equal(cardNode.rotateX, undefined, `rotateX still in doc: ${cardNode.rotateX}`);
+      assert.equal(cardNode.rotateY, undefined, `rotateY still in doc: ${cardNode.rotateY}`);
 
       const stagePersp = await this.page
         .locator(`[data-paprika-id="${stageId}"]`)
@@ -343,16 +343,16 @@ Then(
       const cardTransform = await this.page
         .locator(`[data-paprika-id="${cardId}"]`)
         .evaluate((el) => getComputedStyle(el).transform);
-      assert.equal(stagePersp, "none", `perspective não reverteu no DOM: ${stagePersp}`);
-      assert.equal(cardTransform, "none", `transform não reverteu no DOM: ${cardTransform}`);
+      assert.equal(stagePersp, "none", `perspective did not revert in DOM: ${stagePersp}`);
+      assert.equal(cardTransform, "none", `transform did not revert in DOM: ${cardTransform}`);
     });
   },
 );
 
-// ---------------------------------------------------------------- 4. Tipografia avançada
+// ---------------------------------------------------------------- 4. Advanced typography
 
 When(
-  "o agente cria um texto {string} com eixos variáveis, recursos OpenType e lineHeight {string}",
+  "the agent creates a text {string} with variable axes, OpenType features, and lineHeight {string}",
   async function (this: PaprikaWorld, name: string, lineHeight: string) {
     const id = "bdd-v22-type";
     this.data.typeId = id;
@@ -383,7 +383,7 @@ When(
 );
 
 Then(
-  "o nó {string} persiste fontAxes, fontFeatures, itálico e lineHeight {string} no documento",
+  "node {string} persists fontAxes, fontFeatures, italic, and lineHeight {string} in the document",
   async function (this: PaprikaWorld, _name: string, lineHeight: string) {
     await pollUntil(async () => {
       const node = await nodeById(this, this.data.typeId as string);
@@ -396,7 +396,7 @@ Then(
 );
 
 Then(
-  "o canvas renderiza o nó {string} com variação de fonte, recursos OpenType e line-height normal",
+  "the canvas renders node {string} with font variation settings, OpenType features, and normal line-height",
   async function (this: PaprikaWorld, _name: string) {
     const id = this.data.typeId as string;
     await pollUntil(async () => {
@@ -409,12 +409,12 @@ Then(
           fontFeatureSettings: cs.fontFeatureSettings,
         };
       });
-      assert.equal(styles.fontStyle, "italic", `fontStyle no canvas: ${styles.fontStyle}`);
-      assert.equal(styles.inlineLineHeight, "normal", `line-height inline no canvas: ${styles.inlineLineHeight}`);
-      assert.ok(styles.fontVariationSettings.includes('"opsz" 32'), `fontVariationSettings sem opsz 32: ${styles.fontVariationSettings}`);
-      assert.ok(styles.fontVariationSettings.includes('"GRAD" 50'), `fontVariationSettings sem GRAD 50: ${styles.fontVariationSettings}`);
-      assert.ok(styles.fontFeatureSettings.includes('"tnum"'), `fontFeatureSettings sem tnum: ${styles.fontFeatureSettings}`);
-      assert.ok(styles.fontFeatureSettings.includes('"ss01" 2'), `fontFeatureSettings sem ss01 2: ${styles.fontFeatureSettings}`);
+      assert.equal(styles.fontStyle, "italic", `fontStyle on canvas: ${styles.fontStyle}`);
+      assert.equal(styles.inlineLineHeight, "normal", `inline line-height on canvas: ${styles.inlineLineHeight}`);
+      assert.ok(styles.fontVariationSettings.includes('"opsz" 32'), `fontVariationSettings missing opsz 32: ${styles.fontVariationSettings}`);
+      assert.ok(styles.fontVariationSettings.includes('"GRAD" 50'), `fontVariationSettings missing GRAD 50: ${styles.fontVariationSettings}`);
+      assert.ok(styles.fontFeatureSettings.includes('"tnum"'), `fontFeatureSettings missing tnum: ${styles.fontFeatureSettings}`);
+      assert.ok(styles.fontFeatureSettings.includes('"ss01" 2'), `fontFeatureSettings missing ss01 2: ${styles.fontFeatureSettings}`);
     });
   },
 );
@@ -428,12 +428,12 @@ async function readSpriteRows(world: PaprikaWorld, id: string, w: number, h: num
     region: { x: 0, y: 0, w, h },
   });
   const rows = res.structuredContent?.rows as string[] | undefined;
-  assert.ok(Array.isArray(rows) && rows.length === h, `get_pixels sem rows esperadas: ${textOf(res)}`);
+  assert.ok(Array.isArray(rows) && rows.length === h, `get_pixels missing expected rows: ${textOf(res)}`);
   return rows;
 }
 
 When(
-  "o agente cria um sprite v2.2 {string} e aplica transform_pixels outline e shift",
+  "the agent creates a v2.2 sprite {string} and applies transform_pixels outline and shift",
   async function (this: PaprikaWorld, name: string) {
     const created = await callOk(this, "create_sprite", {
       name,
@@ -447,12 +447,12 @@ When(
     });
     const spriteId = created.structuredContent?.spriteId as string;
     const layerIds = created.structuredContent?.layerIds as string[];
-    assert.ok(spriteId && layerIds?.[0], "create_sprite não retornou spriteId/layerIds");
+    assert.ok(spriteId && layerIds?.[0], "create_sprite did not return spriteId/layerIds");
     this.data.v22SpriteId = spriteId;
     this.data.v22SpriteLayerId = layerIds[0];
     await waitForNodeVisible(this, spriteId);
 
-    // Pinta o centro (2,2) com índice 2, cria contorno 4-conectado com índice 1 e desloca +1 em X.
+    // Paint center (2,2) with index 2, add 4-connected outline with index 1, and shift +1 in X.
     await callOk(this, "paint_pixels", { id: layerIds[0], frame: 0, points: [[2, 2, 2]] });
     const out = await callOk(this, "transform_pixels", {
       id: layerIds[0],
@@ -461,7 +461,7 @@ When(
       color: 1,
       connectivity: 4,
     });
-    assert.equal(out.structuredContent?.changed, 4, `outline deveria alterar 4 pixels: ${textOf(out)}`);
+    assert.equal(out.structuredContent?.changed, 4, `outline should change 4 pixels: ${textOf(out)}`);
 
     const shifted = await callOk(this, "transform_pixels", {
       id: layerIds[0],
@@ -471,26 +471,26 @@ When(
       dy: 0,
       wrap: true,
     });
-    assert.ok((shifted.structuredContent?.changed as number) > 0, `shift não moveu pixels: ${textOf(shifted)}`);
+    assert.ok((shifted.structuredContent?.changed as number) > 0, `shift did not move pixels: ${textOf(shifted)}`);
   },
 );
 
 Then(
-  "os pixels transformados do sprite {string} refletem o contorno deslocado",
+  "the transformed pixels of sprite {string} reflect the shifted outline",
   async function (this: PaprikaWorld, _name: string) {
     await pollUntil(async () => {
       const rows = await readSpriteRows(this, this.data.v22SpriteLayerId as string, 6, 6);
-      // Cruz centrada originalmente em (2,2) foi deslocada para (3,2):
-      // linha 1: ...1..  | linha 2: ..121.  | linha 3: ...1..
-      assert.equal(rows[1], "...1..", `linha 1 inesperada: ${rows.join(" / ")}`);
-      assert.equal(rows[2], "..121.", `linha 2 inesperada: ${rows.join(" / ")}`);
-      assert.equal(rows[3], "...1..", `linha 3 inesperada: ${rows.join(" / ")}`);
+      // Cross originally centered at (2,2) was shifted to (3,2):
+      // row 1: ...1..  | row 2: ..121.  | row 3: ...1..
+      assert.equal(rows[1], "...1..", `unexpected row 1: ${rows.join(" / ")}`);
+      assert.equal(rows[2], "..121.", `unexpected row 2: ${rows.join(" / ")}`);
+      assert.equal(rows[3], "...1..", `unexpected row 3: ${rows.join(" / ")}`);
     });
   },
 );
 
 When(
-  "o agente transforma o sprite {string} em componente, instancia e agrupa com outro sprite",
+  "the agent turns sprite {string} into a component, instantiates it, and groups it with another sprite",
   async function (this: PaprikaWorld, _name: string) {
     const spriteId = this.data.v22SpriteId as string;
     const layerId = this.data.v22SpriteLayerId as string;
@@ -501,11 +501,11 @@ When(
     await callOk(this, "create_instance", { componentId: spriteId, id: instId, scale: 1 });
     await waitForNodeVisible(this, instId);
 
-    // Pinta novo pixel no mestre em (0,0) e valida propagação para a instância.
+    // Paint a new pixel on the master at (0,0) and verify propagation to the instance.
     await callOk(this, "paint_pixels", { id: layerId, frame: 0, points: [[0, 0, 2]] });
 
     const sibling = await callOk(this, "create_sprite", {
-      name: "Moeda",
+      name: "Coin",
       gridWidth: 4,
       gridHeight: 4,
       colorMode: "indexed",
@@ -523,14 +523,14 @@ When(
       action: "group",
       ids: [instId, siblingId],
       id: this.data.v22SpriteGroupId,
-      name: "Grupo Sprites",
+      name: "Sprites Group",
     });
     await waitForNodeVisible(this, this.data.v22SpriteGroupId as string);
   },
 );
 
 Then(
-  "a instância do sprite {string} acompanha novas pinturas no mestre e permanece no grupo",
+  "the instance of sprite {string} tracks new paintings on the master and remains in the group",
   async function (this: PaprikaWorld, _name: string) {
     const masterId = this.data.v22SpriteId as string;
     const instId = this.data.v22SpriteInstId as string;
@@ -540,8 +540,8 @@ Then(
     await pollUntil(async () => {
       const masterRows = await readSpriteRows(this, masterId, 6, 6);
       const instRows = await readSpriteRows(this, instId, 6, 6);
-      assert.deepEqual(instRows, masterRows, "pixels da instância não acompanharam o sprite mestre");
-      assert.notEqual(instRows[0]?.[0], ".", "pixel (0,0) pintado no mestre não propagou");
+      assert.deepEqual(instRows, masterRows, "instance pixels did not track master sprite");
+      assert.notEqual(instRows[0]?.[0], ".", "pixel (0,0) painted on master did not propagate");
 
       const instNode = await nodeById(this, instId);
       assert.equal(instNode.type, "sprite");
@@ -555,7 +555,7 @@ Then(
 );
 
 When(
-  "o agente cria um sprite {string} com camadas, grupo e slice e faz round-trip em Aseprite",
+  "the agent creates a sprite {string} with layers, group, and slice and performs an Aseprite round-trip",
   async function (this: PaprikaWorld, name: string) {
     const created = await callOk(this, "create_sprite", {
       name,
@@ -571,7 +571,7 @@ When(
     });
     const spriteId = created.structuredContent?.spriteId as string;
     const layerIds = created.structuredContent?.layerIds as string[];
-    assert.ok(spriteId && layerIds?.length === 2, "create_sprite não retornou 2 camadas");
+    assert.ok(spriteId && layerIds?.length === 2, "create_sprite did not return 2 layers");
 
     await callOk(this, "paint_pixels", { id: layerIds[0]!, frame: 0, points: [[0, 0, 1], [1, 0, 2]] });
     await callOk(this, "paint_pixels", { id: layerIds[1]!, frame: 0, points: [[0, 0, 2]] });
@@ -580,19 +580,19 @@ When(
     });
     await callOk(this, "edit_sprite_meta", {
       id: spriteId,
-      layerGroups: [{ id: "grp_char", name: "Personagem", parentId: null, visible: true }],
+      layerGroups: [{ id: "grp_char", name: "Character", parentId: null, visible: true }],
       assignLayers: [
         { layerId: layerIds[0]!, groupId: "grp_char" },
         { layerId: layerIds[1]!, groupId: "grp_char" },
       ],
       slices: [
-        { id: "sl_hit", name: "espada", x: 1, y: 0, w: 2, h: 3, kind: "hitbox", pivot: { x: 2, y: 3 } },
+        { id: "sl_hit", name: "sword", x: 1, y: 0, w: 2, h: 3, kind: "hitbox", pivot: { x: 2, y: 3 } },
       ],
     });
 
     const exp = await callOk(this, "export_sprite", { id: spriteId, format: "ase" });
     const resource = exp.content?.find((c) => c.type === "resource")?.resource;
-    assert.ok(resource?.blob && resource.uri?.endsWith(".aseprite"), `export_sprite ase sem blob .aseprite: ${textOf(exp)}`);
+    assert.ok(resource?.blob && resource.uri?.endsWith(".aseprite"), `export_sprite ase missing .aseprite blob: ${textOf(exp)}`);
 
     const imp = await callOk(this, "import_sprite", {
       src: `data:application/octet-stream;base64,${resource.blob}`,
@@ -600,13 +600,13 @@ When(
     });
     this.data.aseRtSpriteId = imp.structuredContent?.spriteId as string;
     this.data.aseRtLayerIds = imp.structuredContent?.layerIds as string[];
-    assert.ok(this.data.aseRtSpriteId, `import_sprite não retornou spriteId: ${textOf(imp)}`);
+    assert.ok(this.data.aseRtSpriteId, `import_sprite did not return spriteId: ${textOf(imp)}`);
     await waitForNodeVisible(this, this.data.aseRtSpriteId as string);
   },
 );
 
 Then(
-  "o sprite reimportado aparece no canvas preservando camadas, blendMode, grupos e slices",
+  "the reimported sprite appears on the canvas preserving layers, blendMode, groups, and slices",
   async function (this: PaprikaWorld) {
     const rtId = this.data.aseRtSpriteId as string;
     const rtLayers = this.data.aseRtLayerIds as string[];
@@ -616,18 +616,18 @@ Then(
       assert.equal(sprite.type, "sprite");
       assert.equal(sprite.gridWidth, 4);
       assert.equal(sprite.gridHeight, 4);
-      assert.equal(rtLayers.length, 2, `esperava 2 camadas reimportadas, obtido ${rtLayers.length}`);
+      assert.equal(rtLayers.length, 2, `expected 2 reimported layers, got ${rtLayers.length}`);
 
       const shade = await nodeById(this, rtLayers[1]!);
-      assert.equal(shade.blendMode, "multiply", `blendMode da camada Shade: ${shade.blendMode}`);
+      assert.equal(shade.blendMode, "multiply", `Shade layer blendMode: ${shade.blendMode}`);
 
       assert.ok(
-        Array.isArray(sprite.layerGroups) && sprite.layerGroups.some((g: { name?: string }) => g.name === "Personagem"),
-        `layerGroups não preservado: ${JSON.stringify(sprite.layerGroups)}`,
+        Array.isArray(sprite.layerGroups) && sprite.layerGroups.some((g: { name?: string }) => g.name === "Character"),
+        `layerGroups not preserved: ${JSON.stringify(sprite.layerGroups)}`,
       );
       assert.ok(
-        Array.isArray(sprite.slices) && sprite.slices.some((s: { name?: string }) => s.name === "espada"),
-        `slices não preservado: ${JSON.stringify(sprite.slices)}`,
+        Array.isArray(sprite.slices) && sprite.slices.some((s: { name?: string }) => s.name === "sword"),
+        `slices not preserved: ${JSON.stringify(sprite.slices)}`,
       );
     });
   },
@@ -636,13 +636,13 @@ Then(
 // ---------------------------------------------------------------- 6. Overview top header (PAP-A-076)
 
 Then(
-  "o cabeçalho do overview exibe a marca {string}, a versão e o status do MCP",
+  "the overview header displays the {string} brand, version, and MCP status",
   async function (this: PaprikaWorld, brand: string) {
     const verRes = await this.session!.external.fetch("/api/version");
-    assert.equal(verRes.status, 200, `/api/version retornou ${verRes.status}`);
+    assert.equal(verRes.status, 200, `/api/version returned ${verRes.status}`);
     const verJson = (await verRes.json()) as { version?: string; mcpPath?: string };
-    assert.ok(verJson.version, "/api/version sem version");
-    assert.equal(verJson.mcpPath, "/mcp", `mcpPath inesperado: ${verJson.mcpPath}`);
+    assert.ok(verJson.version, "/api/version missing version");
+    assert.equal(verJson.mcpPath, "/mcp", `unexpected mcpPath: ${verJson.mcpPath}`);
 
     const header = this.page.getByRole("banner", { name: "Cabeçalho da visão geral" });
     await header.waitFor({ state: "visible", timeout: 10_000 });
@@ -654,12 +654,12 @@ Then(
 
     const pillText = (await header.getByTestId("overview-status-pill").textContent()) ?? "";
     const shortVer = verJson.version.split("+", 1)[0] ?? verJson.version;
-    assert.ok(pillText.includes(`v${shortVer}`), `pill de status sem versão v${shortVer}: "${pillText}"`);
-    assert.ok(pillText.includes("MCP em /mcp"), `pill de status sem "MCP em /mcp": "${pillText}"`);
+    assert.ok(pillText.includes(`v${shortVer}`), `status pill missing version v${shortVer}: "${pillText}"`);
+    assert.ok(pillText.includes("MCP em /mcp"), `status pill missing "MCP em /mcp": "${pillText}"`);
   },
 );
 
-Then("o rodapé da barra lateral não duplica versão, idioma nem tema", async function (this: PaprikaWorld) {
+Then("the sidebar footer does not duplicate version, language, or theme", async function (this: PaprikaWorld) {
   const sidebar = this.page.getByRole("complementary", { name: "Menu de workspaces" });
   await sidebar.waitFor({ state: "visible", timeout: 10_000 });
   assert.equal(await sidebar.getByRole("button", { name: /^Sobre o Paprika/ }).count(), 0);
@@ -668,7 +668,7 @@ Then("o rodapé da barra lateral não duplica versão, idioma nem tema", async f
 });
 
 When(
-  "eu abro os diálogos de status MCP e de versão pelo cabeçalho do overview",
+  "I open the MCP status and version dialogs from the overview header",
   async function (this: PaprikaWorld) {
     const header = this.page.getByRole("banner", { name: "Cabeçalho da visão geral" });
     await header.getByRole("button", { name: "Conectar agente pelo MCP em /mcp" }).click();
@@ -688,17 +688,17 @@ When(
 );
 
 Then(
-  "os diálogos {string} e {string} abrem corretamente",
+  "the {string} and {string} dialogs open properly",
   async function (this: PaprikaWorld, _connectTitle: string, _aboutTitle: string) {
-    assert.equal(this.data.connectDialogOpened, true, "diálogo Conectar seu agente não abriu");
-    assert.equal(this.data.aboutDialogOpened, true, "diálogo Sobre o Paprika não abriu");
+    assert.equal(this.data.connectDialogOpened, true, "Connect your agent dialog did not open");
+    assert.equal(this.data.aboutDialogOpened, true, "About Paprika dialog did not open");
   },
 );
 
-// ---------------------------------------------------------------- 7a. Pins relacionados e snapshots de região (PAP-A-044)
+// ---------------------------------------------------------------- 7a. Related pins and region snapshots (PAP-A-044)
 
 When(
-  "um frame {string} é criado e dois pins relacionados são registrados nele",
+  "a frame {string} is created and two related pins are registered on it",
   async function (this: PaprikaWorld, name: string) {
     await callOk(this, "create_nodes", {
       nodes: [
@@ -715,7 +715,7 @@ When(
             {
               type: "rect",
               id: "bdd-v22-pin-badge",
-              name: "Selo Pin",
+              name: "Pin Badge",
               x: 24,
               y: 20,
               width: 120,
@@ -741,10 +741,10 @@ When(
         workspaceId,
         nodeId: "bdd-v22-pin-badge",
         region: { x: 24, y: 20, width: 120, height: 36 },
-        text: "Aumentar contraste do selo",
+        text: "Increase badge contrast",
       }),
     });
-    assert.equal(p1Res.status, 201, `POST /api/pins p1 falhou (${p1Res.status})`);
+    assert.equal(p1Res.status, 201, `POST /api/pins p1 failed (${p1Res.status})`);
     const p1 = ((await p1Res.json()) as {
       pin: { id: string; n: number; snapshot?: { url: string; width: number; height: number; size: number } };
     }).pin;
@@ -758,10 +758,10 @@ When(
         nodeId: "bdd-v22-pin-card",
         relatedPinId: p1.id,
         region: { x: 10, y: 10, width: 200, height: 90 },
-        text: "Ajustar aqui também",
+        text: "Adjust here as well",
       }),
     });
-    assert.equal(p2Res.status, 201, `POST /api/pins p2 falhou (${p2Res.status})`);
+    assert.equal(p2Res.status, 201, `POST /api/pins p2 failed (${p2Res.status})`);
     const p2 = ((await p2Res.json()) as {
       pin: { id: string; relatedPinId?: string; relatedPin?: { id: string; text: string } };
     }).pin;
@@ -769,52 +769,52 @@ When(
   },
 );
 
-Then("o snapshot PNG da região do primeiro pin está acessível pela API", async function (this: PaprikaWorld) {
+Then("the PNG region snapshot of the first pin is accessible via the API", async function (this: PaprikaWorld) {
   const p1 = this.data.pin1 as {
     id: string;
     snapshot?: { url: string; width: number; height: number; size: number };
   };
-  assert.ok(p1.snapshot, "primeiro pin não retornou snapshot automático de região");
+  assert.ok(p1.snapshot, "first pin did not return an automatic region snapshot");
   assert.equal(p1.snapshot.url, `/api/pins/${p1.id}/snapshot`);
-  assert.ok(p1.snapshot.width > 0 && p1.snapshot.height > 0, `dimensões inválidas: ${JSON.stringify(p1.snapshot)}`);
+  assert.ok(p1.snapshot.width > 0 && p1.snapshot.height > 0, `invalid snapshot dimensions: ${JSON.stringify(p1.snapshot)}`);
 
   const snapRes = await this.session!.external.fetch(p1.snapshot.url);
-  assert.equal(snapRes.status, 200, `GET snapshot falhou (${snapRes.status})`);
+  assert.equal(snapRes.status, 200, `GET snapshot failed (${snapRes.status})`);
   assert.equal(snapRes.headers.get("content-type"), "image/png");
   const bytes = (await snapRes.arrayBuffer()).byteLength;
-  assert.equal(bytes, p1.snapshot.size, `tamanho do PNG (${bytes}) difere de snapshot.size (${p1.snapshot.size})`);
+  assert.equal(bytes, p1.snapshot.size, `PNG byte length (${bytes}) differs from snapshot.size (${p1.snapshot.size})`);
 });
 
-When("o agente consulta list_pins com imagens e assume o pin relacionado", async function (this: PaprikaWorld) {
+When("the agent queries list_pins with images and claims the related pin", async function (this: PaprikaWorld) {
   const workspaceId = this.data.pinWorkspaceId as string;
   const p2 = this.data.pin2 as { id: string };
   this.data.listedPins = await callOk(this, "list_pins", { workspaceId, includeImages: true });
   this.data.claimedPin = await callOk(this, "act_on_pin", { action: "claim", id: p2.id });
 });
 
-Then("o agente recebe o snapshot embutido e a referência ao pin original", async function (this: PaprikaWorld) {
+Then("the agent receives the embedded snapshot and the reference to the original pin", async function (this: PaprikaWorld) {
   const p1 = this.data.pin1 as { id: string };
   const listed = this.data.listedPins as ToolResult;
   const claimed = this.data.claimedPin as ToolResult;
 
   const listedImages = listed.content?.filter((c) => c.type === "image") ?? [];
-  assert.ok(listedImages.length >= 2, `esperava ao menos 2 snapshots embutidos em list_pins, obtido ${listedImages.length}`);
+  assert.ok(listedImages.length >= 2, `expected at least 2 embedded snapshots in list_pins, got ${listedImages.length}`);
 
   const claimedPin = claimed.structuredContent?.pin as
     | { relatedPinId?: string; relatedPin?: { id?: string; text?: string } }
     | undefined;
-  assert.equal(claimedPin?.relatedPinId, p1.id, `relatedPinId divergente: ${JSON.stringify(claimedPin)}`);
-  assert.equal(claimedPin?.relatedPin?.text, "Aumentar contraste do selo");
+  assert.equal(claimedPin?.relatedPinId, p1.id, `relatedPinId mismatch: ${JSON.stringify(claimedPin)}`);
+  assert.equal(claimedPin?.relatedPin?.text, "Increase badge contrast");
   assert.ok(
     claimed.content?.some((c) => c.type === "image"),
-    "act_on_pin claim não retornou imagem do snapshot de região",
+    "act_on_pin claim did not return region snapshot image",
   );
 });
 
-// ---------------------------------------------------------------- 7b. Conversão forma→frame com undo (PAP-A-069 / RF-01)
+// ---------------------------------------------------------------- 7b. Shape-to-frame conversion with undo (PAP-A-069 / RF-01)
 
 When(
-  "o agente cria uma elipse {string} e a converte em frame via convert_to_frame",
+  "the agent creates an ellipse {string} and converts it to a frame via convert_to_frame",
   async function (this: PaprikaWorld, name: string) {
     const id = "bdd-v22-oval";
     this.data.convertId = id;
@@ -835,7 +835,7 @@ When(
     await waitForNodeVisible(this, id);
 
     const before = await nodeById(this, id);
-    assert.equal(before.type, "ellipse", `tipo inicial esperado ellipse, obtido ${before.type}`);
+    assert.equal(before.type, "ellipse", `expected initial type ellipse, got ${before.type}`);
 
     await callOk(this, "apply_ops", {
       ops: [{ op: "convert_to_frame", id }],
@@ -844,33 +844,33 @@ When(
 );
 
 Then(
-  "o nó {string} passa a ser um frame com contorno {string} no documento e no canvas",
+  "node {string} becomes a frame with contour {string} in the document and on the canvas",
   async function (this: PaprikaWorld, _name: string, contour: string) {
     const id = this.data.convertId as string;
     await pollUntil(async () => {
       const node = await nodeById(this, id);
-      assert.equal(node.type, "frame", `tipo após convert_to_frame: ${node.type}`);
-      assert.equal(node.contour, contour, `contour esperado "${contour}", obtido "${node.contour}"`);
+      assert.equal(node.type, "frame", `type after convert_to_frame: ${node.type}`);
+      assert.equal(node.contour, contour, `expected contour "${contour}", got "${node.contour}"`);
       assert.equal(node.width, 140);
       assert.equal(node.height, 80);
 
       const domType = await this.page.locator(`[data-paprika-id="${id}"]`).getAttribute("data-paprika-type");
-      assert.equal(domType, "frame", `data-paprika-type no DOM deveria ser frame, está "${domType}"`);
+      assert.equal(domType, "frame", `DOM data-paprika-type should be frame, got "${domType}"`);
     });
   },
 );
 
 Then(
-  "o nó {string} volta a ser uma elipse no documento e no canvas",
+  "node {string} reverts to an ellipse in the document and on the canvas",
   async function (this: PaprikaWorld, _name: string) {
     const id = this.data.convertId as string;
     await pollUntil(async () => {
       const node = await nodeById(this, id);
-      assert.equal(node.type, "ellipse", `tipo após undo deveria ser ellipse, está "${node.type}"`);
-      assert.equal(node.contour, undefined, `contour deveria ter sumido após undo: ${node.contour}`);
+      assert.equal(node.type, "ellipse", `type after undo should be ellipse, got "${node.type}"`);
+      assert.equal(node.contour, undefined, `contour should be cleared after undo: ${node.contour}`);
 
       const domType = await this.page.locator(`[data-paprika-id="${id}"]`).getAttribute("data-paprika-type");
-      assert.equal(domType, "ellipse", `data-paprika-type no DOM deveria voltar a ellipse, está "${domType}"`);
+      assert.equal(domType, "ellipse", `DOM data-paprika-type should revert to ellipse, got "${domType}"`);
     });
   },
 );

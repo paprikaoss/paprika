@@ -1,9 +1,9 @@
-// Steps BDD para Tokens Computados, Cópia entre Workspaces, Tokens Escalados e Frames Responsivos (RF-03).
-// Spec: qa/features/tokens-responsivos.feature.
-// Contratos reais:
+// BDD steps for Computed Tokens, Cross-Workspace Copy, Scaled Tokens, and Responsive Frames (RF-03).
+// Spec: qa/features/responsive-tokens.feature.
+// Real contracts:
 // - PR #723: set_tokens (calc(), color-mix(), fromWorkspaceId, names, overwrite), GET /api/workspaces/:id/tokens, CopyTokensDialog.
-// - PR #725: scaleGeometry em instâncias escaladas de componentes com $tokens de tamanho.
-// - PR #727: set_tokens type="container"|"breakpoint", responsive rules, containerName, get_bounds e export_code (@container).
+// - PR #725: scaleGeometry on scaled component instances with size $tokens.
+// - PR #727: set_tokens type="container"|"breakpoint", responsive rules, containerName, get_bounds, and export_code (@container).
 import assert from "node:assert/strict";
 import { After, Given, Then, When } from "@cucumber/cucumber";
 import { PaprikaWorld } from "../world.js";
@@ -50,7 +50,7 @@ async function callOk(
   args: Record<string, unknown>,
 ): Promise<ToolResult> {
   const res = (await callAgentTool(world, tool, args)) as ToolResult;
-  assert.ok(!res.isError, `${tool} falhou: ${toolText(res)}`);
+  assert.ok(!res.isError, `${tool} failed: ${toolText(res)}`);
   return res;
 }
 
@@ -88,7 +88,7 @@ async function createWorkspace(world: PaprikaWorld, name: string): Promise<strin
   const res = await callOk(world, "create_workspace", { name });
   const data = toolJson<{ workspace?: { id?: string } }>(res);
   const id = data.workspace?.id;
-  assert.ok(id, `create_workspace não retornou id para "${name}": ${JSON.stringify(data)}`);
+  assert.ok(id, `create_workspace did not return id for "${name}": ${JSON.stringify(data)}`);
   trackExtraWorkspace(world, id);
   return id;
 }
@@ -116,7 +116,7 @@ async function createResponsiveBoard(world: PaprikaWorld, id: string, width: num
       {
         type: "frame",
         id,
-        name: "Painel Responsivo",
+        name: "Responsive Board",
         x: 920,
         y: 80,
         width,
@@ -139,9 +139,9 @@ async function createResponsiveBoard(world: PaprikaWorld, id: string, width: num
           },
         ],
         children: [
-          { type: "text", id: "respTitle", name: "Título", text: "Painel", fontSize: 28, color: "#111827" },
-          { type: "rect", id: "respHero", name: "Principal", width: 200, height: 80, fill: "#c43d27" },
-          { type: "rect", id: "respSide", name: "Lateral", width: 120, height: 80, fill: "#1e2336" },
+          { type: "text", id: "respTitle", name: "Title", text: "Board", fontSize: 28, color: "#111827" },
+          { type: "rect", id: "respHero", name: "Hero", width: 200, height: 80, fill: "#c43d27" },
+          { type: "rect", id: "respSide", name: "Side", width: 120, height: 80, fill: "#1e2336" },
         ],
       },
     ],
@@ -149,7 +149,7 @@ async function createResponsiveBoard(world: PaprikaWorld, id: string, width: num
   await waitForVisibleNode(world, id);
 }
 
-After({ tags: "@responsivo" }, async function (this: PaprikaWorld) {
+After({ tags: "@responsive" }, async function (this: PaprikaWorld) {
   const extraIds = Array.isArray(this.data.respExtraWorkspaces)
     ? [...(this.data.respExtraWorkspaces as string[])]
     : [];
@@ -160,15 +160,15 @@ After({ tags: "@responsivo" }, async function (this: PaprikaWorld) {
     try {
       await callRaw(this, "delete_workspace", { id });
     } catch (err) {
-      console.error(`[bdd][responsivo] falha ao limpar workspace extra "${id}":`, err);
+      console.error(`[bdd][responsive] failed to clean up extra workspace "${id}":`, err);
     }
   }
 });
 
-// ---------------------------------------------------------------- Cenário 1: calc() e color-mix() (#723)
+// ---------------------------------------------------------------- Scenario 1: calc() and color-mix() (#723)
 
 When(
-  "o agente define tokens computados calc e color-mix com modo {string}",
+  "the agent defines computed calc and color-mix tokens with mode {string}",
   async function (this: PaprikaWorld, mode: string) {
     await callOk(this, "set_tokens", {
       type: "length",
@@ -199,7 +199,7 @@ When(
 );
 
 When(
-  "o agente cria cartões claro e escuro usando esses tokens computados",
+  "the agent creates light and dark cards using those computed tokens",
   async function (this: PaprikaWorld) {
     const lightId = "bdd-calc-light";
     const darkId = "bdd-calc-dark";
@@ -211,7 +211,7 @@ When(
         {
           type: "frame",
           id: lightId,
-          name: "Cartão Claro",
+          name: "Light Card",
           x: 900,
           y: 80,
           width: 220,
@@ -220,13 +220,13 @@ When(
           radius: "$space.md",
           layout: { mode: "column", gap: "$space.lg", padding: "$space.md" },
           children: [
-            { type: "text", id: "bdd-calc-light-lbl", text: "Claro", fontSize: 16, color: "#111827" },
+            { type: "text", id: "bdd-calc-light-lbl", text: "Light", fontSize: 16, color: "#111827" },
           ],
         },
         {
           type: "frame",
           id: darkId,
-          name: "Cartão Escuro",
+          name: "Dark Card",
           x: 1160,
           y: 80,
           width: 220,
@@ -235,7 +235,7 @@ When(
           fill: "$accent.soft",
           radius: "$space.lg",
           children: [
-            { type: "text", id: "bdd-calc-dark-lbl", text: "Escuro", fontSize: 16, color: "#f8fafc" },
+            { type: "text", id: "bdd-calc-dark-lbl", text: "Dark", fontSize: 16, color: "#f8fafc" },
           ],
         },
       ],
@@ -246,7 +246,7 @@ When(
 );
 
 Then(
-  "get_nodes com resolve retorna os valores computados para os modos claro e escuro",
+  "get_nodes with resolve returns computed values for light and dark modes",
   async function (this: PaprikaWorld) {
     const lightId = this.data.calcLightId as string;
     const darkId = this.data.calcDarkId as string;
@@ -258,18 +258,18 @@ Then(
     const light = byId.get(lightId);
     const dark = byId.get(darkId);
 
-    assert.ok(light?.resolved, `get_nodes não devolveu resolved para ${lightId}`);
-    assert.ok(dark?.resolved, `get_nodes não devolveu resolved para ${darkId}`);
-    assert.equal(light.resolved.radius, 16, `radius claro esperado 16, obtido ${String(light.resolved.radius)}`);
+    assert.ok(light?.resolved, `get_nodes did not return resolved for ${lightId}`);
+    assert.ok(dark?.resolved, `get_nodes did not return resolved for ${darkId}`);
+    assert.equal(light.resolved.radius, 16, `expected light radius 16, got ${String(light.resolved.radius)}`);
     assert.equal(light.resolved.fill, "color-mix(in srgb, #e23b2e 25%, #ffffff)");
     assert.equal(dark.resolved.mode, "dark");
-    assert.equal(dark.resolved.radius, 24, `radius escuro esperado 24, obtido ${String(dark.resolved.radius)}`);
+    assert.equal(dark.resolved.radius, 24, `expected dark radius 24, got ${String(dark.resolved.radius)}`);
     assert.equal(dark.resolved.fill, "color-mix(in srgb, #ff6b57 25%, #141827)");
   },
 );
 
 Then(
-  "os cartões renderizam no canvas com raio, gap e padding resolvidos pelos tokens calc",
+  "the cards render on the canvas with radius, gap, and padding resolved from calc tokens",
   async function (this: PaprikaWorld) {
     const lightId = this.data.calcLightId as string;
     const darkId = this.data.calcDarkId as string;
@@ -282,43 +282,43 @@ Then(
         const cs = getComputedStyle(el);
         return { borderRadius: cs.borderRadius };
       });
-      assert.equal(lightStyle.borderRadius, "16px", `borderRadius claro: ${lightStyle.borderRadius}`);
-      assert.equal(lightStyle.gap, "24px", `gap claro: ${lightStyle.gap}`);
-      assert.equal(lightStyle.paddingTop, "16px", `padding claro: ${lightStyle.paddingTop}`);
-      assert.equal(darkStyle.borderRadius, "24px", `borderRadius escuro: ${darkStyle.borderRadius}`);
+      assert.equal(lightStyle.borderRadius, "16px", `light borderRadius: ${lightStyle.borderRadius}`);
+      assert.equal(lightStyle.gap, "24px", `light gap: ${lightStyle.gap}`);
+      assert.equal(lightStyle.paddingTop, "16px", `light padding: ${lightStyle.paddingTop}`);
+      assert.equal(darkStyle.borderRadius, "24px", `dark borderRadius: ${darkStyle.borderRadius}`);
     });
   },
 );
 
 Then(
-  'a página "Design system" exibe os tokens computados {string} e {string} com o modo {string}',
+  'the "Design system" page displays computed tokens {string} and {string} with mode {string}',
   async function (this: PaprikaWorld, calcToken: string, colorToken: string, mode: string) {
     const pageView = this.page.getByTestId("design-system-page");
     await pollUntil(async () => {
       const calcRow = pageView.locator(`[data-token="${calcToken}"]`);
       const colorRow = pageView.locator(`[data-token="${colorToken}"]`);
-      assert.equal(await calcRow.isVisible(), true, `token "${calcToken}" não visível`);
-      assert.equal(await colorRow.isVisible(), true, `token "${colorToken}" não visível`);
+      assert.equal(await calcRow.isVisible(), true, `token "${calcToken}" not visible`);
+      assert.equal(await colorRow.isVisible(), true, `token "${colorToken}" not visible`);
       const calcText = (await calcRow.textContent()) ?? "";
-      assert.ok(calcText.includes("16"), `linha de "${calcToken}" sem valor resolvido 16: ${calcText}`);
+      assert.ok(calcText.includes("16"), `row for "${calcToken}" missing resolved value 16: ${calcText}`);
       assert.ok(
         calcText.includes("calc($space.base * 2)"),
-        `linha de "${calcToken}" sem expressão calc(): ${calcText}`,
+        `row for "${calcToken}" missing calc() expression: ${calcText}`,
       );
       const header = pageView.locator("th").filter({ hasText: mode }).first();
-      assert.equal(await header.isVisible(), true, `coluna do modo "${mode}" não visível`);
+      assert.equal(await header.isVisible(), true, `"${mode}" mode column not visible`);
       const swatches = colorRow.locator("span[aria-label]");
-      assert.ok((await swatches.count()) >= 2, `esperados swatches claro e ${mode} em "${colorToken}"`);
+      assert.ok((await swatches.count()) >= 2, `expected light and ${mode} swatches on "${colorToken}"`);
       const lightLabel = (await swatches.nth(0).getAttribute("aria-label")) ?? "";
       const darkLabel = (await swatches.nth(1).getAttribute("aria-label")) ?? "";
-      assert.ok(lightLabel.includes("#e23b2e") && lightLabel.includes("#ffffff"), `swatch claro inesperado: ${lightLabel}`);
-      assert.ok(darkLabel.includes("#ff6b57") && darkLabel.includes("#141827"), `swatch escuro inesperado: ${darkLabel}`);
+      assert.ok(lightLabel.includes("#e23b2e") && lightLabel.includes("#ffffff"), `unexpected light swatch: ${lightLabel}`);
+      assert.ok(darkLabel.includes("#ff6b57") && darkLabel.includes("#141827"), `unexpected dark swatch: ${darkLabel}`);
     });
   },
 );
 
 When(
-  "o agente exporta o cartão claro em HTML com variáveis CSS",
+  "the agent exports the light card to HTML with CSS variables",
   async function (this: PaprikaWorld) {
     const lightId = this.data.calcLightId as string;
     const res = await callOk(this, "export_code", {
@@ -327,67 +327,67 @@ When(
       cssVariables: true,
     });
     const html = toolText(res);
-    assert.ok(html.length > 0, "export HTML com cssVariables veio vazio");
+    assert.ok(html.length > 0, "HTML export with cssVariables was empty");
     this.data.calcExportHtml = html;
   },
 );
 
 Then(
-  "o HTML exportado preserva as expressões CSS calc e color-mix com referências var",
+  "the exported HTML preserves CSS calc and color-mix expressions with var references",
   async function (this: PaprikaWorld) {
     const html = String(this.data.calcExportHtml ?? "");
     assert.ok(
       html.includes("--space\\.md:calc(var(--space\\.base) * 2)"),
-      `HTML sem --space.md calc(var(...)): ${html.slice(0, 600)}`,
+      `HTML missing --space.md calc(var(...)): ${html.slice(0, 600)}`,
     );
     assert.ok(
       html.includes("--space\\.lg:calc(var(--space\\.md) + var(--space\\.base))"),
-      `HTML sem --space.lg calc(var(...)): ${html.slice(0, 600)}`,
+      `HTML missing --space.lg calc(var(...)): ${html.slice(0, 600)}`,
     );
     assert.ok(
       html.includes("--accent\\.soft:color-mix(in srgb, var(--accent) 25%, var(--bg))"),
-      `HTML sem --accent.soft color-mix(var(...)): ${html.slice(0, 600)}`,
+      `HTML missing --accent.soft color-mix(var(...)): ${html.slice(0, 600)}`,
     );
   },
 );
 
-// ---------------------------------------------------------------- Cenário 2: rejeição de ciclos e expressões inválidas (#723)
+// ---------------------------------------------------------------- Scenario 2: rejecting cycles and invalid expressions (#723)
 
 When(
-  "o agente tenta registrar tokens com calc cíclico, divisão por zero, unidade inválida e color-mix inválido",
+  "the agent attempts to register tokens with cyclic calc, division by zero, invalid unit, and invalid color-mix",
   async function (this: PaprikaWorld) {
     const attempts = [
       {
-        label: "ciclo calc()",
+        label: "calc() cycle",
         res: await callRaw(this, "set_tokens", {
           type: "length",
-          tokens: { "ciclo.a": "calc($ciclo.b + 1)", "ciclo.b": "calc($ciclo.a + 1)" },
+          tokens: { "cycle.a": "calc($cycle.b + 1)", "cycle.b": "calc($cycle.a + 1)" },
         }),
       },
       {
-        label: "divisão por zero",
+        label: "division by zero",
         res: await callRaw(this, "set_tokens", {
           tokens: { "calc.zero": "calc(10 / 0)" },
         }),
       },
       {
-        label: "unidade não suportada em calc()",
+        label: "unsupported unit in calc()",
         res: await callRaw(this, "set_tokens", {
           type: "length",
           tokens: { "calc.unit": "calc(12em + 4)" },
         }),
       },
       {
-        label: "espaço de cor inválido em color-mix()",
+        label: "invalid color space in color-mix()",
         res: await callRaw(this, "set_tokens", {
           tokens: { "mix.space": "color-mix(in bogus, #ffffff 50%, #000000)" },
         }),
       },
       {
-        label: "referência inexistente em color-mix()",
+        label: "missing reference in color-mix()",
         res: await callRaw(this, "set_tokens", {
           type: "color",
-          tokens: { "mix.missing": "color-mix(in srgb, $nao_existe 50%, #ffffff)" },
+          tokens: { "mix.missing": "color-mix(in srgb, $does_not_exist 50%, #ffffff)" },
         }),
       },
     ];
@@ -396,7 +396,7 @@ When(
 );
 
 Then(
-  "todas as definições inválidas de tokens computados são recusadas com erro",
+  "all invalid computed token definitions are rejected with an error",
   async function (this: PaprikaWorld) {
     const attempts = (this.data.invalidTokenAttempts ?? []) as Array<{ label: string; res: ToolResult }>;
     assert.equal(attempts.length, 5);
@@ -404,27 +404,27 @@ Then(
       assert.equal(
         attempt.res.isError,
         true,
-        `esperava rejeição para "${attempt.label}", mas obteve: ${toolText(attempt.res)}`,
+        `expected rejection for "${attempt.label}", but got: ${toolText(attempt.res)}`,
       );
     }
   },
 );
 
 Then(
-  "nenhum dos tokens computados inválidos é gravado no documento",
+  "none of the invalid computed tokens are written to the document",
   async function (this: PaprikaWorld) {
     const doc = (await this.doc()) as unknown as { tokens?: Record<string, unknown> };
     const tokens = mapEntries(doc.tokens);
-    for (const forbidden of ["ciclo.a", "ciclo.b", "calc.zero", "calc.unit", "mix.space", "mix.missing"]) {
-      assert.equal(tokens.has(forbidden), false, `token inválido "${forbidden}" não deveria existir no documento`);
+    for (const forbidden of ["cycle.a", "cycle.b", "calc.zero", "calc.unit", "mix.space", "mix.missing"]) {
+      assert.equal(tokens.has(forbidden), false, `invalid token "${forbidden}" should not exist in document`);
     }
   },
 );
 
-// ---------------------------------------------------------------- Cenário 3: cópia de tokens entre workspaces + undo (#723)
+// ---------------------------------------------------------------- Scenario 3: cross-workspace token copy + undo (#723)
 
 Given(
-  "que o agente preparou o workspace origem {string} com tokens computados e modo {string} e o destino {string} com conflito em {string}",
+  "the agent prepared source workspace {string} with computed tokens and mode {string} and destination {string} with a conflict on {string}",
   async function (
     this: PaprikaWorld,
     srcName: string,
@@ -470,11 +470,11 @@ Given(
 );
 
 Then(
-  "o endpoint de pacote de tokens do workspace origem devolve o TokenBundle portátil",
+  "the source workspace token bundle endpoint returns the portable TokenBundle",
   async function (this: PaprikaWorld) {
     const srcId = this.data.copySrcId as string;
     const resp = await this.session!.external.fetch(`/api/workspaces/${encodeURIComponent(srcId)}/tokens`);
-    assert.equal(resp.status, 200, `GET /api/workspaces/${srcId}/tokens retornou ${resp.status}`);
+    assert.equal(resp.status, 200, `GET /api/workspaces/${srcId}/tokens returned ${resp.status}`);
     const bundle = (await resp.json()) as TokenBundlePayload;
     assert.equal(bundle.paprikaTokens, 1);
     const tokens = mapEntries(bundle.tokens);
@@ -489,26 +489,26 @@ Then(
 );
 
 When(
-  "o agente copia tokens do workspace origem para o destino sem sobrescrever conflitos",
+  "the agent copies tokens from the source workspace to the destination without overwriting conflicts",
   async function (this: PaprikaWorld) {
     const res = await callOk(this, "set_tokens", {
       workspaceId: this.data.copyDstId as string,
       fromWorkspaceId: this.data.copySrcId as string,
-      historyLabel: "Copiar tokens sem sobrescrever",
+      historyLabel: "Copy tokens without overwriting",
     });
     this.data.copySkipResult = toolJson<{ copied?: string[]; skipped?: string[]; modes?: string[] }>(res);
   },
 );
 
 Then(
-  "a cópia ignora {string}, copia os demais tokens e o modo {string} preservando metadados",
+  "the copy skips {string}, copies the remaining tokens and mode {string}, and preserves metadata",
   async function (this: PaprikaWorld, conflictToken: string, mode: string) {
     const out = this.data.copySkipResult as { copied?: string[]; skipped?: string[]; modes?: string[] };
     assert.deepEqual(out.skipped, [conflictToken]);
     for (const expected of ["sp.base", "sp.lg", "accent", "accent.soft"]) {
-      assert.ok(out.copied?.includes(expected), `token "${expected}" ausente em copied: ${JSON.stringify(out.copied)}`);
+      assert.ok(out.copied?.includes(expected), `token "${expected}" missing from copied: ${JSON.stringify(out.copied)}`);
     }
-    assert.ok(out.modes?.includes(mode), `modo "${mode}" ausente em modes: ${JSON.stringify(out.modes)}`);
+    assert.ok(out.modes?.includes(mode), `mode "${mode}" missing from modes: ${JSON.stringify(out.modes)}`);
 
     const dsRes = await callOk(this, "get_design_system", {
       workspaceId: this.data.copyDstId as string,
@@ -518,7 +518,7 @@ Then(
       tokens?: Array<{ name: string; value: string | number; type?: string; collection?: string; modes?: Record<string, string | number> }>;
     }>(dsRes);
     const byName = new Map((ds.tokens ?? []).map((t) => [t.name, t]));
-    assert.equal(byName.get(conflictToken)?.value, "#000000", "conflito deveria manter valor original no destino");
+    assert.equal(byName.get(conflictToken)?.value, "#000000", "conflict should keep original value in destination");
     assert.equal(byName.get("sp.lg")?.value, "calc($sp.base * 3)");
     assert.equal(byName.get("sp.lg")?.collection, "spacing");
     assert.equal(byName.get("sp.lg")?.type, "length");
@@ -527,21 +527,21 @@ Then(
 );
 
 When(
-  "o agente copia novamente o token {string} para o destino com sobrescrita habilitada",
+  "the agent copies token {string} again to the destination with overwrite enabled",
   async function (this: PaprikaWorld, tokenName: string) {
     const res = await callOk(this, "set_tokens", {
       workspaceId: this.data.copyDstId as string,
       fromWorkspaceId: this.data.copySrcId as string,
       names: [tokenName],
       overwrite: true,
-      historyLabel: "Sobrescrever token conflitante",
+      historyLabel: "Overwrite conflicting token",
     });
     this.data.copyOverwriteResult = toolJson<{ copied?: string[]; skipped?: string[] }>(res);
   },
 );
 
 Then(
-  "o token {string} e seu modo {string} são sobrescritos no workspace destino",
+  "token {string} and its {string} mode are overwritten in the destination workspace",
   async function (this: PaprikaWorld, tokenName: string, mode: string) {
     const out = this.data.copyOverwriteResult as { copied?: string[]; skipped?: string[] };
     assert.deepEqual(out.copied, [tokenName]);
@@ -561,23 +561,23 @@ Then(
 );
 
 When(
-  "o agente desfaz as cópias de tokens no workspace destino via step_history",
+  "the agent undoes the token copies in the destination workspace via step_history",
   async function (this: PaprikaWorld) {
     const dstId = this.data.copyDstId as string;
     await callOk(this, "step_history", { workspaceId: dstId, direction: "undo" });
-    // Confirma o passo intermediário (reversão da sobrescrita de bg) antes de desfazer a primeira cópia.
+    // Confirm intermediate step (reverting bg overwrite) before undoing the first copy.
     const midRes = await callOk(this, "get_design_system", { workspaceId: dstId, include: ["tokens"] });
     const mid = toolJson<{ tokens?: Array<{ name: string; value: string | number }> }>(midRes);
     const midMap = new Map((mid.tokens ?? []).map((t) => [t.name, t.value]));
-    assert.equal(midMap.get("bg"), "#000000", "primeiro undo deveria restaurar bg para #000000");
-    assert.equal(midMap.get("sp.lg"), "calc($sp.base * 3)", "primeiro undo deveria manter a primeira cópia");
+    assert.equal(midMap.get("bg"), "#000000", "first undo should restore bg to #000000");
+    assert.equal(midMap.get("sp.lg"), "calc($sp.base * 3)", "first undo should keep the first copy");
 
     await callOk(this, "step_history", { workspaceId: dstId, direction: "undo" });
   },
 );
 
 Then(
-  "o workspace destino volta ao estado anterior com {string} preservado e sem os tokens copiados",
+  "the destination workspace returns to its previous state with {string} preserved and without the copied tokens",
   async function (this: PaprikaWorld, conflictToken: string) {
     const dsRes = await callOk(this, "get_design_system", {
       workspaceId: this.data.copyDstId as string,
@@ -586,15 +586,15 @@ Then(
     const ds = toolJson<{ tokens?: Array<{ name: string; value: string | number }> }>(dsRes);
     const byName = new Map((ds.tokens ?? []).map((t) => [t.name, t.value]));
     assert.equal(byName.get(conflictToken), "#000000");
-    assert.equal(byName.has("sp.lg"), false, "sp.lg deveria ter sido removido pelo undo da primeira cópia");
-    assert.equal(byName.has("accent.soft"), false, "accent.soft deveria ter sido removido pelo undo da primeira cópia");
+    assert.equal(byName.has("sp.lg"), false, "sp.lg should be removed by undoing the first copy");
+    assert.equal(byName.has("accent.soft"), false, "accent.soft should be removed by undoing the first copy");
   },
 );
 
-// ---------------------------------------------------------------- Cenário 4: UI CopyTokensDialog na página Design system (#723)
+// ---------------------------------------------------------------- Scenario 4: CopyTokensDialog UI on the Design system page (#723)
 
 Given(
-  "que existe outro workspace {string} com tokens computados e modo {string} e o workspace atual já define {string}",
+  "another workspace {string} exists with computed tokens and mode {string} and the current workspace already defines {string}",
   async function (this: PaprikaWorld, srcName: string, mode: string, conflictToken: string) {
     const srcId = await createWorkspace(this, srcName);
     this.data.uiCopySrcId = srcId;
@@ -627,7 +627,7 @@ Given(
 );
 
 When(
-  "eu importo os tokens do workspace {string} pelo diálogo sem sobrescrever conflitos",
+  "I import tokens from workspace {string} via the dialog without overwriting conflicts",
   async function (this: PaprikaWorld, _srcName: string) {
     const pageView = this.page.getByTestId("design-system-page");
     const importBtn = pageView.getByRole("button", { name: "Importar tokens…" });
@@ -637,11 +637,11 @@ When(
     const dialog = this.page.getByRole("dialog", { name: "Importar tokens" });
     await dialog.waitFor({ state: "visible", timeout: 10_000 });
 
-    // Aguarda o carregamento do pacote de tokens do outro workspace e o resumo de conflitos.
+    // Wait for the other workspace's token bundle to load and show the conflict summary (pt-BR UI).
     await pollUntil(async () => {
       const text = (await dialog.textContent()) ?? "";
-      assert.ok(text.includes("3 novos · 1 ignorados"), `resumo esperado não apareceu no diálogo: ${text}`);
-      assert.ok(text.includes("1 modo"), `resumo de modo não apareceu no diálogo: ${text}`);
+      assert.ok(text.includes("3 novos · 1 ignorados"), `expected summary did not appear in dialog: ${text}`);
+      assert.ok(text.includes("1 modo"), `mode summary did not appear in dialog: ${text}`);
     });
 
     const confirmBtn = dialog.getByRole("button", { name: "Importar 3 tokens" });
@@ -651,7 +651,7 @@ When(
 );
 
 Then(
-  "os novos tokens computados e o modo {string} passam a existir no workspace atual preservando o valor local de {string}",
+  "the new computed tokens and mode {string} exist in the current workspace while preserving the local value of {string}",
   async function (this: PaprikaWorld, mode: string, conflictToken: string) {
     await pollUntil(async () => {
       const doc = (await this.doc()) as unknown as {
@@ -659,7 +659,7 @@ Then(
         modes?: Record<string, Record<string, string | number>>;
       };
       const tokens = mapEntries(doc.tokens);
-      assert.equal(tokens.get(conflictToken), "#050505", `valor local de "${conflictToken}" deveria permanecer intacto`);
+      assert.equal(tokens.get(conflictToken), "#050505", `local value of "${conflictToken}" should remain intact`);
       assert.equal(tokens.get("ui.base"), 6);
       assert.equal(tokens.get("ui.double"), "calc($ui.base * 2)");
       assert.equal(tokens.get("ui.brand"), "#c43d27");
@@ -669,10 +669,10 @@ Then(
   },
 );
 
-// ---------------------------------------------------------------- Cenário 5: tokens de tamanho escalados (#725)
+// ---------------------------------------------------------------- Scenario 5: scaled size tokens (#725)
 
 Given(
-  "que o agente configurou tokens de tamanho com modo {string} e um componente mestre usando esses tokens",
+  "the agent configured size tokens with mode {string} and a master component using those tokens",
   async function (this: PaprikaWorld, mode: string) {
     const compId = "bdd-scale-badge";
     const lblId = "bdd-scale-lbl";
@@ -704,7 +704,7 @@ Given(
         {
           type: "frame",
           id: compId,
-          name: "Selo Escalável",
+          name: "Scalable Badge",
           component: true,
           x: 900,
           y: 80,
@@ -718,8 +718,8 @@ Given(
             {
               type: "text",
               id: lblId,
-              name: "Rótulo Selo",
-              text: "Novo",
+              name: "Badge Label",
+              text: "New",
               fontSize: "$sz.fs",
               color: "#ffffff",
               width: "hug",
@@ -734,7 +734,7 @@ Given(
 );
 
 When(
-  "o agente instancia o componente mestre com escala {int} no modo base e no modo {string}",
+  "the agent instantiates the master component with scale {int} in base mode and in mode {string}",
   async function (this: PaprikaWorld, scale: number, mode: string) {
     const compId = this.data.scaleCompId as string;
     const lblId = this.data.scaleLblId as string;
@@ -744,19 +744,19 @@ When(
     const resBase = await callOk(this, "create_instance", {
       componentId: compId,
       id: baseInstId,
-      name: "Selo 2x Base",
+      name: "Badge 2x Base",
       x: 1080,
       y: 80,
       scale,
     });
     const baseCopies = mapEntries(toolJson<{ copies?: Record<string, string> }>(resBase).copies);
     const baseCopyLbl = baseCopies.get(lblId);
-    assert.ok(baseCopyLbl, "create_instance base não retornou cópia do texto");
+    assert.ok(baseCopyLbl, "base create_instance did not return text copy");
 
     const resMode = await callOk(this, "create_instance", {
       componentId: compId,
       id: modeInstId,
-      name: "Selo 2x Compact",
+      name: "Badge 2x Compact",
       x: 1080,
       y: 200,
       scale,
@@ -766,7 +766,7 @@ When(
     });
     const modeCopies = mapEntries(toolJson<{ copies?: Record<string, string> }>(resMode).copies);
     const modeCopyLbl = modeCopies.get(lblId);
-    assert.ok(modeCopyLbl, "create_instance compact não retornou cópia do texto");
+    assert.ok(modeCopyLbl, "compact create_instance did not return text copy");
 
     this.data.scaleBaseInstId = baseInstId;
     this.data.scaleBaseLblId = baseCopyLbl;
@@ -779,7 +779,7 @@ When(
 );
 
 Then(
-  "as instâncias escaladas calculam dimensões, borda, gap, padding e fontSize multiplicados por {int} no documento e no canvas",
+  "the scaled instances compute dimensions, stroke, gap, padding, and fontSize multiplied by {int} in the document and on the canvas",
   async function (this: PaprikaWorld, factor: number) {
     const baseInstId = this.data.scaleBaseInstId as string;
     const baseLblId = this.data.scaleBaseLblId as string;
@@ -803,11 +803,11 @@ Then(
       assert.equal(compact.layout?.gap, 4 * factor);
       assert.equal(compactLbl.fontSize, 12 * factor);
 
-      // Verifica bounds computados pelo servidor e estilos aplicados no DOM do canvas.
+      // Verify server-computed bounds and styles applied in the canvas DOM.
       const boundsRes = await callOk(this, "get_bounds", { ids: [baseInstId] });
       const boxes = mapEntries(toolJson<BoundsResult>(boundsRes).boxes);
       const bigBox = boxes.get(baseInstId);
-      assert.ok(bigBox, "get_bounds não retornou caixa da instância escalada");
+      assert.ok(bigBox, "get_bounds did not return scaled instance box");
       assert.equal(bigBox.width, 100 * factor);
       assert.equal(bigBox.height, 40 * factor);
 
@@ -827,7 +827,7 @@ Then(
 );
 
 When(
-  "o agente altera o token de fonte {string} para {int}",
+  "the agent changes font token {string} to {int}",
   async function (this: PaprikaWorld, tokenRef: string, nextValue: number) {
     const tokenName = tokenRef.startsWith("$") ? tokenRef.slice(1) : tokenRef;
     await callOk(this, "set_tokens", { tokens: { [tokenName]: nextValue } });
@@ -835,40 +835,40 @@ When(
 );
 
 Then(
-  "o texto da instância escalada no modo base é reescalado automaticamente para fontSize {int}",
+  "the scaled instance text in base mode automatically rescales to fontSize {int}",
   async function (this: PaprikaWorld, expectedFontSize: number) {
     const baseLblId = this.data.scaleBaseLblId as string;
     await pollUntil(async () => {
       const lbl = await nodeById(this, baseLblId);
-      assert.equal(lbl.fontSize, expectedFontSize, `fontSize esperado ${expectedFontSize}, obtido ${String(lbl.fontSize)}`);
+      assert.equal(lbl.fontSize, expectedFontSize, `expected fontSize ${expectedFontSize}, got ${String(lbl.fontSize)}`);
       const domFont = await this.page
         .locator(`[data-paprika-id="${baseLblId}"]`)
         .evaluate((el) => getComputedStyle(el).fontSize);
-      assert.equal(domFont, `${expectedFontSize}px`, `fontSize no DOM esperado ${expectedFontSize}px, obtido ${domFont}`);
+      assert.equal(domFont, `${expectedFontSize}px`, `expected DOM fontSize ${expectedFontSize}px, got ${domFont}`);
     });
   },
 );
 
-// ---------------------------------------------------------------- Cenários 6 e 7: frames responsivos e @container (#727)
+// ---------------------------------------------------------------- Scenarios 6 and 7: responsive frames and @container (#727)
 
 Given(
-  "que o agente configurou tokens container e breakpoint e validou as restrições de bounds inválidos",
+  "the agent configured container and breakpoint tokens and validated invalid bounds constraints",
   async function (this: PaprikaWorld) {
     await createResponsiveSetup(this);
 
-    // Token de cor para validar rejeição em minWidth e responsive.maxWidth.
-    await callOk(this, "set_tokens", { type: "color", tokens: { "resp.cor": "#c43d27" } });
+    // Color token to validate rejection in minWidth and responsive.maxWidth.
+    await callOk(this, "set_tokens", { type: "color", tokens: { "resp.color": "#c43d27" } });
 
     const nonPositiveBp = await callRaw(this, "set_tokens", {
       type: "breakpoint",
-      tokens: { "bp.invalido": 0 },
+      tokens: { "bp.invalid": 0 },
     });
-    assert.equal(nonPositiveBp.isError, true, "breakpoint <= 0 deveria ser recusado");
+    assert.equal(nonPositiveBp.isError, true, "breakpoint <= 0 should be rejected");
 
     const colorAsMinWidth = await callRaw(this, "create_nodes", {
-      nodes: [{ type: "frame", id: "bdd-resp-bad-color", width: 400, height: 100, minWidth: "$resp.cor" }],
+      nodes: [{ type: "frame", id: "bdd-resp-bad-color", width: 400, height: 100, minWidth: "$resp.color" }],
     });
-    assert.equal(colorAsMinWidth.isError, true, "token de cor em minWidth deveria ser recusado");
+    assert.equal(colorAsMinWidth.isError, true, "color token in minWidth should be rejected");
 
     const colorAsResponsiveMax = await callRaw(this, "create_nodes", {
       nodes: [
@@ -877,11 +877,11 @@ Given(
           id: "bdd-resp-bad-rule-color",
           width: 800,
           height: 100,
-          responsive: [{ name: "cor-invalida", maxWidth: "$resp.cor" }],
+          responsive: [{ name: "invalid-color", maxWidth: "$resp.color" }],
         },
       ],
     });
-    assert.equal(colorAsResponsiveMax.isError, true, "token de cor em responsive.maxWidth deveria ser recusado");
+    assert.equal(colorAsResponsiveMax.isError, true, "color token in responsive.maxWidth should be rejected");
 
     const invertedBounds = await callRaw(this, "create_nodes", {
       nodes: [
@@ -898,13 +898,13 @@ Given(
     assert.equal(
       invertedBounds.isError,
       true,
-      `minWidth > maxWidth deveria ser recusado, mas retornou: ${toolText(invertedBounds)}`,
+      `minWidth > maxWidth should be rejected, got: ${toolText(invertedBounds)}`,
     );
   },
 );
 
 When(
-  "o agente cria o frame responsivo {string} com largura {int} e regra mobile abaixo de {string}",
+  "the agent creates responsive frame {string} with width {int} and a mobile rule below {string}",
   async function (this: PaprikaWorld, id: string, width: number, _bpRef: string) {
     this.data.respBoardId = id;
     await createResponsiveBoard(this, id, width);
@@ -912,7 +912,7 @@ When(
 );
 
 Then(
-  "na largura desktop {int} o frame {string} exibe layout em linha, contêiner {string} e o filho {string} visível",
+  "at desktop width {int} frame {string} displays row layout, container {string}, and visible child {string}",
   async function (this: PaprikaWorld, width: number, frameId: string, containerName: string, sideId: string) {
     await pollUntil(async () => {
       const node = await nodeById(this, frameId);
@@ -922,11 +922,11 @@ Then(
       const boxes = mapEntries(toolJson<BoundsResult>(boundsRes).boxes);
       const heroBox = boxes.get("respHero");
       const sideBox = boxes.get(sideId);
-      assert.ok(heroBox, "respHero deveria ter bounds no desktop");
-      assert.ok(sideBox, `${sideId} deveria estar visível e posicionado no desktop`);
+      assert.ok(heroBox, "respHero should have bounds on desktop");
+      assert.ok(sideBox, `${sideId} should be visible and laid out on desktop`);
       assert.ok(
         sideBox.x > heroBox.x,
-        `no layout row, ${sideId}.x (${sideBox.x}) deveria ficar à direita de respHero.x (${heroBox.x})`,
+        `in row layout, ${sideId}.x (${sideBox.x}) should be to the right of respHero.x (${heroBox.x})`,
       );
 
       const frameStyle = await this.page.locator(`[data-paprika-id="${frameId}"]`).evaluate((el) => {
@@ -955,17 +955,17 @@ Then(
 );
 
 When(
-  "o agente redimensiona o frame {string} para largura {int} atravessando o breakpoint",
+  "the agent resizes frame {string} to width {int} crossing the breakpoint",
   async function (this: PaprikaWorld, frameId: string, width: number) {
     await callOk(this, "update_nodes", {
       updates: [{ id: frameId, props: { width } }],
-      historyLabel: "Redimensionar frame responsivo para mobile",
+      historyLabel: "Resize responsive frame to mobile",
     });
   },
 );
 
 Then(
-  "na largura mobile {int} o frame {string} alterna para coluna, ajusta o título para {int}px, estica {string} e oculta {string}",
+  "at mobile width {int} frame {string} switches to column, adjusts the title to {int}px, stretches {string}, and hides {string}",
   async function (
     this: PaprikaWorld,
     width: number,
@@ -980,16 +980,16 @@ Then(
 
       const boundsRes = await callOk(this, "get_bounds", { ids: ["respTitle", heroId, sideId] });
       const boxes = mapEntries(toolJson<BoundsResult>(boundsRes).boxes);
-      assert.equal(boxes.get(sideId), undefined, `${sideId} deveria ficar oculto (sem bounds) no mobile`);
+      assert.equal(boxes.get(sideId), undefined, `${sideId} should be hidden (no bounds) on mobile`);
       const titleBox = boxes.get("respTitle");
       const heroBox = boxes.get(heroId);
-      assert.ok(titleBox && heroBox, "respTitle e respHero devem permanecer posicionados no mobile");
+      assert.ok(titleBox && heroBox, "respTitle and respHero must stay laid out on mobile");
       assert.ok(
         heroBox.y > titleBox.y,
-        `no layout column, ${heroId}.y (${heroBox.y}) deveria ficar abaixo de respTitle.y (${titleBox.y})`,
+        `in column layout, ${heroId}.y (${heroBox.y}) should be below respTitle.y (${titleBox.y})`,
       );
-      // Largura 500 - 2 * 12px padding = 476px (width: "fill").
-      assert.equal(heroBox.width, width - 24, `largura fill esperada ${width - 24}, obtida ${heroBox.width}`);
+      // Width 500 - 2 * 12px padding = 476px (width: "fill").
+      assert.equal(heroBox.width, width - 24, `expected fill width ${width - 24}, got ${heroBox.width}`);
 
       const frameDir = await this.page
         .locator(`[data-paprika-id="${frameId}"]`)
@@ -997,8 +997,8 @@ Then(
       assert.equal(frameDir, "column");
     });
 
-    // Achado de QA (PR #727): render-index.ts marca "width" como OWN_ONLY, logo
-    // overrides de filhos (fontSize/display:none) refletem no DOM após remount/reload.
+    // QA finding (PR #727): render-index.ts marks "width" as OWN_ONLY, so child
+    // overrides (fontSize/display:none) reflect in the DOM after remount/reload.
     await this.page.reload();
     await waitForVisibleNode(this, frameId);
     await pollUntil(async () => {
@@ -1016,14 +1016,14 @@ Then(
 );
 
 When(
-  "o agente desfaz o redimensionamento do frame responsivo via step_history",
+  "the agent undoes the responsive frame resize via step_history",
   async function (this: PaprikaWorld) {
     await callOk(this, "step_history", { direction: "undo" });
   },
 );
 
 Then(
-  "o frame {string} volta para largura {int} em linha com {string} visível novamente",
+  "frame {string} returns to width {int} in row layout with {string} visible again",
   async function (this: PaprikaWorld, frameId: string, width: number, sideId: string) {
     await pollUntil(async () => {
       const node = await nodeById(this, frameId);
@@ -1033,8 +1033,8 @@ Then(
       const boxes = mapEntries(toolJson<BoundsResult>(boundsRes).boxes);
       const heroBox = boxes.get("respHero");
       const sideBox = boxes.get(sideId);
-      assert.ok(heroBox && sideBox, `${sideId} deveria voltar a ter bounds após undo`);
-      assert.ok(sideBox.x > heroBox.x, `${sideId} deveria voltar ao lado direito de respHero após undo`);
+      assert.ok(heroBox && sideBox, `${sideId} should have bounds again after undo`);
+      assert.ok(sideBox.x > heroBox.x, `${sideId} should return to the right of respHero after undo`);
 
       const frameDir = await this.page
         .locator(`[data-paprika-id="${frameId}"]`)
@@ -1059,7 +1059,7 @@ Then(
 );
 
 Given(
-  "que o agente configurou tokens container e breakpoint e criou o frame responsivo {string}",
+  "the agent configured container and breakpoint tokens and created responsive frame {string}",
   async function (this: PaprikaWorld, id: string) {
     this.data.respBoardId = id;
     await createResponsiveSetup(this);
@@ -1068,7 +1068,7 @@ Given(
 );
 
 When(
-  "o agente exporta o frame responsivo {string} nos formatos HTML, React e Tailwind",
+  "the agent exports responsive frame {string} in HTML, React, and Tailwind formats",
   async function (this: PaprikaWorld, frameId: string) {
     const htmlRes = await callOk(this, "export_code", { rootId: frameId, format: "html" });
     const reactRes = await callOk(this, "export_code", { rootId: frameId, format: "react" });
@@ -1081,47 +1081,47 @@ When(
 );
 
 Then(
-  "o export HTML do frame responsivo declara container-type, limites do contêiner e regra @container para {int}px",
+  "the responsive frame HTML export declares container-type, container bounds, and an @container rule for {int}px",
   async function (this: PaprikaWorld, maxPx: number) {
     const html = String(this.data.respHtml ?? "");
-    assert.ok(html.includes("container-type:inline-size"), "HTML sem container-type:inline-size");
-    assert.ok(html.includes("container-name:board"), "HTML sem container-name:board");
-    assert.ok(html.includes("min-width:320px"), "HTML sem min-width:320px do token $cnt.sm");
-    assert.ok(html.includes("max-width:1200px"), "HTML sem max-width:1200px do token $cnt.lg");
+    assert.ok(html.includes("container-type:inline-size"), "HTML missing container-type:inline-size");
+    assert.ok(html.includes("container-name:board"), "HTML missing container-name:board");
+    assert.ok(html.includes("min-width:320px"), "HTML missing min-width:320px from $cnt.sm token");
+    assert.ok(html.includes("max-width:1200px"), "HTML missing max-width:1200px from $cnt.lg token");
     assert.ok(
       html.includes(`@container board (max-width:${maxPx}px)`),
-      `HTML sem @container board (max-width:${maxPx}px)`,
+      `HTML missing @container board (max-width:${maxPx}px)`,
     );
-    assert.ok(html.includes("flex-direction:column!important"), "HTML sem flex-direction:column!important na regra @container");
+    assert.ok(html.includes("flex-direction:column!important"), "HTML missing flex-direction:column!important in @container rule");
     assert.ok(
       html.includes('[data-paprika-id="respSide"]{display:none!important}'),
-      "HTML sem override display:none para respSide",
+      "HTML missing display:none override for respSide",
     );
     assert.ok(
       html.includes('[data-paprika-id="respTitle"]{font-size:18px!important}'),
-      "HTML sem override font-size:18px para respTitle",
+      "HTML missing font-size:18px override for respTitle",
     );
   },
 );
 
 Then(
-  "o export React do frame responsivo exporta responsiveCss com @container e atributos do contêiner",
+  "the responsive frame React export exports responsiveCss with @container and container attributes",
   async function (this: PaprikaWorld) {
     const react = String(this.data.respReact ?? "");
-    assert.ok(react.includes("export const responsiveCss ="), "React sem export const responsiveCss");
-    assert.ok(react.includes("@container board (max-width:640px)"), "React sem @container board (max-width:640px)");
-    assert.ok(react.includes('containerType: "inline-size"'), 'React sem containerType: "inline-size"');
-    assert.ok(react.includes('containerName: "board"'), 'React sem containerName: "board"');
-    assert.ok(react.includes('data-paprika-id="respBoard"'), 'React sem data-paprika-id="respBoard"');
+    assert.ok(react.includes("export const responsiveCss ="), "React missing export const responsiveCss");
+    assert.ok(react.includes("@container board (max-width:640px)"), "React missing @container board (max-width:640px)");
+    assert.ok(react.includes('containerType: "inline-size"'), 'React missing containerType: "inline-size"');
+    assert.ok(react.includes('containerName: "board"'), 'React missing containerName: "board"');
+    assert.ok(react.includes('data-paprika-id="respBoard"'), 'React missing data-paprika-id="respBoard"');
   },
 );
 
 Then(
-  "o export Tailwind do frame responsivo declara @container nomeado e exporta responsiveCss",
+  "the responsive frame Tailwind export declares named @container and exports responsiveCss",
   async function (this: PaprikaWorld) {
     const tw = String(this.data.respTailwind ?? "");
-    assert.ok(tw.includes("@container/board"), "Tailwind sem classe @container/board");
-    assert.ok(tw.includes("export const responsiveCss ="), "Tailwind sem export const responsiveCss");
-    assert.ok(tw.includes("@container board (max-width:640px)"), "Tailwind sem @container board (max-width:640px)");
+    assert.ok(tw.includes("@container/board"), "Tailwind missing @container/board class");
+    assert.ok(tw.includes("export const responsiveCss ="), "Tailwind missing export const responsiveCss");
+    assert.ok(tw.includes("@container board (max-width:640px)"), "Tailwind missing @container board (max-width:640px)");
   },
 );

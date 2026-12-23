@@ -1,8 +1,11 @@
-# Bugs encontrados — auditoria axe-core (G3)
+# Bugs encontrados — QA (auditoria axe-core & BDD)
 
-Data inicial: 2026-12-20 · Atualização: 2026-12-21 · Ferramenta: axe-core 4.14.1
-(regras wcag2a/2aa/21a/21aa) · Descobertos pelos cenários
-`qa/features/acessibilidade-auditoria.feature`.
+Data inicial: 2026-12-20 · Atualização: 2026-12-23.
+
+## Auditoria axe-core (G3, resolvidos)
+
+Ferramenta: axe-core 4.14.1 (regras wcag2a/2aa/21a/21aa) · Descobertos pelos
+cenários `qa/features/acessibilidade-auditoria.feature`.
 
 Regra violada nos quatro casos: `label-content-name-mismatch` — impacto
 **serious** — WCAG 2.5.3 *Label in Name* (AA): o nome acessível deve conter o
@@ -70,10 +73,49 @@ rótulo.
   preservando o nome acessível exato (`"Open workspace chat"` /
   `"Abrir chat do workspace"`) e os indicadores visuais de não lidas/atividade.
 
-## Status na suíte
+## Status na suíte (G3)
 
-Todos os 4 bugs foram corrigidos e a tag `@todo` foi removida dos 2 cenários
+Todos os 4 bugs de acessibilidade foram corrigidos e a tag `@todo` foi removida dos 2 cenários
 estritos de auditoria (`A tela de overview não tem violações graves de
 acessibilidade` e `O canvas não tem violações graves de acessibilidade`) em
 `qa/features/acessibilidade-auditoria.feature`. Os 6 cenários `@a11y` são agora
 executáveis e bloqueantes em `pnpm test:bdd`.
+
+---
+
+## Achados de QA — Frames responsivos (PR #727, Wave 4 — abertos)
+
+Descobertos em 2026-12-23 durante a implementação dos cenários BDD em
+`qa/features/tokens-responsivos.feature` (fora de escopo do PR de testes de QA;
+código de produto preservado intacto).
+
+## BUG-5 — Fast path incremental `derivedScope.webSemanticsError` ignora `$token` em `minWidth`/`maxWidth` e regras `responsive[]` (**aberto**)
+
+- **Onde**: `server/internal/core/derived.go:404-412` (em contraste com o caminho
+  completo `webSemanticsError(draft)` em `server/internal/core/ops.go:2691-2706`)
+- **Comportamento observado**: no fast path incremental de validação de
+  semântica web, o servidor compara `n.Num("minWidth") > n.Num("maxWidth")`
+  diretamente sobre o valor bruto sem resolver referências `$token` (ex.:
+  `minWidth: "$cnt.lg"`, `maxWidth: "$cnt.sm"` avalia `0 > 0 == false`) e não
+  inspeciona os limites de regras em `n.Arr("responsive")`.
+- **Impacto**: mutações incrementais que definem limites invertidos via
+  `$token` ou regras `responsive[]` com bounds inválidos podem escapar da
+  validação incremental que o caminho completo em `ops.go` rejeita.
+- **Referência na suíte**: `qa/features/tokens-responsivos.feature` (cabeçalho
+  e cenário `Frame responsivo com tokens container e breakpoint alterna layout e
+  visibilidade ao redimensionar e reverte no undo`).
+
+## BUG-6 — `OWN_ONLY` inclui `"width"` em `render-index.ts`, impedindo atualização ao vivo dos overrides de filhos em frames responsivos via WS (**aberto**)
+
+- **Onde**: `apps/web/src/components/frontends/canvas/render-index.ts:26-41`
+- **Comportamento observado**: `OWN_ONLY` lista `"width"` como propriedade que
+  nunca afeta descendentes em `reachesDescendants(prev, next)`, mesmo quando o
+  frame possui regras `responsive[]` com overrides por filho (`visible`,
+  `fontSize`, `width`, `height`, `layoutGrow`).
+- **Impacto**: ao redimensionar um frame responsivo via WebSocket atravessando
+  um breakpoint, o próprio frame atualiza `flex-direction` imediatamente no DOM,
+  mas os overrides dos filhos (ex.: `fontSize: 18px` e `display: none`) só
+  refletem no DOM do canvas após remount/reload (enquanto `get_bounds` e
+  `export_code` refletem o novo estado imediatamente).
+- **Referência na suíte**: `qa/features/tokens-responsivos.feature` (cabeçalho
+  e `packages/bdd/src/steps/tokens-responsivos.ts`).

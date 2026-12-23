@@ -13129,7 +13129,7 @@
     {
       "name": "list_libraries",
       "title": "List libraries",
-      "description": "List local, installed, and federated component libraries (and optional available updates).\n\nPass includeUpdates: true to check for newer versions; supports query, limit, and cursor pagination.",
+      "description": "List local, installed, and federated component libraries (and optional available updates); each library reports archived and favorited (local per-user bookmark).\n\nPass includeUpdates: true to check for newer versions; supports query, limit, and cursor pagination.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -13534,7 +13534,7 @@
     },
     {
       "name": "manage_library",
-      "description": "Load, update, or unload a shared component library in a workspace.\n\nUse action \"load\" to attach, \"update\" to pull a newer published version, or \"unload\" (with confirmToken) to detach.",
+      "description": "Load, update, unload, favorite, or unfavorite a shared component library.\n\nUse action \"load\" to attach, \"update\" to pull a newer published version, \"unload\" (with confirmToken) to detach, or \"favorite\" / \"unfavorite\" to toggle the local per-user favorite flag.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -13554,9 +13554,11 @@
             "enum": [
               "load",
               "update",
-              "unload"
+              "unload",
+              "favorite",
+              "unfavorite"
             ],
-            "description": "Lifecycle action: load, update, or unload."
+            "description": "Lifecycle action: load, update, unload, favorite, or unfavorite."
           },
           "libraryId": {
             "type": "string",
@@ -13627,6 +13629,14 @@
           },
           "alreadyLoaded": {
             "type": "boolean"
+          },
+          "favorited": {
+            "type": "boolean",
+            "description": "Updated local favorite flag after favorite or unfavorite."
+          },
+          "library": {
+            "type": "object",
+            "description": "Updated library metadata."
           },
           "conflicts": {
             "type": "array",

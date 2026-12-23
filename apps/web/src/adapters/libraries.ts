@@ -21,6 +21,7 @@ export function toLibraryEntry(library: ServerLibrary): LibraryEntry {
       loadedBy: library.loadedBy,
       updatedAt: library.updatedAt,
       archived: library.archived,
+      favorited: library.favorited === true,
       cover: library.cover,
       ...(library.readOnly ? { fromOutside: true } : {}),
     };
@@ -52,12 +53,19 @@ export function toLibraryChanges(summary: ServerLibrarySummary): LibraryChange[]
 /** How many changes the header counts. */
 export const libraryChangeCount = (summary: ServerLibrarySummary) => toLibraryChanges(summary).length;
 
-/** Libraries a workspace can load, published first then by name; a library never loads itself. */
+/** Libraries a workspace can load, published first, then favorited, then by name; a library never loads itself. */
 export function toLoadableLibraries(libraries: readonly ServerLibrary[], workspaceId: string): LoadableLibrary[] {
   return libraries
     .filter((library) => library.id !== workspaceId && !library.archived)
-    .map((library) => ({ id: library.id, name: library.name, version: library.version, components: library.components, loaded: library.loaded }))
-    .sort((a, b) => Number(b.version > 0) - Number(a.version > 0) || a.name.localeCompare(b.name));
+    .map((library) => ({
+      id: library.id,
+      name: library.name,
+      version: library.version,
+      components: library.components,
+      loaded: library.loaded,
+      favorited: library.favorited === true,
+    }))
+    .sort((a, b) => Number(b.version > 0) - Number(a.version > 0) || Number(b.favorited === true) - Number(a.favorited === true) || a.name.localeCompare(b.name));
 }
 
 const propsDetail = (hit: ServerComponentHit) => (hit.props ?? []).map((prop) => prop.name).join(", ");

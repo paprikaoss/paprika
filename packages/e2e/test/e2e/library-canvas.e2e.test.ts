@@ -286,4 +286,39 @@ describe.skipIf(!existsSync(webRoot))("E2E: biblioteca aberta no canvas (ADR 000
     await expect.poll(() => new URL(page.url()).pathname, POLL).toBe(`/w/${moved!.id}`);
     await page.close();
   }, 60_000);
+
+  it("favorita biblioteca pelo card, filtra em Bibliotecas, aparece em Favoritos e persiste após recarregar", async () => {
+    const page = await newPage();
+    await page.goto(`${external.url}/?view=libraries`);
+    const card = (id: string) => page.locator(`li[data-library-id="${id}"]`);
+    await expect.poll(() => card(lib).count(), POLL).toBe(1);
+
+    await card(lib).getByRole("button", { name: "Favoritar" }).click();
+    await expect.poll(() => card(lib).getByRole("button", { name: "Remover favorito" }).getAttribute("aria-pressed"), POLL).toBe("true");
+    await expect.poll(() => page.getByRole("button", { name: /Favoritos/ }).textContent(), POLL).toContain("1");
+
+    // Filter Libraries -> Favorites
+    const filter = page.getByRole("radiogroup", { name: "Filtrar bibliotecas" });
+    await filter.getByRole("radio", { name: "Favoritos" }).click();
+    await expect.poll(() => page.getByRole("list", { name: "Bibliotecas" }).locator("li").count(), POLL).toBe(1);
+    await expect.poll(() => card(lib).count(), POLL).toBe(1);
+
+    // Sidebar Favorites view shows the library and persists across reload
+    await page.getByRole("button", { name: /Favoritos/ }).click();
+    const favList = page.getByRole("list", { name: "Bibliotecas favoritas" });
+    await expect.poll(() => favList.locator(`li[data-library-id="${lib}"]`).count(), POLL).toBe(1);
+    expect(await page.getByText("1 biblioteca favorita.").count()).toBe(1);
+    await shot(page, "biblioteca-favorita");
+
+    await page.reload();
+    await page.getByRole("button", { name: /Favoritos/ }).click();
+    await expect.poll(() => page.getByRole("list", { name: "Bibliotecas favoritas" }).locator(`li[data-library-id="${lib}"]`).count(), POLL).toBe(1);
+
+    // Unfavorite removes it from Favorites
+    await card(lib).getByRole("button", { name: "Remover favorito" }).click();
+    await expect.poll(() => page.getByRole("list", { name: "Bibliotecas favoritas" }).count(), POLL).toBe(0);
+    const listed = structured(await agent.callTool({ name: "list_libraries", arguments: {} })).libraries as { id: string; favorited: boolean }[];
+    expect(listed.find((l) => l.id === lib)?.favorited).toBe(false);
+    await page.close();
+  }, 60_000);
 });

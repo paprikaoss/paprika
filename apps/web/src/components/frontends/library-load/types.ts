@@ -6,6 +6,8 @@ export type LoadableLibrary = {
   components: number;
   /** Already loaded in this workspace (shown checked and fixed). */
   loaded: boolean;
+  /** Bookmarked by the user locally; sorted ahead of non-favorites. */
+  favorited?: boolean;
 };
 
 /** A token the chosen libraries have with another value than this workspace's. */

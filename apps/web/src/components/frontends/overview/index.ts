@@ -1,10 +1,11 @@
 export { Overview } from "./overview";
 export { OverviewHeader, type OverviewHeaderProps } from "./overview-header";
-export { favoriteWorkspacesCount, filterLibraries, filterWorkspaces, recentWorkspacesCount, relativeTime } from "./model";
+export { favoriteLibrariesCount, favoriteWorkspacesCount, filterLibraries, filterWorkspaces, recentWorkspacesCount, relativeTime } from "./model";
 export type {
   ActionResult,
   CommunityStatus,
   LibraryEntry,
+  LibraryFilter,
   OverviewFilter,
   OverviewImportInput,
   OverviewLanguage,

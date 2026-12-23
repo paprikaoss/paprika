@@ -74,6 +74,7 @@ type LibraryInfo struct {
 	UpdatedAt     int64          `json:"updatedAt"`
 	Active        bool           `json:"active"`
 	Archived      bool           `json:"archived"`
+	Favorited     bool           `json:"favorited"`
 	Cover         any            `json:"cover"`
 	Preview       []PreviewShape `json:"preview"`
 	Origin        *LibraryOrigin `json:"origin,omitempty"`
@@ -229,9 +230,19 @@ func (s *Store) LibraryInfo(id, workspaceID string) (LibraryInfo, error) {
 	return s.libraryInfoFrom(w, workspaceID)
 }
 
+func (s *Store) SetLibraryFavorited(id string, favorited bool, workspaceID, actor string) (LibraryInfo, error) {
+	if err := s.requireLibrary(id); err != nil {
+		return LibraryInfo{}, err
+	}
+	if _, err := s.SetWorkspaceFavorited(id, favorited, actor); err != nil {
+		return LibraryInfo{}, err
+	}
+	return s.LibraryInfo(id, workspaceID)
+}
+
 func (s *Store) libraryInfoFrom(w WorkspaceInfo, workspaceID string) (LibraryInfo, error) {
 	info := LibraryInfo{
-		ID: w.ID, Name: w.Name, UpdatedAt: w.UpdatedAt, Active: w.Active, Archived: w.Archived,
+		ID: w.ID, Name: w.Name, UpdatedAt: w.UpdatedAt, Active: w.Active, Archived: w.Archived, Favorited: w.Favorited,
 		Cover: w.Cover, Preview: w.Preview,
 	}
 	if err := s.db.QueryRow(`SELECT description FROM documents WHERE id = ?`, w.ID).Scan(&info.Description); err != nil {

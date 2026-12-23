@@ -24,6 +24,8 @@ export type SidebarProps = {
   workspaces: readonly WorkspaceEntry[];
   projects: readonly ProjectEntry[];
   libraryCount?: number;
+  /** Favorited libraries, counted under Favorites with the favorited workspaces. */
+  favoriteLibraryCount?: number;
   /** Archived libraries, counted under Archived with the archived workspaces. */
   archivedLibraryCount?: number;
   profile?: OverviewProfile;
@@ -51,6 +53,7 @@ export function Sidebar({
   workspaces,
   projects,
   libraryCount,
+  favoriteLibraryCount = 0,
   archivedLibraryCount = 0,
   profile,
   query,
@@ -108,7 +111,7 @@ export function Sidebar({
   ) : null;
   const live = workspaces.filter((workspace) => workspace.archived !== true);
   const recentCount = recentWorkspacesCount(workspaces);
-  const favoritesCount = favoriteWorkspacesCount(workspaces);
+  const favoritesCount = favoriteWorkspacesCount(workspaces) + favoriteLibraryCount;
   const archivedCount = workspaces.length - live.length + archivedLibraryCount;
   const toggle = (id: string) =>
     setOpen((current) => {

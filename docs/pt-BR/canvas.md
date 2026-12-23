@@ -49,7 +49,7 @@ Abrir um workspace pela página de workspaces (desenho `"App · nova interface"`
 
 As bibliotecas de componentes ([ADR 0007](adr/0007-bibliotecas-de-componentes.md)) têm entrada própria na barra lateral da página de workspaces. Cada card mostra a versão publicada, quantos componentes compartilhados tem e quantos workspaces a carregam. Clique em **Nova biblioteca** para criar uma e abri-la no canvas.
 
-Pelo menu do card você pode abrir, renomear (`F2`), definir ou remover a capa, arquivar ou excluir a biblioteca. Uma biblioteca carregada por algum workspace não pode ser excluída (**Excluir (usada em N)** fica desabilitado e o servidor responde `409`), mas pode ser arquivada. Bibliotecas arquivadas aparecem em **Arquivados**, contadas junto com os workspaces arquivados, e **Restaurar** as traz de volta.
+Pelo menu do card você pode abrir, renomear (`F2`), favoritar ou remover favorito (também pelo botão de estrela no card), definir ou remover a capa, arquivar ou excluir a biblioteca. Bibliotecas favoritadas aparecem em **Favoritos** junto com os workspaces favoritados (somadas no contador da barra lateral), podem ser filtradas diretamente na aba **Bibliotecas** (`Todos` / `Favoritos`) e aparecem primeiro com estrela no diálogo **Carregar biblioteca**. Uma biblioteca carregada por algum workspace não pode ser excluída (**Excluir (usada em N)** fica desabilitado e o servidor responde `409`), mas pode ser arquivada. Bibliotecas arquivadas aparecem em **Arquivados**, contadas junto com os workspaces arquivados, e **Restaurar** as traz de volta.
 
 Para transformar páginas existentes numa biblioteca, abra o menu de uma página no painel **Páginas** e escolha **Mover para biblioteca nova…**. O diálogo sugere o nome da página, permite marcar outras páginas (mostrando quantos componentes cada uma tem, já que uma seleção sem componentes não pode ser movida) e transfere tudo. Um toast confirma que a biblioteca está carregada no workspace atual e traz a ação **Abrir biblioteca**.
 
@@ -85,6 +85,7 @@ Renomear, gerenciar capa, arquivar, abrir e excluir bibliotecas usam as rotas `/
 | `POST /api/libraries` | Cria biblioteca (`{ "name", "description"?, "fromWorkspace"?, "pages"? }`). Com `fromWorkspace` e `pages`, move essas páginas como `create_library` e responde `422` se alguma não puder ir. |
 | `GET /api/libraries/<id>/publish` | Mostra a prévia das mudanças desde a última versão. |
 | `POST /api/libraries/<id>/publish` | Publica uma versão (`{ "notes"? }`). Responde `409` se nada mudou ou se nenhum componente é compartilhado. |
+| `POST` / `DELETE /api/libraries/<id>/favorite` | Alterna o marcador local de favorito da biblioteca (`POST` aceita `{ "favorited": boolean }` opcional, padrão `true`; `DELETE` define `false`) e retorna `{ "library": LibraryInfo }`. Responde `400` para ID de workspace e `404` se inexistente. |
 | `GET /api/libraries/<id>/load?workspaceId=` | Mostra a prévia do carregamento, incluindo conflitos de tokens. |
 | `POST /api/libraries/<id>/load` | Carrega a biblioteca (`{ "workspaceId", "onConflict"? }`). |
 | `GET /api/components?workspaceId=&q=` | Busca componentes locais e de bibliotecas carregadas. |

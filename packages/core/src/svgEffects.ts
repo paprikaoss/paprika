@@ -3,7 +3,7 @@ import {
   type Document,
   type Node,
 } from "./schema.js";
-import { modeOf, nodeShadows, resolveLength, resolveValue } from "./style.js";
+import { hasShaderFilter, modeOf, nodeShadows, resolveLength, resolveValue, shaderFilterPrimitives } from "./style.js";
 import { formatSvgNumber as f, roundedRectD } from "./pathOutline.js";
 
 type Radii = [number, number, number, number];
@@ -197,6 +197,14 @@ export function filterPrimitives(
   }
   if (fx.hueRotate !== undefined)
     p.push(`<feColorMatrix type="hueRotate" values="${f(fx.hueRotate)}"/>`);
+  if (hasShaderFilter(fx)) {
+    let sourceIn = "SourceGraphic";
+    if (p.length > 0) {
+      p.push(`<feOffset dx="0" dy="0" result="paprika-fx-in"/>`);
+      sourceIn = "paprika-fx-in";
+    }
+    p.push(shaderFilterPrimitives(fx, sourceIn));
+  }
   return p.join("");
 }
 
@@ -212,8 +220,9 @@ export function svgLayerFilter(
   const prims = filterPrimitives(doc, n, fx);
   if (!prims) return { defs: "", open: "", close: "" };
   const b = fx.blur !== undefined ? len(doc, n, fx.blur) * 3 : 0;
-  const mx = w / 2 + b;
-  const my = h / 2 + b;
+  const disp = (fx.distortion ?? 0) * 48 + (fx.glass ?? 0) * 26;
+  const mx = w / 2 + b + disp;
+  const my = h / 2 + b + disp;
   return {
     defs: `<filter id="fx-${id}" filterUnits="userSpaceOnUse" x="${f(-mx)}" y="${f(-my)}" width="${f(w + mx * 2)}" height="${f(h + my * 2)}" color-interpolation-filters="sRGB">${prims}</filter>`,
     open: `<g filter="url(#fx-${id})">`,
@@ -236,7 +245,7 @@ export function svgBackdrop(
   const prims = filterPrimitives(doc, n, fx);
   const box = boxD(0, 0, g.w, g.h, g.radii, g.oval);
   if (!prims || !box) return { defs: "", body: "" };
-  const m = fx.blur !== undefined ? len(doc, n, fx.blur) * 3 : 0;
+  const m = (fx.blur !== undefined ? len(doc, n, fx.blur) * 3 : 0) + (fx.distortion ?? 0) * 48 + (fx.glass ?? 0) * 26;
   return {
     defs: `<clipPath id="bdc-${id}"><path d="${box}"/></clipPath><filter id="bd-${id}" filterUnits="userSpaceOnUse" x="${f(-m)}" y="${f(-m)}" width="${f(g.w + m * 2)}" height="${f(g.h + m * 2)}" color-interpolation-filters="sRGB">${prims}</filter>`,
     body: `<g clip-path="url(#bdc-${id})"><g filter="url(#bd-${id})">${behind}</g></g>`,

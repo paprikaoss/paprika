@@ -879,6 +879,114 @@ func shadowBoxesCSS(doc *Document, node *Node, mode string, vars bool, paint fun
 
 func effectNum(n float64) string { return jsonv.FormatNumber(round2(n)) }
 
+func shaderFilterValues(f *jsonv.Object) (t, g, d int) {
+	if f == nil {
+		return 0, 0, 0
+	}
+	pct := func(key string) int {
+		v, ok := f.Get(key)
+		if !ok {
+			return 0
+		}
+		n, ok := v.(float64)
+		if !ok || n <= 0 {
+			return 0
+		}
+		return int(math.Floor(clamp01(n)*100 + 0.5))
+	}
+	return pct("texture"), pct("glass"), pct("distortion")
+}
+
+func hasShaderFilter(f *jsonv.Object) bool {
+	t, g, d := shaderFilterValues(f)
+	return t > 0 || g > 0 || d > 0
+}
+
+func svgShaderFilterID(f *jsonv.Object) string {
+	t, g, d := shaderFilterValues(f)
+	if t <= 0 && g <= 0 && d <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("paprika-fx-t%d-g%d-d%d", t, g, d)
+}
+
+func shaderFilterPrimitives(f *jsonv.Object, sourceIn string) string {
+	t, g, d := shaderFilterValues(f)
+	if t <= 0 && g <= 0 && d <= 0 {
+		return ""
+	}
+	var b strings.Builder
+	cur := sourceIn
+	if d > 0 {
+		dv := float64(d) / 100
+		bf := effectNum(0.012 + dv*0.028)
+		sc := effectNum(dv * 48)
+		b.WriteString(`<feTurbulence type="turbulence" baseFrequency="` + bf + `" numOctaves="2" seed="42" result="paprika-dist-n"/>`)
+		b.WriteString(`<feDisplacementMap in="` + cur + `" in2="paprika-dist-n" scale="` + sc + `" xChannelSelector="R" yChannelSelector="B" result="paprika-dist-o"/>`)
+		cur = "paprika-dist-o"
+	}
+	if g > 0 {
+		gv := float64(g) / 100
+		sd := effectNum(0.5 + gv*2.5)
+		sc := effectNum(gv * 26)
+		b.WriteString(`<feTurbulence type="turbulence" baseFrequency="0.025 0.08" numOctaves="2" seed="19" result="paprika-glass-n"/>`)
+		b.WriteString(`<feGaussianBlur in="` + cur + `" stdDeviation="` + sd + `" result="paprika-glass-b"/>`)
+		b.WriteString(`<feDisplacementMap in="paprika-glass-b" in2="paprika-glass-n" scale="` + sc + `" xChannelSelector="R" yChannelSelector="G" result="paprika-glass-o"/>`)
+		cur = "paprika-glass-o"
+	}
+	if t > 0 {
+		tv := float64(t) / 100
+		ss := effectNum(0.4 + tv*2.4)
+		b.WriteString(`<feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" seed="7" result="paprika-tex-n"/>`)
+		b.WriteString(`<feDiffuseLighting in="paprika-tex-n" surfaceScale="` + ss + `" lighting-color="#ffffff" result="paprika-tex-l"><feDistantLight azimuth="45" elevation="58"/></feDiffuseLighting>`)
+		b.WriteString(`<feComposite in="paprika-tex-l" in2="SourceAlpha" operator="in" result="paprika-tex-m"/>`)
+		b.WriteString(`<feBlend in="` + cur + `" in2="paprika-tex-m" mode="multiply" result="paprika-tex-o"/>`)
+	}
+	return b.String()
+}
+
+// ShaderFilterDefs collects unique in-document SVG <filter> definitions for nodes using
+// texture, glass, or distortion filters. Returns "" when no node uses shader filters.
+func ShaderFilterDefs(doc *Document, rootID string) string {
+	seen := map[string]bool{}
+	var out strings.Builder
+	visitFilter := func(fx *jsonv.Object) {
+		id := svgShaderFilterID(fx)
+		if id == "" || seen[id] {
+			return
+		}
+		seen[id] = true
+		if prims := shaderFilterPrimitives(fx, "SourceGraphic"); prims != "" {
+			out.WriteString(`<filter id="` + id + `" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">` + prims + `</filter>`)
+		}
+	}
+	visited := map[string]bool{}
+	var walk func(id string)
+	walk = func(id string) {
+		if visited[id] {
+			return
+		}
+		visited[id] = true
+		n := GetNode(doc, id)
+		if n == nil {
+			return
+		}
+		visitFilter(n.Obj("filter"))
+		visitFilter(n.Obj("backdropFilter"))
+		for _, c := range n.Strings("children") {
+			walk(c)
+		}
+	}
+	if rootID != "" {
+		walk(rootID)
+	} else {
+		for _, id := range doc.Strings("rootIds") {
+			walk(id)
+		}
+	}
+	return out.String()
+}
+
 func filterCSS(doc *Document, f *jsonv.Object, mode string, vars bool) string {
 	if f == nil {
 		return ""
@@ -906,6 +1014,9 @@ func filterCSS(doc *Document, f *jsonv.Object, mode string, vars bool) string {
 	add("sepia", "sepia", false)
 	add("invert", "invert", false)
 	add("hueRotate", "hue-rotate", true)
+	if id := svgShaderFilterID(f); id != "" {
+		parts = append(parts, "url(#"+id+")")
+	}
 	return strings.Join(parts, " ")
 }
 
@@ -1920,6 +2031,37 @@ func fillsColorTokenProblem(doc *Document, n *Node, mode string) string {
 			c, _ := layer.Get("color")
 			if m := colorTokenProblem(doc, n.Str("id"), fmt.Sprintf("fills.%d.color", i), c, mode); m != "" {
 				return m
+			}
+			continue
+		}
+		if layer.Str("kind") == "mesh" {
+			for j, ptItem := range layer.Arr("points") {
+				if pt, ok := ptItem.(*jsonv.Object); ok {
+					c, _ := pt.Get("color")
+					if m := colorTokenProblem(doc, n.Str("id"), fmt.Sprintf("fills.%d.points.%d.color", i, j), c, mode); m != "" {
+						return m
+					}
+				}
+			}
+			continue
+		}
+		if layer.Str("kind") == "halftone" {
+			c, _ := layer.Get("color")
+			if m := colorTokenProblem(doc, n.Str("id"), fmt.Sprintf("fills.%d.color", i), c, mode); m != "" {
+				return m
+			}
+			if bg, ok := layer.Get("background"); ok && bg != nil {
+				if m := colorTokenProblem(doc, n.Str("id"), fmt.Sprintf("fills.%d.background", i), bg, mode); m != "" {
+					return m
+				}
+			}
+			continue
+		}
+		if layer.Str("kind") == "warp" {
+			for j, c := range layer.Arr("colors") {
+				if m := colorTokenProblem(doc, n.Str("id"), fmt.Sprintf("fills.%d.colors.%d", i, j), c, mode); m != "" {
+					return m
+				}
 			}
 			continue
 		}

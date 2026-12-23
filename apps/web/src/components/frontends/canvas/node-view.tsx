@@ -18,6 +18,7 @@ import {
 import { createContext, memo, useCallback, useContext, useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { hasContentPatch, routedConnector, withPatch } from "./preview-node";
 import { createNodeSlices, EDITING, HOVERED, PAINTED, SELECTED, useCanvasStore } from "./region";
+import { ShaderFilterDefs } from "../_shared";
 import type { RenderStore } from "./render-index";
 
 export const RenderStoreContext = createContext<RenderStore | null>(null);
@@ -233,12 +234,19 @@ export const NodeView = memo(function NodeViewOf({ id }: { id: string }) {
   }
 });
 
+function StageShaderFilterDefs() {
+  const store = useRenderStore();
+  const filters = useSyncExternalStore(store.subscribeShaderFilters, store.shaderFilters, store.shaderFilters);
+  return <ShaderFilterDefs filters={filters} />;
+}
+
 /** The roots of the page in view. Renders again only when the list of roots changes. */
 export function RootViews() {
   const store = useRenderStore();
   const roots = useSyncExternalStore(store.subscribeRoots, store.roots, store.roots);
   return (
     <>
+      <StageShaderFilterDefs />
       {roots.map((id) => (
         <NodeView key={id} id={id} />
       ))}

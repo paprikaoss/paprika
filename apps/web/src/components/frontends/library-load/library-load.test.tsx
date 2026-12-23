@@ -78,6 +78,13 @@ describe("LibraryLoadDialog", () => {
     expect(within(dialog).getByText("Nenhuma biblioteca encontrada.")).toBeInTheDocument();
   });
 
+  it("shows the project scope on project-scoped libraries", () => {
+    setup({
+      libraries: [{ id: "proj-lib", name: "Suflex UI", version: 2, components: 8, loaded: false, projectName: "Suflex" }],
+    });
+    expect(screen.getByText("Project Suflex · 8 components")).toBeInTheDocument();
+  });
+
   it("shows a star indicator on favorited libraries in English and Portuguese", async () => {
     const favLibs: LoadableLibrary[] = [
       { id: "brand", name: "Marca Paprika", version: 3, components: 25, loaded: false, favorited: true },

@@ -21,7 +21,7 @@ export function CreateForm({ onSubmit, onCancel, kind = "workspace", projects, d
   const [projectId, setProjectId] = useState<string>(defaultProjectId ?? noProject);
   const [pending, setPending] = useState(false);
 
-  const showProjects = kind === "workspace" && projects !== undefined && projects.length > 0;
+  const showProjects = projects !== undefined && projects.length > 0;
   const projectOptions = showProjects
     ? [{ value: noProject, label: t("frontends.overview.card.noProject") }, ...projects.map((p) => ({ value: p.id, label: p.name }))]
     : [];
@@ -55,7 +55,7 @@ export function CreateForm({ onSubmit, onCancel, kind = "workspace", projects, d
       />
       {showProjects ? (
         <Select
-          aria-label={t("frontends.overview.createProject")}
+          aria-label={kind === "library" ? t("frontends.overview.libraries.createProject") : t("frontends.overview.createProject")}
           options={projectOptions}
           value={projectId}
           onValueChange={(next) => {

@@ -17,11 +17,14 @@ function Row({ library, checked, onCheckedChange }: { library: LoadableLibrary; 
   const { t } = useTranslation();
   const published = library.version > 0;
   const label = published ? t("frontends.libraryLoad.item", { name: library.name, version: library.version }) : library.name;
-  const detail = !published
+  const baseDetail = !published
     ? t("frontends.libraryLoad.unpublished")
     : library.loaded
       ? t("frontends.libraryLoad.loaded")
       : t("frontends.libraryLoad.components", { count: library.components });
+  const detail = library.projectName
+    ? `${t("frontends.libraryLoad.projectScope", { project: library.projectName })} · ${baseDetail}`
+    : baseDetail;
   return (
     <li className="flex flex-col gap-0.5 py-1.5">
       <div className="flex items-center justify-between gap-2">

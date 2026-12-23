@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -63,5 +63,19 @@ describe("LibraryMoveDialog", () => {
     expect(screen.getByRole("dialog", { name: "Mover para biblioteca nova" })).toBeInTheDocument();
     expect(screen.getByText("2 componentes")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mover" })).toBeInTheDocument();
+  });
+
+  it("defaults to the workspace's project and allows switching to global", async () => {
+    const onMove = vi.fn();
+    render(<Harness project={{ id: "p1", name: "Suflex" }} onMove={onMove} />);
+    const scope = screen.getByRole("combobox", { name: "Library scope" });
+    await waitFor(() => expect(scope).toHaveTextContent("Project Suflex"));
+    await userEvent.click(screen.getByRole("button", { name: "Move" }));
+    expect(onMove).toHaveBeenLastCalledWith("Guide", ["guia"], "p1");
+
+    await userEvent.click(scope);
+    await userEvent.click(await screen.findByRole("option", { name: "All workspaces (no project)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Move" }));
+    expect(onMove).toHaveBeenLastCalledWith("Guide", ["guia"], null);
   });
 });

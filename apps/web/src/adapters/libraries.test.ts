@@ -24,12 +24,15 @@ describe("libraries adapter", () => {
     expect(libraryChangeCount({ added: [], changed: [], removed: [], tokensChanged: [], rulesChanged: false })).toBe(0);
   });
 
-  it("gives the same overview entry for the same server row and maps favorited", () => {
-    const row = { id: "l", name: "Brand", description: "", components: 2, version: 1, publishedAt: 1, unpublishedChanges: false, loadedBy: 0, loaded: false, loadedVersion: 0, updatedAt: 1, active: false, archived: false, favorited: true, cover: null, preview: [] } satisfies ServerLibrary;
+  it("gives the same overview entry for the same server row and maps favorited and projectId", () => {
+    const row = { id: "l", name: "Brand", description: "", components: 2, version: 1, publishedAt: 1, unpublishedChanges: false, loadedBy: 0, loaded: false, loadedVersion: 0, updatedAt: 1, active: false, archived: false, favorited: true, folderId: "p1", cover: null, preview: [] } satisfies ServerLibrary;
     expect(toLibraryEntry(row)).toBe(toLibraryEntry(row));
-    expect(toLibraryEntry(row)).toMatchObject({ id: "l", name: "Brand", version: 1, favorited: true });
+    expect(toLibraryEntry(row)).toMatchObject({ id: "l", name: "Brand", version: 1, favorited: true, projectId: "p1" });
     const unfav = { ...row, id: "l2", favorited: undefined };
     expect(toLibraryEntry(unfav)).toMatchObject({ id: "l2", favorited: false });
+    expect(toLoadableLibraries([row], "w1", new Map([["p1", "Suflex"]]))).toEqual([
+      { id: "l", name: "Brand", version: 1, components: 2, loaded: false, favorited: true, projectName: "Suflex" },
+    ]);
   });
 
   it("sorts loadable libraries published first, then favorited, then by name", () => {

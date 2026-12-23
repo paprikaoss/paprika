@@ -60,6 +60,21 @@ export function filterLibraries(libraries: readonly LibraryEntry[], query: strin
   return libraries.filter((library) => library.archived !== true && (filter !== "favorites" || library.favorited === true) && matchesLibrary(library, query));
 }
 
+export function filterProjectLibraries(
+  libraries: readonly LibraryEntry[],
+  projectId: string,
+  query: string,
+  projectFilter: OverviewFilter = "all",
+): LibraryEntry[] {
+  return libraries.filter((library) => {
+    if (library.projectId !== projectId) return false;
+    const archived = library.archived === true;
+    if (projectFilter === "archived" ? !archived : archived) return false;
+    if (projectFilter === "favorites" && library.favorited !== true) return false;
+    return matchesLibrary(library, query);
+  });
+}
+
 const units = { seconds: "second", minutes: "minute", hours: "hour", days: "day" } as const;
 
 export function relativeTime(at: number, locale: string, nowLabel: string, now: number): string {

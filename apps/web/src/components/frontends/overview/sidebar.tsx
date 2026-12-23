@@ -15,13 +15,14 @@ import { TextField } from "@/components/ui/text-field";
 import { cn, focusRing } from "@/lib/utils";
 import { favoriteWorkspacesCount, recentWorkspacesCount, sameView } from "./model";
 import { rootDropId } from "./use-workspace-drag";
-import type { ActionResult, CommunityStatus, OverviewProfile, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
+import type { ActionResult, CommunityStatus, LibraryEntry, OverviewProfile, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
 
 const dropTargetClasses = "rounded-lg transition-colors motion-reduce:transition-none data-[drop-target=true]:bg-drop-active data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-select";
 
 export type SidebarProps = {
   view: OverviewView;
   workspaces: readonly WorkspaceEntry[];
+  libraries?: readonly LibraryEntry[];
   projects: readonly ProjectEntry[];
   libraryCount?: number;
   /** Favorited libraries, counted under Favorites with the favorited workspaces. */
@@ -51,6 +52,7 @@ export type SidebarProps = {
 export function Sidebar({
   view,
   workspaces,
+  libraries = [],
   projects,
   libraryCount,
   favoriteLibraryCount = 0,
@@ -110,6 +112,7 @@ export function Sidebar({
     </Tooltip>
   ) : null;
   const live = workspaces.filter((workspace) => workspace.archived !== true);
+  const liveLibraries = libraries.filter((library) => library.archived !== true);
   const recentCount = recentWorkspacesCount(workspaces);
   const favoritesCount = favoriteWorkspacesCount(workspaces) + favoriteLibraryCount;
   const archivedCount = workspaces.length - live.length + archivedLibraryCount;
@@ -158,13 +161,15 @@ export function Sidebar({
           onClick={() => onViewChange({ kind: "favorites" })}
         />
         {libraryCount !== undefined ? (
-          <NavItem
-            icon={<Library />}
-            label={t("frontends.overview.sidebar.libraries")}
-            trailing={libraryCount}
-            active={view.kind === "libraries"}
-            onClick={() => onViewChange({ kind: "libraries" })}
-          />
+          <div data-project-drop-id={rootDropId} className={dropTargetClasses}>
+            <NavItem
+              icon={<Library />}
+              label={t("frontends.overview.sidebar.libraries")}
+              trailing={libraryCount}
+              active={view.kind === "libraries"}
+              onClick={() => onViewChange({ kind: "libraries" })}
+            />
+          </div>
         ) : null}
         <NavItem
           icon={<Archive />}
@@ -215,6 +220,7 @@ export function Sidebar({
         <nav aria-label={t("frontends.overview.sidebar.projectList")} className="flex flex-col gap-0.5 px-2.5 pb-2">
           {projects.map((project) => {
             const inside = live.filter((workspace) => workspace.projectId === project.id);
+            const insideLibraries = liveLibraries.filter((library) => library.projectId === project.id);
             const expanded = open.has(project.id);
             return (
               <div key={project.id} className="flex flex-col gap-0.5">
@@ -222,7 +228,7 @@ export function Sidebar({
                   <NavItem
                     icon={<Briefcase />}
                     label={project.name}
-                    trailing={inside.length}
+                    trailing={inside.length + insideLibraries.length}
                     expanded={expanded}
                     active={sameView(view, { kind: "project", id: project.id })}
                     onClick={() => {
@@ -232,9 +238,16 @@ export function Sidebar({
                   />
                 </div>
                 {expanded
-                  ? inside.map((workspace) => (
-                      <NavItem key={workspace.id} level={1} icon={<Layers />} label={workspace.name} onClick={() => onOpen(workspace.id)} />
-                    ))
+                  ? (
+                    <>
+                      {inside.map((workspace) => (
+                        <NavItem key={workspace.id} level={1} icon={<Layers />} label={workspace.name} onClick={() => onOpen(workspace.id)} />
+                      ))}
+                      {insideLibraries.map((library) => (
+                        <NavItem key={library.id} level={1} icon={<Library />} label={library.name} onClick={() => onOpen(library.id)} />
+                      ))}
+                    </>
+                  )
                   : null}
               </div>
             );

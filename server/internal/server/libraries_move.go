@@ -247,7 +247,14 @@ func convertOps(doc *core.Document, libID string, plan movePlan) ([]any, []any, 
 
 // MoveToNewLibrary makes a library from pages of workspace wsID: the pages are copied into it with the same ids, it is
 // published as v1, and the workspace loads it and uses the components as linked copies (one undo step there).
+// The new library inherits wsID's project by default; use MoveToNewLibraryInFolder to override it (e.g. "" for global).
 func (s *Store) MoveToNewLibrary(wsID string, pages []string, name, description, actor string) (LibraryMove, error) {
+	return s.MoveToNewLibraryInFolder(wsID, pages, name, description, nil, actor)
+}
+
+// MoveToNewLibraryInFolder is MoveToNewLibrary with an optional folder override: nil inherits wsID's project,
+// pointing to "" creates a global library, and pointing to wsID's folder scopes it to that project.
+func (s *Store) MoveToNewLibraryInFolder(wsID string, pages []string, name, description string, folderID *string, actor string) (LibraryMove, error) {
 	if wsID == "" {
 		wsID = s.DocID()
 	}
@@ -258,6 +265,24 @@ func (s *Store) MoveToNewLibrary(wsID string, pages []string, name, description,
 	if kind == KindLibrary {
 		return LibraryMove{}, ErrMoveFromLibrary
 	}
+	wsFolder, err := s.docFolder(wsID)
+	if err != nil {
+		return LibraryMove{}, err
+	}
+	targetFolder := wsFolder
+	if folderID != nil {
+		targetFolder = strings.TrimSpace(*folderID)
+		if targetFolder != "" && targetFolder != wsFolder {
+			var n int
+			if err := s.db.QueryRow(`SELECT COUNT(*) FROM folders WHERE id = ?`, targetFolder).Scan(&n); err != nil {
+				return LibraryMove{}, err
+			}
+			if n == 0 {
+				return LibraryMove{}, ErrNoFolder
+			}
+			return LibraryMove{}, &MoveError{Text: "the new library is immediately loaded in this workspace, so its project must match this workspace's project or be empty (global)"}
+		}
+	}
 	head, err := s.ReadWorkspace(wsID)
 	if err != nil {
 		return LibraryMove{}, err
@@ -266,7 +291,7 @@ func (s *Store) MoveToNewLibrary(wsID string, pages []string, name, description,
 	if err != nil {
 		return LibraryMove{}, err
 	}
-	info, err := s.CreateLibrary(name, description, actor)
+	info, err := s.CreateLibraryInFolder(name, description, targetFolder, actor)
 	if err != nil {
 		return LibraryMove{}, err
 	}

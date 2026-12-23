@@ -4,26 +4,26 @@
 
 | Métrica | Valor |
 | --- | --- |
-| Versão do produto | 2.2.0 |
-| Inventário atualizado em | 2026-12-21 |
-| Total de regras mapeadas | **149** |
-| Cobertas (automação completa) | **145** (97.3%) |
-| Parciais (automação parcial / BDD `@todo`) | **3** (2.0%) |
-| Com alguma automação (coberta + parcial) | **148** (99.3%) |
-| Manuais (fora de escopo de CI) | **1** (0.7%) |
+| Versão do produto | 2.2.0 + Unreleased (v2.3) |
+| Inventário atualizado em | 2026-12-23 |
+| Total de regras mapeadas | **161** |
+| Cobertas (automação completa) | **157** (97.5%) |
+| Parciais (automação parcial / BDD `@todo`) | **3** (1.9%) |
+| Com alguma automação (coberta + parcial) | **160** (99.4%) |
+| Manuais (fora de escopo de CI) | **1** (0.6%) |
 | Gaps (sem teste automatizado) | **0** (0.0%) |
-| Cenários BDD (`qa/features/*.feature`) | **107** executáveis, **7** `@todo`, **0** `@todo-ui` (**114** total em 19 features) |
+| Cenários BDD (`qa/features/*.feature`) | **126** executáveis, **7** `@todo`, **0** `@todo-ui` (**133** total em 22 features) |
 
 ## Resumo por área (RF)
 
 | RF | Área | Regras | Cobertas | Parciais | Manual | Gaps | % Coberta | % Automação | BDD exec | BDD @todo |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| RF-01 | Canvas & Editor | 32 | 32 | 0 | 0 | 0 | 100.0% | 100.0% | 26 | 2 |
+| RF-01 | Canvas & Editor | 35 | 35 | 0 | 0 | 0 | 100.0% | 100.0% | 32 | 2 |
 | RF-02 | Histórico & Undo | 7 | 7 | 0 | 0 | 0 | 100.0% | 100.0% | 6 | 0 |
-| RF-03 | Componentes & Design System | 16 | 16 | 0 | 0 | 0 | 100.0% | 100.0% | 7 | 0 |
-| RF-04 | Workspaces & Páginas | 10 | 10 | 0 | 0 | 0 | 100.0% | 100.0% | 9 | 0 |
+| RF-03 | Componentes & Design System | 20 | 20 | 0 | 0 | 0 | 100.0% | 100.0% | 14 | 0 |
+| RF-04 | Workspaces & Páginas | 11 | 11 | 0 | 0 | 0 | 100.0% | 100.0% | 9 | 0 |
 | RF-05 | Sprites & Animação | 11 | 11 | 0 | 0 | 0 | 100.0% | 100.0% | 8 | 0 |
-| RF-06 | MCP & Agentes | 29 | 29 | 0 | 0 | 0 | 100.0% | 100.0% | 10 | 0 |
+| RF-06 | MCP & Agentes | 33 | 33 | 0 | 0 | 0 | 100.0% | 100.0% | 16 | 0 |
 | RF-07 | Colaboração & Time | 11 | 11 | 0 | 0 | 0 | 100.0% | 100.0% | 5 | 0 |
 | RF-08 | Importação & Exportação | 4 | 4 | 0 | 0 | 0 | 100.0% | 100.0% | 4 | 0 |
 | RF-09 | Segurança & Auth | 9 | 9 | 0 | 0 | 0 | 100.0% | 100.0% | 17 | 0 |
@@ -31,7 +31,7 @@
 | RF-11 | Performance | 3 | 2 | 1 | 0 | 0 | 66.7% | 100.0% | 0 | 0 |
 | RF-12 | Instalação & Distribuição | 12 | 9 | 2 | 1 | 0 | 75.0% | 91.7% | 6 | 5 |
 | RF-VV | Verificação Visual | 2 | 2 | 0 | 0 | 0 | 100.0% | 100.0% | 3 | 0 |
-| **Total** | **Todas as áreas** | **149** | **145** | **3** | **1** | **0** | **97.3%** | **99.3%** | **107** | **7** |
+| **Total** | **Todas as áreas** | **161** | **157** | **3** | **1** | **0** | **97.5%** | **99.4%** | **126** | **7** |
 
 ## Inventário de features BDD (`qa/features/*.feature`)
 
@@ -48,6 +48,7 @@
 | `federation-explore.feature` | RF-09 | 6 | 0 | 0 | 6 |
 | `historico-undo-por-autor.feature` | RF-02 | 6 | 0 | 0 | 6 |
 | `mcp-fluxos-avancados.feature` | RF-06 | 4 | 0 | 0 | 4 |
+| `mcp-superficie-unificada.feature` | RF-06 | 6 | 0 | 0 | 6 |
 | `overview-workspaces.feature` | RF-04 | 9 | 0 | 0 | 9 |
 | `seguranca-acesso.feature` | RF-09 | 7 | 0 | 0 | 7 |
 | `seguranca-cli.feature` | RF-09 | 4 | 0 | 0 | 4 |
@@ -55,8 +56,10 @@
 | `sprites-animacao.feature` | RF-05 | 8 | 0 | 0 | 8 |
 | `superficies-2-0.feature` | RF-01 | 5 | 2 | 0 | 7 |
 | `superficies-2-2.feature` | RF-01 | 9 | 0 | 0 | 9 |
+| `tokens-responsivos.feature` | RF-03 | 7 | 0 | 0 | 7 |
 | `verificacao-visual.feature` | RF-VV | 3 | 0 | 0 | 3 |
-| **Total (19 arquivos)** | — | **107** | **7** | **0** | **114** |
+| `vetores-handdrawn.feature` | RF-01 | 6 | 0 | 0 | 6 |
+| **Total (22 arquivos)** | — | **126** | **7** | **0** | **133** |
 
 ## Regras em atenção — gaps, parciais e manuais (4)
 
@@ -69,7 +72,7 @@
 
 ## Matriz completa regra → teste
 
-### RF-01 — Canvas & Editor (32/32 cobertas)
+### RF-01 — Canvas & Editor (35/35 cobertas)
 
 | ID | Status | Regra | BDD | E2E | API | Unit | Fonte |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -105,6 +108,9 @@
 | R-127 | coberta | Transformações 3D e perspectiva de frame (PAP-A-104, ADR 0029): nós visuais aceitam rotateX/rotateY (−3600..3600°), translateZ (−10000..10000 px) e backfaceVisible; frames aceitam perspective (1–100000 px) e transformStyle (flat \| preserve-3d); get_bounds projeta cantos em 3D, WASM delega ao DOM (transform-3d), HTML/Tailwind emitem CSS 3D nativo e SVG emite matriz afim 2D aproximada com aviso | `superficies-2-2.feature` | — | `api.test.ts` | `transforms3d.test.ts`, `transforms3d_test.go`, `wasmPaintable.test.ts` | docs/en-US/adr/0029-3d-transforms-perspective.md / docs/en-US/mcp.md |
 | R-128 | coberta | Tipografia avançada (v2.2): nós text e shape suportam fontStyle: "italic", lineHeight: "auto" (CSS normal, fallback 1.2 no layout), fontAxes (até 16 tags de 4 chars → font-variation-settings) e fontFeatures (até 24 tags → font-feature-settings), delegando pintura ao DOM (text-opentype) para paridade com exports HTML/React/Tailwind/SVG | `superficies-2-2.feature` | — | `api.test.ts` | `advancedTypography.test.ts`, `advanced_typography_test.go`, `wasmPaintable.test.ts` | docs/en-US/mcp.md — Advanced typography / CHANGELOG 2.2.0 |
 | R-138 | coberta | Superfícies v2.0 (PAP-A-090, PAP-A-053/054): Focus mode (Ctrl/Cmd+\\) colapsa painéis/header com pill de saída; passo de nudge configurável (paprika.nudge, default 1/10 px) controla setas e Shift+Setas; Selection colors substitui cores em lote num undo; Alt-drag duplica; layoutGrow (flex-grow 0–1000) funciona no layout, inspetor e round-trip de import_html | `superficies-2-0.feature` | — | — | `layoutGrow.test.ts`, `layout_grow_test.go`, `nudge-preference.test.ts`, `selection-colors.test.ts` | CHANGELOG.md — 2.0.0 (PAP-A-090, PAP-A-053, PAP-A-054) |
+| R-159 | coberta | Ferramentas vetoriais mirror_nodes (espelhamento horizontal/vertical in-place ou em cópia com gap, invertendo arcos, negando rotação e invertendo ordem de filhos em auto-layout num único undo) e shape_builder (inspect sem mutação e build com subtração/união/keepSources num único undo) | `vetores-handdrawn.feature` | — | `api.test.ts` | `vectorTools.test.ts`, `vector_tools_test.go`, `vector_tools_test.go` | CHANGELOG.md — Unreleased (PR #744) / docs/en-US/mcp.md |
+| R-160 | coberta | Vector networks ramificadas (PathNode.network com vertices, segments com tangentes Bézier e regions) compilam e normalizam de forma determinística TS/Go em applyOps, recalculam geometria ao atualizar vértices, exportam SVG fiel e rejeitam índices de segmento fora do intervalo | `vetores-handdrawn.feature` | — | `api.test.ts` | `vectorTools.test.ts`, `vector_tools_test.go` | CHANGELOG.md — Unreleased (PR #744) / docs/en-US/mcp.md |
+| R-161 | coberta | Estilo hand-drawn determinístico (handDrawn/roughness em formas, conectores, paths e draw_diagram com fallback DOM, exportação SVG e undo) e snapping de ponto vetorial/meio-pixel (guias de alinhamento em bordas/âncoras, grid 0.5 px em traço ímpar centralizado, bypass com snap desligado e promoção de path editado em auto-layout para layoutPositioning absolute) | `vetores-handdrawn.feature` | — | `api.test.ts` | `sketch.test.ts`, `wasmPaintable.test.ts`, `sketch_test.go`, `snap.test.ts`, `path-edit.test.ts`, `shape-section.test.tsx` | CHANGELOG.md — Unreleased (PR #741, PR #725) / docs/en-US/mcp.md |
 
 ### RF-02 — Histórico & Undo (7/7 cobertas)
 
@@ -118,7 +124,7 @@
 | R-116 | coberta | Undo seletivo grava actor e footprint em history.meta e aplica a inversa como escrita normal somente se nenhum passo aplicado mais novo tiver footprint sobreposto; senão devolve conflict; passo desfeito vai para a lista de redo marcada com quem desfez | `historico-undo-por-autor.feature` | `history-undo.e2e.test.ts` | — | `history_select_test.go`, `history_steps_test.go` | docs/en-US/canvas.md — Undo seletivo |
 | R-117 | coberta | WebSocket: Ctrl+Z envia {"type":"undo","mode":"own"} e o painel envia {"type":"undo"\|"redo","mode":"step","step":<id>}; result ∈ undone/redone/nothing/conflict/missing; GET /api/workspaces/<id>/history alimenta o painel; alterações de peer de time não são passos de histórico | `historico-undo-por-autor.feature` | `history-undo.e2e.test.ts` | — | `ws_author_test.go`, `history_steps_test.go`, `history.test.tsx` | docs/en-US/canvas.md — Undo por autor |
 
-### RF-03 — Componentes & Design System (16/16 cobertas)
+### RF-03 — Componentes & Design System (20/20 cobertas)
 
 | ID | Status | Regra | BDD | E2E | API | Unit | Fonte |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -138,8 +144,12 @@
 | R-073 | coberta | load_library trava o workspace numa versão publicada e reporta conflicts sem copiar nós; a política onConflict é salva e reusada por create_instance e update_library posteriores | `componentes-design-system.feature` | `library-canvas.e2e.test.ts` | `api.test.ts` | `libraries_load_test.go`, `library-load.test.tsx`, `library-update.test.tsx` | docs/en-US/mcp.md — load_library |
 | R-074 | coberta | create_instance a partir de biblioteca copia componente, aninhados, preenchimentos de slots e tokens usados para a página de sistema Libraries como cópias vinculadas somente leitura com libraryRef, num único undo | `componentes-design-system.feature` | `library-canvas.e2e.test.ts` | `api.test.ts` | `libraries_load_test.go` | docs/en-US/mcp.md — create_instance |
 | R-141 | coberta | Fontes do Design System e Settings › Fonts (PAP-A-226, PAP-A-227): biblioteca pessoal em SQLite (user_fonts com dedup SHA-256), rotas /api/user-fonts/*, inspetor de glifos OpenType (métricas, features, eixos fvar), designSystem.fonts e propagação em publish/load/update de bibliotecas | — | `design-system-fonts.e2e.test.ts`, `settings-fonts.e2e.test.ts`, `fonts.e2e.test.ts` | `api.test.ts` | `designSystemFonts.test.ts`, `workspaceFonts.test.ts`, `user_fonts_test.go`, `glyphs_test.go`, `inspect_test.go` | docs/en-US/canvas.md — Font family and workspace fonts / CHANGELOG 1.7.0 |
+| R-155 | coberta | Tokens de tamanho numéricos ($token) escalam proporcionalmente em instâncias escaladas de componentes (scaleGeometry nos núcleos TS e Go, ciente de modo e reescalado automaticamente ao alterar o token via set_tokens) | `tokens-responsivos.feature` | — | `api.test.ts` | `component.test.ts`, `scale_tokens_test.go` | CHANGELOG.md — Unreleased (PR #725) |
+| R-156 | coberta | Tokens computados calc(...) e color-mix(...) resolvem de forma determinística e ciente de modos nos núcleos TS/Go, no canvas, na página Design system e no export_code com cssVariables: true (var(--...)), rejeitando ciclos, divisão por zero, unidades inválidas e expressões/referências inválidas | `tokens-responsivos.feature` | — | `api.test.ts` | `tokenExpr.test.ts`, `tokenexpr_test.go`, `design-system.test.tsx` | CHANGELOG.md — Unreleased (PR #723) / docs/en-US/mcp.md |
+| R-157 | coberta | Cópia portátil de tokens entre workspaces (TokenBundle, GET /api/workspaces/:id/tokens, MCP set_tokens fromWorkspaceId/names/overwrite e diálogo Import tokens… na página Design system) preserva expressões, modos e metadados, respeita conflitos por padrão e permite sobrescrita e undo no destino | `tokens-responsivos.feature` | — | `api.test.ts` | `tokens_copy_test.go`, `design-system.test.tsx` | CHANGELOG.md — Unreleased (PR #723) / docs/en-US/mcp.md |
+| R-158 | coberta | Tokens tipados container e breakpoint, limites minWidth/maxWidth por $token e frames responsivos (containerName, responsive[] com layout e overrides por filho visible/width/height/fontSize/layoutGrow) alternam layout e visibilidade ao atravessar breakpoints com undo e emitem container-type e @container queries fiéis em export_code HTML/React/Tailwind | `tokens-responsivos.feature` | — | `api.test.ts` | `responsive.test.ts`, `responsive_test.go`, `responsive-section.test.tsx` | CHANGELOG.md — Unreleased (PR #727) / docs/en-US/mcp.md |
 
-### RF-04 — Workspaces & Páginas (10/10 cobertas)
+### RF-04 — Workspaces & Páginas (11/11 cobertas)
 
 | ID | Status | Regra | BDD | E2E | API | Unit | Fonte |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -153,6 +163,7 @@
 | R-132 | coberta | Cabeçalho superior da Overview (OverviewHeader, PAP-A-076): exibe marca Paprika (omitida quando o chrome desktop Tauri está ativo), badge clicável de time (<team> · N online via GET /api/team + WS ao vivo sem abrir workspace), pílula interativa v<version> · MCP at /mcp (mcpPath de GET /api/version abrindo About e Connect agent) e controles de idioma e tema | `superficies-2-2.feature` | `overview-header.e2e.test.ts` | — | `overview.test.tsx`, `version_test.go` | CHANGELOG.md — Unreleased (PAP-A-076) |
 | R-142 | coberta | Reordenação de páginas (PAP-A-225): drag & drop respeitando prefers-reduced-motion, teclado Alt+↑/Alt+↓, menu Move up/down, guards (busca ativa, página única, rename), entrada Design system fixada e um único passo de undo | — | `reorder-pages.e2e.test.ts` | `api.test.ts` | `pageReorder.test.ts`, `page_reorder_test.go`, `pages-panel.test.tsx` | CHANGELOG.md — 1.7.0 (PAP-A-225) / qa/PLANO-DE-TESTES.md RF-04 |
 | R-143 | coberta | Overview Favorites/Recent (lastOpenedAt), filtro segmentado All/Favorites/Archived, Move entre projetos com undo, Import atômico (POST /api/workspaces/import) e cartões Damaged (GET /api/workspaces/:id/raw com abrir/drag desabilitados e menu restrito) | `overview-workspaces.feature` | `canvas.e2e.test.ts` | `api.test.ts` | `store_invalid_test.go`, `store_import_test.go`, `overview-container.test.tsx` | CHANGELOG.md — 1.8.0 (PAP-A-077..084, PAP-A-098) |
+| R-154 | coberta | Capas de workspace em modo live: true via manage_workspace (action: set_cover, atualização automática com debounce ao editar o frame, recusa de live+clear e live+image, limpeza desativando live) e round-trip da capa como campo opcional cover data URL em .paprika.json | `mcp-superficie-unificada.feature` | — | `api.test.ts` | `conveniences_test.go` | CHANGELOG.md — Unreleased (PR #725) / docs/en-US/mcp.md |
 
 ### RF-05 — Sprites & Animação (11/11 cobertas)
 
@@ -170,12 +181,12 @@
 | R-130 | coberta | Metadados de jogo e round-trip .ase/.aseprite (PAP-A-116 Part B): edit_sprite_meta edita grupos hierárquicos de camadas, slices (pivot/hitbox/hurtbox/anchor/9-slice), extração de tilesets deduplicados e tilemaps num undo; export_sprite {format: "ase"} exporta binário .aseprite preservando camadas, grupos, blend modes, cels vinculadas, tags, paleta nomeada e slices em round-trip com import_sprite | `superficies-2-2.feature` | `sprite-import.e2e.test.ts` | `api.test.ts` | `spriteMeta.test.ts`, `aseprite_test.go`, `sprite_test.go`, `sprite.test.ts` | docs/en-US/mcp.md — Sprites / CHANGELOG 2.2.0 |
 | R-131 | coberta | Sprites em grupos/componentes, pintura WASM nearest-neighbor e merge CRDT por tile 16×16 (PAP-A-116 Part C + #713): nós sprite podem ser agrupados e usados como componentes/instâncias; renderizador WASM/GPU pinta spriteFrames nearest-neighbor em paridade pixel a pixel com DOM (com handover no pixel-edit); sync de time faz merge Loro por tile 16×16 (cel_tiles) | `superficies-2-2.feature` | `wasm.e2e.test.ts`, `sprite-canvas.e2e.test.ts` | `api.test.ts` | `sprite.test.ts`, `displayList.test.ts`, `sync_test.go`, `sync.rs` | CHANGELOG.md — 2.2.0 (PAP-A-116 Part C, #713) |
 
-### RF-06 — MCP & Agentes (29/29 cobertas)
+### RF-06 — MCP & Agentes (33/33 cobertas)
 
 | ID | Status | Regra | BDD | E2E | API | Unit | Fonte |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-042 | coberta | Conexão MCP recomendada por HTTP em http://127.0.0.1:4777/mcp com header Authorization: Bearer <PAPRIKA_AGENT_TOKEN> (e ponte stdio via paprika mcp) | `agente-mcp-canvas.feature`, `distribuicao-cli.feature` | `connect-agent.e2e.test.ts` | `api.test.ts` | `connect-agent.test.tsx`, `mcpauth_test.go` | docs/en-US/mcp.md — Conectando um agente |
-| R-046 | coberta | As 89 ferramentas (v2.2; eram 87 em 1.8) são servidas verbatim de server/contract/mcp.json com os 4 hints (readOnlyHint, destructiveHint, idempotentHint, openWorldHint) e todo parâmetro tem description (testes TestEveryToolCarriesAnnotations e TestEveryToolParamHasDescription) | — | — | `api.test.ts` | `mcp_annotations_test.go`, `mcp_param_docs_test.go` | docs/en-US/mcp.md — Hints |
+| R-046 | coberta | As 73 ferramentas unificadas (PR #745; antes 89 em v2.2 e 87 em 1.8, mantendo ferramentas legadas absorvidas como aliases ocultos) são servidas verbatim de server/contract/mcp.json com os 4 hints (readOnlyHint, destructiveHint, idempotentHint, openWorldHint) e todo parâmetro tem description (testes TestEveryToolCarriesAnnotations e TestEveryToolParamHasDescription) | `mcp-superficie-unificada.feature` | — | `api.test.ts` | `mcp_annotations_test.go`, `mcp_param_docs_test.go`, `mcp_aliases_test.go` | docs/en-US/mcp.md — Hints / PR #745 |
 | R-047 | coberta | readOnlyHint true nunca modifica documento/workspaces/filesystem; render_screenshot, compare_reference e export_sprite declaram readOnlyHint false porque podem gravar arquivos | — | — | `api.test.ts` | `mcp_annotations_test.go` | docs/en-US/mcp.md — Hints |
 | R-049 | coberta | openWorldHint true cobre filesystem, sidecar paprika-render, fontes fora do SQLite e servidores remotos | — | — | — | `mcp_annotations_test.go` | docs/en-US/mcp.md — Hints |
 | R-050 | coberta | Escada de leitura recomendada para evitar estouro de contexto: get_document_outline → find_nodes → get_nodes → get_bounds | `agente-mcp-canvas.feature` | — | `api.test.ts` | `mcp_guide_loop_test.go` | docs/en-US/mcp.md — Leitura |
@@ -203,6 +214,10 @@
 | R-118 | coberta | Presença de agente no canvas: cursor, nome e cor por agente MCP; agente ocioso desvanece após 15 s e some após 2 minutos; toda tool call (inclusive leituras) move o cursor; follow mode limita a no máximo 1 nó por vez a cada 300 ms | `agente-mcp-canvas.feature` | `canvas.e2e.test.ts`, `agent-focus.e2e.test.ts`, `roster.e2e.test.ts` | `api.test.ts` | `agents.test.tsx`, `follow-chip.test.tsx` | docs/en-US/canvas.md — Presença |
 | R-135 | coberta | Pins relacionados e snapshot automático de região na criação (PAP-A-044): criar pin captura snapshot compacto da região (≤ 480 px, best-effort 3 s) servido em GET /api/pins/:id/snapshot e anexado inline em list_pins {includeImages: true} e act_on_pin {action: "claim"}; relatedPinId valida e vincula pins entre si com sync em team mode | `superficies-2-2.feature` | — | `api.test.ts` | `pin_snapshots_test.go`, `pins_test.go` | docs/en-US/mcp.md — Pins / CHANGELOG 2.1.0 (PAP-A-044) |
 | R-139 | coberta | Ergonomia MCP v2.1 (PAP-A-028..050): move_nodes/group_nodes retornam parents com ordem final dos filhos; set_workspace_cover suporta fit: "contain" + background; PathNode suporta preserveAspectRatio ("xMidYMid meet" \| "none"); export_image suporta contact sheet em grade (rootIds, layout: "grid") e structuredContent.svg; lint_design emite ignoreHint por grupo de regra | — | — | `api.test.ts` | `pathAspect.test.ts`, `mcp_ergonomics_slice2_test.go`, `ergonomics_test.go` | CHANGELOG.md — 2.1.0 (PAP-A-028, 030, 043, 045, 046, 048, 050) |
+| R-150 | coberta | Batch endurecido em apply_ops (dryRun sem mutação, referências simbólicas $ref:<name>, atomicidade com dicas estruturadas de campo desconhecido e modo best_effort) e exposição de openBatch em get_history/HistoryPanel agrupando múltiplas mutações num único undo via step_history | `mcp-superficie-unificada.feature` | — | `api.test.ts` | `opsBatch.test.ts`, `ops_batch_test.go`, `conveniences_test.go` | CHANGELOG.md — Unreleased (PR #745, PR #725) / docs/en-US/mcp.md |
+| R-151 | coberta | Paginação por cursor opaco (limit/cursor/nextCursor) em find_nodes e list_workspaces sem duplicação nem perda (rejeitando cursor malformado ou reutilizado em filtro divergente) e extensões MCP 2026-07-28 (server/discover, skills/list\|get, resources/read\|directory/read, events/list\|poll e gate de capability tasks/get) | `mcp-superficie-unificada.feature` | — | `api.test.ts` | `cursor_test.go`, `mcp_modern_test.go`, `mcp_skills_test.go`, `mcp_events_test.go` | docs/en-US/mcp.md / PR #745 |
+| R-152 | coberta | Ferramenta MCP sql_query somente leitura sobre snapshot SQLite efêmero :memory: (nodes, pages, tokens; PRAGMA query_only = ON, timeout 2 s, máx. 500 linhas) isolada ao workspace ativo, recusando mutações SQL (INSERT/UPDATE/DELETE/DROP/PRAGMA destrutivo) e tabelas internas do banco persistente | `mcp-superficie-unificada.feature` | — | `api.test.ts` | `conveniences_test.go` | CHANGELOG.md — Unreleased (PR #725) / docs/en-US/mcp.md |
+| R-153 | coberta | create_nodes aceita pageId alvo sem trocar a página ativa (padrão na primeira página em docs paginados; rejeita parentId+pageId simultâneos ou pageId não-página) e get_nodes com resolve: true retorna modo efetivo, tintas e tokens computados (omitindo resolved por padrão) | `mcp-superficie-unificada.feature` | — | `api.test.ts` | `conveniences_test.go` | CHANGELOG.md — Unreleased (PR #725) / docs/en-US/mcp.md |
 
 ### RF-07 — Colaboração & Time (11/11 cobertas)
 

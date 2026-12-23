@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
-  "versaoProduto": "2.2.0",
-  "atualizadoEm": "2026-12-21",
+  "versaoProduto": "2.2.0 + Unreleased (v2.3)",
+  "atualizadoEm": "2026-12-23",
   "fonte": "docs/en-US (canvas.md, mcp.md, team-sync.md, docker.md, visual-verification.md, performance.md, adr/0029-3d-transforms-perspective.md) + ACCESSIBILITY.md + SECURITY.md + CHANGELOG.md",
-  "total": 149,
+  "total": 161,
   "regras": [
     {
       "id": "R-001",
@@ -737,15 +737,16 @@
       "id": "R-046",
       "rf": "RF-06",
       "area": "MCP/Agentes",
-      "regra": "As 89 ferramentas (v2.2; eram 87 em 1.8) são servidas verbatim de server/contract/mcp.json com os 4 hints (readOnlyHint, destructiveHint, idempotentHint, openWorldHint) e todo parâmetro tem description (testes TestEveryToolCarriesAnnotations e TestEveryToolParamHasDescription)",
-      "fonte": "docs/en-US/mcp.md — Hints",
+      "regra": "As 73 ferramentas unificadas (PR #745; antes 89 em v2.2 e 87 em 1.8, mantendo ferramentas legadas absorvidas como aliases ocultos) são servidas verbatim de server/contract/mcp.json com os 4 hints (readOnlyHint, destructiveHint, idempotentHint, openWorldHint) e todo parâmetro tem description (testes TestEveryToolCarriesAnnotations e TestEveryToolParamHasDescription)",
+      "fonte": "docs/en-US/mcp.md — Hints / PR #745",
       "desde": "1.8",
-      "bdd": [],
+      "bdd": ["qa/features/mcp-superficie-unificada.feature"],
       "e2e": [],
       "api": ["packages/e2e/test/api.test.ts"],
       "unit": [
         "server/internal/server/mcp_annotations_test.go",
-        "server/internal/server/mcp_param_docs_test.go"
+        "server/internal/server/mcp_param_docs_test.go",
+        "server/internal/server/mcp_aliases_test.go"
       ],
       "status": "coberta"
     },
@@ -2421,6 +2422,199 @@
         "server/cmd/paprika/federation_test.go",
         "server/cmd/paprika/explore_test.go",
         "apps/web/src/components/frontends/community/community.test.tsx"
+      ],
+      "status": "coberta"
+    },
+    {
+      "id": "R-150",
+      "rf": "RF-06",
+      "area": "MCP/Agentes",
+      "regra": "Batch endurecido em apply_ops (dryRun sem mutação, referências simbólicas $ref:<name>, atomicidade com dicas estruturadas de campo desconhecido e modo best_effort) e exposição de openBatch em get_history/HistoryPanel agrupando múltiplas mutações num único undo via step_history",
+      "fonte": "CHANGELOG.md — Unreleased (PR #745, PR #725) / docs/en-US/mcp.md",
+      "desde": "2.3",
+      "bdd": ["qa/features/mcp-superficie-unificada.feature"],
+      "e2e": [],
+      "api": ["packages/e2e/test/api.test.ts"],
+      "unit": [
+        "packages/core/test/opsBatch.test.ts",
+        "server/internal/core/ops_batch_test.go",
+        "server/internal/server/conveniences_test.go"
+      ],
+      "status": "coberta"
+    },
+    {
+      "id": "R-151",
+      "rf": "RF-06",
+      "area": "MCP/Agentes",
+      "regra": "Paginação por cursor opaco (limit/cursor/nextCursor) em find_nodes e list_workspaces sem duplicação nem perda (rejeitando cursor malformado ou reutilizado em filtro divergente) e extensões MCP 2026-07-28 (server/discover, skills/list|get, resources/read|directory/read, events/list|poll e gate de capability tasks/get)",
+      "fonte": "docs/en-US/mcp.md / PR #745",
+      "desde": "2.3",
+      "bdd": ["qa/features/mcp-superficie-unificada.feature"],
+      "e2e": [],
+      "api": ["packages/e2e/test/api.test.ts"],
+      "unit": [
+        "server/internal/server/cursor_test.go",
+        "server/internal/server/mcp_modern_test.go",
+        "server/internal/server/mcp_skills_test.go",
+        "server/internal/server/mcp_events_test.go"
+      ],
+      "status": "coberta"
+    },
+    {
+      "id": "R-152",
+      "rf": "RF-06",
+      "area": "MCP/Agentes",
+      "regra": "Ferramenta MCP sql_query somente leitura sobre snapshot SQLite efêmero :memory: (nodes, pages, tokens; PRAGMA query_only = ON, timeout 2 s, máx. 500 linhas) isolada ao workspace ativo, recusando mutações SQL (INSERT/UPDATE/DELETE/DROP/PRAGMA destrutivo) e tabelas internas do banco persistente",
+      "fonte": "CHANGELOG.md — Unreleased (PR #725) / docs/en-US/mcp.md",
+      "desde": "2.3",
+      "bdd": ["qa/features/mcp-superficie-unificada.feature"],
+      "e2e": [],
+      "api": ["packages/e2e/test/api.test.ts"],
+      "unit": ["server/internal/server/conveniences_test.go"],
+      "status": "coberta"
+    },
+    {
+      "id": "R-153",
+      "rf": "RF-06",
+      "area": "MCP/Agentes",
+      "regra": "create_nodes aceita pageId alvo sem trocar a página ativa (padrão na primeira página em docs paginados; rejeita parentId+pageId simultâneos ou pageId não-página) e get_nodes com resolve: true retorna modo efetivo, tintas e tokens computados (omitindo resolved por padrão)",
+      "fonte": "CHANGELOG.md — Unreleased (PR #725) / docs/en-US/mcp.md",
+      "desde": "2.3",
+      "bdd": ["qa/features/mcp-superficie-unificada.feature"],
+      "e2e": [],
+      "api": ["packages/e2e/test/api.test.ts"],
+      "unit": ["server/internal/server/conveniences_test.go"],
+      "status": "coberta"
+    },
+    {
+      "id": "R-154",
+      "rf": "RF-04",
+      "area": "Workspaces/Páginas",
+      "regra": "Capas de workspace em modo live: true via manage_workspace (action: set_cover, atualização automática com debounce ao editar o frame, recusa de live+clear e live+image, limpeza desativando live) e round-trip da capa como campo opcional cover data URL em .paprika.json",
+      "fonte": "CHANGELOG.md — Unreleased (PR #725) / docs/en-US/mcp.md",
+      "desde": "2.3",
+      "bdd": ["qa/features/mcp-superficie-unificada.feature"],
+      "e2e": [],
+      "api": ["packages/e2e/test/api.test.ts"],
+      "unit": ["server/internal/server/conveniences_test.go"],
+      "status": "coberta"
+    },
+    {
+      "id": "R-155",
+      "rf": "RF-03",
+      "area": "Design System",
+      "regra": "Tokens de tamanho numéricos ($token) escalam proporcionalmente em instâncias escaladas de componentes (scaleGeometry nos núcleos TS e Go, ciente de modo e reescalado automaticamente ao alterar o token via set_tokens)",
+      "fonte": "CHANGELOG.md — Unreleased (PR #725)",
+      "desde": "2.3",
+      "bdd": ["qa/features/tokens-responsivos.feature"],
+      "e2e": [],
+      "api": ["packages/e2e/test/api.test.ts"],
+      "unit": [
+        "packages/core/test/component.test.ts",
+        "server/internal/core/scale_tokens_test.go"
+      ],
+      "status": "coberta"
+    },
+    {
+      "id": "R-156",
+      "rf": "RF-03",
+      "area": "Design System",
+      "regra": "Tokens computados calc(...) e color-mix(...) resolvem de forma determinística e ciente de modos nos núcleos TS/Go, no canvas, na página Design system e no export_code com cssVariables: true (var(--...)), rejeitando ciclos, divisão por zero, unidades inválidas e expressões/referências inválidas",
+      "fonte": "CHANGELOG.md — Unreleased (PR #723) / docs/en-US/mcp.md",
+      "desde": "2.3",
+      "bdd": ["qa/features/tokens-responsivos.feature"],
+      "e2e": [],
+      "api": ["packages/e2e/test/api.test.ts"],
+      "unit": [
+        "packages/core/test/tokenExpr.test.ts",
+        "server/internal/core/tokenexpr_test.go",
+        "apps/web/src/components/frontends/design-system/design-system.test.tsx"
+      ],
+      "status": "coberta"
+    },
+    {
+      "id": "R-157",
+      "rf": "RF-03",
+      "area": "Design System",
+      "regra": "Cópia portátil de tokens entre workspaces (TokenBundle, GET /api/workspaces/:id/tokens, MCP set_tokens fromWorkspaceId/names/overwrite e diálogo Import tokens… na página Design system) preserva expressões, modos e metadados, respeita conflitos por padrão e permite sobrescrita e undo no destino",
+      "fonte": "CHANGELOG.md — Unreleased (PR #723) / docs/en-US/mcp.md",
+      "desde": "2.3",
+      "bdd": ["qa/features/tokens-responsivos.feature"],
+      "e2e": [],
+      "api": ["packages/e2e/test/api.test.ts"],
+      "unit": [
+        "server/internal/server/tokens_copy_test.go",
+        "apps/web/src/components/frontends/design-system/design-system.test.tsx"
+      ],
+      "status": "coberta"
+    },
+    {
+      "id": "R-158",
+      "rf": "RF-03",
+      "area": "Design System",
+      "regra": "Tokens tipados container e breakpoint, limites minWidth/maxWidth por $token e frames responsivos (containerName, responsive[] com layout e overrides por filho visible/width/height/fontSize/layoutGrow) alternam layout e visibilidade ao atravessar breakpoints com undo e emitem container-type e @container queries fiéis em export_code HTML/React/Tailwind",
+      "fonte": "CHANGELOG.md — Unreleased (PR #727) / docs/en-US/mcp.md",
+      "desde": "2.3",
+      "bdd": ["qa/features/tokens-responsivos.feature"],
+      "e2e": [],
+      "api": ["packages/e2e/test/api.test.ts"],
+      "unit": [
+        "packages/core/test/responsive.test.ts",
+        "server/internal/core/responsive_test.go",
+        "apps/web/src/components/frontends/properties-panel/sections/responsive-section.test.tsx"
+      ],
+      "status": "coberta"
+    },
+    {
+      "id": "R-159",
+      "rf": "RF-01",
+      "area": "Canvas/Editor",
+      "regra": "Ferramentas vetoriais mirror_nodes (espelhamento horizontal/vertical in-place ou em cópia com gap, invertendo arcos, negando rotação e invertendo ordem de filhos em auto-layout num único undo) e shape_builder (inspect sem mutação e build com subtração/união/keepSources num único undo)",
+      "fonte": "CHANGELOG.md — Unreleased (PR #744) / docs/en-US/mcp.md",
+      "desde": "2.3",
+      "bdd": ["qa/features/vetores-handdrawn.feature"],
+      "e2e": [],
+      "api": ["packages/e2e/test/api.test.ts"],
+      "unit": [
+        "packages/core/test/vectorTools.test.ts",
+        "server/internal/core/vector_tools_test.go",
+        "server/internal/server/vector_tools_test.go"
+      ],
+      "status": "coberta"
+    },
+    {
+      "id": "R-160",
+      "rf": "RF-01",
+      "area": "Canvas/Editor",
+      "regra": "Vector networks ramificadas (PathNode.network com vertices, segments com tangentes Bézier e regions) compilam e normalizam de forma determinística TS/Go em applyOps, recalculam geometria ao atualizar vértices, exportam SVG fiel e rejeitam índices de segmento fora do intervalo",
+      "fonte": "CHANGELOG.md — Unreleased (PR #744) / docs/en-US/mcp.md",
+      "desde": "2.3",
+      "bdd": ["qa/features/vetores-handdrawn.feature"],
+      "e2e": [],
+      "api": ["packages/e2e/test/api.test.ts"],
+      "unit": [
+        "packages/core/test/vectorTools.test.ts",
+        "server/internal/core/vector_tools_test.go"
+      ],
+      "status": "coberta"
+    },
+    {
+      "id": "R-161",
+      "rf": "RF-01",
+      "area": "Canvas/Editor",
+      "regra": "Estilo hand-drawn determinístico (handDrawn/roughness em formas, conectores, paths e draw_diagram com fallback DOM, exportação SVG e undo) e snapping de ponto vetorial/meio-pixel (guias de alinhamento em bordas/âncoras, grid 0.5 px em traço ímpar centralizado, bypass com snap desligado e promoção de path editado em auto-layout para layoutPositioning absolute)",
+      "fonte": "CHANGELOG.md — Unreleased (PR #741, PR #725) / docs/en-US/mcp.md",
+      "desde": "2.3",
+      "bdd": ["qa/features/vetores-handdrawn.feature"],
+      "e2e": [],
+      "api": ["packages/e2e/test/api.test.ts"],
+      "unit": [
+        "packages/core/test/sketch.test.ts",
+        "packages/core/test/wasmPaintable.test.ts",
+        "server/internal/core/sketch_test.go",
+        "apps/web/src/components/frontends/canvas/snap.test.ts",
+        "apps/web/src/components/frontends/canvas/gestures/path-edit.test.ts",
+        "apps/web/src/components/frontends/properties-panel/sections/shape-section.test.tsx"
       ],
       "status": "coberta"
     }

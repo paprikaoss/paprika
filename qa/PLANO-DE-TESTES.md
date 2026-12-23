@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Produto | Paprika — ferramenta de design local (canvas web + servidor Go/MCP + app desktop Tauri) |
-| Versão do produto | 2.2.0 (2026-12-21) + Unreleased (`OverviewHeader` PAP-A-076, `paprika health` PAP-A-091) |
-| Versão do plano | 1.3 — 2026-12-21 |
+| Versão do produto | 2.2.0 + Unreleased (v2.3: PRs #723, #725, #727, #741, #744, #745) |
+| Versão do plano | 1.4 — 2026-12-23 |
 | Autoria | QA (perfil Hermes `qa`), com varredura de código + documentação |
 | Ferramentas-alvo | Playwright, Cucumber (camada BDD nova), app desktop instrumentado para debug |
 | Escopo | Comportamento de software (regras de negócio) **e** interface gráfica |
@@ -31,7 +31,7 @@ Princípio orientador (extraído do próprio repositório): o Paprika é uma **f
 | App desktop | Tauri 2, roda o Go como sidecar; updater OTA; menu nativo | `apps/desktop/` |
 | `paprika-sync` | Sidecar de sync de time (Iroh QUIC, Loro CRDT, chaves) | `crates/sync/` |
 | Núcleo compartilhado | Modelo zod, `applyOps`, History, nodeStyle, lint, export | `packages/core/` |
-| MCP | 89 ferramentas servidas verbatim de `server/contract/mcp.json` | `server/internal/server/mcp.go` |
+| MCP | 73 ferramentas unificadas servidas verbatim de `server/contract/mcp.json` (PR #745; aliases legados ocultos) | `server/internal/server/mcp.go` |
 
 Invariantes do repositório que os testes devem preservar (AGENTS.md):
 
@@ -207,7 +207,7 @@ Gaps: repintura global de paleta com verificação de update único (P1); "Separ
 
 Regras (`mcp.md`):
 
-- Contrato: 87 tools servidas verbatim de `server/contract/mcp.json`, 4 hints (readOnly/destructive/idempotent/openWorld), description em todo parâmetro — já travado por `TestEveryToolCarriesAnnotations` e `TestEveryToolParamHasDescription`.
+- Contrato: 73 ferramentas unificadas servidas verbatim de `server/contract/mcp.json` (PR #745; antes 89 em v2.2 e 87 em 1.8, com ferramentas legadas absorvidas preservadas como aliases ocultos), 4 hints (readOnly/destructive/idempotent/openWorld), description em todo parâmetro — já travado por `TestEveryToolCarriesAnnotations`, `TestEveryToolParamHasDescription` e `qa/features/mcp-superficie-unificada.feature`.
 - `readOnlyHint:true` nunca modifica doc/workspaces/filesystem; `render_screenshot`, `compare_reference`, `export_sprite` declaram `false` (gravam arquivos); `openWorldHint:true` cobre filesystem/sidecar/fontes remotas.
 - Escada de leitura recomendada: `get_document_outline` → `find_nodes` → `get_nodes` → `get_bounds` (evitar estouro de contexto).
 - `get_document_outline`: linha `workspace <id> "<name>"`, versão, contagens, linha `renderer:` (wasm/dom/none por aba), content box da página, próximo espaço livre.
@@ -336,7 +336,7 @@ Gaps: [P1] testes do updater OTA (§RF-09); [P2] matriz de fallback de renderiza
 
 ## 7. Rastreabilidade regra → teste
 
-A matriz viva completa de rastreabilidade está gerada em **`qa/MATRIZ-COBERTURA.md`** a partir do inventário estruturado **`qa/REGRAS-EXTRAIDAS.json`** (**149 regras**, `R-001`…`R-149`, cobrindo v1.8…v2.2.0 + Unreleased) e da varredura automática de `qa/features/*.feature`.
+A matriz viva completa de rastreabilidade está gerada em **`qa/MATRIZ-COBERTURA.md`** a partir do inventário estruturado **`qa/REGRAS-EXTRAIDAS.json`** (**161 regras**, `R-001`…`R-161`, cobrindo v1.8…v2.2.0 + Unreleased v2.3) e da varredura automática de `qa/features/*.feature`.
 
 Ferramenta determinística (Node ESM, zero dependências):
 
@@ -349,17 +349,17 @@ node qa/coverage-report.mjs --json   # resumo estruturado em JSON
 
 Cada regra em `qa/REGRAS-EXTRAIDAS.json` carrega `id` (`R-001`…), `rf` (`RF-01`…`RF-12` + `RF-VV`), `area`, `regra`, `fonte`, `desde`, arrays verificados por camada (`bdd`, `e2e`, `api`, `unit`) e `status` (`coberta` | `parcial` | `manual` | `gap`).
 
-Snapshot integrado (v2.2.0, 2026-12-21 — após Wave 3: encerramento de todos os gaps P2 remanescentes — G7 Federation/Explore + `.paprika-lib`, G8 Go `internal/opgen` & `internal/zod`, G9 RF-12 distribuição/hardening/CLI e G10 shell desktop Tauri Rust):
+Snapshot integrado (v2.2.0 + Unreleased v2.3, 2026-12-23 — após Wave 4: cobertura das features pós-v2.2 dos PRs #723, #725, #727, #741, #744 e #745):
 
 | Indicador | Valor |
 |---|---|
-| Total de regras mapeadas | **149** (`R-001`…`R-149`) |
-| Cobertas (automação completa) | **145** (97,3%) |
-| Parciais (automação parcial / BDD `@todo`) | **3** (2,0% — `R-112` soak de memória em container, `R-140` OTA assinado, `R-147` desktop Vulkan/`about:srcdoc` WebView real) |
-| Com alguma automação (`coberta` + `parcial`) | **148** (99,3%) |
-| Manuais (fora de escopo de CI) | **1** (0,7% — `R-111`, verificação cosign/SBOM pós-release) |
+| Total de regras mapeadas | **161** (`R-001`…`R-161`) |
+| Cobertas (automação completa) | **157** (97,5%) |
+| Parciais (automação parcial / BDD `@todo`) | **3** (1,9% — `R-112` soak de memória em container, `R-140` OTA assinado, `R-147` desktop Vulkan/`about:srcdoc` WebView real) |
+| Com alguma automação (`coberta` + `parcial`) | **160** (99,4%) |
+| Manuais (fora de escopo de CI) | **1** (0,6% — `R-111`, verificação cosign/SBOM pós-release) |
 | Gaps (sem teste automatizado) | **0** (0,0% — todos os gaps G1–G10 fechados) |
-| Cenários BDD (`qa/features/*.feature`) | **107** executáveis, **7** `@todo`, **0** `@todo-ui` (114 total em 19 features) |
+| Cenários BDD (`qa/features/*.feature`) | **126** executáveis, **7** `@todo`, **0** `@todo-ui` (133 total em 22 features) |
 
 ## 8. Ambientes, dados e execução
 
@@ -441,6 +441,13 @@ Fixtures em `packages/e2e/fixtures/`: `demo.paprika.json` (canonical), `brand`, 
 - **G9 & G7 (RF-12 Distribuição/Hardening/CLI + RF-09 Federation/Explore & `.paprika-lib`)**: adicionadas `qa/features/distribuicao-cli.feature` + `packages/bdd/src/steps/distribuicao.ts` (**6 cenários `@distribuicao @cli`**: DNS rebinding 403/200+headers, bind `0.0.0.0` mantendo login 423 + key-file `0644`/não-configurado recusados, `PAPRIKA_IMPORT_DIRS` bloqueando fora/traversal/symlink, `SIGTERM` <3s sem WAL + persistência + `paprika health`, round-trip CLI `import`/`list`/`export`, `paprika mcp` exigindo `PAPRIKA_AGENT_TOKEN`) e `qa/features/federation-explore.feature` + `packages/bdd/src/steps/federation.ts` (**6 cenários `@federation @cli`**: off por padrão 409 + recusa MCP/CLI, token `ppk_…` recusado 403 em consentimento/config, consentimento independente + revogação imediata, HTTPS público + loopback vs `PAPRIKA_BIND_INTERNAL=1`, `.paprika-lib` assinado `readOnly`+`untrusted`, rejeição de pacote adulterado ou chave desconhecida sem rotação).
 - **Cobertura integrada final (Wave 3)**: **145/149 cobertas (97,3%)**, **3 parciais (2,0%)**, **148/149 (99,3%) com alguma automação**, **1 manual (0,7%)**, **0 gaps (0,0%)**; **107 cenários BDD executáveis**, **7 `@todo`** (5 OTA assinado + 2 desktop Vulkan/`about:srcdoc` WebView real), **0 `@todo-ui`** em **19 features** (RF-12 agora com 6 cenários BDD executáveis).
 
+**Atualização 2026-12-23 (Unreleased v2.3 — Wave 4: Superfície MCP Unificada, Vetores Avançados/Hand-Drawn e Tokens Computados/Frames Responsivos):**
+
+- **RF-06 / RF-04 (Superfície MCP Unificada & Conveniências — PRs #745, #725)**: nova feature `qa/features/mcp-superficie-unificada.feature` + `packages/bdd/src/steps/mcp-unificado.ts` (**6 cenários `@mcp-v23` executáveis**: contrato `tools/list` com exatamente **73** ferramentas unificadas + aliases legados ocultos, batch endurecido `apply_ops` [`dryRun`, `$ref:`, dicas `unknown_field`, `best_effort`] + `openBatch` em 1 undo, paginação por cursor opaco + extensões MCP `2026-07-28` [`server/discover`, `skills/*`, `resources/*`, `events/*`, gate de `tasks/*`], `sql_query` somente leitura isolado por workspace recusando mutações/tabelas internas, `create_nodes` com `pageId` + `get_nodes` com `resolve: true` ciente de modo `dark`, e capas `live: true` + round-trip export/import via `manage_workspace`).
+- **RF-01 (Vetores Avançados, Snapping Vetorial & Estilo Hand-Drawn — PRs #744, #741)**: nova feature `qa/features/vetores-handdrawn.feature` + `packages/bdd/src/steps/vetores-handdrawn.ts` (**6 cenários `@vetores` executáveis**: `mirror_nodes` horizontal in-place com inversão de arco/rotação/ordem de frame em 1 undo, `mirror_nodes` vertical com cópia + `gap`, `shape_builder` `inspect`/`build` com subtração, união e `keepSources` + undo, vector networks `PathNode.network` com vértices compartilhados/tangentes/região fechada + recalculo + export SVG + validação de segmento inválido, estilo `handDrawn`/`roughness` determinístico em diagrama/path + export SVG + undo, e snapping de ponto vetorial/meio-pixel em traço 1px no canvas real com toggle de snap).
+- **RF-03 (Tokens Computados, Cópia entre Workspaces, Escala & Frames Responsivos — PRs #723, #725, #727)**: nova feature `qa/features/tokens-responsivos.feature` + `packages/bdd/src/steps/tokens-responsivos.ts` (**7 cenários `@responsivo` executáveis**: tokens computados `calc()` e `color-mix()` com modo `dark`, canvas, Design system e export HTML `cssVariables`, rejeição de ciclos/divisão por zero/unidades e expressões inválidas, cópia de tokens entre workspaces via MCP + `GET /api/workspaces/:id/tokens` + undo, diálogo UI **Import tokens…** na página Design system respeitando conflitos, instâncias escaladas de componente com `$token` de tamanho reescalando ao editar o token, frame responsivo com tokens `container`/`breakpoint` alternando layout/visibilidade ao redimensionar + undo, e `export_code` HTML/React/Tailwind emitindo `container-type` e `@container`). Dois bugs reais encontrados no PR #727 registrados em `qa/BUGS-ENCONTRADOS.md` (**BUG-5** `derivedScope.webSemanticsError` em `server/internal/core/derived.go:404-412` e **BUG-6** `OWN_ONLY` contendo `"width"` em `apps/web/src/components/frontends/canvas/render-index.ts:26-41`).
+- **Cobertura integrada final (Wave 4)**: inventário expandido de 149 para **161 regras** (`R-001`…`R-161`, com `R-046` atualizada para 73 tools unificadas); **157/161 cobertas (97,5%)**, **3 parciais (1,9%)**, **160/161 (99,4%) com alguma automação**, **1 manual (0,6%)**, **0 gaps (0,0%)**; **126 cenários BDD executáveis**, **7 `@todo`**, **0 `@todo-ui`** em **22 features**.
+
 Riscos do próprio plano: (a) suítes de browser pulam silenciosamente sem build — sempre verificar `pnpm build`; (b) WASM E2E depende de toolchain Rust — gates condicionais já existem; (c) Cucumber não deve duplicar api.test.ts — specs BDD cobrem **comportamento de produto**, não contrato de protocolo.
 
 ## 10. Roadmap de implementação
@@ -452,8 +459,8 @@ Riscos do próprio plano: (a) suítes de browser pulam silenciosamente sem build
 
 **Fase 2 — Camada BDD (Cucumber + Playwright)** — *implementada e validada em 2026-12-19*
 1. ~~Criar `packages/bdd` com `@cucumber/cucumber`, world reutilizando `startServer`/`openSeededCanvas`/`closeSeededCanvas` e cliente MCP.~~ **Feito**: `packages/bdd` (cucumber-js 13 + tsx) com `PaprikaWorld`, hooks de sessão por cenário e steps de overview + agente MCP; harness de `packages/e2e` reutilizado por import dinâmico. Rodar: `pnpm test:bdd`.
-2. Escrever features dos domínios RF-01…RF-12 + RF-VV + v2.2 a partir das regras mapeadas. **Feito (2026-12-21, Wave 3)**: **107 cenários BDD executáveis** em **19 features** (antes 95 em 17: +6 RF-12 `distribuicao-cli.feature`, +6 RF-09 `federation-explore.feature`; ver "Atualização 2026-12-21 Wave 3" na §9). Restam apenas **7 `@todo`** (5 OTA assinado, 2 desktop `about:srcdoc`/Vulkan em WebView real) e **0 `@todo-ui`**.
-3. Job CI & métricas de cobertura de regras: **Feito** — a suíte `bdd` entrou na matrix do job `suites` (`pnpm test:bdd`, bloqueante junto com e2e/api) e o gate zero-dep `node qa/coverage-report.mjs --check` roda em todo PR no job `plan` de `.github/workflows/ci.yml`. Roteamento em `ci-plan-lib.mjs`: `packages/bdd`, `qa/`, os helpers/fixtures que as specs importam (`harness.ts`, `browser.ts`, `seededCanvas.ts`, `locale.ts`, `demo.paprika.json`), lockfile do importer `packages/bdd` (agora em `KNOWN_LOCKFILE_IMPORTERS`) e as actions de setup; código de `packages/bdd` também dispara o tscheck (o `pnpm typecheck` da raiz já o cobre via `pnpm -r`). Testes verdes: **126/126** em `.github/scripts/test/` + **10/10** em `qa/coverage-report.test.mjs`, com docs `ci.md` EN/pt-BR atualizadas na mesma mudança. Cobertura integrada (v2.2.0 Wave 3): **145/149 cobertas (97,3%)**, **3 parciais (2,0%)**, **1 manual**, **0 gaps** (**99,3%** com alguma automação); **107 cenários BDD executáveis**, **7 `@todo`**, **0 `@todo-ui`** em 19 features.
+2. Escrever features dos domínios RF-01…RF-12 + RF-VV + v2.2/v2.3 a partir das regras mapeadas. **Feito (2026-12-23, Wave 4)**: **126 cenários BDD executáveis** em **22 features** (antes 107 em 19: +6 RF-06 `mcp-superficie-unificada.feature`, +6 RF-01 `vetores-handdrawn.feature`, +7 RF-03 `tokens-responsivos.feature`; ver "Atualização 2026-12-23 Wave 4" na §9). Restam apenas **7 `@todo`** (5 OTA assinado, 2 desktop `about:srcdoc`/Vulkan em WebView real) e **0 `@todo-ui`**.
+3. Job CI & métricas de cobertura de regras: **Feito** — a suíte `bdd` entrou na matrix do job `suites` (`pnpm test:bdd`, bloqueante junto com e2e/api) e o gate zero-dep `node qa/coverage-report.mjs --check` roda em todo PR no job `plan` de `.github/workflows/ci.yml`. Roteamento em `ci-plan-lib.mjs`: `packages/bdd`, `qa/`, os helpers/fixtures que as specs importam (`harness.ts`, `browser.ts`, `seededCanvas.ts`, `locale.ts`, `demo.paprika.json`), lockfile do importer `packages/bdd` (agora em `KNOWN_LOCKFILE_IMPORTERS`) e as actions de setup; código de `packages/bdd` também dispara o tscheck (o `pnpm typecheck` da raiz já o cobre via `pnpm -r`). Testes verdes: **126/126** em `.github/scripts/test/` + **10/10** em `qa/coverage-report.test.mjs`, com docs `ci.md` EN/pt-BR atualizadas na mesma mudança. Cobertura integrada (v2.2.0 + Unreleased v2.3 Wave 4): **157/161 cobertas (97,5%)**, **3 parciais (1,9%)**, **1 manual**, **0 gaps** (**99,4%** com alguma automação); **126 cenários BDD executáveis**, **7 `@todo`**, **0 `@todo-ui`** em 22 features.
 
 **Fase 3 — Desktop instrumentado e segurança ponta a ponta**
 1. Devtools em build de debug + captura de logs de sidecars + matriz de renderizador + suíte Rust do shell desktop (G10, RF-12). — **Feito (2026-12-21, Wave 3)**: runbook `qa/DESKTOP-QA.md` (incl. §3.5) + **40 testes unitários Rust** em `apps/desktop/src-tauri/src/{main.rs,native_gpu.rs,updater.rs,keychain.rs}` executados na CI (`Desktop shell`), fechando o Gap G10 (`R-148` → `coberta`) e cobrindo `about:srcdoc`/Vulkan fallback (`R-147`). Apenas inspeção visual nativa no WebView/GPU real segue no checklist manual.
@@ -462,4 +469,4 @@ Riscos do próprio plano: (a) suítes de browser pulam silenciosamente sem build
 
 ---
 
-*Anexos desta pasta: `README.md` (como usar a pasta e conectar o Cucumber), `features/*.feature` (specs BDD), `REGRAS-EXTRAIDAS.json` (inventário estruturado de 149 regras testáveis `R-001`…`R-149`), `coverage-report.mjs` (validador e gerador da matriz) e `MATRIZ-COBERTURA.md` (matriz de rastreabilidade gerada).*
+*Anexos desta pasta: `README.md` (como usar a pasta e conectar o Cucumber), `features/*.feature` (specs BDD), `REGRAS-EXTRAIDAS.json` (inventário estruturado de 161 regras testáveis `R-001`…`R-161`), `coverage-report.mjs` (validador e gerador da matriz), `MATRIZ-COBERTURA.md` (matriz de rastreabilidade gerada) e `BUGS-ENCONTRADOS.md` (achados de QA BUG-1…BUG-6).*

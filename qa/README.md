@@ -5,8 +5,8 @@ de negócio extraídas da documentação e as specs BDD (Gherkin) que o tornam e
 
 | Arquivo | O que é |
 |---|---|
-| `PLANO-DE-TESTES.md` | Plano completo (v2.2.0): camadas, suítes RF-01…RF-12, gaps, riscos, roadmap |
-| `REGRAS-EXTRAIDAS.json` | Inventário estruturado de **149 regras** (`R-001`…`R-149`, v1.8–v2.2.0) com RF, fonte, mapeamento por camada (`bdd`, `e2e`, `api`, `unit`) e `status` |
+| `PLANO-DE-TESTES.md` | Plano completo (v2.2.0 + Unreleased v2.3): camadas, suítes RF-01…RF-12, gaps, riscos, roadmap |
+| `REGRAS-EXTRAIDAS.json` | Inventário estruturado de **161 regras** (`R-001`…`R-161`, v1.8–v2.3 Unreleased, 73 tools MCP unificadas) com RF, fonte, mapeamento por camada (`bdd`, `e2e`, `api`, `unit`) e `status` |
 | `coverage-report.mjs` | Script Node ESM (zero dependências) que valida os caminhos de teste no disco, conta cenários BDD executáveis vs `@todo`/`@todo-ui` e gera/verifica a matriz (gate em `.github/workflows/ci.yml` `plan`) |
 | `coverage-report.test.mjs` | Testes unitários Node zero-dep (10 testes) do `coverage-report.mjs` |
 | `MATRIZ-COBERTURA.md` | Matriz viva de cobertura e rastreabilidade gerada por `node qa/coverage-report.mjs --write` |
@@ -41,8 +41,8 @@ Convenções de e2e que as novas specs devem herdar (ver `packages/e2e/test/harn
 Specs executáveis vivem em `qa/features/` (Gherkin pt-BR); o runner é o
 `@paprika/bdd` (cucumber-js 13 + tsx), reaproveitando o harness de `packages/e2e`
 por import relativo — sem duplicar `startServer`/`openSeededCanvas`.
-Estado atual (v2.2.0 Wave 3, 2026-12-21): **107 cenários executáveis** em **19 features**
-(além de 7 `@todo` e 0 `@todo-ui`), **145/149 regras cobertas (97,3%)**, **0 gaps**, `typecheck` limpo e zero processos/dirs órfãos.
+Estado atual (v2.2.0 + Unreleased v2.3 Wave 4, 2026-12-23): **126 cenários executáveis** em **22 features**
+(além de 7 `@todo` e 0 `@todo-ui`), **157/161 regras cobertas (97,5%)**, **0 gaps**, **73 tools MCP unificadas**, `typecheck` limpo e zero processos/dirs órfãos.
 
 ```bash
 pnpm test:bdd                                              # tudo, exceto @todo/@todo-ui

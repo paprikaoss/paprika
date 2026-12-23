@@ -3,7 +3,7 @@
   "version": "2.3.0",
   "private": true,
   "type": "module",
-  "description": "Camada BDD (Cucumber + Playwright): specs executáveis de comportamento em qa/features, reaproveitando o harness de e2e.",
+  "description": "BDD layer (Cucumber + Playwright): executable behavior specs in qa/features reusing the e2e harness.",
   "scripts": {
     "test": "node --import tsx ./node_modules/@cucumber/cucumber/bin/cucumber.js --tags \"not @todo and not @todo-ui\"",
     "test:smoke": "node --import tsx ./node_modules/@cucumber/cucumber/bin/cucumber.js --tags \"@smoke\"",

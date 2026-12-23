@@ -1,96 +1,96 @@
-# QA do app desktop e segurança da CLI — runbook
+# Desktop App QA and CLI Security — Runbook
 
-Fase 3 do `qa/PLANO-DE-TESTES.md` (G10, RF-12, G6). Este runbook cobre:
-instrumentação do app desktop (Tauri), matriz de renderizadores e os
-cenários de segurança de acesso/CLI que ainda não são automatizáveis.
+Phase 3 of `qa/TEST-PLAN.md` (G10, RF-12, G6). This runbook covers:
+desktop app (Tauri) instrumentation, the renderer matrix, and access/CLI
+security scenarios that are not yet fully automated.
 
-Data da última verificação: 2026-12-21 (repo em `qa/wave3-desktop-g10`, paprika 2.2.0).
+Last verified: 2026-12-21 (repo at `qa/wave3-desktop-g10`, Paprika 2.2.0).
 
-## 1. Arquitetura do desktop (verificada no código)
+## 1. Desktop architecture (verified in code)
 
-`apps/desktop/src-tauri` — Tauri **2.13.0**, CSP estrita
+`apps/desktop/src-tauri` — Tauri **2.13.0**, strict CSP
 (`default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' data:; font-src 'self' data:`),
-`frontendDist: ../splash` (splash screen enquanto o servidor sobe).
+`frontendDist: ../splash` (splash screen while the server starts).
 
-Sidecars bundled (`externalBin`): `paprika` (servidor Go), `paprika-render`
-(roteirizador de render nativo) e `paprika-sync` (sync ao vivo).
+Bundled sidecars (`externalBin`): `paprika` (Go server), `paprika-render`
+(native render sidecar), and `paprika-sync` (live team sync).
 
-O `main.rs` sobe o servidor assim (src/main.rs:306-331):
+`main.rs` launches the server like this (`src/main.rs:306-331`):
 
 ```
 paprika serve --exit-on-stdin-close --token-stdin --login --desktop-stdin
-  --db <data_dir>/paprika.db --port <4777 ou 0> --host 127.0.0.1
+  --db <data_dir>/paprika.db --port <4777 or 0> --host 127.0.0.1
 ```
 
-- Porta: `PREFERRED_PORT = 4777`; se estiver em uso, cai para `0` (efeômera).
-- Env dos sidecars: `PAPRIKA_INSTALL=desktop`, `PAPRIKA_RENDER` (binário do
-  renderizador nativo), `PAPRIKA_SYNC`, `PAPRIKA_IMPORT_DIRS`.
-- stdin/stdout/stderr do servidor são **pipados** pelo processo desktop.
-- Métricas de timing (opt-in): `PAPRIKA_DESKTOP_TIMINGS=1` → no stderr do
-  desktop: `[paprika-desktop] timing shutdown_ms=… server_ready_ms=…
+- Port: `PREFERRED_PORT = 4777`; if already in use, falls back to `0` (ephemeral).
+- Sidecar env vars: `PAPRIKA_INSTALL=desktop`, `PAPRIKA_RENDER` (native
+  renderer binary), `PAPRIKA_SYNC`, `PAPRIKA_IMPORT_DIRS`.
+- Server stdin/stdout/stderr are **piped** by the desktop process.
+- Timing metrics (opt-in): `PAPRIKA_DESKTOP_TIMINGS=1` → prints to desktop
+  stderr: `[paprika-desktop] timing shutdown_ms=… server_ready_ms=…
   window_navigate_ms=…`.
-- `native_gpu::DesktopGpuState.shutdown()` é chamado no stop (main.rs:456).
+- `native_gpu::DesktopGpuState.shutdown()` is called on stop (`main.rs:456`).
 
-## 2. Build e execução
+## 2. Build and execution
 
-| Alvo | Comando |
+| Target | Command |
 | --- | --- |
-| Pacotes desktop (deb/AppImage) | `pnpm desktop:package` (build + `prepare.mjs` + `tauri build --bundles deb,appimage --locked`) |
-| Build de desenvolvimento | `pnpm build && cd apps/desktop/src-tauri && pnpm dlx @tauri-apps/cli@2.13.0 dev` |
-| Perf do desktop | `pnpm desktop:perf` (`apps/desktop/scripts/perf.mjs`) |
-| Manifesto do updater | `node apps/desktop/scripts/make-updater-manifest.mjs` (tem teste próprio: `make-updater-manifest.test.mjs`) |
+| Desktop packages (deb/AppImage) | `pnpm desktop:package` (build + `prepare.mjs` + `tauri build --bundles deb,appimage --locked`) |
+| Development build | `pnpm build && cd apps/desktop/src-tauri && pnpm dlx @tauri-apps/cli@2.13.0 dev` |
+| Desktop perf | `pnpm desktop:perf` (`apps/desktop/scripts/perf.mjs`) |
+| Updater manifest | `node apps/desktop/scripts/make-updater-manifest.mjs` (has its own test: `make-updater-manifest.test.mjs`) |
 
-`prepare.mjs` detecta o triple do host (ou `TAURI_TARGET_TRIPLE`), respeita
-`CARGO_TARGET_DIR` compartilhado e monta os sidecars Go/Rust do alvo.
+`prepare.mjs` detects the host triple (or `TAURI_TARGET_TRIPLE`), respects a
+shared `CARGO_TARGET_DIR`, and stages the Go/Rust sidecars for the target.
 
-### Devtools em builds de debug (G10)
+### DevTools in debug builds (G10)
 
-Comportamento padrão do Tauri v2: **builds debug têm inspetor do webview
-habilitado** (Linux: WebKitGTK Inspector; macOS: menu Develop do Safari;
-Windows: WebView2 DevTools). Builds release **não** têm — exigiriam a feature
-`tauri/devtools`, que este repo **não** habilita no `Cargo.toml` do src-tauri.
+Default Tauri v2 behavior: **debug builds have the webview inspector
+enabled** (Linux: WebKitGTK Inspector; macOS: Safari Develop menu;
+Windows: WebView2 DevTools). Release builds do **not** — they would require the
+`tauri/devtools` feature, which this repo does **not** enable in `src-tauri/Cargo.toml`.
 
-> ⚠️ PENDENTE DE VERIFICAÇÃO EM EXECUÇÃO REAL: abrir o app em `tauri dev`
-> neste host (GUI) e confirmar em cada SO como o inspetor é acionado (menu de
-> contexto, atalho ou `WEBKIT_INSPECTOR_SERVER`). Anotar o resultado aqui.
+> ⚠️ PENDING REAL-RUNTIME VERIFICATION: open the app via `tauri dev`
+> on this host (GUI) and confirm on each OS how the inspector is opened
+> (context menu, shortcut, or `WEBKIT_INSPECTOR_SERVER`). Record the result here.
 
-### Captura de logs dos sidecars
+### Capturing sidecar logs
 
-1. Rodar o binário do desktop **a partir de um terminal** — stdout/stderr dos
-   sidecars saem no terminal do processo pai (eles são pipados, não descartados).
-2. `PAPRIKA_DESKTOP_TIMINGS=1` para as métricas de lifecycle.
-3. Logs do servidor Go: `paprika serve` escreve em stderr (ex.: a linha
-   `canvas: http://…` que o harness de e2e parseia).
+1. Launch the desktop binary **from a terminal** — sidecar stdout/stderr
+   stream to the parent process terminal (they are piped, not discarded).
+2. Set `PAPRIKA_DESKTOP_TIMINGS=1` for lifecycle metrics.
+3. Go server logs: `paprika serve` writes to stderr (e.g., the
+   `canvas: http://…` line parsed by the E2E harness).
 
-## 3. Matriz de renderizadores (RF-12)
+## 3. Renderer matrix (RF-12)
 
-| Renderizador | Onde | Como é construído/ativado |
+| Renderer | Where | How it is built/enabled |
 | --- | --- | --- |
-| WASM (`paprika_render`) | browser | `crates/render/build.mjs` → `wasm-bindgen --target web` → `apps/web/src/wasm/` (gitignored). `PAPRIKA_REQUIRE_WASM=1` faz o build falhar se faltar toolchain; sem isso, o canvas cai no renderer DOM. |
-| Sidecar nativo `paprika-render` | desktop | compilado com feature `native-gpu` (`server` feature no build do sidecar); o desktop aponta `PAPRIKA_RENDER` para o binário. |
-| GPU no browser | WIP | `apps/web/src/components/frontends/canvas/wasm/native-gpu.ts` (trabalho em andamento de outro agente — monitorar; ainda fora de `main`). |
+| WASM (`paprika_render`) | browser | `crates/render/build.mjs` → `wasm-bindgen --target web` → `apps/web/src/wasm/` (gitignored). `PAPRIKA_REQUIRE_WASM=1` fails the build if the toolchain is missing; otherwise the canvas falls back to the DOM renderer. |
+| Native `paprika-render` sidecar | desktop | compiled with the `native-gpu` feature (`server` feature in the sidecar build); desktop sets `PAPRIKA_RENDER` to the binary. |
+| Browser GPU | WIP | `apps/web/src/components/frontends/canvas/wasm/native-gpu.ts` (work in progress by another agent — monitor; not yet on `main`). |
 
-Variéis úteis: `PAPRIKA_SKIP_RENDER_SIDECAR=1` (pula o build do sidecar),
-`CARGO_TARGET_DIR` (cache compartilhado entre worktrees — mas `build.mjs`
-espera o target **local** do crate: usar symlink, não a env var).
+Useful env vars: `PAPRIKA_SKIP_RENDER_SIDECAR=1` (skips the sidecar build),
+`CARGO_TARGET_DIR` (shared cache across worktrees — note that `build.mjs`
+expects the crate's **local** target: use a symlink rather than the env var).
 
-## 3.5. Suíte automatizada Rust do shell desktop (`apps/desktop/src-tauri`, G10 / R-147 / R-148)
+## 3.5. Automated Rust test suite for the desktop shell (`apps/desktop/src-tauri`, G10 / R-147 / R-148)
 
-O shell Tauri possui suíte unitária Rust executada na CI pelo job **`Desktop shell (cargo fmt, clippy, test)`** em `.github/workflows/ci.yml` (acionado automaticamente em PRs que tocam `apps/desktop/src-tauri/`, rodando `cargo fmt --check`, `cargo-audit`, `cargo clippy --locked --all-targets -- -D warnings` e `cargo test --locked`).
+The Tauri shell has a Rust unit test suite executed in CI by the **`Desktop shell (cargo fmt, clippy, test)`** job in `.github/workflows/ci.yml` (triggered automatically on PRs touching `apps/desktop/src-tauri/`, running `cargo fmt --check`, `cargo-audit`, `cargo clippy --locked --all-targets -- -D warnings`, and `cargo test --locked`).
 
-### Cobertura automatizada por módulo
+### Automated coverage by module
 
-- `src/main.rs`: validação estrita de URL do servidor loopback (`127.0.0.1:<porta>`), guardas de navegação (`is_allowed_navigation` — permite splash `tauri://`/`asset://`/`http://tauri.localhost`, origem do servidor, `about:blank` e `about:srcdoc` [R-147]; bloqueia origens externas, spoofs de subdomínio/userinfo, portas erradas, `javascript:`, `file://`, `data:`, `blob:`), filtro do navegador externo (`is_external_browser_url`), confinamento de origem em `PAPRIKA_DESKTOP_PATH` (`start_url`), parâmetros de janela (`with_window`), resolução de sidecars irmãos (`paprika`, `paprika-render`, `paprika-sync`), encerramento gracioso por fechamento de `stdin` (`stop_server`), detecção de porta ocupada (`port_free`), permissões `0700`/`0600` e escrita atômica (`ensure_private_dir`, `write_private`, `write_private_overwrite`), geração de segredos (`new_token`), guardião de concorrência do updater (`UpdaterBusyGuard`), flags `LIBGL_ALWAYS_SOFTWARE` e `PAPRIKA_DESKTOP_TIMINGS`, escape JSON (`serde_json_string`), scripts de inicialização (`__PAPRIKA_DESKTOP_CHROME__`, `__PAPRIKA_DESKTOP_NATIVE_GPU__`, `__PAPRIKA_DESKTOP_UPDATER__`) e invariantes de segurança em `tauri.conf.json`, `capabilities/default.json`, `permissions/desktop-commands.toml` e `Cargo.toml`.
-- `src/native_gpu.rs`: padrão Vulkan nativo no Linux (`enabled()`), ciclo de vida idempotente (`DesktopGpuState`, `shutdown`, `reset`, `timings`), contrato JSON camelCase (`DesktopGpuInfo`, `DesktopGpuTimings`), detecção/fallback gracioso sem GPU Vulkan (`info`, R-147 / ADR 0026) e validação de pacotes binários IPC (`decode_{scene,image,font,render_view}_packet`).
-- `src/updater.rs`: comparação monotônica SemVer (incluindo prefixo `v`, build metadata, pré-releases e entradas inválidas), bucketing determinístico de staged rollout (`install-id`), resolução/validação de endpoints por canal, capacidades por bundle/pubkey e máquina de estados de `pending-update.json` → rollback automático do SQLite com limpeza de `-wal`/`-shm` e permissão `0600` (R-140).
-- `src/keychain.rs`: protocolo IPC do keychain do SO (`probe`, `remember`, `forget` e tratamento de erros).
+- `src/main.rs`: strict loopback server URL validation (`127.0.0.1:<port>`), navigation guards (`is_allowed_navigation` — allows splash `tauri://`/`asset://`/`http://tauri.localhost`, server origin, `about:blank`, and `about:srcdoc` [R-147]; blocks external origins, subdomain/userinfo spoofs, wrong ports, `javascript:`, `file://`, `data:`, `blob:`), external browser URL filter (`is_external_browser_url`), origin confinement in `PAPRIKA_DESKTOP_PATH` (`start_url`), window parameters (`with_window`), sibling sidecar resolution (`paprika`, `paprika-render`, `paprika-sync`), graceful shutdown on `stdin` close (`stop_server`), occupied-port detection (`port_free`), `0700`/`0600` permissions and atomic writes (`ensure_private_dir`, `write_private`, `write_private_overwrite`), secret generation (`new_token`), updater concurrency guard (`UpdaterBusyGuard`), `LIBGL_ALWAYS_SOFTWARE` and `PAPRIKA_DESKTOP_TIMINGS` flags, JSON escaping (`serde_json_string`), init scripts (`__PAPRIKA_DESKTOP_CHROME__`, `__PAPRIKA_DESKTOP_NATIVE_GPU__`, `__PAPRIKA_DESKTOP_UPDATER__`), and security invariants in `tauri.conf.json`, `capabilities/default.json`, `permissions/desktop-commands.toml`, and `Cargo.toml`.
+- `src/native_gpu.rs`: native Vulkan default on Linux (`enabled()`), idempotent lifecycle (`DesktopGpuState`, `shutdown`, `reset`, `timings`), camelCase JSON contract (`DesktopGpuInfo`, `DesktopGpuTimings`), graceful detection/fallback without a Vulkan GPU (`info`, R-147 / ADR 0026), and IPC binary packet validation (`decode_{scene,image,font,render_view}_packet`).
+- `src/updater.rs`: monotonic SemVer comparison (including `v` prefix, build metadata, pre-releases, and invalid inputs), deterministic staged rollout bucketing (`install-id`), per-channel endpoint resolution/validation, per-bundle/pubkey capabilities, and `pending-update.json` state machine → automatic SQLite rollback with `-wal`/`-shm` cleanup and `0600` permissions (R-140).
+- `src/keychain.rs`: OS keychain IPC protocol (`probe`, `remember`, `forget`, and error handling).
 
-### Como rodar localmente
+### Running locally
 
-`tauri::generate_context!()` exige a existência dos caminhos de `externalBin` e `apps/web/dist/client` em tempo de compilação (na CI são criados placeholders temporários; **nunca commite `binaries/` nem `target/`**). No Linux, são necessários os headers de desenvolvimento do WebKitGTK/GTK/DBus (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libssl-dev libdbus-1-dev`):
+`tauri::generate_context!()` requires the `externalBin` paths and `apps/web/dist/client` to exist at compile time (CI creates temporary placeholders; **never commit `binaries/` or `target/`**). On Linux, the WebKitGTK/GTK/DBus development headers are required (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libssl-dev libdbus-1-dev`):
 
 ```sh
-# Com headers WebKitGTK/GTK/DBus instalados no host:
+# With WebKitGTK/GTK/DBus headers installed on the host:
 triple=$(rustc --print host-tuple)
 mkdir -p apps/desktop/src-tauri/binaries apps/web/dist/client
 touch "apps/desktop/src-tauri/binaries/paprika-$triple" \
@@ -102,51 +102,52 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-Em hosts Linux sem os pacotes `-dev` do WebKitGTK/DBus instalados, a mesma suíte pode ser executada isoladamente em container (`rust:1.93-bookworm`) montando o repositório como `:ro`, instalando os pacotes listados acima e copiando `apps/desktop` e `crates/render` para um diretório temporário dentro do container.
+On Linux hosts without the WebKitGTK/DBus `-dev` packages installed, the same suite can run in isolation inside a container (`rust:1.93-bookworm`) by mounting the repo `:ro`, installing the packages listed above, and copying `apps/desktop` and `crates/render` into a temporary directory inside the container.
 
-## 4. Segurança de acesso (procedimento manual — G6)
+## 4. Access security (manual procedure — G6)
 
-Cenários especificados em `qa/features/seguranca-acesso.feature` (tag `@todo`
-— sem steps automatizados). Cobertura automatizada atual são testes Go de
-peça: `server/cmd/paprika/{login,cli_auth,setuplink,mcpauth,access,encrypted}_test.go`,
-`keystore/`, `internal/totp/`.
+Scenarios specified in `qa/features/access-security.feature` (automated against
+the real `server/bin/paprika` binary as of Wave 1/2026-12-21; also covered by
+component-level Go unit tests in
+`server/cmd/paprika/{login,cli_auth,setuplink,mcpauth,access,encrypted}_test.go`,
+`keystore/`, and `internal/totp/`).
 
-Procedimento manual mínimo (instância com login):
+Minimum manual verification procedure (login-enabled instance):
 
-1. **Setup-link**: `paprika setup-link --db <db>` com o servidor parado →
-   imprime link de uso único (validade 10 min; janela loopback de 30 min no
-   Docker). Abrir no navegador e concluir a configuração da senha (Argon2id
+1. **Setup link**: `paprika setup-link --db <db>` with the server stopped →
+   prints a single-use link (valid for 10 min; 30-min loopback reservation
+   window in Docker). Open in a browser and finish password setup (Argon2id
    t=3, 64 MiB, p=4).
-2. **Login**: senha errada 5× → `423 Locked` + backoff; cookie de sessão
-   24h/7d; bind 127.0.0.1 + validação de Host/Origin.
-3. **TOTP**: 6 dígitos, janela 30 s; verificar aceitação dentro e fora da janela.
-4. **key-file**: `paprika key-file --db <db> --out <arquivo>` — pede senha ou
-   código de recuperação (interativo); grava 0600 e **nunca sobrescreve**.
-   Com o arquivo: `paprika serve --login --key-file …` sobe destravado (o
-   navegador continua pedindo a senha).
-5. **Backup/restore**: automatizado por `qa/features/seguranca-cli.feature`
-   (`@cli @smoke`, 4 cenários verdes em 2026-12-19): artefato `.paprika-backup`
-   cifrado (age), chave `<db>.backup-key` 0600, restore em banco novo, recusa
-   de banco existente, falha com chave inválida. Rode com `pnpm test:bdd`.
-   Tokens de agente (`ppk_…`, escopos viewer/commenter/editor): ver
+2. **Login**: 5× wrong password → `423 Locked` + backoff; 24h/7d session
+   cookie; `127.0.0.1` bind + Host/Origin validation.
+3. **TOTP**: 6 digits, 30 s window; verify acceptance inside the window and
+   rejection outside it (plus replay rejection).
+4. **Key file**: `paprika key-file --db <db> --out <file>` — prompts for
+   password or recovery code (interactive); writes `0600` and **never overwrites**.
+   With the file: `paprika serve --login --key-file …` starts unlocked (the
+   browser still prompts for the password).
+5. **Backup/restore**: automated by `qa/features/cli-security.feature`
+   (`@cli @smoke`, 4 scenarios green as of 2026-12-19): age-encrypted
+   `.paprika-backup` artifact, `0600` `<db>.backup-key`, restore into a fresh
+   database, refusal to overwrite an existing database, failure with an invalid
+   key. Run with `pnpm test:bdd`.
+   Agent tokens (`ppk_…`, `viewer`/`commenter`/`editor` scopes): see
    `mcpauth_test.go` / `access_test.go`.
 
-## 5. Checklist manual do desktop (RF-12)
+## 5. Desktop manual checklist (RF-12)
 
-- [ ] Splash → login → canvas abre sem erro de console (`pageerror` limpo).
-- [ ] Fechar a janela derruba os sidecars (`shutdown_ms` presente com timings).
-- [ ] Porta 4777 ocupada → app sobe em porta efêmera sem quebrar o canvas.
-- [ ] `PAPRIKA_IMPORT_DIRS` importa documentos corretamente.
-- [ ] Inspetor disponível em build de debug (item 2 — verificar por SO).
-- [ ] Updater: `make-updater-manifest` gera manifesto válido — **OTA em si não
-  tem teste automatizado (gap P0 do plano)**; testar manualmente quando houver
-  release de teste.
+- [ ] Splash → login → canvas opens with zero console errors (`pageerror` clean).
+- [ ] Closing the window stops all sidecars (`shutdown_ms` present with timings).
+- [ ] Port 4777 occupied → app binds an ephemeral port without breaking the canvas.
+- [ ] `PAPRIKA_IMPORT_DIRS` imports documents properly.
+- [ ] Inspector available in debug builds (section 2 — verify per OS).
+- [ ] Updater: `make-updater-manifest` generates a valid manifest — **end-to-end
+  signed OTA has no automated E2E test yet (partial P0 gap)**; test manually
+  against a signed test release.
 
-## 6. Gaps conhecidos (fase 3)
+## 6. Known gaps (Phase 3)
 
-1. **Updater OTA em execução real com build assinada (P0 parcial)** — a lógica Rust (`updater.rs`), o gerador de manifesto (`make-updater-manifest.test.mjs`) e o contrato de CI já são testados automaticamente, mas o download/instalação OTA ponta a ponta com chave pública minisign real continua manual (`@todo` em `atualizador-ota.feature`).
-2. **Sem E2E automatizado na janela WebView Tauri** — a lógica de segurança, navegação (`about:srcdoc`), CSP/capabilities, renderizador Vulkan/fallback, keychain, updater e ciclo de vida de sidecars do shell Rust agora é coberta por `cargo test` em `apps/desktop/src-tauri/` (e no job `Desktop shell` da CI); apenas interações visuais nativas do WebView (menu macOS, DevTools em debug, GPU Vulkan real) seguem no checklist manual acima.
-3. **Federation/Explore (G7)** — opt-in/experimental; cenários CLI/HTTP automatizados conforme disponíveis; federado multi-instância real segue fora do escopo do desktop.
-4. `seguranca-acesso.feature` é só spec (`@todo`) — automatizar exige orquestrar
-   setup-link + navegador + TOTP (possível via steps MCP/HTTP como os de
-   `overview.ts`; próximo passo natural da camada BDD).
+1. **End-to-end OTA updater with a signed build (partial P0)** — the Rust logic (`updater.rs`), manifest generator (`make-updater-manifest.test.mjs`), and CI contract are automatically tested, but end-to-end OTA download/install with a real minisign public key remains manual (`@todo` in `ota-updater.feature`).
+2. **No automated E2E inside a live Tauri WebView window** — Rust shell security, navigation (`about:srcdoc`), CSP/capabilities, Vulkan/fallback renderer, keychain, updater, and sidecar lifecycle are now covered by `cargo test` in `apps/desktop/src-tauri/` (and the `Desktop shell` CI job); only native visual WebView interactions (macOS menu, debug DevTools, real Vulkan GPU) remain on the manual checklist above.
+3. **Federation/Explore (G7)** — opt-in/experimental; CLI/HTTP scenarios automated in `qa/features/federation-explore.feature`; real multi-instance federation remains outside the desktop scope.
+4. **`access-security.feature` automation (resolved)** — the 7 scenarios covering `setup-link`, login backoff, TOTP replay rejection, `key-file`, `ppk_…` `viewer`/`commenter` scopes, `/mcp` 401, and `paprika health` are now automated against the real `server/bin/paprika` binary.

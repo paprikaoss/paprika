@@ -24,12 +24,32 @@ describe("libraries adapter", () => {
     expect(libraryChangeCount({ added: [], changed: [], removed: [], tokensChanged: [], rulesChanged: false })).toBe(0);
   });
 
-  it("gives the same overview entry for the same server row", () => {
-    const row = { id: "l", name: "Brand", description: "", components: 2, version: 1, publishedAt: 1, unpublishedChanges: false, loadedBy: 0, loaded: false, loadedVersion: 0, updatedAt: 1, active: false, archived: false, folderId: "p1", cover: null, preview: [] } satisfies ServerLibrary;
+  it("gives the same overview entry for the same server row and maps favorited and projectId", () => {
+    const row = { id: "l", name: "Brand", description: "", components: 2, version: 1, publishedAt: 1, unpublishedChanges: false, loadedBy: 0, loaded: false, loadedVersion: 0, updatedAt: 1, active: false, archived: false, favorited: true, folderId: "p1", cover: null, preview: [] } satisfies ServerLibrary;
     expect(toLibraryEntry(row)).toBe(toLibraryEntry(row));
-    expect(toLibraryEntry(row)).toMatchObject({ id: "l", name: "Brand", version: 1, projectId: "p1" });
+    expect(toLibraryEntry(row)).toMatchObject({ id: "l", name: "Brand", version: 1, favorited: true, projectId: "p1" });
+    const unfav = { ...row, id: "l2", favorited: undefined };
+    expect(toLibraryEntry(unfav)).toMatchObject({ id: "l2", favorited: false });
     expect(toLoadableLibraries([row], "w1", new Map([["p1", "Suflex"]]))).toEqual([
-      { id: "l", name: "Brand", version: 1, components: 2, loaded: false, projectName: "Suflex" },
+      { id: "l", name: "Brand", version: 1, components: 2, loaded: false, favorited: true, projectName: "Suflex" },
+    ]);
+  });
+
+  it("sorts loadable libraries published first, then favorited, then by name", () => {
+    const base = { description: "", components: 2, publishedAt: 1, unpublishedChanges: false, loadedBy: 0, loaded: false, loadedVersion: 0, updatedAt: 1, active: false, archived: false, cover: null, preview: [] };
+    const list: ServerLibrary[] = [
+      { ...base, id: "a", name: "Alpha", version: 1, favorited: false },
+      { ...base, id: "z", name: "Zeta", version: 1, favorited: true },
+      { ...base, id: "b", name: "Beta", version: 2, favorited: true },
+      { ...base, id: "d", name: "Draft Fav", version: 0, favorited: true },
+      { ...base, id: "self", name: "Self", version: 1, favorited: true },
+      { ...base, id: "arch", name: "Archived", version: 1, archived: true, favorited: true },
+    ];
+    expect(toLoadableLibraries(list, "self").map((l) => [l.id, l.favorited])).toEqual([
+      ["b", true],
+      ["z", true],
+      ["a", false],
+      ["d", true],
     ]);
   });
 

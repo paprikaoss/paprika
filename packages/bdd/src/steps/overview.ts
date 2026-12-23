@@ -10,7 +10,7 @@ import { PaprikaWorld } from "../world.js";
 type WsInfo = { id: string; name: string };
 
 async function listWorkspaces(world: PaprikaWorld): Promise<WsInfo[]> {
-  // external.fetch injeta o cookie de sessão (o servidor dos e2e exige unlock).
+  // external.fetch injects the session cookie (the e2e server requires unlock).
   const res = await world.session!.external.fetch("/api/workspaces");
   assert.equal(res.status, 200);
   const body = (await res.json()) as { active: string; workspaces: WsInfo[] };
@@ -20,7 +20,7 @@ async function listWorkspaces(world: PaprikaWorld): Promise<WsInfo[]> {
 async function workspaceIdByName(world: PaprikaWorld, name: string): Promise<string> {
   const list = await listWorkspaces(world);
   const ws = list.find((w) => w.name === name);
-  assert.ok(ws, `workspace "${name}" não encontrado (existentes: ${list.map((w) => w.name).join(", ")})`);
+  assert.ok(ws, `workspace "${name}" not found (existing: ${list.map((w) => w.name).join(", ")})`);
   return ws!.id;
 }
 
@@ -29,89 +29,89 @@ async function poll<T>(fn: () => Promise<T> | T, predicate: (value: T) => boolea
   for (;;) {
     const value = await fn();
     if (predicate(value)) return value;
-    if (Date.now() > deadline) throw new Error("poll timeout: a condição esperada não foi alcançada");
+    if (Date.now() > deadline) throw new Error("poll timeout: expected condition was not reached");
     await new Promise((r) => setTimeout(r, 200));
   }
 }
 
-// ---------------------------------------------------------------- Contexto
+// ---------------------------------------------------------------- Background
 
 Given(
-  "que o servidor Paprika está rodando com a fixture {string}",
+  "the Paprika server is running with the {string} fixture",
   async function (this: PaprikaWorld, fixture: string) {
-    assert.equal(fixture, "demo", "este esqueleto BDD só cobre a fixture demo");
+    assert.equal(fixture, "demo", "this BDD harness only covers the demo fixture");
   },
 );
 
-Given("que existem workspaces no banco", async function (this: PaprikaWorld) {
+Given("there are workspaces in the database", async function (this: PaprikaWorld) {
   const list = await listWorkspaces(this);
-  assert.ok(list.length >= 1, "a fixture demo não criou nenhum workspace");
+  assert.ok(list.length >= 1, "the demo fixture did not create any workspace");
 });
 
-Given("que estou na tela de overview", async function (this: PaprikaWorld) {
+Given("I am on the overview screen", async function (this: PaprikaWorld) {
   await this.page.goto(this.url);
   await this.page.waitForSelector("[data-workspace-id]");
 });
 
-Given("que o card do workspace {string} está focado", async function (this: PaprikaWorld, name: string) {
+Given("the workspace card {string} is focused", async function (this: PaprikaWorld, name: string) {
   this.data.focusedWsName = name;
-  // O botão com nome do workspace fica dentro do card [data-workspace-id] (padrão do e2e do repo).
+  // The button with the workspace name sits inside the [data-workspace-id] card (repo e2e pattern).
   const id = await workspaceIdByName(this, name);
   await this.page.locator(`[data-workspace-id="${id}"]`).getByRole("button", { name, exact: true }).focus();
 });
 
-Given("que existe um workspace {string}", async function (this: PaprikaWorld, name: string) {
+Given("a workspace {string} exists", async function (this: PaprikaWorld, name: string) {
   const res = await this.session!.external.fetch("/api/workspaces", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ name }),
   });
-  assert.equal(res.status, 201, `criação do workspace "${name}" falhou (${res.status})`);
+  assert.equal(res.status, 201, `creating workspace "${name}" failed (${res.status})`);
   const body = (await res.json()) as { workspace: WsInfo };
   this.data.createdWsId = body.workspace.id;
   this.data.createdWsName = name;
 });
 
-Given("que existe um único workspace no banco", async function (this: PaprikaWorld) {
+Given("there is only one workspace in the database", async function (this: PaprikaWorld) {
   const list = await listWorkspaces(this);
   assert.equal(
     list.length,
     1,
-    `esperava exatamente 1 workspace, encontrei ${list.length}: ${list.map((w) => w.name).join(", ")}`,
+    `expected exactly 1 workspace, found ${list.length}: ${list.map((w) => w.name).join(", ")}`,
   );
   this.data.onlyWsId = list[0]!.id;
 });
 
-// ---------------------------------------------------------------- Quando
+// ---------------------------------------------------------------- When
 
-When("eu clico no card do workspace {string}", async function (this: PaprikaWorld, name: string) {
+When("I click the workspace card {string}", async function (this: PaprikaWorld, name: string) {
   const id = await workspaceIdByName(this, name);
   await this.page.locator(`[data-workspace-id="${id}"]`).click();
 });
 
-When("eu pressiono F2", async function (this: PaprikaWorld) {
+When("I press F2", async function (this: PaprikaWorld) {
   await this.page.keyboard.press("F2");
 });
 
-When("eu digito {string} e confirmo", async function (this: PaprikaWorld, novoNome: string) {
-  this.data.novoNome = novoNome;
+When("I type {string} and confirm", async function (this: PaprikaWorld, newName: string) {
+  this.data.newName = newName;
   const field = this.page.getByLabel("Novo nome do workspace");
-  await field.fill(novoNome);
+  await field.fill(newName);
   await field.press("Enter");
   await field.waitFor({ state: "hidden", timeout: 10_000 });
 });
 
-When("eu pressiono Delete no card focado", async function (this: PaprikaWorld) {
+When("I press Delete on the focused card", async function (this: PaprikaWorld) {
   await this.page.keyboard.press("Delete");
 });
 
-When("eu cancelo", async function (this: PaprikaWorld) {
+When("I cancel", async function (this: PaprikaWorld) {
   await this.page.getByRole("button", { name: "Cancelar" }).click();
   await this.page.getByRole("alertdialog").waitFor({ state: "hidden", timeout: 10_000 });
 });
 
-When("eu repito Delete e digito o nome para confirmar", async function (this: PaprikaWorld) {
-  // Após cancelar, o foco sai do card: refoca o botão do card antes do Delete (padrão do e2e do repo).
+When("I repeat Delete and type the name to confirm", async function (this: PaprikaWorld) {
+  // After canceling, focus leaves the card: refocus the card button before pressing Delete (repo e2e pattern).
   await this.page
     .locator(`[data-workspace-id="${this.data.createdWsId}"]`)
     .getByRole("button", { name: this.data.createdWsName, exact: true })
@@ -124,12 +124,12 @@ When("eu repito Delete e digito o nome para confirmar", async function (this: Pa
   await dialog.waitFor({ state: "hidden", timeout: 10_000 });
 });
 
-When(/^tento excluí-lo pela API via DELETE \/api\/workspaces\/<id>$/, async function (this: PaprikaWorld) {
+When(/^I try to delete it via the API using DELETE \/api\/workspaces\/<id>$/, async function (this: PaprikaWorld) {
   const res = await this.session!.external.fetch(`/api/workspaces/${this.data.onlyWsId}`, { method: "DELETE" });
   this.data.deleteStatus = res.status;
 });
 
-When(/^que envio uma importação SVG inválida para POST \/api\/workspaces\/import$/, async function (this: PaprikaWorld) {
+Given(/^I send an invalid SVG import to POST \/api\/workspaces\/import$/, async function (this: PaprikaWorld) {
   this.data.countBefore = (await listWorkspaces(this)).length;
   const res = await this.session!.external.fetch("/api/workspaces/import", {
     method: "POST",
@@ -139,40 +139,40 @@ When(/^que envio uma importação SVG inválida para POST \/api\/workspaces\/imp
   this.data.importStatus = res.status;
 });
 
-// ---------------------------------------------------------------- Então
+// ---------------------------------------------------------------- Then
 
-// Steps com "/" usam regex literal: em Cucumber Expression "/" é separador de alternância.
-Then(/^o canvas abre em \/w\/<workspaceId>$/, async function (this: PaprikaWorld) {
+// Steps with "/" use literal regexes: in Cucumber Expressions "/" is an alternation separator.
+Then(/^the canvas opens at \/w\/<workspaceId>$/, async function (this: PaprikaWorld) {
   await this.page.waitForURL((url) => /^\/w\/[\w-]+$/.test(url.pathname), { timeout: 15_000 });
 });
 
-Then("o card mostra {string}", async function (this: PaprikaWorld, texto: string) {
+Then("the card shows {string}", async function (this: PaprikaWorld, text: string) {
   await poll(
     () => this.page.locator("[data-workspace-id]").allTextContents(),
-    (texts) => texts.some((t) => t.includes(texto)),
+    (texts) => texts.some((t) => t.includes(text)),
   );
 });
 
-Then("a API lista o workspace com o novo nome", async function (this: PaprikaWorld) {
+Then("the API lists the workspace with the new name", async function (this: PaprikaWorld) {
   await poll(
     () => listWorkspaces(this),
-    (ws) => ws.some((w) => w.name === this.data.novoNome),
+    (ws) => ws.some((w) => w.name === this.data.newName),
   );
 });
 
-Then("um diálogo de confirmação é exibido", async function (this: PaprikaWorld) {
+Then("a confirmation dialog is displayed", async function (this: PaprikaWorld) {
   await this.page.getByRole("alertdialog").waitFor({ state: "visible", timeout: 10_000 });
 });
 
-Then("o workspace continua existindo", async function (this: PaprikaWorld) {
+Then("the workspace still exists", async function (this: PaprikaWorld) {
   const list = await listWorkspaces(this);
   assert.ok(
     list.some((w) => w.id === this.data.createdWsId),
-    "o workspace sumiu mesmo com a confirmação cancelada",
+    "workspace disappeared even though confirmation was canceled",
   );
 });
 
-Then("o workspace é excluído", async function (this: PaprikaWorld) {
+Then("the workspace is deleted", async function (this: PaprikaWorld) {
   await poll(
     () => listWorkspaces(this),
     (ws) => !ws.some((w) => w.id === this.data.createdWsId),
@@ -180,36 +180,36 @@ Then("o workspace é excluído", async function (this: PaprikaWorld) {
   await this.page.waitForSelector(`[data-workspace-id="${this.data.createdWsId}"]`, { state: "detached" });
 });
 
-Then("a operação é recusada com 409", async function (this: PaprikaWorld) {
-  assert.equal(this.data.deleteStatus, 409, `esperava 409, recebi ${this.data.deleteStatus}`);
+Then("the operation is rejected with 409", async function (this: PaprikaWorld) {
+  assert.equal(this.data.deleteStatus, 409, `expected 409, got ${this.data.deleteStatus}`);
 });
 
-Then("a importação falha com 400", async function (this: PaprikaWorld) {
-  assert.equal(this.data.importStatus, 400, `esperava 400, recebi ${this.data.importStatus}`);
+Then("the import fails with 400", async function (this: PaprikaWorld) {
+  assert.equal(this.data.importStatus, 400, `expected 400, got ${this.data.importStatus}`);
 });
 
-Then("nenhum workspace parcial é criado no banco", async function (this: PaprikaWorld) {
+Then("no partial workspace is created in the database", async function (this: PaprikaWorld) {
   const after = (await listWorkspaces(this)).length;
   assert.equal(
     after,
     this.data.countBefore,
-    `a importação falhou mas deixou workspace órfão (${after} vs ${this.data.countBefore})`,
+    `failed import left an orphan workspace (${after} vs ${this.data.countBefore})`,
   );
 });
 
-// ---------------------------------------------------------------- Filtro All/Favorites/Archived
+// ---------------------------------------------------------------- All/Favorites/Archived filter
 //
-// Padrão do e2e do repo (packages/e2e/test/e2e/canvas.e2e.test.ts, specs PAP-A-077..080):
-// radiogroup "Filtrar workspaces" com os radios "Todos"/"Favoritos"/"Arquivados"
+// Repo e2e pattern (packages/e2e/test/e2e/canvas.e2e.test.ts, specs PAP-A-077..080):
+// radiogroup "Filtrar workspaces" with radios "Todos"/"Favoritos"/"Arquivados"
 // (apps/web/src/i18n/locales/frontends/overview.ts, filter.all/favorites/archived);
-// favorito pelo botão "Favoritar" do card (hover) e arquivamento por
-// "Mais ações" → "Arquivar" no menu do card.
+// favorite via card "Favoritar" button (hover) and archive via "Mais ações" -> "Arquivar"
+// in the card menu.
 
-const FILTER_RADIOS: Record<string, string> = {
-  All: "Todos",
-  Favorites: "Favoritos",
-  Archived: "Arquivados",
-};
+const FILTER_RADIOS = new Map<string, string>([
+  ["All", "Todos"],
+  ["Favorites", "Favoritos"],
+  ["Archived", "Arquivados"],
+]);
 
 async function activeWorkspaceId(world: PaprikaWorld): Promise<string> {
   const res = await world.session!.external.fetch("/api/workspaces");
@@ -224,24 +224,24 @@ async function visibleCardIds(world: PaprikaWorld): Promise<string[]> {
   );
 }
 
-Given("que há workspaces favoritos e arquivados", async function (this: PaprikaWorld) {
-  // Workspace extra (via API), que vai para a lista de arquivados.
+Given("there are favorited and archived workspaces", async function (this: PaprikaWorld) {
+  // Extra workspace (via API), which goes into the archived list.
   const res = await this.session!.external.fetch("/api/workspaces", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name: "BDD Filtro" }),
+    body: JSON.stringify({ name: "BDD Filter" }),
   });
-  assert.equal(res.status, 201, `criação do workspace "BDD Filtro" falhou (${res.status})`);
+  assert.equal(res.status, 201, `creating workspace "BDD Filter" failed (${res.status})`);
   const extraId = ((await res.json()) as { workspace: WsInfo }).workspace.id;
 
-  // Workspace ativo da fixture (o que a página abre) vai para a lista de favoritos.
+  // Active workspace from the fixture (opened by the page) goes into the favorites list.
   const favId = await activeWorkspaceId(this);
 
-  // Recarrega para o card novo aparecer de forma determinística.
+  // Reload so the new card appears deterministically.
   await this.page.reload();
   await this.page.waitForSelector(`[data-workspace-id="${extraId}"]`, { timeout: 10_000 });
 
-  // Favorita o card ativo (padrão do e2e: hover → "Favoritar" → aria-pressed=true).
+  // Favorite the active card (e2e pattern: hover -> "Favoritar" -> aria-pressed=true).
   const favCard = this.page.locator(`[data-workspace-id="${favId}"]`);
   await favCard.hover();
   await favCard.getByRole("button", { name: "Favoritar" }).click();
@@ -250,7 +250,7 @@ Given("que há workspaces favoritos e arquivados", async function (this: Paprika
     .first()
     .waitFor({ state: "visible", timeout: 5_000 });
 
-  // Arquiva o workspace extra pelo menu do card.
+  // Archive the extra workspace via the card menu.
   const extraCard = this.page.locator(`[data-workspace-id="${extraId}"]`);
   await extraCard.getByRole("button", { name: "Mais ações" }).click();
   await this.page.getByRole("menuitem", { name: "Arquivar" }).click();
@@ -260,20 +260,19 @@ Given("que há workspaces favoritos e arquivados", async function (this: Paprika
   this.data.archIds = [extraId];
 });
 
-// O nome do step é específico ("de workspaces") porque
-// history.ts já registra "eu ativo o filtro {string}" para o filtro
-// do painel de histórico (radiogroup "Filtrar histórico").
+// Step name is specific ("workspace filter") because history.ts registers
+// "I enable the {string} filter" for the history panel radiogroup ("Filtrar histórico").
 When(
-  "eu ativo o filtro de workspaces {string}",
-  async function (this: PaprikaWorld, filtro: string) {
-    const label = FILTER_RADIOS[filtro];
-    assert.ok(label, `filtro desconhecido: "${filtro}" (use All/Favorites/Archived)`);
+  "I enable the workspace filter {string}",
+  async function (this: PaprikaWorld, filter: string) {
+    const label = FILTER_RADIOS.get(filter);
+    assert.ok(label, `unknown filter: "${filter}" (use All/Favorites/Archived)`);
     const group = this.page.getByRole("radiogroup", { name: "Filtrar workspaces" });
     await group.getByRole("radio", { name: label }).click();
   },
 );
 
-Then("apenas os workspaces favoritados são exibidos", async function (this: PaprikaWorld) {
+Then("only favorited workspaces are displayed", async function (this: PaprikaWorld) {
   const favIds = this.data.favIds as string[];
   await poll(
     () => visibleCardIds(this),
@@ -281,7 +280,7 @@ Then("apenas os workspaces favoritados são exibidos", async function (this: Pap
   );
 });
 
-Then("apenas os workspaces arquivados são exibidos", async function (this: PaprikaWorld) {
+Then("only archived workspaces are displayed", async function (this: PaprikaWorld) {
   const archIds = this.data.archIds as string[];
   await poll(
     () => visibleCardIds(this),
@@ -289,12 +288,13 @@ Then("apenas os workspaces arquivados são exibidos", async function (this: Papr
   );
 });
 
-// ---------------------------------------------------------------- Workspace danificado (Damaged)
+// ---------------------------------------------------------------- Damaged workspace
 //
-// Sobe um servidor Go isolado em pasta temporária sobre um banco SQLite em texto puro
-// (importado via `paprika import`), injeta corrupção direta no registro do segundo
-// workspace (nó image referenciando asset "$gone", mesmo padrão de store_invalid_test.go),
-// faz o setup/unlock inicial e valida o card Damaged no navegador real.
+// Starts an isolated Go server in a temporary folder over a plaintext SQLite DB
+// (imported via `paprika import`), injects corruption directly into the second
+// workspace record (image node referencing missing asset "$gone", same pattern as
+// store_invalid_test.go), completes initial setup/unlock, and validates the Damaged
+// card in a real browser.
 
 interface DamagedServerState {
   dir: string;
@@ -333,7 +333,7 @@ async function spawnIsolatedServer(
   const proc = spawn(serverBin, args, { stdio: ["ignore", "pipe", "pipe"] });
   let log = "";
   const url = await new Promise<string>((resolveUrl, rejectUrl) => {
-    const timer = setTimeout(() => rejectUrl(new Error(`servidor isolado não subiu:\n${log}`)), 15_000);
+    const timer = setTimeout(() => rejectUrl(new Error(`isolated server failed to start:\n${log}`)), 15_000);
     proc.stderr!.on("data", (chunk: Buffer) => {
       log += chunk.toString();
       const match = /canvas: (http:\/\/[^\s]+)/.exec(log);
@@ -344,7 +344,7 @@ async function spawnIsolatedServer(
     });
     proc.once("exit", (code) => {
       clearTimeout(timer);
-      rejectUrl(new Error(`servidor isolado saiu (${code}):\n${log}`));
+      rejectUrl(new Error(`isolated server exited (${code}):\n${log}`));
     });
   });
   return { proc, url };
@@ -368,7 +368,7 @@ async function stopIsolatedServer(state: DamagedServerState): Promise<void> {
   rmSync(state.dir, { recursive: true, force: true });
 }
 
-Given("que um workspace está com o documento corrompido", async function (this: PaprikaWorld) {
+Given("a workspace has a corrupted document", async function (this: PaprikaWorld) {
   const { serverBin, repoRoot, E2E_OWNER_PASSWORD } = await harnessModule();
   const { webDist } = await seededCanvasModule();
 
@@ -376,10 +376,10 @@ Given("que um workspace está com o documento corrompido", async function (this:
   const db = join(dir, "plain.db");
   const fixture = join(repoRoot, "packages/e2e/fixtures/demo.paprika.json");
   const badId = "ws-corrupt-bdd";
-  const badName = "Workspace Corrompido";
+  const badName = "Damaged Workspace";
 
   try {
-    // 1. Importa workspace válido + cópia com ID distinto em SQLite texto puro.
+    // 1. Import a valid workspace + copy with a distinct ID into a plaintext SQLite DB.
     execFileSync(serverBin, ["import", fixture, "--db", db], { stdio: ["ignore", "pipe", "pipe"] });
     const rawDoc = JSON.parse(readFileSync(fixture, "utf8")) as Record<string, unknown>;
     rawDoc.id = badId;
@@ -388,7 +388,7 @@ Given("que um workspace está com o documento corrompido", async function (this:
     writeFileSync(badFile, JSON.stringify(rawDoc));
     execFileSync(serverBin, ["import", badFile, "--db", db], { stdio: ["ignore", "pipe", "pipe"] });
 
-    // 2. Corrompe o segundo workspace direto no SQLite (mesma corrupção de store_invalid_test.go).
+    // 2. Corrupt the second workspace directly in SQLite (same corruption as store_invalid_test.go).
     const sqlite = new DatabaseSync(db);
     try {
       sqlite
@@ -407,7 +407,7 @@ Given("que um workspace está com o documento corrompido", async function (this:
       sqlite.close();
     }
 
-    // 3. Sobe servidor Go isolado e conclui setup de dono para obter cookie de sessão.
+    // 3. Start isolated Go server and complete owner setup to obtain a session cookie.
     const { proc, url } = await spawnIsolatedServer(serverBin, [
       "serve",
       "--db",
@@ -425,7 +425,7 @@ Given("que um workspace está com o documento corrompido", async function (this:
 
     const home = await fetch(`${url}/`);
     const setupVal = extractCookieValue(home, "paprika_setup");
-    assert.ok(setupVal, "servidor isolado não emitiu cookie paprika_setup");
+    assert.ok(setupVal, "isolated server did not issue paprika_setup cookie");
     const setupCookie = `paprika_setup=${setupVal}`;
 
     const setupRes = await fetch(`${url}/api/auth/setup`, {
@@ -433,7 +433,7 @@ Given("que um workspace está com o documento corrompido", async function (this:
       headers: { "content-type": "application/json", Cookie: setupCookie },
       body: JSON.stringify({ name: "BDD Owner", password: E2E_OWNER_PASSWORD }),
     });
-    assert.equal(setupRes.status, 200, `setup do servidor isolado falhou (${setupRes.status})`);
+    assert.equal(setupRes.status, 200, `isolated server setup failed (${setupRes.status})`);
     const { codes } = (await setupRes.json()) as { codes: string[] };
 
     const confirmRes = await fetch(`${url}/api/auth/setup/confirm`, {
@@ -441,12 +441,12 @@ Given("que um workspace está com o documento corrompido", async function (this:
       headers: { "content-type": "application/json", Cookie: setupCookie },
       body: JSON.stringify({ code: codes[0] }),
     });
-    assert.equal(confirmRes.status, 200, `confirmação de setup falhou (${confirmRes.status})`);
+    assert.equal(confirmRes.status, 200, `setup confirmation failed (${confirmRes.status})`);
     const sessionVal = extractCookieValue(confirmRes, "paprika_session");
-    assert.ok(sessionVal, "confirmação de setup não emitiu cookie paprika_session");
+    assert.ok(sessionVal, "setup confirmation did not issue paprika_session cookie");
     state.cookie = `paprika_session=${sessionVal}`;
 
-    // 4. Autentica o navegador no servidor isolado e abre a tela de overview.
+    // 4. Authenticate browser on the isolated server and open the overview screen.
     await this.page.context().addCookies([{ name: "paprika_session", value: sessionVal, url }]);
     await this.page.goto(url);
     await this.page.waitForSelector(`[data-workspace-id="${badId}"]`, { timeout: 15_000 });
@@ -458,34 +458,34 @@ Given("que um workspace está com o documento corrompido", async function (this:
   }
 });
 
-Then("o card exibe o estado {string} com preview de erro", async function (this: PaprikaWorld, _estado: string) {
+Then("the card displays the {string} state with an error preview", async function (this: PaprikaWorld, _state: string) {
   const state = this.data.damagedServer as DamagedServerState | undefined;
-  assert.ok(state, "servidor com workspace corrompido não foi inicializado");
+  assert.ok(state, "damaged workspace server was not initialized");
   const card = this.page.locator(`[data-workspace-id="${state.badId}"]`);
   await card.waitFor({ state: "visible", timeout: 10_000 });
   assert.notEqual(
     await card.getAttribute("data-damaged"),
     null,
-    "card do workspace corrompido não possui atributo data-damaged",
+    "damaged workspace card is missing the data-damaged attribute",
   );
   const text = await card.innerText();
   assert.ok(
     text.includes("Danificado") || text.includes("Damaged"),
-    `badge de estado danificado ausente no card: ${JSON.stringify(text)}`,
+    `damaged badge missing on card: ${JSON.stringify(text)}`,
   );
   assert.ok(
     text.includes("Documento não pode ser aberto") || text.includes("Document cannot be opened"),
-    `preview de erro ausente no card: ${JSON.stringify(text)}`,
+    `error preview missing on card: ${JSON.stringify(text)}`,
   );
 });
 
-Then("abrir e drag-and-drop ficam desabilitados", async function (this: PaprikaWorld) {
+Then("opening and drag-and-drop are disabled", async function (this: PaprikaWorld) {
   const state = this.data.damagedServer as DamagedServerState | undefined;
-  assert.ok(state, "servidor com workspace corrompido não foi inicializado");
+  assert.ok(state, "damaged workspace server was not initialized");
   const card = this.page.locator(`[data-workspace-id="${state.badId}"]`);
 
-  // O card danificado não oferece botão de abrir (nem navega ao clicar) e mantém data-damaged
-  // (guarda de use-workspace-drag.ts que impede iniciar drag-and-drop).
+  // The damaged card does not render an open button (nor navigate on click) and keeps data-damaged
+  // (guard in use-workspace-drag.ts that blocks starting drag-and-drop).
   assert.equal(await card.getByRole("button", { name: state.badName, exact: true }).count(), 0);
   assert.notEqual(await card.getAttribute("data-damaged"), null);
   assert.notEqual(await card.getAttribute("draggable"), "true");
@@ -493,21 +493,21 @@ Then("abrir e drag-and-drop ficam desabilitados", async function (this: PaprikaW
   const urlBefore = this.page.url();
   await card.click({ position: { x: 40, y: 40 } });
   await this.page.waitForTimeout(300);
-  assert.equal(this.page.url(), urlBefore, "clicar no card danificado não deveria abrir o canvas");
+  assert.equal(this.page.url(), urlBefore, "clicking a damaged card should not open the canvas");
 
-  // Confirma também no servidor que abrir o workspace danificado é recusado com 422.
+  // Also confirm on the server that opening the damaged workspace is rejected with 422.
   const openRes = await fetch(`${state.url}/api/workspaces/${encodeURIComponent(state.badId)}/open`, {
     method: "POST",
     headers: { Cookie: state.cookie },
   });
-  assert.equal(openRes.status, 422, `POST /open em workspace danificado deveria retornar 422, veio ${openRes.status}`);
+  assert.equal(openRes.status, 422, `POST /open on damaged workspace should return 422, got ${openRes.status}`);
 });
 
 Then(
-  /^o menu restrito oferece Export stored JSON, Archive\/Restore e Delete$/,
+  /^the restricted menu offers Export stored JSON, Archive\/Restore, and Delete$/,
   async function (this: PaprikaWorld) {
     const state = this.data.damagedServer as DamagedServerState | undefined;
-    assert.ok(state, "servidor com workspace corrompido não foi inicializado");
+    assert.ok(state, "damaged workspace server was not initialized");
     const card = this.page.locator(`[data-workspace-id="${state.badId}"]`);
     await card.getByRole("button", { name: "Mais ações" }).click();
 
@@ -517,31 +517,31 @@ Then(
 
     assert.ok(
       labels.some((l) => l.includes("Exportar JSON armazenado") || l.includes("Export stored JSON")),
-      `item Export stored JSON ausente no menu: ${JSON.stringify(labels)}`,
+      `Export stored JSON item missing from menu: ${JSON.stringify(labels)}`,
     );
     assert.ok(
       labels.some((l) => l.includes("Arquivar") || l.includes("Restaurar") || l.includes("Archive") || l.includes("Restore")),
-      `item Archive/Restore ausente no menu: ${JSON.stringify(labels)}`,
+      `Archive/Restore item missing from menu: ${JSON.stringify(labels)}`,
     );
     assert.ok(
       labels.some((l) => l.includes("Excluir") || l.includes("Delete")),
-      `item Delete ausente no menu: ${JSON.stringify(labels)}`,
+      `Delete item missing from menu: ${JSON.stringify(labels)}`,
     );
-    // Ações de workspace saudável não devem aparecer no menu restrito.
+    // Healthy workspace actions must not appear in the restricted menu.
     for (const forbidden of ["Abrir", "Renomear", "Favoritar", "Adicionar capa", "Trocar capa"]) {
       assert.ok(
         !labels.some((l) => l.includes(forbidden)),
-        `ação "${forbidden}" não deveria estar no menu restrito: ${JSON.stringify(labels)}`,
+        `action "${forbidden}" should not be in the restricted menu: ${JSON.stringify(labels)}`,
       );
     }
 
-    // Valida a rota de recuperação GET /api/workspaces/:id/raw.
+    // Validate the recovery route GET /api/workspaces/:id/raw.
     const rawRes = await fetch(`${state.url}/api/workspaces/${encodeURIComponent(state.badId)}/raw`, {
       headers: { Cookie: state.cookie },
     });
-    assert.equal(rawRes.status, 200, `GET /raw deveria retornar 200, veio ${rawRes.status}`);
+    assert.equal(rawRes.status, 200, `GET /raw should return 200, got ${rawRes.status}`);
     const cd = rawRes.headers.get("content-disposition") ?? "";
-    assert.ok(cd.includes(".paprika.json"), `content-disposition inesperado: ${cd}`);
+    assert.ok(cd.includes(".paprika.json"), `unexpected content-disposition: ${cd}`);
     const rawBody = (await rawRes.json()) as { id?: string; nodes?: { bad?: { src?: string } } };
     assert.equal(rawBody.id, state.badId);
     assert.equal(rawBody.nodes?.bad?.src, "$gone");
@@ -555,12 +555,12 @@ After(async function (this: PaprikaWorld) {
     try {
       await stopIsolatedServer(state);
     } catch (err) {
-      console.error("[bdd] cleanup servidor damaged falhou:", err);
+      console.error("[bdd] damaged server cleanup failed:", err);
     }
   }
 });
 
-// ---------------------------------------------------------------- MCP: delete_workspace e set_workspace_cover
+// ---------------------------------------------------------------- MCP: delete_workspace and set_workspace_cover
 
 interface RawToolResult {
   isError?: boolean;
@@ -571,7 +571,7 @@ interface RawToolResult {
 async function ensureOverviewAgent(world: PaprikaWorld) {
   if (!world.agent) {
     const { connectAgent } = await seededCanvasModule();
-    world.agent = await connectAgent(world.url, "bdd-overview-agente", world.clients);
+    world.agent = await connectAgent(world.url, "bdd-overview-agent", world.clients);
   }
   return world.agent;
 }
@@ -590,7 +590,7 @@ function toolText(res: RawToolResult): string {
 }
 
 When(
-  "o agente solicita delete_workspace sem token para {string}",
+  "the agent requests delete_workspace without a token for {string}",
   async function (this: PaprikaWorld, name: string) {
     const id = await workspaceIdByName(this, name);
     this.data.mcpDeleteTargetId = id;
@@ -599,26 +599,26 @@ When(
   },
 );
 
-Then("o MCP devolve um token de confirmação de uso único e mantém o workspace", async function (this: PaprikaWorld) {
+Then("MCP returns a single-use confirmation token and keeps the workspace", async function (this: PaprikaWorld) {
   const ask = this.data.mcpDeleteAsk as RawToolResult | undefined;
-  assert.ok(ask, "delete_workspace (passo 1) não foi chamado");
-  assert.ok(!ask.isError, `passo 1 de delete_workspace falhou: ${toolText(ask)}`);
-  assert.equal(ask.structuredContent?.needsConfirmation, true, "esperava needsConfirmation: true");
+  assert.ok(ask, "delete_workspace (step 1) was not called");
+  assert.ok(!ask.isError, `delete_workspace step 1 failed: ${toolText(ask)}`);
+  assert.equal(ask.structuredContent?.needsConfirmation, true, "expected needsConfirmation: true");
   const token = String(ask.structuredContent?.confirmToken ?? "");
-  assert.match(token, /^[0-9a-f]{32}$/, `confirmToken inesperado: ${JSON.stringify(token)}`);
+  assert.match(token, /^[0-9a-f]{32}$/, `unexpected confirmToken: ${JSON.stringify(token)}`);
   this.data.mcpDeleteToken = token;
 
   const list = await listWorkspaces(this);
   assert.ok(
     list.some((w) => w.id === this.data.mcpDeleteTargetId),
-    "workspace foi removido antes da confirmação com token",
+    "workspace was deleted before token confirmation",
   );
 });
 
-When("o agente tenta reutilizar esse token em outro workspace", async function (this: PaprikaWorld) {
+When("the agent tries to reuse that token on another workspace", async function (this: PaprikaWorld) {
   const list = await listWorkspaces(this);
   const other = list.find((w) => w.id !== this.data.mcpDeleteTargetId);
-  assert.ok(other, "não há outro workspace para testar escopo do token");
+  assert.ok(other, "no other workspace available to test token scope");
   this.data.mcpDeleteOtherId = other.id;
   this.data.mcpDeleteWrongScope = await callOverviewToolRaw(this, "delete_workspace", {
     id: other.id,
@@ -626,16 +626,16 @@ When("o agente tenta reutilizar esse token em outro workspace", async function (
   });
 });
 
-Then("a exclusão com token de outro escopo é recusada", async function (this: PaprikaWorld) {
+Then("deletion with a token from another scope is rejected", async function (this: PaprikaWorld) {
   const wrong = this.data.mcpDeleteWrongScope as RawToolResult | undefined;
-  assert.ok(wrong, "chamada de delete_workspace com outro escopo não foi executada");
-  assert.equal(wrong.isError, true, `deveria recusar token de outro workspace: ${toolText(wrong)}`);
-  assert.match(toolText(wrong), /not valid/i, `mensagem inesperada: ${toolText(wrong)}`);
+  assert.ok(wrong, "delete_workspace with another scope was not executed");
+  assert.equal(wrong.isError, true, `should reject token from another workspace: ${toolText(wrong)}`);
+  assert.match(toolText(wrong), /not valid/i, `unexpected message: ${toolText(wrong)}`);
   const list = await listWorkspaces(this);
-  assert.equal(list.length, 2, "nenhum workspace deveria ter sido excluído com token de outro escopo");
+  assert.equal(list.length, 2, "no workspace should have been deleted with an out-of-scope token");
 });
 
-When("o agente confirma delete_workspace com o token emitido", async function (this: PaprikaWorld) {
+When("the agent confirms delete_workspace with the issued token", async function (this: PaprikaWorld) {
   this.data.mcpDeleteConfirm = await callOverviewToolRaw(this, "delete_workspace", {
     id: this.data.mcpDeleteTargetId,
     confirmToken: this.data.mcpDeleteToken,
@@ -647,25 +647,25 @@ When("o agente confirma delete_workspace com o token emitido", async function (t
 });
 
 Then(
-  "o workspace {string} é excluído e reutilizar o token falha",
+  "the workspace {string} is deleted and reusing the token fails",
   async function (this: PaprikaWorld, _name: string) {
     const confirm = this.data.mcpDeleteConfirm as RawToolResult | undefined;
-    assert.ok(confirm && !confirm.isError, `confirmação de delete_workspace falhou: ${confirm ? toolText(confirm) : ""}`);
+    assert.ok(confirm && !confirm.isError, `delete_workspace confirmation failed: ${confirm ? toolText(confirm) : ""}`);
     const list = await listWorkspaces(this);
     assert.ok(
       !list.some((w) => w.id === this.data.mcpDeleteTargetId),
-      "workspace alvo ainda existe após confirmação",
+      "target workspace still exists after confirmation",
     );
     const reuse = this.data.mcpDeleteReuse as RawToolResult | undefined;
-    assert.ok(reuse, "tentativa de reuso de token não foi executada");
-    assert.equal(reuse.isError, true, `reutilizar o token deveria falhar: ${toolText(reuse)}`);
-    assert.match(toolText(reuse), /confirmToken is not valid|not valid/i, `erro inesperado no reuso: ${toolText(reuse)}`);
+    assert.ok(reuse, "token reuse attempt was not executed");
+    assert.equal(reuse.isError, true, `reusing the token should fail: ${toolText(reuse)}`);
+    assert.match(toolText(reuse), /confirmToken is not valid|not valid/i, `unexpected reuse error: ${toolText(reuse)}`);
   },
 );
 
-When("o agente tenta excluir o único workspace restante via MCP", async function (this: PaprikaWorld) {
+When("the agent tries to delete the only remaining workspace via MCP", async function (this: PaprikaWorld) {
   const list = await listWorkspaces(this);
-  assert.equal(list.length, 1, `esperava exatamente 1 workspace restante, encontrei ${list.length}`);
+  assert.equal(list.length, 1, `expected exactly 1 remaining workspace, found ${list.length}`);
   const lastId = list[0]!.id;
   this.data.mcpLastWsId = lastId;
   const first = await callOverviewToolRaw(this, "delete_workspace", { id: lastId });
@@ -679,12 +679,12 @@ When("o agente tenta excluir o único workspace restante via MCP", async functio
   }
 });
 
-Then("a exclusão do último workspace via MCP é recusada", async function (this: PaprikaWorld) {
+Then("deleting the last workspace via MCP is rejected", async function (this: PaprikaWorld) {
   const res = this.data.mcpDeleteLastResult as RawToolResult | undefined;
-  assert.ok(res, "tentativa de excluir último workspace não foi executada");
-  assert.equal(res.isError, true, `excluir o último workspace deveria falhar: ${toolText(res)}`);
+  assert.ok(res, "attempt to delete last workspace was not executed");
+  assert.equal(res.isError, true, `deleting the last workspace should fail: ${toolText(res)}`);
   const list = await listWorkspaces(this);
-  assert.equal(list.length, 1, "o último workspace não pode ser removido");
+  assert.equal(list.length, 1, "the last workspace cannot be deleted");
   assert.equal(list[0]!.id, this.data.mcpLastWsId);
 });
 
@@ -692,7 +692,7 @@ const VALID_1X1_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 When(
-  "o agente define uma imagem PNG válida como capa do workspace ativo via set_workspace_cover",
+  "the agent sets a valid PNG image as the active workspace cover via set_workspace_cover",
   async function (this: PaprikaWorld) {
     const id = await activeWorkspaceId(this);
     this.data.coverWsId = id;
@@ -703,21 +703,21 @@ When(
   },
 );
 
-Then(/^a capa do workspace é gravada e servida como image\/png$/, async function (this: PaprikaWorld) {
+Then(/^the workspace cover is saved and served as image\/png$/, async function (this: PaprikaWorld) {
   const res = this.data.coverPngResult as RawToolResult | undefined;
-  assert.ok(res && !res.isError, `set_workspace_cover com PNG falhou: ${res ? toolText(res) : ""}`);
+  assert.ok(res && !res.isError, `set_workspace_cover with PNG failed: ${res ? toolText(res) : ""}`);
   const ws = res.structuredContent?.workspace as { cover?: string | null } | undefined;
-  assert.ok(ws?.cover, `capa ausente na resposta de set_workspace_cover: ${JSON.stringify(res.structuredContent)}`);
+  assert.ok(ws?.cover, `cover missing in set_workspace_cover response: ${JSON.stringify(res.structuredContent)}`);
 
   const imgRes = await this.session!.external.fetch(ws.cover);
-  assert.equal(imgRes.status, 200, `GET ${ws.cover} falhou (${imgRes.status})`);
+  assert.equal(imgRes.status, 200, `GET ${ws.cover} failed (${imgRes.status})`);
   assert.equal(imgRes.headers.get("content-type"), "image/png");
   const bytes = Buffer.from(await imgRes.arrayBuffer());
   assert.ok(bytes.length > 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
 });
 
 When(
-  "o agente tenta definir um SVG como capa do workspace ativo via set_workspace_cover",
+  "the agent tries to set an SVG as the active workspace cover via set_workspace_cover",
   async function (this: PaprikaWorld) {
     const id = (this.data.coverWsId as string | undefined) ?? (await activeWorkspaceId(this));
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>';
@@ -729,8 +729,8 @@ When(
   },
 );
 
-Then("o MCP recusa o SVG como capa", async function (this: PaprikaWorld) {
+Then("MCP rejects the SVG as a cover", async function (this: PaprikaWorld) {
   const res = this.data.coverSvgResult as RawToolResult | undefined;
-  assert.ok(res, "set_workspace_cover com SVG não foi chamado");
-  assert.equal(res.isError, true, `SVG deveria ser recusado como capa: ${toolText(res)}`);
+  assert.ok(res, "set_workspace_cover with SVG was not called");
+  assert.equal(res.isError, true, `SVG should be rejected as a cover: ${toolText(res)}`);
 });

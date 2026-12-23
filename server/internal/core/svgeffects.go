@@ -164,14 +164,29 @@ func filterPrimitives(doc *Document, n *Node, fx *jsonv.Object) string {
 	if v, ok := filterNum(fx, "hueRotate"); ok {
 		fmt.Fprintf(&p, `<feColorMatrix type="hueRotate" values="%s"/>`, r2(v))
 	}
+	if hasShaderFilter(fx) {
+		sourceIn := "SourceGraphic"
+		if p.Len() > 0 {
+			p.WriteString(`<feOffset dx="0" dy="0" result="paprika-fx-in"/>`)
+			sourceIn = "paprika-fx-in"
+		}
+		p.WriteString(shaderFilterPrimitives(fx, sourceIn))
+	}
 	return p.String()
 }
 
 func filterBlurMargin(doc *Document, n *Node, fx *jsonv.Object) float64 {
+	m := 0.0
 	if v, ok := fx.Get("blur"); ok && v != nil {
-		return svgLen(doc, n, v) * 3
+		m += svgLen(doc, n, v) * 3
 	}
-	return 0
+	if v, ok := filterNum(fx, "distortion"); ok && v > 0 {
+		m += v * 48
+	}
+	if v, ok := filterNum(fx, "glass"); ok && v > 0 {
+		m += v * 26
+	}
+	return m
 }
 
 func svgLayerFilter(doc *Document, n *Node, id string, w, h float64) (defs, open, closeTag string) {

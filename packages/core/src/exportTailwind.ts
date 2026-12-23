@@ -1,7 +1,7 @@
 import { paintRootId, type Document, type Node } from "./schema.js";
 import { exportFontPlan, type ExportFontFile, type ExportFontsMode } from "./exportFonts.js";
 import { responsiveStylesheet } from "./responsive.js";
-import { cssToString, safeStyleCSS, tokenStylesheet, type CSS } from "./style.js";
+import { cssToString, safeStyleCSS, shaderFilterDefs, tokenStylesheet, type CSS } from "./style.js";
 import {
   componentName,
   escapeHtml,
@@ -335,8 +335,10 @@ export function exportTailwind(doc: Document, rootId: string, opts: { cssVariabl
   const tokens = vars ? `export const tokensCss = ${JSON.stringify(tokenStylesheet(doc))};\n\n` : "";
   const respRaw = responsiveStylesheet(doc, rootId, vars);
   const resp = respRaw ? `export const responsiveCss = ${JSON.stringify(respRaw)};\n\n` : "";
+  const fxDefsRaw = shaderFilterDefs(doc, rootId);
+  const fxDefs = fxDefsRaw ? `export const svgFilterDefs = ${JSON.stringify(fxDefsRaw)};\n\n` : "";
   const name = componentName(node.name || node.id);
-  return `${fonts}${tokens}${resp}export function ${name}() {\n  return (\n${jsxNode(doc, node, true, "    ", vars, tailwindClassNameAttr)}\n  );\n}\n`;
+  return `${fonts}${tokens}${resp}${fxDefs}export function ${name}() {\n  return (\n${jsxNode(doc, node, true, "    ", vars, tailwindClassNameAttr)}\n  );\n}\n`;
 }
 
 export interface CssModuleExport {

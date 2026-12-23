@@ -6,14 +6,14 @@ import { join } from "node:path";
 import { PaprikaWorld } from "../world.js";
 
 /**
- * Steps da CLI de segurança (backup/restore) — rodam o binário Go real via
- * execFileSync, sem servidor nem browser. O harness de e2e é importado
- * dinamicamente (mesmo padrão de mcp.ts: cucumber carrega steps via CJS).
- * Os helpers (harness/runCli/cliDir/fixturePath) são exportados para os
- * steps de verificação visual (verificacao.ts), que usam o mesmo harness.
+ * CLI security steps (backup/restore) — run the real Go binary via
+ * execFileSync, without a server or browser. The e2e harness is imported
+ * dynamically (same pattern as mcp.ts: cucumber loads steps via CJS).
+ * Helpers (harness/runCli/cliDir/fixturePath) are exported for the visual
+ * verification steps (verificacao.ts), which share the same harness.
  */
 
-// Cache do harness (repoRoot/serverBin) — o import dinâmico é resolvido uma vez.
+// Harness cache (repoRoot/serverBin) — dynamic import is resolved once.
 let harnessPromise: Promise<{ repoRoot: string; serverBin: string }> | null = null;
 export function harness() {
   harnessPromise ??= import("../../../e2e/test/harness.js");
@@ -25,7 +25,7 @@ export interface CliResult {
   output: string;
 }
 
-/** Roda o binário paprika e captura status/saída sem lançar em exit != 0. */
+/** Runs the paprika binary and captures status/output without throwing on exit != 0. */
 export async function runCli(args: string[]): Promise<CliResult> {
   const { serverBin } = await harness();
   try {
@@ -37,11 +37,11 @@ export async function runCli(args: string[]): Promise<CliResult> {
   }
 }
 
-/** Diretório isolado por cenário (criado preguiçosamente, removido no After). */
+/** Isolated directory per scenario (lazily created, cleaned up in After). */
 export function cliDir(world: PaprikaWorld): string {
   if (!world.data.cliDir) {
     world.data.cliDir = mkdtempSync(join(tmpdir(), "paprika-cli-"));
-    world.data.db = join(world.data.cliDir, "teste.db");
+    world.data.db = join(world.data.cliDir, "test.db");
     world.data.backupDir = join(world.data.cliDir, "backups");
     world.data.backupKey = `${world.data.db}.backup-key`;
   }
@@ -52,51 +52,51 @@ export function fixturePath(root: string): string {
   return join(root, "packages/e2e/fixtures/demo.paprika.json");
 }
 
-Given("que o banco de testes existe com o documento {string} importado", async function (this: PaprikaWorld, nome: string) {
+Given("the test database exists with the document {string} imported", async function (this: PaprikaWorld, name: string) {
   cliDir(this);
   const { repoRoot } = await harness();
   const imp = await runCli(["import", fixturePath(repoRoot), "--db", this.data.db]);
-  if (imp.status !== 0) throw new Error(`import falhou (${imp.status}): ${imp.output}`);
+  if (imp.status !== 0) throw new Error(`import failed (${imp.status}): ${imp.output}`);
   const list = await runCli(["list", "--db", this.data.db]);
-  if (list.status !== 0) throw new Error(`list falhou (${list.status}): ${list.output}`);
+  if (list.status !== 0) throw new Error(`list failed (${list.status}): ${list.output}`);
   const docs = JSON.parse(list.output) as Array<{ name: string }>;
-  if (!docs.some((d) => d.name === nome)) {
-    throw new Error(`documento ${JSON.stringify(nome)} não encontrado no banco: ${list.output}`);
+  if (!docs.some((d) => d.name === name)) {
+    throw new Error(`document ${JSON.stringify(name)} not found in database: ${list.output}`);
   }
-  this.data.docName = nome;
+  this.data.docName = name;
 });
 
-Given("já existe um backup do banco na pasta de destino", async function (this: PaprikaWorld) {
+Given("a database backup already exists in the destination folder", async function (this: PaprikaWorld) {
   cliDir(this);
   mkdirSync(this.data.backupDir, { recursive: true });
   const r = await runCli(["backup", "--db", this.data.db, "--to", this.data.backupDir]);
-  if (r.status !== 0) throw new Error(`backup falhou (${r.status}): ${r.output}`);
+  if (r.status !== 0) throw new Error(`backup failed (${r.status}): ${r.output}`);
   const arts = readdirSync(this.data.backupDir).filter((f) => f.endsWith(".paprika-backup"));
-  if (arts.length === 0) throw new Error(`nenhum artefato .paprika-backup em ${this.data.backupDir}`);
+  if (arts.length === 0) throw new Error(`no .paprika-backup artifact in ${this.data.backupDir}`);
   this.data.backupFile = join(this.data.backupDir, arts[0]!);
 });
 
-Then("um artefato {string} foi criado na pasta de destino", async function (this: PaprikaWorld, sufixo: string) {
-  const arts = readdirSync(this.data.backupDir).filter((f) => f.endsWith(sufixo));
+Then("a {string} artifact was created in the destination folder", async function (this: PaprikaWorld, suffix: string) {
+  const arts = readdirSync(this.data.backupDir).filter((f) => f.endsWith(suffix));
   if (arts.length === 0) {
-    throw new Error(`nenhum artefato ${JSON.stringify(sufixo)} em ${this.data.backupDir}: ${readdirSync(this.data.backupDir).join(", ")}`);
+    throw new Error(`no ${JSON.stringify(suffix)} artifact in ${this.data.backupDir}: ${readdirSync(this.data.backupDir).join(", ")}`);
   }
   this.data.backupFile ??= join(this.data.backupDir, arts[0]!);
 });
 
-Then("a chave de backup existe com permissão 0600", async function (this: PaprikaWorld) {
+Then("the backup key exists with 0600 permissions", async function (this: PaprikaWorld) {
   if (!existsSync(this.data.backupKey)) {
-    throw new Error(`chave de backup não criada em ${this.data.backupKey}`);
+    throw new Error(`backup key not created at ${this.data.backupKey}`);
   }
   const mode = statSync(this.data.backupKey).mode & 0o777;
   if (mode !== 0o600) {
-    throw new Error(`permissão da chave é ${mode.toString(8)}, esperada 600`);
+    throw new Error(`key permissions are ${mode.toString(8)}, expected 600`);
   }
 });
 
-When("restauro o backup em um banco novo", async function (this: PaprikaWorld) {
+When("I restore the backup into a new database", async function (this: PaprikaWorld) {
   cliDir(this);
-  this.data.restoredDb = join(this.data.cliDir, "restaurado.db");
+  this.data.restoredDb = join(this.data.cliDir, "restored.db");
   this.data.lastRestore = await runCli([
     "restore",
     this.data.backupFile,
@@ -107,27 +107,27 @@ When("restauro o backup em um banco novo", async function (this: PaprikaWorld) {
   ]);
 });
 
-Then("o banco restaurado lista o documento {string}", async function (this: PaprikaWorld, nome: string) {
+Then("the restored database lists the document {string}", async function (this: PaprikaWorld, name: string) {
   if (this.data.lastRestore?.status !== 0) {
-    throw new Error(`restore falhou (${this.data.lastRestore?.status}): ${this.data.lastRestore?.output}`);
+    throw new Error(`restore failed (${this.data.lastRestore?.status}): ${this.data.lastRestore?.output}`);
   }
   const list = await runCli(["list", "--db", this.data.restoredDb]);
-  if (list.status !== 0) throw new Error(`list no banco restaurado falhou: ${list.output}`);
+  if (list.status !== 0) throw new Error(`list on restored database failed: ${list.output}`);
   const docs = JSON.parse(list.output) as Array<{ name: string }>;
-  if (!docs.some((d) => d.name === nome)) {
-    throw new Error(`documento ${JSON.stringify(nome)} não restaurado: ${list.output}`);
+  if (!docs.some((d) => d.name === name)) {
+    throw new Error(`document ${JSON.stringify(name)} not restored: ${list.output}`);
   }
 });
 
-Given("que o banco de destino já existe", async function (this: PaprikaWorld) {
+Given("the target database already exists", async function (this: PaprikaWorld) {
   cliDir(this);
-  // `list` cria um banco SQLite válido no caminho — o restore deve recusar.
-  this.data.existingDb = join(this.data.cliDir, "destino.db");
+  // `list` creates a valid SQLite database at the path — restore must refuse it.
+  this.data.existingDb = join(this.data.cliDir, "target.db");
   const r = await runCli(["list", "--db", this.data.existingDb]);
-  if (r.status !== 0) throw new Error(`não foi possível criar o banco de destino: ${r.output}`);
+  if (r.status !== 0) throw new Error(`could not create target database: ${r.output}`);
 });
 
-When("restauro o backup no banco existente", async function (this: PaprikaWorld) {
+When("I restore the backup into the existing database", async function (this: PaprikaWorld) {
   cliDir(this);
   this.data.lastRestore = await runCli([
     "restore",
@@ -139,11 +139,11 @@ When("restauro o backup no banco existente", async function (this: PaprikaWorld)
   ]);
 });
 
-When("restauro o backup com uma chave inválida", async function (this: PaprikaWorld) {
+When("I restore the backup with an invalid key", async function (this: PaprikaWorld) {
   cliDir(this);
-  this.data.badKey = join(this.data.cliDir, "chave-invalida.txt");
-  writeFileSync(this.data.badKey, "isto não é uma chave age válida\n");
-  this.data.badDb = join(this.data.cliDir, "restaurado-invalido.db");
+  this.data.badKey = join(this.data.cliDir, "invalid-key.txt");
+  writeFileSync(this.data.badKey, "this is not a valid age key\n");
+  this.data.badDb = join(this.data.cliDir, "restored-invalid.db");
   this.data.lastRestore = await runCli([
     "restore",
     this.data.backupFile,
@@ -154,11 +154,11 @@ When("restauro o backup com uma chave inválida", async function (this: PaprikaW
   ]);
 });
 
-Then("o restore falha", async function (this: PaprikaWorld) {
+Then("the restore fails", async function (this: PaprikaWorld) {
   const r = this.data.lastRestore;
-  if (!r) throw new Error("nenhum restore foi executado neste cenário");
+  if (!r) throw new Error("no restore was executed in this scenario");
   if (r.status === 0) {
-    throw new Error(`restore deveria ter falhado, mas saiu 0: ${r.output}`);
+    throw new Error(`restore should have failed, but exited 0: ${r.output}`);
   }
 });
 
@@ -167,7 +167,7 @@ After(async function (this: PaprikaWorld) {
     try {
       rmSync(this.data.cliDir, { recursive: true, force: true });
     } catch (err) {
-      console.error("[bdd] cleanup cli falhou:", err);
+      console.error("[bdd] cli cleanup failed:", err);
     }
   }
 });

@@ -13137,7 +13137,7 @@
     {
       "name": "list_libraries",
       "title": "List libraries",
-      "description": "List local, installed, and federated component libraries (and optional available updates).\n\nPass includeUpdates: true to check for newer versions; supports query, limit, and cursor pagination.",
+      "description": "List local, installed, and federated component libraries (and optional available updates); each library reports archived and favorited (local per-user bookmark).\n\nPass includeUpdates: true to check for newer versions; supports query, limit, and cursor pagination.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -13554,7 +13554,7 @@
     },
     {
       "name": "manage_library",
-      "description": "Load, update, unload, or move a shared component library.\n\nUse action \"load\" to attach, \"update\" to pull a newer published version, \"unload\" (with confirmToken) to detach, or \"move\" (with folderId) to assign the library to a project or make it global.",
+      "description": "Load, update, unload, move, favorite, or unfavorite a shared component library.\n\nUse action \"load\" to attach, \"update\" to pull a newer published version, \"unload\" (with confirmToken) to detach, \"move\" (with folderId) to assign the library to a project or make it global, or \"favorite\" / \"unfavorite\" to toggle the local per-user favorite flag.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -13575,9 +13575,11 @@
               "load",
               "update",
               "unload",
-              "move"
+              "move",
+              "favorite",
+              "unfavorite"
             ],
-            "description": "Lifecycle action: load, update, unload, or move."
+            "description": "Lifecycle action: load, update, unload, move, favorite, or unfavorite."
           },
           "libraryId": {
             "type": "string",
@@ -13636,10 +13638,6 @@
             "type": "string",
             "description": "Project (folder) ID after action \"move\" (empty when global)."
           },
-          "library": {
-            "type": "object",
-            "description": "Updated library metadata."
-          },
           "version": {
             "type": "integer",
             "description": "Loaded or updated library version."
@@ -13664,6 +13662,14 @@
           },
           "alreadyLoaded": {
             "type": "boolean"
+          },
+          "favorited": {
+            "type": "boolean",
+            "description": "Updated local favorite flag after favorite or unfavorite."
+          },
+          "library": {
+            "type": "object",
+            "description": "Updated library metadata."
           },
           "conflicts": {
             "type": "array",

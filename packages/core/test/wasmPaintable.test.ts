@@ -47,6 +47,7 @@ const fallbacks: Array<[string, string, Spec, Spec?]> = [
   ["transform-3d", "rect with rotateX", rect({ rotateX: 20 })],
   ["transform-3d", "child under perspective frame", rect(), { perspective: 800 }],
   ["hand-drawn", "hand-drawn path", { type: "path", d: "M0 0 L10 10", width: 10, height: 10, stroke: solid, handDrawn: true }],
+  ["shader-filter", "rect with glass surface filter", rect({ filter: { glass: 0.5 } })],
 ];
 
 const paintable: Array<[string, Spec, Spec?]> = [

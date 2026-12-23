@@ -16,12 +16,12 @@ import { cn } from "@/lib/utils";
 import { CreateForm } from "./create-form";
 import { DeleteDialog, type DeleteDialogProps } from "./delete-dialog";
 import { OverviewImportDialog } from "./import-dialog";
-import { filterLibraries, filterProjectLibraries, filterWorkspaces, matchesLibrary, sameView, workspacesView } from "./model";
+import { favoriteLibrariesCount, filterLibraries, filterProjectLibraries, filterWorkspaces, matchesLibrary, sameView, workspacesView } from "./model";
 import { LibraryItem } from "./library-item";
 import { OverviewHeader } from "./overview-header";
 import { Sidebar } from "./sidebar";
 import { initialOverviewState, OverviewRegion } from "./store";
-import type { ActionResult, LibraryEntry, OverviewFilter, OverviewProps, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
+import type { ActionResult, LibraryEntry, LibraryFilter, OverviewFilter, OverviewProps, OverviewView, ProjectEntry, WorkspaceEntry } from "./types";
 import { useWorkspaceDrag } from "./use-workspace-drag";
 import { WorkspaceItem } from "./workspace-item";
 
@@ -105,6 +105,7 @@ function OverviewView({
   const deletingId = OverviewRegion.useRegion((s) => s.deletingId);
   const [innerView, setInnerView] = useState<OverviewView>(defaultView);
   const [projectFilter, setProjectFilter] = useState<OverviewFilter>("all");
+  const [libraryFilter, setLibraryFilter] = useState<LibraryFilter>("all");
   const [createKind, setCreateKind] = useState<"workspace" | "library">("workspace");
   const [query, setQuery] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
@@ -149,6 +150,7 @@ function OverviewView({
   const changeView = (next: OverviewView) => {
     if (!sameView(view, next)) {
       setProjectFilter("all");
+      setLibraryFilter("all");
       clearSelection();
     }
     if (controlledView === undefined) setInnerView(next);
@@ -184,13 +186,14 @@ function OverviewView({
     () => (libraryView ? [] : filterWorkspaces(workspaces, view, query, projectView ? projectFilter : "all")),
     [workspaces, view, query, libraryView, projectView, projectFilter],
   );
-  const visibleLibraries = useMemo(() => (libraryView ? filterLibraries(libraries ?? noLibraries, query) : noLibraries), [libraries, query, libraryView]);
+  const visibleLibraries = useMemo(() => (libraryView ? filterLibraries(libraries ?? noLibraries, query, libraryFilter) : noLibraries), [libraries, query, libraryView, libraryFilter]);
   const projectLibraries = useMemo(
     () => (projectView && libraries ? filterProjectLibraries(libraries, projectView ? view.id : "", query, projectFilter) : noLibraries),
     [projectView, libraries, view, query, projectFilter],
   );
   const projectNames = useMemo(() => new Map(projects.map((entry) => [entry.id, entry.name])), [projects]);
   const libraryCount = useMemo(() => (libraries === undefined ? undefined : libraries.filter((library) => library.archived !== true).length), [libraries]);
+  const favoriteLibraryCount = useMemo(() => favoriteLibrariesCount(libraries ?? noLibraries), [libraries]);
   // The cards are memoized: what they receive must keep its identity while their own data does not change, so the owner's
   // callbacks are read through a ref and the handlers below depend only on `run`.
   const owner = useRef({ onRename, onArchive, onRestore, onToggleFavorite, onChangeCover, onMoveToProject, onExportRaw, workspaces, libraries });
@@ -286,6 +289,12 @@ function OverviewView({
     dragLabel: (n) => t("frontends.overview.selection.dragCount", { count: n }),
     onDropMove: (ids, targetProjectId) => void moveWorkspaces(ids, targetProjectId, true),
   });
+  const favoriteLibraries = useMemo(() => {
+    if (!libraries) return noLibraries;
+    if (favoritesView) return libraries.filter((library) => library.archived !== true && library.favorited === true && matchesLibrary(library, query));
+    if (projectView && projectFilter === "favorites") return projectLibraries;
+    return noLibraries;
+  }, [favoritesView, projectView, projectFilter, projectLibraries, libraries, query]);
   const archivedLibraries = useMemo(() => {
     if (!libraries) return noLibraries;
     if (archivedView) return libraries.filter((library) => library.archived === true && matchesLibrary(library, query));
@@ -297,9 +306,11 @@ function OverviewView({
     ? visibleLibraries
     : activeProjectLibraries.length > 0
       ? [...visible, ...activeProjectLibraries]
-      : archivedLibraries.length > 0
-        ? [...visible, ...archivedLibraries]
-        : visible;
+      : favoriteLibraries.length > 0
+        ? [...visible, ...favoriteLibraries]
+        : archivedLibraries.length > 0
+          ? [...visible, ...archivedLibraries]
+          : visible;
   const archivedLibraryCount = useMemo(() => (libraries ?? noLibraries).filter((library) => library.archived === true).length, [libraries]);
   const deletingEntry = useRef<DeletingEntry | null>(null);
   const deletingLibrary = libraries?.find((library) => library.id === deletingId);
@@ -388,13 +399,14 @@ function OverviewView({
       onRequestDelete={requestDelete}
       onArchive={archiveCard}
       onRestore={restoreCard}
+      onToggleFavorite={favoriteHandler}
       onPickCover={pickCover}
       onRemoveCover={removeCover}
       onMove={moveCard}
     />
   );
 
-  const count = libraryView ? visibleLibraries.length : visible.length + activeProjectLibraries.length + archivedLibraries.length;
+  const count = libraryView ? visibleLibraries.length : visible.length + activeProjectLibraries.length + favoriteLibraries.length + archivedLibraries.length;
   const project = view.kind === "project" ? projects.find((entry) => entry.id === view.id) : undefined;
   const heading = libraryView
     ? t("frontends.overview.libraries.title")
@@ -406,11 +418,18 @@ function OverviewView({
           ? t("frontends.overview.archivedTitle")
           : (project?.name ?? t("frontends.overview.title"));
   const lead = libraryView
-    ? t("frontends.overview.libraries.lead")
+    ? libraryFilter === "favorites"
+      ? t("frontends.overview.libraries.leadFavorites", { count: visibleLibraries.length })
+      : t("frontends.overview.libraries.lead")
     : recentView
       ? t("frontends.overview.leadRecent", { count: visible.length })
       : effectiveFavorites
-        ? t("frontends.overview.leadFavorites", { count: visible.length })
+        ? [
+            visible.length > 0 || favoriteLibraries.length === 0 ? t("frontends.overview.leadFavorites", { count: visible.length }) : "",
+            favoriteLibraries.length > 0 ? t("frontends.overview.libraries.leadFavorites", { count: favoriteLibraries.length }) : "",
+          ]
+            .filter(Boolean)
+            .join(" ")
         : effectiveArchived
           ? [
               visible.length > 0 || archivedLibraries.length === 0 ? t("frontends.overview.leadArchived", { count: visible.length }) : "",
@@ -429,12 +448,14 @@ function OverviewView({
   const searching = query.trim() !== "";
   const showList = !loading && count > 0;
   // With nothing to list the line is only noise ("0 workspaces. Click to open; F2 renames."): the empty state says it.
-  const supportText = loading ? t("frontends.overview.states.loading") : count === 0 && !libraryView ? null : lead;
+  const supportText = loading ? t("frontends.overview.states.loading") : count === 0 && (!libraryView || libraryFilter === "favorites") ? null : lead;
 
   const emptyTitle = libraryView
     ? searching
       ? t("frontends.overview.libraries.noResults")
-      : t("frontends.overview.libraries.empty")
+      : libraryFilter === "favorites"
+        ? t("frontends.overview.libraries.emptyFavorites")
+        : t("frontends.overview.libraries.empty")
     : searching
       ? t("frontends.overview.states.noResults")
       : recentView
@@ -449,26 +470,30 @@ function OverviewView({
 
   const emptyIllustration: EmptyIllustrationKind = searching
     ? "no-results"
-    : !libraryView && recentView
-      ? "recent"
-      : !libraryView && effectiveFavorites
-        ? "favorites"
-        : !libraryView && effectiveArchived
-          ? "archived"
-          : "first-use";
+    : libraryView && libraryFilter === "favorites"
+      ? "favorites"
+      : !libraryView && recentView
+        ? "recent"
+        : !libraryView && effectiveFavorites
+          ? "favorites"
+          : !libraryView && effectiveArchived
+            ? "archived"
+            : "first-use";
 
   const emptyDescription =
-    !searching && !libraryView
-      ? recentView
-        ? t("frontends.overview.states.emptyRecentHint")
-        : effectiveFavorites
-          ? t("frontends.overview.states.emptyFavoritesHint")
-          : effectiveArchived
-            ? t("frontends.overview.states.emptyArchivedHint")
-            : undefined
-      : undefined;
+    !searching && libraryView && libraryFilter === "favorites"
+      ? t("frontends.overview.libraries.emptyFavoritesHint")
+      : !searching && !libraryView
+        ? recentView
+          ? t("frontends.overview.states.emptyRecentHint")
+          : effectiveFavorites
+            ? t("frontends.overview.states.emptyFavoritesHint")
+            : effectiveArchived
+              ? t("frontends.overview.states.emptyArchivedHint")
+              : undefined
+        : undefined;
 
-  const showEmptyAction = !searching && !recentView && !effectiveFavorites && !effectiveArchived && !creating;
+  const showEmptyAction = !searching && !recentView && !effectiveFavorites && !effectiveArchived && !(libraryView && libraryFilter === "favorites") && !creating;
 
   const canCreate = !effectiveArchived && (!libraryView || onCreateLibrary !== undefined);
   const openCreateWorkspace = () => {
@@ -542,6 +567,7 @@ function OverviewView({
         libraries={libraries}
         projects={projects}
         libraryCount={libraryCount}
+        favoriteLibraryCount={favoriteLibraryCount}
         archivedLibraryCount={archivedLibraryCount}
         profile={profile}
         query={query}
@@ -587,6 +613,19 @@ function OverviewView({
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
+              {libraryView && !creating ? (
+                <SegmentedControl
+                  size="md"
+                  aria-label={t("frontends.overview.libraries.filterLabel")}
+                  value={libraryFilter}
+                  onValueChange={(value) => {
+                    if (value === "all" || value === "favorites") setLibraryFilter(value);
+                  }}
+                >
+                  <SegmentedControlItem value="all">{t("frontends.overview.filter.all")}</SegmentedControlItem>
+                  <SegmentedControlItem value="favorites">{t("frontends.overview.filter.favorites")}</SegmentedControlItem>
+                </SegmentedControl>
+              ) : null}
               {showFilter && !creating ? (
                 <SegmentedControl
                   size="md"
@@ -709,7 +748,7 @@ function OverviewView({
         ) : null}
         {showList && !libraryView && visible.length > 0 ? (
           <div className="flex flex-col gap-3">
-            {(effectiveArchived && archivedLibraries.length > 0) || activeProjectLibraries.length > 0 ? (
+            {(effectiveArchived && archivedLibraries.length > 0) || (effectiveFavorites && favoriteLibraries.length > 0) || activeProjectLibraries.length > 0 ? (
               <h2 className="text-xs font-bold tracking-wide text-muted uppercase">{t("frontends.overview.title")}</h2>
             ) : null}
             <ul aria-label={t("frontends.overview.list")} className={gridClasses}>
@@ -750,6 +789,16 @@ function OverviewView({
             </div>
             <ul aria-label={t("frontends.overview.libraries.list")} className={gridClasses}>
               {activeProjectLibraries.map((library) => libraryCard(library, false))}
+            </ul>
+          </div>
+        ) : null}
+        {showList && favoriteLibraries.length > 0 ? (
+          <div className="flex flex-col gap-3">
+            {effectiveFavorites && visible.length > 0 ? (
+              <h2 className="text-xs font-bold tracking-wide text-muted uppercase">{t("frontends.overview.libraries.title")}</h2>
+            ) : null}
+            <ul aria-label={t("frontends.overview.libraries.favoritesList")} className={gridClasses}>
+              {favoriteLibraries.map((library) => libraryCard(library, !projectView))}
             </ul>
           </div>
         ) : null}

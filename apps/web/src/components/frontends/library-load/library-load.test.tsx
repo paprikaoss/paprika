@@ -84,4 +84,17 @@ describe("LibraryLoadDialog", () => {
     });
     expect(screen.getByText("Project Suflex · 8 components")).toBeInTheDocument();
   });
+
+  it("shows a star indicator on favorited libraries in English and Portuguese", async () => {
+    const favLibs: LoadableLibrary[] = [
+      { id: "brand", name: "Marca Paprika", version: 3, components: 25, loaded: false, favorited: true },
+      { id: "icons", name: "Ícones", version: 1, components: 16, loaded: false, favorited: false },
+    ];
+    const { rerender, onOpenChange, onSelectedChange, onLoad } = setup({ libraries: favLibs });
+    const dialog = screen.getByRole("dialog", { name: "Load library" });
+    expect(within(dialog).getAllByRole("img", { name: "Favorite library" })).toHaveLength(1);
+    await i18n.changeLanguage("pt-BR");
+    rerender(<LibraryLoadDialog open libraries={favLibs} selected={[]} conflicts={[]} onOpenChange={onOpenChange} onSelectedChange={onSelectedChange} onLoad={onLoad} />);
+    expect(within(screen.getByRole("dialog", { name: "Carregar biblioteca" })).getAllByRole("img", { name: "Biblioteca favorita" })).toHaveLength(1);
+  });
 });

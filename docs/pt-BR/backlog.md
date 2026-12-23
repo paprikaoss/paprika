@@ -283,8 +283,8 @@ Posição do Paprika: quem gera é o agente conectado, pelo MCP. Assim a ferrame
 
 | Capacidade | Paprika hoje | Status | Pri. |
 |---|---|---|---|
-| Camadas de efeito procedurais (mesh gradient, ruído, grão, dithering, halftone, warp) | Camadas determinísticas de preenchimento `noise`/`grain` (`PAP-A-103`) e pincéis de dithering checker/Bayer (`PAP-A-116`); restante: mesh gradient, halftone, warp | 🟡 | P3 |
-| Filtros de imagem (textura, vidro, distorção) | — | ⬜ | P3 |
+| Camadas de efeito procedurais (mesh gradient, ruído, grão, dithering, halftone, warp) | Camadas determinísticas `noise`/`grain` (`PAP-A-103`), pincéis de dithering checker/Bayer (`PAP-A-116`) e camadas determinísticas em PNG RGBA 64×64 `mesh` (gradiente em malha), `halftone` (`dot`/`line`/`diamond`) e `warp` (`fluid`/`wave`/`swirl`) em `fills[]` nos cores TS/Go, Canvas, exports HTML/React/Tailwind/SVG, `paprika-render`, MCP e `FillsFields`. | ✅ | P3 |
+| Filtros de imagem (textura, vidro, distorção) | `texture`, `glass` e `distortion` (`0..1`) em `filter` e `backdropFilter` via primitivas SVG `<filter>` determinísticas no documento (`shaderFilterDefs` no Canvas, Apresentar, HTML/React/Tailwind e export SVG), paridade de fallback no DOM (`wasmPaintable`), aproximação no `paprika-render` e controles na `EffectsSection`. | ✅ | P3 |
 
 Decisão pendente: escrever efeitos próprios (WebGL/WebGPU, ligado à avaliação WASM) em vez de embutir pacotes de shaders de terceiros, para manter a regra de originalidade simples. Só reaproveitar um pacote open source depois de checar a licença e com o nome dele.
 

@@ -347,13 +347,13 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 					cv, _ := layer.Get("color")
 					c := jsString(ResolveValue(doc, cv, page.Str("mode")))
 					fmt.Fprintf(&pLayers, `<rect width="%s" height="%s" fill="%s"%s%s/>`, f(cb.Width), f(cb.Height), EscapeHTML(c), opAttr, bmAttr)
-				} else if kind == "image" || kind == "noise" {
+				} else if kind == "image" || kind == "noise" || kind == "mesh" || kind == "halftone" || kind == "warp" {
 					pid := EscapeHTML(fmt.Sprintf("paprika-pgp-%s-%d", page.Str("id"), idx))
-					if def, ok := svgImagePatternDef(doc, layer, pid, cb.Width, cb.Height); ok {
+					if def, ok := svgImagePatternDef(doc, layer, pid, cb.Width, cb.Height, page.Str("mode")); ok {
 						pDefs.WriteString(def)
-						oa := opAttr
-						if kind == "noise" {
-							oa = ""
+						oa := ""
+						if kind == "image" {
+							oa = opAttr
 						}
 						fmt.Fprintf(&pLayers, `<rect width="%s" height="%s" fill="url(#%s)"%s%s/>`, f(cb.Width), f(cb.Height), pid, oa, bmAttr)
 					}
@@ -886,11 +886,11 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 					}
 					continue
 				}
-				if kind == "image" || kind == "noise" {
+				if kind == "image" || kind == "noise" || kind == "mesh" || kind == "halftone" || kind == "warp" {
 					pid := EscapeHTML(fmt.Sprintf("paprika-flp-%s-%d", id, idx))
-					if def, ok := svgImagePatternDef(doc, layer, pid, w, h); ok {
+					if def, ok := svgImagePatternDef(doc, layer, pid, w, h, nodeMode); ok {
 						defs += def
-						layers.WriteString(geom("url(#"+pid+")", kind != "noise"))
+						layers.WriteString(geom("url(#"+pid+")", kind == "image"))
 					}
 					continue
 				}

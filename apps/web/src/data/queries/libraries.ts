@@ -20,6 +20,7 @@ export type ServerLibrary = {
   updatedAt: number;
   active: boolean;
   archived: boolean;
+  favorited?: boolean;
   folderId?: string;
   cover: string | null;
   preview: PreviewShape[];
@@ -211,6 +212,32 @@ export function createLibraryActions(client: QueryClient) {
     publish: async (id: string, notes: string) => {
       try {
         return (await api<{ publish: ServerPublishPreview["publish"] }>(`/api/libraries/${encodeURIComponent(id)}/publish`, jsonRequest("POST", { notes }))).publish;
+      } finally {
+        void refreshWorkspaces(client);
+      }
+    },
+    favorite: async (id: string, favorited: boolean) => {
+      const listMatcher = {
+        predicate: (query: { queryKey: readonly unknown[] }) =>
+          query.queryKey[0] === librariesKey[0] && (query.queryKey.length === 1 || query.queryKey[1] === "for"),
+      };
+      await client.cancelQueries(listMatcher);
+      const before = client.getQueriesData<ServerLibrary[]>(listMatcher);
+      const previous = before
+        .map(([, data]) => (Array.isArray(data) ? data.find((library) => library.id === id)?.favorited : undefined))
+        .find((value) => value !== undefined);
+      client.setQueriesData<ServerLibrary[]>(listMatcher, (data) =>
+        Array.isArray(data) ? data.map((library) => (library.id === id ? { ...library, favorited } : library)) : data,
+      );
+      try {
+        return (await api<{ library: ServerLibrary }>(`/api/libraries/${encodeURIComponent(id)}/favorite`, jsonRequest("POST", { favorited }))).library;
+      } catch (error) {
+        if (previous !== undefined) {
+          client.setQueriesData<ServerLibrary[]>(listMatcher, (data) =>
+            Array.isArray(data) ? data.map((library) => (library.id === id && library.favorited === favorited ? { ...library, favorited: previous } : library)) : data,
+          );
+        }
+        throw error;
       } finally {
         void refreshWorkspaces(client);
       }

@@ -2,8 +2,8 @@ import { Given, Then, When } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
 import { PaprikaWorld } from "../world.js";
 
-// Import dinâmico: evita o require() de vitest pelo cucumber-js (ver hooks.ts).
-// Três níveis acima: src/steps → src → packages/bdd → packages.
+// Dynamic import: avoids vitest require() by cucumber-js (see hooks.ts).
+// Three levels up: src/steps -> src -> packages/bdd -> packages.
 async function seededCanvasModule() {
   return import("../../../e2e/test/e2e/seededCanvas.js");
 }
@@ -11,7 +11,7 @@ async function seededCanvasModule() {
 async function ensureAgent(world: PaprikaWorld) {
   if (!world.agent) {
     const { connectAgent } = await seededCanvasModule();
-    world.agent = await connectAgent(world.url, "bdd-agente", world.clients);
+    world.agent = await connectAgent(world.url, "bdd-agent", world.clients);
   }
   return world.agent;
 }
@@ -28,17 +28,17 @@ async function waitForNode(world: PaprikaWorld, id: string, state: "visible" | "
   await world.page.waitForSelector(`[data-paprika-id="${id}"]`, { state, timeout: 15_000 });
 }
 
-// ---------------------------------------------------------------- Contexto
+// ---------------------------------------------------------------- Background
 
-Given("que o canvas está aberto na página inicial", async function (this: PaprikaWorld) {
-  // openSeededCanvas já deixou o canvas aberto no workspace ativo da fixture demo.
+Given("the canvas is open on the home page", async function (this: PaprikaWorld) {
+  // openSeededCanvas already opened the canvas on the active workspace of the demo fixture.
   await this.page.waitForSelector('[data-testid="viewport"] [data-paprika-id="login"]');
 });
 
-// ---------------------------------------------------------------- Quando
+// ---------------------------------------------------------------- When
 
 When(
-  "o agente chama create_nodes com um retângulo nomeado {string}",
+  "the agent calls create_nodes with a rectangle named {string}",
   async function (this: PaprikaWorld, name: string) {
     this.data.cardId = "bdd-card";
     await callToolText(this, "create_nodes", {
@@ -49,7 +49,7 @@ When(
 );
 
 When(
-  "o agente chama create_nodes com batch agrupando 5 retângulos",
+  "the agent calls create_nodes with a batch grouping 5 rectangles",
   async function (this: PaprikaWorld) {
     const ids: readonly string[] = ["bdd-b1", "bdd-b2", "bdd-b3", "bdd-b4", "bdd-b5"] as const;
     this.data.batchIds = ids;
@@ -57,7 +57,7 @@ When(
       nodes: ids.map((id: string, i: number) => ({
         type: "rect",
         id,
-        name: `Lote ${i + 1}`,
+        name: `Batch ${i + 1}`,
         width: 80,
         height: 60,
         fill: "#339966",
@@ -70,7 +70,7 @@ When(
 );
 
 When(
-  "o agente chama create_nodes criando um frame {string}",
+  "the agent calls create_nodes creating a frame {string}",
   async function (this: PaprikaWorld, name: string) {
     this.data.frameId = "bdd-header";
     await callToolText(this, "create_nodes", {
@@ -81,35 +81,35 @@ When(
 );
 
 When(
-  "o agente chama step_history com direction {string}",
+  "the agent calls step_history with direction {string}",
   async function (this: PaprikaWorld, direction: string) {
     await callToolText(this, "step_history", { direction });
   },
 );
 
-When("o agente chama get_document_outline", async function (this: PaprikaWorld) {
+When("the agent calls get_document_outline", async function (this: PaprikaWorld) {
   this.data.outline = await callToolText(this, "get_document_outline", {});
 });
 
-// ---------------------------------------------------------------- Então
+// ---------------------------------------------------------------- Then
 
 Then(
-  "o nó {string} aparece no canvas",
+  "the node {string} appears on the canvas",
   async function (this: PaprikaWorld, _name: string) {
     await waitForNode(this, this.data.cardId);
   },
 );
 
 Then(
-  "get_document_outline lista o nó {string}",
+  "get_document_outline lists the node {string}",
   async function (this: PaprikaWorld, name: string) {
     const outline = await callToolText(this, "get_document_outline", {});
-    assert.ok(outline.includes(name), `get_document_outline não lista "${name}"`);
+    assert.ok(outline.includes(name), `get_document_outline does not list "${name}"`);
   },
 );
 
 Then(
-  "os 5 retângulos desaparecem de uma só vez",
+  "the 5 rectangles disappear at once",
   async function (this: PaprikaWorld) {
     for (const id of this.data.batchIds as readonly string[]) {
       await waitForNode(this, id, "detached");
@@ -118,48 +118,48 @@ Then(
 );
 
 Then(
-  "o frame {string} é removido do canvas",
+  "the frame {string} is removed from the canvas",
   async function (this: PaprikaWorld, _name: string) {
     await waitForNode(this, this.data.frameId, "detached");
   },
 );
 
 Then(
-  "a resposta inicia com a linha 'workspace <id> \"<nome>\"'",
+  "the response starts with the line 'workspace <id> \"<name>\"'",
   async function (this: PaprikaWorld) {
     const first = String(this.data.outline).split("\n")[0] ?? "";
-    assert.match(first, /^workspace \S+ ".+"/, `primeira linha inesperada: ${first}`);
+    assert.match(first, /^workspace \S+ ".+"/, `unexpected first line: ${first}`);
   },
 );
 
 Then(
-  "inclui a linha {string} indicando wasm ou dom",
-  async function (this: PaprikaWorld, prefixo: string) {
-    assert.ok(String(this.data.outline).includes(prefixo), `outline sem a linha "${prefixo}"`);
+  "it includes the line {string} indicating wasm or dom",
+  async function (this: PaprikaWorld, prefix: string) {
+    assert.ok(String(this.data.outline).includes(prefix), `outline missing line "${prefix}"`);
   },
 );
 
-// ---------------------------------------------------------------- Presença do agente no canvas
+// ---------------------------------------------------------------- Agent presence on the canvas
 //
-// O canvas desenha [data-testid="agent-cursor"] por agente do roster
-// (apps/web/src/editor/canvas-collab.tsx): presença ouvida nos últimos 120s (AGENT_SHOW_MS);
-// ocioso após 15s (AGENT_IDLE_MS) ganha data-idle + opacidade 45%. O ticker de 2s
-// (COLLAB_TICK_MS) reavalia o idle mesmo sem mensagens novas. release_nodes limpa a presença
-// no servidor (server/internal/server/presence_release_test.go) e o cursor sai do DOM.
-// Só tool calls com alvo de nó desenham o cursor (PresenceTargets): structured.created ou as
-// chaves ids/id/rootId/componentId/within/parentId nos args.
+// The canvas draws [data-testid="agent-cursor"] per roster agent
+// (apps/web/src/editor/canvas-collab.tsx): presence heard within the last 120s (AGENT_SHOW_MS);
+// idle after 15s (AGENT_IDLE_MS) gets data-idle + 45% opacity. The 2s ticker
+// (COLLAB_TICK_MS) re-evaluates idle even without new messages. release_nodes clears presence
+// on the server (server/internal/server/presence_release_test.go) and the cursor leaves the DOM.
+// Only tool calls targeting nodes draw the cursor (PresenceTargets): structured.created or the
+// keys ids/id/rootId/componentId/within/parentId in args.
 
 async function cursorBoxOf(world: PaprikaWorld, agentId: string): Promise<{ x: number; y: number } | null> {
-  // NÃO medir o container [data-testid="agent-cursor"]: ele é o root estático do AgentMark
-  // (box 0x0, posição de fluxo, nunca se move). A seta do cursor é o svg dentro do filho
-  // posicionado por style.translate no canto INFERIOR DIREITO da união dos boxes do agente
-  // (agent-cursors.tsx, tipX/tipY). O viewBox "0 0 18 22" identifica a seta sem ambiguidade
-  // (o ícone do tag também é um svg).
+  // Do NOT measure the [data-testid="agent-cursor"] container: it is the static AgentMark root
+  // (0x0 box, flow position, never moves). The cursor arrow is the svg inside the child
+  // positioned via style.translate at the BOTTOM RIGHT corner of the union of the agent's boxes
+  // (agent-cursors.tsx, tipX/tipY). viewBox "0 0 18 22" identifies the arrow unambiguously
+  // (the tag icon is also an svg).
   const el = world.page
     .locator(`[data-testid="agent-cursor"][data-agent="${agentId}"] svg[viewBox="0 0 18 22"]`)
     .first();
   if ((await el.count()) === 0) return null;
-  return await el.boundingBox(); // null quando display:none (cursor escondido pelo overlay)
+  return await el.boundingBox(); // null when display:none (cursor hidden by overlay)
 }
 
 async function waitForCursorBox(world: PaprikaWorld, agentId: string, timeoutMs: number) {
@@ -167,7 +167,7 @@ async function waitForCursorBox(world: PaprikaWorld, agentId: string, timeoutMs:
   for (;;) {
     const box = await cursorBoxOf(world, agentId);
     if (box) return box;
-    if (Date.now() > deadline) throw new Error(`cursor do agente "${agentId}" não ficou visível no canvas`);
+    if (Date.now() > deadline) throw new Error(`agent cursor "${agentId}" did not become visible on the canvas`);
     await new Promise((r) => setTimeout(r, 250));
   }
 }
@@ -183,60 +183,60 @@ async function waitForCursorBoxMoved(
     const box = await cursorBoxOf(world, agentId);
     if (box && (Math.abs(box.x - from.x) > 2 || Math.abs(box.y - from.y) > 2)) return box;
     if (Date.now() > deadline) {
-      throw new Error(`cursor do agente "${agentId}" não se moveu a partir de ${JSON.stringify(from)}`);
+      throw new Error(`agent cursor "${agentId}" did not move from ${JSON.stringify(from)}`);
     }
     await new Promise((r) => setTimeout(r, 250));
   }
 }
 
 Given(
-  "que o agente chamou uma ferramenta com alvo, como get_nodes",
+  "the agent called a targeted tool, such as get_nodes",
   async function (this: PaprikaWorld) {
-    // get_nodes usa a chave "ids" nos args — PresenceTargets vira o alvo e o cursor é desenhado
-    // no canto do nó ("login" é frame raiz da fixture, visível na página inicial).
+    // get_nodes uses the "ids" key in args — PresenceTargets resolves the target and draws the cursor
+    // at the node corner ("login" is a root frame in the fixture, visible on the home page).
     await callToolText(this, "get_nodes", { ids: ["login"] });
     const el = this.page.locator('[data-testid="agent-cursor"]').first();
     await el.waitFor({ state: "attached", timeout: 10_000 });
     this.data.agentCursorId = await el.getAttribute("data-agent");
-    assert.ok(this.data.agentCursorId, "cursor do agente sem atributo data-agent");
+    assert.ok(this.data.agentCursorId, "agent cursor missing data-agent attribute");
   },
 );
 
-When("o agente para de chamar ferramentas por 15 segundos", async function (this: PaprikaWorld) {
+When("the agent stops calling tools for 15 seconds", async function (this: PaprikaWorld) {
   await this.page.waitForTimeout(16_000);
 });
 
-Then("o cursor do agente desvanece no canvas", async function (this: PaprikaWorld) {
+Then("the agent cursor fades on the canvas", async function (this: PaprikaWorld) {
   await this.page
     .locator(`[data-testid="agent-cursor"][data-agent="${this.data.agentCursorId}"][data-idle]`)
     .waitFor({ state: "attached", timeout: 20_000 });
 });
 
-When("o agente chama release_nodes", async function (this: PaprikaWorld) {
+When("the agent calls release_nodes", async function (this: PaprikaWorld) {
   await callToolText(this, "release_nodes", {});
 });
 
-Then("a presença do agente é limpa imediatamente", async function (this: PaprikaWorld) {
+Then("the agent presence is cleared immediately", async function (this: PaprikaWorld) {
   const sel = `[data-testid="agent-cursor"][data-agent="${this.data.agentCursorId}"]`;
   const deadline = Date.now() + 10_000;
   for (;;) {
     if ((await this.page.locator(sel).count()) === 0) return;
     if (Date.now() > deadline) {
-      throw new Error(`presença "${String(this.data.agentCursorId)}" ainda no canvas após release_nodes`);
+      throw new Error(`presence "${String(this.data.agentCursorId)}" still on canvas after release_nodes`);
     }
     await new Promise((r) => setTimeout(r, 250));
   }
 });
 
 When(
-  "o agente chama uma ferramenta de leitura com alvo, como get_nodes, em dois nós diferentes",
+  "the agent calls a targeted read tool, such as get_nodes, on two different nodes",
   async function (this: PaprikaWorld) {
     await ensureAgent(this);
-    // Escolhe dois nós REALMENTE renderizados na página atual (via [data-paprika-id]).
-    // rootIds pode conter frames de outras páginas — o cursor só é desenhado para
-    // nós com box na página atual (PresenceTargets + visibleBox em agent-cursors.tsx).
-    // O cursor fica no canto INFERIOR DIREITO da união dos boxes (tipX/tipY), então a
-    // comparação de pares usa os bottom-right corners (>2px) para o movimento ser visível.
+    // Pick two nodes ACTUALLY rendered on the current page (via [data-paprika-id]).
+    // rootIds may include frames from other pages — the cursor is only drawn for
+    // nodes with a box on the current page (PresenceTargets + visibleBox in agent-cursors.tsx).
+    // The cursor sits at the BOTTOM RIGHT corner of the union of boxes (tipX/tipY), so pair
+    // comparison uses bottom-right corners (>2px) to guarantee visible movement.
     const candidates = await this.page.evaluate(() => {
       const out: { id: string; bx: number; by: number }[] = [];
       for (const el of document.querySelectorAll("[data-paprika-id]")) {
@@ -259,7 +259,7 @@ When(
       }
       if (idA) break;
     }
-    assert.ok(idA && idB, "nenhum par de nós renderizados na página atual com cantos inferiores direitos distintos");
+    assert.ok(idA && idB, "no pair of rendered nodes on the current page with distinct bottom-right corners");
 
     await callToolText(this, "get_nodes", { ids: [idA] });
     const el = this.page.locator('[data-testid="agent-cursor"]').first();
@@ -267,7 +267,7 @@ When(
     this.data.agentCursorId = await el.getAttribute("data-agent");
     this.data.cursorBoxA = await waitForCursorBox(this, String(this.data.agentCursorId), 10_000);
 
-    // segunda tool call com outro alvo: o cursor se move para o canto do nó B
+    // Second tool call with another target: cursor moves to node B's corner.
     await callToolText(this, "get_nodes", { ids: [idB] });
     this.data.cursorBoxB = await waitForCursorBoxMoved(
       this,
@@ -278,26 +278,25 @@ When(
   },
 );
 
-Then("o cursor de presença do agente se move no canvas", async function (this: PaprikaWorld) {
+Then("the agent presence cursor moves on the canvas", async function (this: PaprikaWorld) {
   const a = this.data.cursorBoxA as { x: number; y: number } | null;
   const b = this.data.cursorBoxB as { x: number; y: number } | null;
-  assert.ok(a && b, `esperava posição antes/depois, recebi A=${JSON.stringify(a)} B=${JSON.stringify(b)}`);
+  assert.ok(a && b, `expected before/after positions, got A=${JSON.stringify(a)} B=${JSON.stringify(b)}`);
   assert.ok(
     Math.abs(a!.x - b!.x) > 2 || Math.abs(a!.y - b!.y) > 2,
-    `cursor parado entre as duas tool calls: A=${JSON.stringify(a)} B=${JSON.stringify(b)}`,
+    `cursor did not move between the two tool calls: A=${JSON.stringify(a)} B=${JSON.stringify(b)}`,
   );
 });
 
 // ---------------------------------------------------------------- G4: combine_paths / layoutGrow
-// combine_paths: server/contract/mcp.json ({ids, operation, id}); o resultado é
-// um path e os insumos são consumidos (boolean_test.go cobre a geometria em Go;
-// aqui prova-se a fiação MCP → documento → undo). layoutGrow: packages/core/src/
-// style.ts — filho com layoutGrow:1 ocupa o espaço restante do frame row; a
-// largura é verificada pela caixa renderizada (boundingBox), não pelo valor
-// declarado.
+// combine_paths: server/contract/mcp.json ({ids, operation, id}); the result is
+// a path and inputs are consumed (boolean_test.go covers geometry in Go; here
+// we prove MCP -> document -> undo wiring). layoutGrow: packages/core/src/
+// style.ts — child with layoutGrow:1 fills remaining space of the row frame;
+// width is verified via the rendered boundingBox, not the declared value.
 
 When(
-  "o agente cria dois retângulos sobrepostos {string} e {string}",
+  "the agent creates two overlapping rectangles {string} and {string}",
   async function (this: PaprikaWorld, nameA: string, nameB: string) {
     this.data.unionIds = ["bdd-union-a", "bdd-union-b"] as const;
     await callToolText(this, "create_nodes", {
@@ -312,7 +311,7 @@ When(
 );
 
 When(
-  "o agente chama combine_paths com operation {string}",
+  "the agent calls combine_paths with operation {string}",
   async function (this: PaprikaWorld, operation: string) {
     this.data.combineResult = await callToolText(this, "combine_paths", {
       ids: [...(this.data.unionIds as readonly string[])],
@@ -323,30 +322,30 @@ When(
 );
 
 Then(
-  "resta um único nó do tipo {string}",
+  "a single node of type {string} remains",
   async function (this: PaprikaWorld, type: string) {
     const doc = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
     const result = doc.nodes["bdd-union-result"];
-    assert.ok(result, "o nó resultante de combine_paths não existe no documento");
-    assert.equal(result.type, type, `o resultado deveria ser do tipo "${type}", está "${result.type}"`);
+    assert.ok(result, "resulting node from combine_paths does not exist in the document");
+    assert.equal(result.type, type, `result should have type "${type}", got "${result.type}"`);
     for (const id of this.data.unionIds as readonly string[]) {
-      assert.ok(!doc.nodes[id], `o insumo "${id}" deveria ter sido consumido pela união`);
+      assert.ok(!Object.hasOwn(doc.nodes, id), `input "${id}" should have been consumed by the union`);
     }
   },
 );
 
 Then(
-  "get_document_outline não lista mais os retângulos originais",
+  "get_document_outline no longer lists the original rectangles",
   async function (this: PaprikaWorld) {
     const outline = await callToolText(this, "get_document_outline", {});
     for (const id of this.data.unionIds as readonly string[]) {
-      assert.ok(!outline.includes(id), `get_document_outline ainda lista "${id}" após a união`);
+      assert.ok(!outline.includes(id), `get_document_outline still lists "${id}" after union`);
     }
   },
 );
 
 Then(
-  "os dois retângulos voltam ao canvas",
+  "the two rectangles return to the canvas",
   async function (this: PaprikaWorld) {
     for (const id of this.data.unionIds as readonly string[]) {
       await waitForNode(this, id);
@@ -355,7 +354,7 @@ Then(
 );
 
 When(
-  "o agente cria um frame row {string} com dois filhos de 100px e layoutGrow 1 no segundo",
+  "the agent creates a row frame {string} with two 100px children and layoutGrow 1 on the second",
   async function (this: PaprikaWorld, name: string) {
     this.data.growChildId = "bdd-grow-b";
     await callToolText(this, "create_nodes", {
@@ -370,7 +369,7 @@ When(
           height: 80,
           layout: { mode: "row", gap: 0, padding: 0 },
           children: [
-            { type: "rect", id: "bdd-grow-a", name: "Fixo", x: 0, y: 0, width: 100, height: 80, fill: "#339966" },
+            { type: "rect", id: "bdd-grow-a", name: "Fixed", x: 0, y: 0, width: 100, height: 80, fill: "#339966" },
             { type: "rect", id: "bdd-grow-b", name: "Grow", x: 0, y: 0, width: 100, height: 80, layoutGrow: 1, fill: "#cc4444" },
           ],
         },
@@ -382,10 +381,10 @@ When(
 );
 
 When(
-  "o agente define layoutGrow {int} no filho com layoutGrow",
+  "the agent sets layoutGrow {int} on the layoutGrow child",
   async function (this: PaprikaWorld, grow: number) {
-    // Contrato: layoutGrow (number >= 0, omit = 0) — 0 desliga o flex-grow e
-    // o filho volta ao tamanho próprio do eixo principal.
+    // Contract: layoutGrow (number >= 0, omit = 0) — 0 turns off flex-grow and
+    // the child returns to its intrinsic main-axis size.
     await callToolText(this, "update_nodes", {
       updates: [{ id: this.data.growChildId as string, props: { layoutGrow: grow } }],
     });
@@ -393,13 +392,13 @@ When(
 );
 
 Then(
-  "o filho com layoutGrow mede {int}px de largura",
+  "the layoutGrow child measures {int}px wide",
   async function (this: PaprikaWorld, width: number) {
     const id = this.data.growChildId as string;
     const frameId = "bdd-grow-frame";
-    // O zoom do canvas pode não ser 100% (fit-to-content): a caixa absoluta
-    // depende do zoom. Comparamos a proporção entre a caixa do filho e a do
-    // frame row (400px declarados no Quando), que é invariante de zoom.
+    // Canvas zoom may not be 100% (fit-to-content): absolute boundingBox depends
+    // on zoom. Compare the ratio of child width to the 400px row frame, which is
+    // zoom-invariant.
     const expectedRatio = width / 400;
     let childBox: { width: number } | null = null;
     let frameBox: { width: number } | null = null;
@@ -416,12 +415,12 @@ Then(
       }
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
-    assert.ok(childBox && frameBox, `os nós "${id}"/"${frameId}" não foram renderizados no canvas`);
+    assert.ok(childBox && frameBox, `nodes "${id}"/"${frameId}" were not rendered on the canvas`);
     const ratio = childBox.width / frameBox.width;
     assert.ok(
       Math.abs(ratio - expectedRatio) <= 0.01,
-      `o filho com layoutGrow deveria ocupar ${(expectedRatio * 100).toFixed(0)}% do frame ` +
-        `row de 400px (filho ${childBox.width.toFixed(1)}px / frame ${frameBox.width.toFixed(1)}px ` +
+      `layoutGrow child should occupy ${(expectedRatio * 100).toFixed(0)}% of the 400px ` +
+        `row frame (child ${childBox.width.toFixed(1)}px / frame ${frameBox.width.toFixed(1)}px ` +
         `= ${(ratio * 100).toFixed(1)}%)`,
     );
   },

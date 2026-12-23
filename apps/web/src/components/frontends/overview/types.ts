@@ -31,6 +31,7 @@ export type LibraryEntry = {
   loadedBy: number;
   updatedAt: number;
   archived?: boolean;
+  favorited?: boolean;
   projectId?: string | null;
   cover?: string | null;
   /** Came from outside (federation, Explore or a package file): read only. */
@@ -62,6 +63,8 @@ export type OverviewLanguage = {
 };
 
 export type OverviewFilter = "all" | "favorites" | "archived";
+
+export type LibraryFilter = "all" | "favorites";
 
 export type OverviewView =
   | { kind: "workspaces" }

@@ -1,5 +1,5 @@
 import { relativeParts } from "@/lib/relative-time";
-import type { LibraryEntry, OverviewFilter, OverviewView, WorkspaceEntry } from "./types";
+import type { LibraryEntry, LibraryFilter, OverviewFilter, OverviewView, WorkspaceEntry } from "./types";
 
 export const workspacesView: OverviewView = { kind: "workspaces" };
 
@@ -14,6 +14,10 @@ export function recentWorkspacesCount(workspaces: readonly WorkspaceEntry[]): nu
 
 export function favoriteWorkspacesCount(workspaces: readonly WorkspaceEntry[]): number {
   return workspaces.filter((workspace) => workspace.archived !== true && workspace.favorited === true).length;
+}
+
+export function favoriteLibrariesCount(libraries: readonly LibraryEntry[]): number {
+  return libraries.filter((library) => library.archived !== true && library.favorited === true).length;
 }
 
 export function filterWorkspaces(
@@ -52,8 +56,8 @@ export function matchesLibrary(library: LibraryEntry, query: string): boolean {
   return needle === "" || library.name.toLocaleLowerCase().includes(needle) || (library.description ?? "").toLocaleLowerCase().includes(needle);
 }
 
-export function filterLibraries(libraries: readonly LibraryEntry[], query: string): LibraryEntry[] {
-  return libraries.filter((library) => library.archived !== true && matchesLibrary(library, query));
+export function filterLibraries(libraries: readonly LibraryEntry[], query: string, filter: LibraryFilter = "all"): LibraryEntry[] {
+  return libraries.filter((library) => library.archived !== true && (filter !== "favorites" || library.favorited === true) && matchesLibrary(library, query));
 }
 
 export function filterProjectLibraries(
@@ -62,11 +66,11 @@ export function filterProjectLibraries(
   query: string,
   projectFilter: OverviewFilter = "all",
 ): LibraryEntry[] {
-  if (projectFilter === "favorites") return [];
   return libraries.filter((library) => {
     if (library.projectId !== projectId) return false;
     const archived = library.archived === true;
     if (projectFilter === "archived" ? !archived : archived) return false;
+    if (projectFilter === "favorites" && library.favorited !== true) return false;
     return matchesLibrary(library, query);
   });
 }

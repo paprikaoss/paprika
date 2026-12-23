@@ -1,11 +1,10 @@
-// Steps do painel "Cores da seleção" (qa/features/superficies-2-0.feature).
-// Fluxo de multi-seleção comprovado em canvas.e2e.test.ts:680-691 (modo
-// "Selecionar" + Ctrl+clique nas linhas de camada → multi-panel com
-// data-count="2"). A seção vive em
-// apps/web/src/components/frontends/properties-panel/sections/
-// selection-colors-section.tsx: agrupa as cores da seleção (selection-color-row,
-// badge aria-label "N usos") e substitui em lote via ColorValueField
-// (Popover → CommitTextField rotulado "Valor", commita em Enter/blur).
+// Selection colors panel steps (qa/features/surfaces-2-0.feature).
+// Multi-selection flow verified in canvas.e2e.test.ts:680-691 ("Selecionar"
+// mode + Ctrl+click on layer rows -> multi-panel with data-count="2"). The
+// section lives in apps/web/src/components/frontends/properties-panel/sections/
+// selection-colors-section.tsx: aggregates selection colors (selection-color-row,
+// badge aria-label "N usos") and batch-replaces via ColorValueField
+// (Popover -> CommitTextField labeled "Valor", commits on Enter/blur).
 import assert from "node:assert/strict";
 import { Then, When } from "@cucumber/cucumber";
 import { PaprikaWorld } from "../world.js";
@@ -13,7 +12,14 @@ import { callAgentTool, revealLayer } from "./editor-common.js";
 
 const SC_IDS = ["bdd-sc1", "bdd-sc2"] as const;
 
-/** fill pode chegar como string ("#rrggbb") ou objeto ({color}) conforme a normalização. */
+/** Maps English BDD labels to the seeded pt-BR UI text. */
+const SECTION_UI_PT = new Map<string, string>([
+  ["Selection colors", "Cores da seleção"],
+  ["2 uses", "2 usos"],
+  ["1 use", "1 uso"],
+]);
+
+/** fill may arrive as a string ("#rrggbb") or an object ({color}) depending on normalization. */
 function fillOf(node: Record<string, unknown> | undefined): string | undefined {
   if (!node) return undefined;
   const fill = node.fill as unknown;
@@ -23,7 +29,7 @@ function fillOf(node: Record<string, unknown> | undefined): string | undefined {
 }
 
 When(
-  "o agente cria dois retângulos {string} e {string} com fill {string}",
+  "the agent creates two rectangles {string} and {string} with fill {string}",
   async function (this: PaprikaWorld, nameA: string, nameB: string, fill: string) {
     await callAgentTool(this, "create_nodes", {
       nodes: [
@@ -38,9 +44,9 @@ When(
 );
 
 When(
-  "eu entro no modo seleção e seleciono os dois nós pelas camadas",
+  "I enter select mode and select both nodes from the layers panel",
   async function (this: PaprikaWorld) {
-    // Modo seleção: botão "Selecionar" da toolbar (canvas.e2e.test.ts:682).
+    // Select mode: "Selecionar" button in the toolbar (canvas.e2e.test.ts:682).
     await this.page.getByRole("button", { name: "Selecionar", exact: true }).first().click();
     for (const [index, id] of SC_IDS.entries()) {
       await revealLayer(this, id);
@@ -58,16 +64,18 @@ When(
 );
 
 Then(
-  "o painel mostra a seção {string} com {string}",
+  "the panel shows the {string} section with {string}",
   async function (this: PaprikaWorld, section: string, uses: string) {
-    await this.page.getByText(section, { exact: true }).first().waitFor({ state: "visible", timeout: 5_000 });
-    await this.page.locator(`[aria-label="${uses}"]`).first().waitFor({ state: "attached", timeout: 5_000 });
+    const uiSection = SECTION_UI_PT.get(section) ?? section;
+    const uiUses = SECTION_UI_PT.get(uses) ?? uses;
+    await this.page.getByText(uiSection, { exact: true }).first().waitFor({ state: "visible", timeout: 5_000 });
+    await this.page.locator(`[aria-label="${uiUses}"]`).first().waitFor({ state: "attached", timeout: 5_000 });
   },
 );
 
-When("eu substituo a cor por {string}", async function (this: PaprikaWorld, color: string) {
-  // Gatilho da linha de cor → popover com o campo de valor (CommitTextField).
-  // exact:true evita colidir com o input do picker ("Valor hexadecimal").
+When("I replace the color with {string}", async function (this: PaprikaWorld, color: string) {
+  // Color row trigger -> popover with the value input (CommitTextField).
+  // exact:true avoids colliding with the picker's "Valor hexadecimal" input.
   await this.page.locator('[data-testid="selection-color-row"] button').first().click();
   const field = this.page.getByRole("dialog").getByLabel("Valor", { exact: true });
   await field.waitFor({ state: "visible", timeout: 5_000 });
@@ -76,30 +84,30 @@ When("eu substituo a cor por {string}", async function (this: PaprikaWorld, colo
 });
 
 Then(
-  "os dois retângulos ficam com fill {string}",
+  "both rectangles have fill {string}",
   async function (this: PaprikaWorld, fill: string) {
     const doc = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
     for (const id of SC_IDS) {
-      const actual = fillOf(doc.nodes[id]);
+      const actual = fillOf(Object.hasOwn(doc.nodes, id) ? doc.nodes[id] : undefined);
       assert.equal(
         actual?.toLowerCase(),
         fill.toLowerCase(),
-        `o fill de "${id}" deveria ser ${fill}, está ${actual ?? "ausente"}`,
+        `fill of "${id}" should be ${fill}, got ${actual ?? "missing"}`,
       );
     }
   },
 );
 
 Then(
-  "os dois retângulos voltam a ser {string}",
+  "both rectangles revert to {string}",
   async function (this: PaprikaWorld, fill: string) {
     const doc = (await this.doc()) as unknown as { nodes: Record<string, Record<string, unknown>> };
     for (const id of SC_IDS) {
-      const actual = fillOf(doc.nodes[id]);
+      const actual = fillOf(Object.hasOwn(doc.nodes, id) ? doc.nodes[id] : undefined);
       assert.equal(
         actual?.toLowerCase(),
         fill.toLowerCase(),
-        `após undo, o fill de "${id}" deveria ser ${fill}, está ${actual ?? "ausente"}`,
+        `after undo, fill of "${id}" should be ${fill}, got ${actual ?? "missing"}`,
       );
     }
   },

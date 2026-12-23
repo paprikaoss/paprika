@@ -317,6 +317,41 @@ func registerLibraryRoutes(engine *gin.Engine, store *Store) {
 		}
 		send(c.Writer, 200, jsonv.NewObject("publish", jsonv.FromGo(out)), "")
 	})
+	engine.Any("/api/libraries/:id/favorite", func(c *gin.Context) {
+		if c.Request.Method != http.MethodPost && c.Request.Method != http.MethodDelete {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		favorited := c.Request.Method != http.MethodDelete
+		if c.Request.Method == http.MethodPost {
+			parsed, present, ok := readJSON(c)
+			if !ok {
+				return
+			}
+			if present {
+				obj, ok := parsed.(*jsonv.Object)
+				if !ok {
+					send(c.Writer, 400, errBody("body must be a JSON object"), "")
+					return
+				}
+				if v, has := obj.Get("favorited"); has {
+					b, ok := v.(bool)
+					if !ok {
+						send(c.Writer, 400, errBody("favorited must be a boolean"), "")
+						return
+					}
+					favorited = b
+				}
+			}
+		}
+		id := c.Param("id")
+		info, err := store.SetLibraryFavorited(id, favorited, c.Query("workspaceId"), "user")
+		if err != nil {
+			libraryHTTPError(c, id, err)
+			return
+		}
+		send(c.Writer, 200, jsonv.NewObject("library", jsonv.FromGo(info)), "")
+	})
 }
 
 func emptySummary() LibrarySummary {

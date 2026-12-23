@@ -1,7 +1,7 @@
-// Steps de histórico/undo por autor (qa/features/historico-undo-por-autor.feature).
-// Comportamento validado contra packages/e2e/test/e2e/history-undo.e2e.test.ts:
-// toasts em pt-BR, painel Ctrl+H, filtro "Só meus", menu "Ações do passo" e
-// diálogo destrutivo. O agente BDD conecta como "bdd-agente".
+// Author-aware history/undo steps (qa/features/author-aware-undo-history.feature).
+// Behavior validated against packages/e2e/test/e2e/history-undo.e2e.test.ts:
+// pt-BR toasts, Ctrl+H panel, "Só meus" filter, "Ações do passo" menu, and
+// destructive confirmation dialog. The BDD agent connects as "bdd-agent".
 import assert from "node:assert/strict";
 import { Given, Then, When } from "@cucumber/cucumber";
 import { PaprikaWorld } from "../world.js";
@@ -10,15 +10,24 @@ import {
   clickEmpty,
   ensureAgent,
   focusCanvas,
+  getOrigin,
   nodeById,
   recordOrigin,
   resolveNodeId,
   revealLayer,
 } from "./editor-common.js";
 
-const AGENT_NAME = "bdd-agente";
+const AGENT_NAME = "bdd-agent";
 
-/** Movimento humano com seta do teclado — fluxo idêntico ao spec de histórico. */
+/** Maps English BDD labels/messages to the seeded pt-BR UI text. */
+const HISTORY_UI_PT = new Map<string, string>([
+  ["Undo this step", "Desfazer este passo"],
+  ["Mine only", "Só meus"],
+  ["Undone: move", "Desfeito: mover"],
+  ["2 newer agent steps were kept", "2 passos de agentes mais recentes foram mantidos"],
+]);
+
+/** Human keyboard arrow nudge — identical flow to the history e2e spec. */
 async function humanMove(world: PaprikaWorld, ref: string) {
   const id = await resolveNodeId(world, ref);
   await recordOrigin(world, id);
@@ -33,49 +42,50 @@ async function humanMove(world: PaprikaWorld, ref: string) {
 }
 
 async function toastByText(world: PaprikaWorld, text: string) {
-  const toast = world.page.locator('[data-slot="toast"][data-front]').filter({ hasText: text }).last();
+  const uiText = HISTORY_UI_PT.get(text) ?? text;
+  const toast = world.page.locator('[data-slot="toast"][data-front]').filter({ hasText: uiText }).last();
   await toast.waitFor({ state: "visible", timeout: 5_000 });
 }
 
 // ---------------------------------------------------------------- Given
 
 Given(
-  "que o canvas está aberto com uma conexão de agente MCP ativa",
+  "the canvas is open with an active MCP agent connection",
   async function (this: PaprikaWorld) {
     await ensureAgent(this);
   },
 );
 
 Given(
-  "que o humano moveu o nó {string} com uma seta do teclado",
+  "the human moved the node {string} with a keyboard arrow",
   async function (this: PaprikaWorld, ref: string) {
     await humanMove(this, ref);
   },
 );
 
 Given(
-  "que o agente MCP fez 1 alteração no nó {string}",
+  "the MCP agent made 1 edit to the node {string}",
   async function (this: PaprikaWorld, ref: string) {
     const id = await resolveNodeId(this, ref);
-    await agentUpdate(this, id, { name: "Plano do agente" });
+    await agentUpdate(this, id, { name: "Agent plan" });
   },
 );
 
 Given(
-  "que o agente MCP fez 2 alterações no nó {string}",
+  "the MCP agent made 2 edits to the node {string}",
   async function (this: PaprikaWorld, ref: string) {
     const id = await resolveNodeId(this, ref);
-    await agentUpdate(this, id, { name: "Plano agente 2" });
+    await agentUpdate(this, id, { name: "Agent plan 2" });
     await agentUpdate(this, id, { x: 333 });
-    this.data.agentPatch = { name: "Plano agente 2", x: 333 };
+    this.data.agentPatch = { name: "Agent plan 2", x: 333 };
   },
 );
 
 Given(
-  "que um passo mais novo do agente tocou o mesmo nó",
+  "a newer agent step touched the same node",
   async function (this: PaprikaWorld) {
-    // Conflito de footprint (cenário 5 do spec de histórico): o agente toca o
-    // mesmo nó que o humano acabou de mover; o undo seletivo deve ser bloqueado.
+    // Footprint conflict (scenario 5 of history spec): the agent touches the
+    // same node the human just moved; selective undo must be blocked.
     const id = this.data.lastSelectedId as string;
     const node = await nodeById(this, id);
     await agentUpdate(this, id, { x: node.x + 50 });
@@ -85,18 +95,19 @@ Given(
 );
 
 Given(
-  "que o painel de histórico está aberto",
+  "the history panel is open",
   async function (this: PaprikaWorld) {
     await this.page.keyboard.press("Control+h");
     await this.page.waitForSelector('[data-testid="history-panel"]', { timeout: 5_000 });
   },
 );
 
-// ---------------------------------------------------------------- Quando
+// ---------------------------------------------------------------- When
 
 When(
-  "eu uso o menu do passo do agente e escolho {string}",
+  "I open the agent step menu and choose {string}",
   async function (this: PaprikaWorld, item: string) {
+    const uiItem = HISTORY_UI_PT.get(item) ?? item;
     const page = this.page;
     await page.waitForSelector('[data-testid="history-panel"]', { timeout: 5_000 });
     const agentStep = page
@@ -104,107 +115,108 @@ When(
       .last();
     await agentStep.hover();
     await agentStep.getByRole("button", { name: /^Ações do passo/ }).click();
-    await page.getByRole("menuitem", { name: item }).click();
+    await page.getByRole("menuitem", { name: uiItem }).click();
   },
 );
 
-When("eu confirmo", async function (this: PaprikaWorld) {
-  // O diálogo destrutivo é role="alertdialog" (history-undo.e2e.test.ts:171).
+When("I confirm", async function (this: PaprikaWorld) {
+  // The destructive dialog uses role="alertdialog" (history-undo.e2e.test.ts:171).
   await this.page.getByRole("alertdialog").getByRole("button", { name: "Desfazer passo" }).click();
 });
 
 Then(
-  "um dialog destrutivo de confirmação é exibido",
+  "a destructive confirmation dialog is displayed",
   async function (this: PaprikaWorld) {
     const dialog = this.page.getByRole("alertdialog");
     await dialog.waitFor({ state: "visible", timeout: 5_000 });
     const heading = await dialog.textContent();
     assert.ok(
       heading?.includes(`Desfazer um passo do ${AGENT_NAME}?`),
-      `diálogo de confirmação inesperado: ${heading}`,
+      `unexpected confirmation dialog: ${heading}`,
     );
   },
 );
 
-When("eu ativo o filtro {string}", async function (this: PaprikaWorld, filter: string) {
+When("I enable the {string} filter", async function (this: PaprikaWorld, filter: string) {
+  const uiFilter = HISTORY_UI_PT.get(filter) ?? filter;
   await this.page
     .getByRole("radiogroup", { name: "Filtrar histórico" })
-    .getByRole("radio", { name: filter })
+    .getByRole("radio", { name: uiFilter })
     .click();
 });
 
-// ---------------------------------------------------------------- Então
+// ---------------------------------------------------------------- Then
 
-Then("o nó {string} volta à posição original", async function (this: PaprikaWorld, ref: string) {
+Then("the node {string} returns to its original position", async function (this: PaprikaWorld, ref: string) {
   const id = await resolveNodeId(this, ref);
   const node = await nodeById(this, id);
-  const origin = (this.data.origins ?? {})[id];
-  assert.ok(origin, `sem posição original registrada para "${ref}"`);
-  assert.equal(node.x, origin.x, `"${ref}" deveria voltar à posição original`);
+  const origin = getOrigin(this, id);
+  assert.ok(origin, `no recorded origin for "${ref}"`);
+  assert.equal(node.x, origin.x, `"${ref}" should return to its original position`);
 });
 
-Then("o toast mostra {string}", async function (this: PaprikaWorld, message: string) {
+Then("the toast shows {string}", async function (this: PaprikaWorld, message: string) {
   await toastByText(this, message);
 });
 
 Then(
-  "as alterações do agente no nó {string} permanecem",
+  "the agent edits to the node {string} remain",
   async function (this: PaprikaWorld, ref: string) {
     const id = await resolveNodeId(this, ref);
     const node = await nodeById(this, id);
     const patch = this.data.agentPatch as Record<string, unknown>;
-    assert.ok(patch, `nenhum patch de agente registrado para "${ref}"`);
+    assert.ok(patch, `no agent patch recorded for "${ref}"`);
     for (const [key, value] of Object.entries(patch)) {
-      assert.equal(node[key], value, `o campo "${key}" do nó "${ref}" não deveria ter sido desfeito`);
+      assert.equal(node[key], value, `field "${key}" on node "${ref}" should not have been undone`);
     }
   },
 );
 
-Then("o passo do agente é desfeito", async function (this: PaprikaWorld) {
+Then("the agent step is undone", async function (this: PaprikaWorld) {
   await toastByText(this, `Desfeito o passo do ${AGENT_NAME}`);
 });
 
-Then("o passo fica marcado como desfeito no painel", async function (this: PaprikaWorld) {
+Then("the step is marked as undone in the panel", async function (this: PaprikaWorld) {
   await this.page.waitForSelector(
     '[data-testid="history-panel"] [data-author="agent"][data-undone="true"]',
     { timeout: 5_000 },
   );
 });
 
-Then("apenas passos do humano são listados", async function (this: PaprikaWorld) {
+Then("only human steps are listed", async function (this: PaprikaWorld) {
   const panel = this.page.locator('[data-testid="history-panel"]');
   assert.equal(
     await panel.locator('[data-author="agent"]').count(),
     0,
-    "o filtro 'Só meus' deveria esconder os passos do agente",
+    '"Mine only" filter should hide agent steps',
   );
   assert.ok(
     (await panel.locator('[data-author="human"]').count()) >= 1,
-    "deveria listar ao menos um passo do humano",
+    "should list at least one human step",
   );
 });
 
-Then("nada é desfeito", async function (this: PaprikaWorld) {
+Then("nothing is undone", async function (this: PaprikaWorld) {
   const version = await this.session!.external.version();
-  assert.equal(version, this.data.versionBefore, "a versão do documento não deveria mudar");
+  assert.equal(version, this.data.versionBefore, "document version should not change");
 });
 
 Then(
-  "o toast explica o conflito de footprint",
+  "the toast explains the footprint conflict",
   async function (this: PaprikaWorld) {
     await toastByText(this, "Não dá para desfazer só este passo");
   },
 );
 
 Then(
-  "o nó {string} permanece como o agente deixou",
+  "the node {string} remains as the agent left it",
   async function (this: PaprikaWorld, ref: string) {
     const id = await resolveNodeId(this, ref);
     const node = await nodeById(this, id);
     assert.equal(
       node.x,
       this.data.agentX,
-      `"${ref}" deveria permanecer na posição deixada pelo agente`,
+      `"${ref}" should remain at the position left by the agent`,
     );
   },
 );

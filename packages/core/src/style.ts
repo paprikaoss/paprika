@@ -29,6 +29,8 @@ import { variantHidden } from "./component.js";
 import { resolveResponsiveNode } from "./responsive.js";
 import { NOTE_FOLD_FILL, shapeOutline, shapePadding } from "./diagram.js";
 import { dataUriDimensions, NOISE_TILE_SIZE, noiseDataURI } from "./noise.js";
+import { halftoneDataURI, halftoneLattice, meshDataURI, warpDataURI, type RgbaColor } from "./procedural.js";
+import { parseColor } from "./lint.js";
 import { parseShadowToken } from "./shadowToken.js";
 import { sketchPath, sketchSeed } from "./sketch.js";
 import { calcToCSSVars, colorMixToCSSVars, evalCalcExpr, expandColorMixRefs, isCalcExpr, isColorMixExpr } from "./tokenExpr.js";
@@ -255,6 +257,37 @@ function cssUrl(src: string): string {
   return `url("${src.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]/g, "")}")`;
 }
 
+function resolveLayerRgba(doc: Document, color: string, mode: string | undefined): RgbaColor {
+  const css = String(resolveValue(doc, color, mode));
+  const parsed = parseColor(css);
+  return parsed ?? { r: 0, g: 0, b: 0, a: 1 };
+}
+
+function proceduralLayerRender(
+  doc: Document,
+  layer: Extract<PaintLayer, { kind: "mesh" | "halftone" | "warp" }>,
+  mode: string | undefined,
+  opacity: number,
+): { uri: string; tiled: boolean; tileSize: number } | undefined {
+  if (layer.kind === "mesh") {
+    const pts = layer.points.map((p) => ({ x: p.x, y: p.y, color: resolveLayerRgba(doc, p.color, mode) }));
+    const uri = meshDataURI(pts, layer.smoothness ?? 2, opacity);
+    return uri ? { uri, tiled: false, tileSize: 0 } : undefined;
+  }
+  if (layer.kind === "halftone") {
+    const fg = resolveLayerRgba(doc, layer.color ?? "#000000", mode);
+    const bg = layer.background !== undefined ? resolveLayerRgba(doc, layer.background, mode) : null;
+    const angle = layer.angle ?? 45;
+    const uri = halftoneDataURI(fg, bg, layer.shape ?? "dot", layer.density ?? 0.45, angle, opacity);
+    if (!uri) return undefined;
+    const { scale } = halftoneLattice(angle);
+    return { uri, tiled: true, tileSize: round((layer.size ?? 12) * scale) };
+  }
+  const cols = layer.colors.map((c) => resolveLayerRgba(doc, c, mode));
+  const uri = warpDataURI(cols, layer.style ?? "fluid", layer.amplitude ?? 0.45, layer.frequency ?? 2, layer.seed ?? 1, opacity);
+  return uri ? { uri, tiled: false, tileSize: 0 } : undefined;
+}
+
 export interface FillsCSSResult {
   backgroundImage: string;
   backgroundBlendMode?: string;
@@ -316,6 +349,19 @@ export function fillsCSS(
       sizes.push(`${tile}px ${tile}px`);
       repeats.push("repeat");
       positions.push("0 0");
+    } else if (layer.kind === "mesh" || layer.kind === "halftone" || layer.kind === "warp") {
+      const pr = proceduralLayerRender(doc, layer, mode, op);
+      if (!pr) continue;
+      hasImageOrNoise = true;
+      images.push(`url("${pr.uri}")`);
+      if (pr.tiled) {
+        sizes.push(`${pr.tileSize}px ${pr.tileSize}px`);
+        repeats.push("repeat");
+      } else {
+        sizes.push("100% 100%");
+        repeats.push("no-repeat");
+      }
+      positions.push("0 0");
     }
     if (bm !== "normal") hasBlend = true;
     modes.push(bm);
@@ -365,16 +411,27 @@ export function svgGradientDef(doc: Document, g: Gradient, id: string, w: number
 
 export function svgImagePatternDef(
   doc: Document,
-  layer: Extract<PaintLayer, { kind: "image" | "noise" }>,
+  layer: Extract<PaintLayer, { kind: "image" | "noise" | "mesh" | "halftone" | "warp" }>,
   id: string,
   w: number,
   h: number,
+  mode?: string,
 ): string | undefined {
   if (layer.kind === "noise") {
     const uri = noiseDataURI(layer.amount, layer.monochrome, layer.seed, layer.opacity ?? 1);
     if (!uri) return undefined;
     const tile = round(NOISE_TILE_SIZE * layer.scale);
     return `<pattern id="${id}" width="${tile}" height="${tile}" patternUnits="userSpaceOnUse"><image href="${uri}" width="${tile}" height="${tile}" preserveAspectRatio="none"/></pattern>`;
+  }
+  if (layer.kind === "mesh" || layer.kind === "halftone" || layer.kind === "warp") {
+    const pr = proceduralLayerRender(doc, layer, mode, layer.opacity ?? 1);
+    if (!pr) return undefined;
+    if (pr.tiled) {
+      return `<pattern id="${id}" width="${pr.tileSize}" height="${pr.tileSize}" patternUnits="userSpaceOnUse"><image href="${pr.uri}" width="${pr.tileSize}" height="${pr.tileSize}" preserveAspectRatio="none"/></pattern>`;
+    }
+    const bw = round(w > 0 ? w : 1);
+    const bh = round(h > 0 ? h : 1);
+    return `<pattern id="${id}" width="${bw}" height="${bh}" patternUnits="userSpaceOnUse"><image href="${pr.uri}" width="${bw}" height="${bh}" preserveAspectRatio="none"/></pattern>`;
   }
   const resolved = resolveAsset(doc, layer.src);
   if (!resolved) return undefined;
@@ -422,12 +479,12 @@ export function svgFillsInner(
       body += `<path d="${dEsc}" fill="${c}"${frAttr}${opAttr}${bmAttr}/>`;
       return;
     }
-    if (layer.kind === "image" || layer.kind === "noise") {
+    if (layer.kind === "image" || layer.kind === "noise" || layer.kind === "mesh" || layer.kind === "halftone" || layer.kind === "warp") {
       const pid = `${baseId}-p-${idx}`;
-      const def = svgImagePatternDef(doc, layer, pid, w, h);
+      const def = svgImagePatternDef(doc, layer, pid, w, h, mode);
       if (!def) return;
       defs += def;
-      const layerOp = layer.kind === "noise" ? "" : opAttr;
+      const layerOp = layer.kind === "image" ? opAttr : "";
       body += `<path d="${dEsc}" fill="url(#${pid})"${frAttr}${layerOp}${bmAttr}/>`;
       return;
     }
@@ -892,6 +949,90 @@ function effectNum(n: number): string {
 
 type EffectFilter = NonNullable<Extract<Node, { type: "rect" }>["filter"]>;
 
+export function hasShaderFilter(filter: EffectFilter | undefined): boolean {
+  if (!filter) return false;
+  return (filter.texture ?? 0) > 0 || (filter.glass ?? 0) > 0 || (filter.distortion ?? 0) > 0;
+}
+
+export function svgShaderFilterId(filter: EffectFilter | undefined): string {
+  if (!filter) return "";
+  const t = Math.round(Math.max(0, Math.min(1, filter.texture ?? 0)) * 100);
+  const g = Math.round(Math.max(0, Math.min(1, filter.glass ?? 0)) * 100);
+  const d = Math.round(Math.max(0, Math.min(1, filter.distortion ?? 0)) * 100);
+  if (t <= 0 && g <= 0 && d <= 0) return "";
+  return `paprika-fx-t${t}-g${g}-d${d}`;
+}
+
+export function shaderFilterPrimitives(filter: EffectFilter | undefined, sourceIn = "SourceGraphic"): string {
+  if (!filter) return "";
+  const t = Math.round(Math.max(0, Math.min(1, filter.texture ?? 0)) * 100);
+  const g = Math.round(Math.max(0, Math.min(1, filter.glass ?? 0)) * 100);
+  const d = Math.round(Math.max(0, Math.min(1, filter.distortion ?? 0)) * 100);
+  if (t <= 0 && g <= 0 && d <= 0) return "";
+  const parts: string[] = [];
+  let cur = sourceIn;
+  if (d > 0) {
+    const dv = d / 100;
+    const bf = effectNum(0.012 + dv * 0.028);
+    const sc = effectNum(dv * 48);
+    parts.push(`<feTurbulence type="turbulence" baseFrequency="${bf}" numOctaves="2" seed="42" result="paprika-dist-n"/>`);
+    parts.push(`<feDisplacementMap in="${cur}" in2="paprika-dist-n" scale="${sc}" xChannelSelector="R" yChannelSelector="B" result="paprika-dist-o"/>`);
+    cur = "paprika-dist-o";
+  }
+  if (g > 0) {
+    const gv = g / 100;
+    const sd = effectNum(0.5 + gv * 2.5);
+    const sc = effectNum(gv * 26);
+    parts.push(`<feTurbulence type="turbulence" baseFrequency="0.025 0.08" numOctaves="2" seed="19" result="paprika-glass-n"/>`);
+    parts.push(`<feGaussianBlur in="${cur}" stdDeviation="${sd}" result="paprika-glass-b"/>`);
+    parts.push(`<feDisplacementMap in="paprika-glass-b" in2="paprika-glass-n" scale="${sc}" xChannelSelector="R" yChannelSelector="G" result="paprika-glass-o"/>`);
+    cur = "paprika-glass-o";
+  }
+  if (t > 0) {
+    const tv = t / 100;
+    const ss = effectNum(0.4 + tv * 2.4);
+    parts.push(`<feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" seed="7" result="paprika-tex-n"/>`);
+    parts.push(`<feDiffuseLighting in="paprika-tex-n" surfaceScale="${ss}" lighting-color="#ffffff" result="paprika-tex-l"><feDistantLight azimuth="45" elevation="58"/></feDiffuseLighting>`);
+    parts.push(`<feComposite in="paprika-tex-l" in2="SourceAlpha" operator="in" result="paprika-tex-m"/>`);
+    parts.push(`<feBlend in="${cur}" in2="paprika-tex-m" mode="multiply" result="paprika-tex-o"/>`);
+  }
+  return parts.join("");
+}
+
+/**
+ * Collects unique in-document SVG `<filter>` defs for nodes using `texture`, `glass`,
+ * or `distortion` filters so CSS `url(#paprika-fx-...)` resolves reliably across
+ * Chromium, Firefox, and WebKitGTK. Returns `""` when no node uses shader filters.
+ */
+export function shaderFilterDefs(doc: Document, rootId?: string): string {
+  const seen = new Set<string>();
+  const defs: string[] = [];
+  const visitFilter = (fx: EffectFilter | undefined) => {
+    const id = svgShaderFilterId(fx);
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    const prims = shaderFilterPrimitives(fx, "SourceGraphic");
+    if (prims) {
+      defs.push(`<filter id="${id}" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">${prims}</filter>`);
+    }
+  };
+  const visited = new Set<string>();
+  const walk = (id: string) => {
+    if (visited.has(id)) return;
+    visited.add(id);
+    const n = doc.nodes[id];
+    if (!n) return;
+    if ("filter" in n) visitFilter(n.filter);
+    if ("backdropFilter" in n) visitFilter(n.backdropFilter);
+    if ("children" in n && Array.isArray(n.children)) {
+      for (const c of n.children) walk(c);
+    }
+  };
+  if (rootId) walk(rootId);
+  else for (const id of doc.rootIds) walk(id);
+  return defs.join("");
+}
+
 function filterCSS(doc: Document, filter: EffectFilter | undefined, mode: string | undefined, vars: boolean | undefined): string {
   if (!filter) return "";
   const parts: string[] = [];
@@ -902,6 +1043,8 @@ function filterCSS(doc: Document, filter: EffectFilter | undefined, mode: string
   if (filter.sepia !== undefined) parts.push(`sepia(${effectNum(filter.sepia)})`);
   if (filter.invert !== undefined) parts.push(`invert(${effectNum(filter.invert)})`);
   if (filter.hueRotate !== undefined) parts.push(`hue-rotate(${effectNum(filter.hueRotate)}deg)`);
+  const fxId = svgShaderFilterId(filter);
+  if (fxId) parts.push(`url(#${fxId})`);
   return parts.join(" ");
 }
 
@@ -1413,6 +1556,17 @@ export function lengthTokenError(doc: Document): string | undefined {
           else if (l.kind === "gradient") {
             for (let j = 0; j < l.gradient.stops.length && !msg; j++) {
               msg = colorTokenProblem(doc, n.id, `fills.${i}.gradient.stops.${j}.color`, l.gradient.stops[j]!.color, mode);
+            }
+          } else if (l.kind === "mesh") {
+            for (let j = 0; j < l.points.length && !msg; j++) {
+              msg = colorTokenProblem(doc, n.id, `fills.${i}.points.${j}.color`, l.points[j]!.color, mode);
+            }
+          } else if (l.kind === "halftone") {
+            msg = colorTokenProblem(doc, n.id, `fills.${i}.color`, l.color, mode);
+            if (!msg && l.background !== undefined) msg = colorTokenProblem(doc, n.id, `fills.${i}.background`, l.background, mode);
+          } else if (l.kind === "warp") {
+            for (let j = 0; j < l.colors.length && !msg; j++) {
+              msg = colorTokenProblem(doc, n.id, `fills.${i}.colors.${j}`, l.colors[j]!, mode);
             }
           }
         }

@@ -2,15 +2,15 @@
 /**
  * QA Traceability & Coverage Report for Paprika (zero external dependencies).
  *
- * Reads `qa/REGRAS-EXTRAIDAS.json`, scans `qa/features/*.feature`, validates
+ * Reads `qa/EXTRACTED-RULES.json`, scans `qa/features/*.feature`, validates
  * that every referenced test file exists on disk, prints a summary table by
  * RF area, and can generate (`--write`) or verify (`--check`)
- * `qa/MATRIZ-COBERTURA.md`.
+ * `qa/COVERAGE-MATRIX.md`.
  *
  * Usage:
  *   node qa/coverage-report.mjs           # validate + print summary table
- *   node qa/coverage-report.mjs --write   # validate + write qa/MATRIZ-COBERTURA.md
- *   node qa/coverage-report.mjs --check   # validate + verify qa/MATRIZ-COBERTURA.md is up to date
+ *   node qa/coverage-report.mjs --write   # validate + write qa/COVERAGE-MATRIX.md
+ *   node qa/coverage-report.mjs --check   # validate + verify qa/COVERAGE-MATRIX.md is up to date
  *   node qa/coverage-report.mjs --json    # validate + print summary JSON
  */
 
@@ -20,54 +20,54 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
-const RULES_PATH = path.join(REPO_ROOT, "qa", "REGRAS-EXTRAIDAS.json");
+const RULES_PATH = path.join(REPO_ROOT, "qa", "EXTRACTED-RULES.json");
 const FEATURES_DIR = path.join(REPO_ROOT, "qa", "features");
-const MATRIX_PATH = path.join(REPO_ROOT, "qa", "MATRIZ-COBERTURA.md");
+const MATRIX_PATH = path.join(REPO_ROOT, "qa", "COVERAGE-MATRIX.md");
 
 export const RF_META = [
-  { rf: "RF-01", nome: "Canvas & Editor" },
-  { rf: "RF-02", nome: "Histórico & Undo" },
-  { rf: "RF-03", nome: "Componentes & Design System" },
-  { rf: "RF-04", nome: "Workspaces & Páginas" },
-  { rf: "RF-05", nome: "Sprites & Animação" },
-  { rf: "RF-06", nome: "MCP & Agentes" },
-  { rf: "RF-07", nome: "Colaboração & Time" },
-  { rf: "RF-08", nome: "Importação & Exportação" },
-  { rf: "RF-09", nome: "Segurança & Auth" },
-  { rf: "RF-10", nome: "Acessibilidade" },
-  { rf: "RF-11", nome: "Performance" },
-  { rf: "RF-12", nome: "Instalação & Distribuição" },
-  { rf: "RF-VV", nome: "Verificação Visual" },
+  { rf: "RF-01", name: "Canvas & Editor" },
+  { rf: "RF-02", name: "History & Undo" },
+  { rf: "RF-03", name: "Components & Design System" },
+  { rf: "RF-04", name: "Workspaces & Pages" },
+  { rf: "RF-05", name: "Sprites & Animation" },
+  { rf: "RF-06", name: "MCP & Agents" },
+  { rf: "RF-07", name: "Team Collaboration" },
+  { rf: "RF-08", name: "Import & Export" },
+  { rf: "RF-09", name: "Security & Auth" },
+  { rf: "RF-10", name: "Accessibility" },
+  { rf: "RF-11", name: "Performance" },
+  { rf: "RF-12", name: "Installation & Distribution" },
+  { rf: "RF-VV", name: "Visual Verification" },
 ];
 
 const RF_KNOWN = new Set(RF_META.map((m) => m.rf));
-const VALID_STATUSES = new Set(["coberta", "parcial", "manual", "gap"]);
+const VALID_STATUSES = new Set(["covered", "partial", "manual", "gap"]);
 const COVERAGE_FIELDS = ["bdd", "e2e", "api", "unit"];
 
 /** Primary RF attribution for BDD feature files (used for per-RF BDD counts). */
 const FEATURE_RF_MAP = {
-  "editor-atalhos-canvas.feature": "RF-01",
+  "editor-canvas-shortcuts.feature": "RF-01",
   "spacing-handles.feature": "RF-01",
-  "superficies-2-0.feature": "RF-01",
-  "superficies-2-2.feature": "RF-01",
-  "vetores-handdrawn.feature": "RF-01",
-  "historico-undo-por-autor.feature": "RF-02",
-  "componentes-design-system.feature": "RF-03",
-  "tokens-responsivos.feature": "RF-03",
+  "surfaces-2-0.feature": "RF-01",
+  "surfaces-2-2.feature": "RF-01",
+  "vectors-handdrawn.feature": "RF-01",
+  "author-aware-undo-history.feature": "RF-02",
+  "components-design-system.feature": "RF-03",
+  "responsive-tokens.feature": "RF-03",
   "overview-workspaces.feature": "RF-04",
-  "sprites-animacao.feature": "RF-05",
-  "agente-mcp-canvas.feature": "RF-06",
-  "mcp-fluxos-avancados.feature": "RF-06",
-  "mcp-superficie-unificada.feature": "RF-06",
-  "colaboracao-time.feature": "RF-07",
-  "exportacao.feature": "RF-08",
+  "sprites-animation.feature": "RF-05",
+  "mcp-agent-canvas.feature": "RF-06",
+  "mcp-advanced-flows.feature": "RF-06",
+  "mcp-unified-surface.feature": "RF-06",
+  "team-collaboration.feature": "RF-07",
+  "code-export.feature": "RF-08",
   "federation-explore.feature": "RF-09",
-  "seguranca-acesso.feature": "RF-09",
-  "seguranca-cli.feature": "RF-09",
-  "acessibilidade-auditoria.feature": "RF-10",
-  "atualizador-ota.feature": "RF-12",
-  "distribuicao-cli.feature": "RF-12",
-  "verificacao-visual.feature": "RF-VV",
+  "access-security.feature": "RF-09",
+  "cli-security.feature": "RF-09",
+  "accessibility-audit.feature": "RF-10",
+  "ota-updater.feature": "RF-12",
+  "distribution-cli.feature": "RF-12",
+  "visual-verification.feature": "RF-VV",
 };
 
 function isSafeRepoRelative(p) {
@@ -78,8 +78,8 @@ function isSafeRepoRelative(p) {
 }
 
 /**
- * Parses a single Gherkin `.feature` file (pt-BR or EN) and counts executable,
- * `@todo`, and `@todo-ui` scenarios (expanding `Exemplos:` rows for Scenario Outlines).
+ * Parses a single English Gherkin `.feature` file and counts executable,
+ * `@todo`, and `@todo-ui` scenarios (expanding `Examples:` rows for Scenario Outlines).
  */
 export function parseFeatureFile(absPath) {
   const raw = fs.readFileSync(absPath, "utf8");
@@ -125,56 +125,59 @@ export function parseFeatureFile(absPath) {
       continue;
     }
 
-    const featMatch = line.match(/^(?:Funcionalidade|Feature)\s*:\s*(.*)$/);
-    if (featMatch) {
-      inFeature = true;
-      featureTitle = featMatch[1].trim();
-      continue;
-    }
+    const colonIdx = line.indexOf(":");
+    if (colonIdx > 0) {
+      const keyword = line.slice(0, colonIdx).trim();
+      const rest = line.slice(colonIdx + 1).trim();
 
-    if (/^(?:Contexto|Background)\s*:/.test(line)) {
-      finalizeOutline();
-      pendingTags = [];
-      continue;
-    }
-
-    const outlineMatch = line.match(/^(?:Esquema do Cenário|Esquema do Cenario|Scenario Outline|Scenario Template)\s*:\s*(.*)$/);
-    if (outlineMatch) {
-      finalizeOutline();
-      const tags = [...new Set([...featureTags, ...pendingTags])];
-      pendingTags = [];
-      const bucket = tags.includes("@todo-ui")
-        ? "todoUi"
-        : tags.includes("@todo")
-          ? "todo"
-          : "executable";
-      activeOutline = { name: outlineMatch[1].trim(), tags, bucket, exampleRows: 0 };
-      inExamples = false;
-      sawExamplesHeader = false;
-      continue;
-    }
-
-    const scenMatch = line.match(/^(?:Cenário|Cenario|Scenario|Example)\s*:\s*(.*)$/);
-    if (scenMatch) {
-      finalizeOutline();
-      const tags = [...new Set([...featureTags, ...pendingTags])];
-      pendingTags = [];
-      const bucket = tags.includes("@todo-ui")
-        ? "todoUi"
-        : tags.includes("@todo")
-          ? "todo"
-          : "executable";
-      scenarios.push({ name: scenMatch[1].trim(), tags, bucket });
-      continue;
-    }
-
-    if (/^(?:Exemplos|Examples)\s*:/.test(line)) {
-      if (activeOutline) {
-        inExamples = true;
-        sawExamplesHeader = false;
+      if (keyword === "Feature") {
+        inFeature = true;
+        featureTitle = rest;
+        continue;
       }
-      pendingTags = [];
-      continue;
+
+      if (keyword === "Background") {
+        finalizeOutline();
+        pendingTags = [];
+        continue;
+      }
+
+      if (keyword === "Scenario Outline" || keyword === "Scenario Template") {
+        finalizeOutline();
+        const tags = [...new Set([...featureTags, ...pendingTags])];
+        pendingTags = [];
+        const bucket = tags.includes("@todo-ui")
+          ? "todoUi"
+          : tags.includes("@todo")
+            ? "todo"
+            : "executable";
+        activeOutline = { name: rest, tags, bucket, exampleRows: 0 };
+        inExamples = false;
+        sawExamplesHeader = false;
+        continue;
+      }
+
+      if (keyword === "Scenario" || keyword === "Example") {
+        finalizeOutline();
+        const tags = [...new Set([...featureTags, ...pendingTags])];
+        pendingTags = [];
+        const bucket = tags.includes("@todo-ui")
+          ? "todoUi"
+          : tags.includes("@todo")
+            ? "todo"
+            : "executable";
+        scenarios.push({ name: rest, tags, bucket });
+        continue;
+      }
+
+      if (keyword === "Examples" || keyword === "Scenarios") {
+        if (activeOutline) {
+          inExamples = true;
+          sawExamplesHeader = false;
+        }
+        pendingTags = [];
+        continue;
+      }
     }
 
     if (inExamples && activeOutline) {
@@ -230,7 +233,7 @@ export function scanFeatures(rules) {
 
   return entries.map((name) => {
     const parsed = parseFeatureFile(path.join(FEATURES_DIR, name));
-    const rf = FEATURE_RF_MAP[name] ?? inferredRf.get(name) ?? "Outros";
+    const rf = FEATURE_RF_MAP[name] ?? inferredRf.get(name) ?? "Other";
     return { ...parsed, rf };
   });
 }
@@ -238,71 +241,71 @@ export function scanFeatures(rules) {
 export function loadAndValidateRules() {
   const errors = [];
   if (!fs.existsSync(RULES_PATH)) {
-    return { data: null, errors: [`Arquivo não encontrado: ${RULES_PATH}`] };
+    return { data: null, errors: [`File not found: ${RULES_PATH}`] };
   }
 
   let data;
   try {
     data = JSON.parse(fs.readFileSync(RULES_PATH, "utf8"));
   } catch (err) {
-    return { data: null, errors: [`JSON inválido em qa/REGRAS-EXTRAIDAS.json: ${err.message}`] };
+    return { data: null, errors: [`Invalid JSON in qa/EXTRACTED-RULES.json: ${err.message}`] };
   }
 
-  if (!data || typeof data !== "object" || !Array.isArray(data.regras)) {
-    return { data: null, errors: ["Campo 'regras' ausente ou não é array em qa/REGRAS-EXTRAIDAS.json"] };
+  if (!data || typeof data !== "object" || !Array.isArray(data.rules)) {
+    return { data: null, errors: ["Missing or non-array 'rules' field in qa/EXTRACTED-RULES.json"] };
   }
 
-  if (data.total !== data.regras.length) {
-    errors.push(`Campo 'total' (${data.total}) diverge do tamanho de 'regras' (${data.regras.length})`);
+  if (data.total !== data.rules.length) {
+    errors.push(`Field 'total' (${data.total}) does not match 'rules' length (${data.rules.length})`);
   }
 
   const seenIds = new Set();
-  for (let i = 0; i < data.regras.length; i++) {
-    const r = data.regras[i];
-    const label = r?.id ?? `regras[${i}]`;
+  for (let i = 0; i < data.rules.length; i++) {
+    const r = data.rules[i];
+    const label = r?.id ?? `rules[${i}]`;
 
     if (typeof r?.id !== "string" || !/^R-\d{3}$/.test(r.id)) {
-      errors.push(`${label}: campo 'id' inválido (esperado R-001…)`);
+      errors.push(`${label}: invalid 'id' field (expected R-001…)`);
     } else if (seenIds.has(r.id)) {
-      errors.push(`${label}: id duplicado '${r.id}'`);
+      errors.push(`${label}: duplicate id '${r.id}'`);
     } else {
       seenIds.add(r.id);
     }
 
     if (!RF_KNOWN.has(r?.rf)) {
-      errors.push(`${label}: campo 'rf' inválido ('${r?.rf}')`);
+      errors.push(`${label}: invalid 'rf' field ('${r?.rf}')`);
     }
 
-    for (const textField of ["area", "regra", "fonte"]) {
+    for (const textField of ["area", "rule", "source"]) {
       if (typeof r?.[textField] !== "string" || r[textField].trim().length === 0) {
-        errors.push(`${label}: campo '${textField}' ausente ou vazio`);
+        errors.push(`${label}: missing or empty '${textField}' field`);
       }
     }
 
     if (!VALID_STATUSES.has(r?.status)) {
-      errors.push(`${label}: status inválido ('${r?.status}'; esperados: coberta|parcial|manual|gap)`);
+      errors.push(`${label}: invalid status ('${r?.status}'; expected: covered|partial|manual|gap)`);
     }
 
     let totalRefs = 0;
     for (const field of COVERAGE_FIELDS) {
       const list = r?.[field];
       if (!Array.isArray(list)) {
-        errors.push(`${label}: campo '${field}' deve ser um array`);
+        errors.push(`${label}: field '${field}' must be an array`);
         continue;
       }
       const seenPaths = new Set();
       for (const rel of list) {
         if (!isSafeRepoRelative(rel)) {
-          errors.push(`${label} [${field}]: caminho inválido '${rel}'`);
+          errors.push(`${label} [${field}]: invalid path '${rel}'`);
           continue;
         }
         if (seenPaths.has(rel)) {
-          errors.push(`${label} [${field}]: referência duplicada '${rel}'`);
+          errors.push(`${label} [${field}]: duplicate reference '${rel}'`);
           continue;
         }
         seenPaths.add(rel);
         if (field === "bdd" && (!rel.startsWith("qa/features/") || !rel.endsWith(".feature"))) {
-          errors.push(`${label} [bdd]: deve apontar para qa/features/*.feature ('${rel}')`);
+          errors.push(`${label} [bdd]: must point to qa/features/*.feature ('${rel}')`);
         }
         const abs = path.join(REPO_ROOT, rel);
         let exists = false;
@@ -312,14 +315,14 @@ export function loadAndValidateRules() {
           exists = false;
         }
         if (!exists) {
-          errors.push(`${label} [${field}]: arquivo referenciado não existe no disco: ${rel}`);
+          errors.push(`${label} [${field}]: referenced file does not exist on disk: ${rel}`);
         }
         totalRefs++;
       }
     }
 
-    if (r?.status === "coberta" && totalRefs === 0) {
-      errors.push(`${label}: marcada como 'coberta' mas não possui nenhum arquivo de teste referenciado`);
+    if (r?.status === "covered" && totalRefs === 0) {
+      errors.push(`${label}: marked as 'covered' but has no referenced test files`);
     }
   }
 
@@ -336,10 +339,10 @@ export function computeSummary(data, features) {
   for (const meta of RF_META) {
     byRf.set(meta.rf, {
       rf: meta.rf,
-      nome: meta.nome,
+      name: meta.name,
       total: 0,
-      coberta: 0,
-      parcial: 0,
+      covered: 0,
+      partial: 0,
       manual: 0,
       gap: 0,
       bddExec: 0,
@@ -349,7 +352,7 @@ export function computeSummary(data, features) {
     });
   }
 
-  for (const r of data.regras) {
+  for (const r of data.rules) {
     const row = byRf.get(r.rf);
     row.total++;
     row[r.status]++;
@@ -369,8 +372,8 @@ export function computeSummary(data, features) {
   const totals = rows.reduce(
     (acc, r) => ({
       total: acc.total + r.total,
-      coberta: acc.coberta + r.coberta,
-      parcial: acc.parcial + r.parcial,
+      covered: acc.covered + r.covered,
+      partial: acc.partial + r.partial,
       manual: acc.manual + r.manual,
       gap: acc.gap + r.gap,
       bddExec: acc.bddExec + r.bddExec,
@@ -378,10 +381,10 @@ export function computeSummary(data, features) {
       bddTodoUi: acc.bddTodoUi + r.bddTodoUi,
       featureCount: acc.featureCount + r.featureCount,
     }),
-    { total: 0, coberta: 0, parcial: 0, manual: 0, gap: 0, bddExec: 0, bddTodo: 0, bddTodoUi: 0, featureCount: 0 },
+    { total: 0, covered: 0, partial: 0, manual: 0, gap: 0, bddExec: 0, bddTodo: 0, bddTodoUi: 0, featureCount: 0 },
   );
 
-  // Also add any features whose RF wasn't in RF_META (e.g. "Outros") to totals
+  // Also add any features whose RF wasn't in RF_META (e.g. "Other") to totals
   for (const f of features) {
     if (!byRf.has(f.rf)) {
       totals.bddExec += f.executable;
@@ -414,10 +417,10 @@ function formatRefsCell(refs) {
 
 function statusBadge(status) {
   switch (status) {
-    case "coberta":
-      return "coberta";
-    case "parcial":
-      return "parcial";
+    case "covered":
+      return "covered";
+    case "partial":
+      return "partial";
     case "manual":
       return "manual";
     case "gap":
@@ -431,86 +434,86 @@ export function renderMarkdown(data, features, summary) {
   const { rows, totals } = summary;
   const totalTodoAll = totals.bddTodo + totals.bddTodoUi;
   const totalScenarios = totals.bddExec + totalTodoAll;
-  const automated = totals.coberta + totals.parcial;
+  const automated = totals.covered + totals.partial;
 
   const lines = [];
-  lines.push("# Matriz de Cobertura e Rastreabilidade — Paprika");
+  lines.push("# Coverage and Traceability Matrix — Paprika");
   lines.push("");
   lines.push(
-    "> Arquivo gerado automaticamente por `node qa/coverage-report.mjs --write` a partir de `qa/REGRAS-EXTRAIDAS.json` e `qa/features/*.feature`. Não edite manualmente — valide com `node qa/coverage-report.mjs --check`.",
+    "> Automatically generated by `node qa/coverage-report.mjs --write` from `qa/EXTRACTED-RULES.json` and `qa/features/*.feature`. Do not edit manually — verify with `node qa/coverage-report.mjs --check`.",
   );
   lines.push("");
-  lines.push("| Métrica | Valor |");
+  lines.push("| Metric | Value |");
   lines.push("| --- | --- |");
-  lines.push(`| Versão do produto | ${escapeMdCell(data.versaoProduto ?? "—")} |`);
-  lines.push(`| Inventário atualizado em | ${escapeMdCell(data.atualizadoEm ?? "—")} |`);
-  lines.push(`| Total de regras mapeadas | **${totals.total}** |`);
-  lines.push(`| Cobertas (automação completa) | **${totals.coberta}** (${pct(totals.coberta, totals.total)}) |`);
-  lines.push(`| Parciais (automação parcial / BDD \`@todo\`) | **${totals.parcial}** (${pct(totals.parcial, totals.total)}) |`);
-  lines.push(`| Com alguma automação (coberta + parcial) | **${automated}** (${pct(automated, totals.total)}) |`);
-  lines.push(`| Manuais (fora de escopo de CI) | **${totals.manual}** (${pct(totals.manual, totals.total)}) |`);
-  lines.push(`| Gaps (sem teste automatizado) | **${totals.gap}** (${pct(totals.gap, totals.total)}) |`);
+  lines.push(`| Product version | ${escapeMdCell(data.productVersion ?? "—")} |`);
+  lines.push(`| Inventory updated | ${escapeMdCell(data.updatedAt ?? "—")} |`);
+  lines.push(`| Total mapped rules | **${totals.total}** |`);
+  lines.push(`| Covered (full automation) | **${totals.covered}** (${pct(totals.covered, totals.total)}) |`);
+  lines.push(`| Partial (partial automation / BDD \`@todo\`) | **${totals.partial}** (${pct(totals.partial, totals.total)}) |`);
+  lines.push(`| With any automation (covered + partial) | **${automated}** (${pct(automated, totals.total)}) |`);
+  lines.push(`| Manual (outside CI scope) | **${totals.manual}** (${pct(totals.manual, totals.total)}) |`);
+  lines.push(`| Gaps (no automated test) | **${totals.gap}** (${pct(totals.gap, totals.total)}) |`);
   lines.push(
-    `| Cenários BDD (\`qa/features/*.feature\`) | **${totals.bddExec}** executáveis, **${totals.bddTodo}** \`@todo\`, **${totals.bddTodoUi}** \`@todo-ui\` (**${totalScenarios}** total em ${totals.featureCount} features) |`,
+    `| BDD scenarios (\`qa/features/*.feature\`) | **${totals.bddExec}** executable, **${totals.bddTodo}** \`@todo\`, **${totals.bddTodoUi}** \`@todo-ui\` (**${totalScenarios}** total across ${totals.featureCount} features) |`,
   );
   lines.push("");
 
-  lines.push("## Resumo por área (RF)");
+  lines.push("## Summary by area (RF)");
   lines.push("");
-  lines.push("| RF | Área | Regras | Cobertas | Parciais | Manual | Gaps | % Coberta | % Automação | BDD exec | BDD @todo |");
+  lines.push("| RF | Area | Rules | Covered | Partial | Manual | Gaps | % Covered | % Automated | BDD exec | BDD @todo |");
   lines.push("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
   for (const r of rows) {
     const todoSum = r.bddTodo + r.bddTodoUi;
     lines.push(
-      `| ${r.rf} | ${r.nome} | ${r.total} | ${r.coberta} | ${r.parcial} | ${r.manual} | ${r.gap} | ${pct(r.coberta, r.total)} | ${pct(r.coberta + r.parcial, r.total)} | ${r.bddExec} | ${todoSum} |`,
+      `| ${r.rf} | ${r.name} | ${r.total} | ${r.covered} | ${r.partial} | ${r.manual} | ${r.gap} | ${pct(r.covered, r.total)} | ${pct(r.covered + r.partial, r.total)} | ${r.bddExec} | ${todoSum} |`,
     );
   }
   lines.push(
-    `| **Total** | **Todas as áreas** | **${totals.total}** | **${totals.coberta}** | **${totals.parcial}** | **${totals.manual}** | **${totals.gap}** | **${pct(totals.coberta, totals.total)}** | **${pct(automated, totals.total)}** | **${totals.bddExec}** | **${totalTodoAll}** |`,
+    `| **Total** | **All areas** | **${totals.total}** | **${totals.covered}** | **${totals.partial}** | **${totals.manual}** | **${totals.gap}** | **${pct(totals.covered, totals.total)}** | **${pct(automated, totals.total)}** | **${totals.bddExec}** | **${totalTodoAll}** |`,
   );
   lines.push("");
 
-  lines.push("## Inventário de features BDD (`qa/features/*.feature`)");
+  lines.push("## BDD feature inventory (`qa/features/*.feature`)");
   lines.push("");
-  lines.push("| Feature | RF | Executáveis | `@todo` | `@todo-ui` | Total |");
+  lines.push("| Feature | RF | Executable | `@todo` | `@todo-ui` | Total |");
   lines.push("| --- | --- | ---: | ---: | ---: | ---: |");
   for (const f of features) {
     lines.push(`| \`${f.file}\` | ${f.rf} | ${f.executable} | ${f.todo} | ${f.todoUi} | ${f.total} |`);
   }
   lines.push(
-    `| **Total (${features.length} arquivos)** | — | **${totals.bddExec}** | **${totals.bddTodo}** | **${totals.bddTodoUi}** | **${totalScenarios}** |`,
+    `| **Total (${features.length} files)** | — | **${totals.bddExec}** | **${totals.bddTodo}** | **${totals.bddTodoUi}** | **${totalScenarios}** |`,
   );
   lines.push("");
 
-  const attention = data.regras.filter((r) => r.status !== "coberta");
-  lines.push(`## Regras em atenção — gaps, parciais e manuais (${attention.length})`);
+  const attention = data.rules.filter((r) => r.status !== "covered");
+  lines.push(`## Rules needing attention — gaps, partial, and manual (${attention.length})`);
   lines.push("");
   if (attention.length === 0) {
-    lines.push("Nenhuma regra em aberto.");
+    lines.push("No open rules.");
   } else {
-    lines.push("| ID | RF | Status | Regra | Nota |");
+    lines.push("| ID | RF | Status | Rule | Note |");
     lines.push("| --- | --- | --- | --- | --- |");
     for (const r of attention) {
       lines.push(
-        `| ${r.id} | ${r.rf} | ${statusBadge(r.status)} | ${escapeMdCell(r.regra)} | ${escapeMdCell(r.nota ?? "—")} |`,
+        `| ${r.id} | ${r.rf} | ${statusBadge(r.status)} | ${escapeMdCell(r.rule)} | ${escapeMdCell(r.note ?? "—")} |`,
       );
     }
   }
   lines.push("");
 
-  lines.push("## Matriz completa regra → teste");
+  lines.push("## Full rule → test matrix");
   lines.push("");
   for (const meta of RF_META) {
-    const rfRules = data.regras.filter((r) => r.rf === meta.rf);
+    const rfRules = data.rules.filter((r) => r.rf === meta.rf);
     if (rfRules.length === 0) continue;
-    const covCount = rfRules.filter((r) => r.status === "coberta").length;
-    lines.push(`### ${meta.rf} — ${meta.nome} (${covCount}/${rfRules.length} cobertas)`);
+    const covCount = rfRules.filter((r) => r.status === "covered").length;
+    lines.push(`### ${meta.rf} — ${meta.name} (${covCount}/${rfRules.length} covered)`);
     lines.push("");
-    lines.push("| ID | Status | Regra | BDD | E2E | API | Unit | Fonte |");
+    lines.push("| ID | Status | Rule | BDD | E2E | API | Unit | Source |");
     lines.push("| --- | --- | --- | --- | --- | --- | --- | --- |");
     for (const r of rfRules) {
       lines.push(
-        `| ${r.id} | ${statusBadge(r.status)} | ${escapeMdCell(r.regra)} | ${formatRefsCell(r.bdd)} | ${formatRefsCell(r.e2e)} | ${formatRefsCell(r.api)} | ${formatRefsCell(r.unit)} | ${escapeMdCell(r.fonte)} |`,
+        `| ${r.id} | ${statusBadge(r.status)} | ${escapeMdCell(r.rule)} | ${formatRefsCell(r.bdd)} | ${formatRefsCell(r.e2e)} | ${formatRefsCell(r.api)} | ${formatRefsCell(r.unit)} | ${escapeMdCell(r.source)} |`,
       );
     }
     lines.push("");
@@ -530,19 +533,19 @@ function printConsoleTable(data, summary) {
   const totalTodoAll = totals.bddTodo + totals.bddTodoUi;
 
   console.log(
-    `Paprika QA Coverage — v${data.versaoProduto ?? "?"} (${totals.total} regras, ${totals.featureCount} features BDD)`,
+    `Paprika QA Coverage — v${data.productVersion ?? "?"} (${totals.total} rules, ${totals.featureCount} BDD features)`,
   );
   console.log("");
 
   const header = [
     pad("RF", 6),
-    pad("Área", 28),
-    pad("Regras", 6, true),
-    pad("Cob.", 5, true),
-    pad("Parc.", 5, true),
+    pad("Area", 28),
+    pad("Rules", 6, true),
+    pad("Cov.", 5, true),
+    pad("Part.", 5, true),
     pad("Man.", 5, true),
     pad("Gap", 4, true),
-    pad("% Cob.", 7, true),
+    pad("% Cov.", 7, true),
     pad("BDD", 5, true),
     pad("@todo", 6, true),
   ].join("  ");
@@ -554,13 +557,13 @@ function printConsoleTable(data, summary) {
     console.log(
       [
         pad(r.rf, 6),
-        pad(r.nome, 28),
+        pad(r.name, 28),
         pad(r.total, 6, true),
-        pad(r.coberta, 5, true),
-        pad(r.parcial, 5, true),
+        pad(r.covered, 5, true),
+        pad(r.partial, 5, true),
         pad(r.manual, 5, true),
         pad(r.gap, 4, true),
-        pad(pct(r.coberta, r.total), 7, true),
+        pad(pct(r.covered, r.total), 7, true),
         pad(r.bddExec, 5, true),
         pad(todoSum, 6, true),
       ].join("  "),
@@ -571,20 +574,20 @@ function printConsoleTable(data, summary) {
   console.log(
     [
       pad("TOTAL", 6),
-      pad("Todas as áreas", 28),
+      pad("All areas", 28),
       pad(totals.total, 6, true),
-      pad(totals.coberta, 5, true),
-      pad(totals.parcial, 5, true),
+      pad(totals.covered, 5, true),
+      pad(totals.partial, 5, true),
       pad(totals.manual, 5, true),
       pad(totals.gap, 4, true),
-      pad(pct(totals.coberta, totals.total), 7, true),
+      pad(pct(totals.covered, totals.total), 7, true),
       pad(totals.bddExec, 5, true),
       pad(totalTodoAll, 6, true),
     ].join("  "),
   );
   console.log("");
   console.log(
-    `Automação (coberta + parcial): ${totals.coberta + totals.parcial}/${totals.total} (${pct(totals.coberta + totals.parcial, totals.total)}) | BDD: ${totals.bddExec} executáveis, ${totals.bddTodo} @todo, ${totals.bddTodoUi} @todo-ui`,
+    `Automation (covered + partial): ${totals.covered + totals.partial}/${totals.total} (${pct(totals.covered + totals.partial, totals.total)}) | BDD: ${totals.bddExec} executable, ${totals.bddTodo} @todo, ${totals.bddTodoUi} @todo-ui`,
   );
 }
 
@@ -595,42 +598,42 @@ function main() {
   const jsonMode = args.has("--json");
 
   if (writeMode && checkMode) {
-    console.error("Erro: use --write ou --check separadamente.");
+    console.error("Error: use --write or --check separately.");
     process.exit(2);
   }
 
   const { data, errors } = loadAndValidateRules();
   if (errors.length > 0) {
-    console.error(`Falha na validação de qa/REGRAS-EXTRAIDAS.json (${errors.length} erro(s)):`);
+    console.error(`Validation failed for qa/EXTRACTED-RULES.json (${errors.length} error(s)):`);
     for (const err of errors) {
       console.error(`  - ${err}`);
     }
     process.exit(1);
   }
 
-  const features = scanFeatures(data.regras);
+  const features = scanFeatures(data.rules);
   const summary = computeSummary(data, features);
   const markdown = renderMarkdown(data, features, summary);
 
   if (writeMode) {
     fs.writeFileSync(MATRIX_PATH, markdown, "utf8");
     printConsoleTable(data, summary);
-    console.log(`\nEscrito: ${path.relative(REPO_ROOT, MATRIX_PATH)}`);
+    console.log(`\nWritten: ${path.relative(REPO_ROOT, MATRIX_PATH)}`);
     return;
   }
 
   if (checkMode) {
     if (!fs.existsSync(MATRIX_PATH)) {
-      console.error("Erro: qa/MATRIZ-COBERTURA.md não existe. Rode: node qa/coverage-report.mjs --write");
+      console.error("Error: qa/COVERAGE-MATRIX.md does not exist. Run: node qa/coverage-report.mjs --write");
       process.exit(1);
     }
     const current = fs.readFileSync(MATRIX_PATH, "utf8");
     if (current !== markdown) {
-      console.error("Erro: qa/MATRIZ-COBERTURA.md está desatualizado. Rode: node qa/coverage-report.mjs --write");
+      console.error("Error: qa/COVERAGE-MATRIX.md is out of date. Run: node qa/coverage-report.mjs --write");
       process.exit(1);
     }
     printConsoleTable(data, summary);
-    console.log("\nOK: qa/REGRAS-EXTRAIDAS.json validado e qa/MATRIZ-COBERTURA.md está atualizado.");
+    console.log("\nOK: qa/EXTRACTED-RULES.json validated and qa/COVERAGE-MATRIX.md is up to date.");
     return;
   }
 
@@ -638,8 +641,8 @@ function main() {
     console.log(
       JSON.stringify(
         {
-          versaoProduto: data.versaoProduto,
-          atualizadoEm: data.atualizadoEm,
+          productVersion: data.productVersion,
+          updatedAt: data.updatedAt,
           totals: summary.totals,
           byRf: summary.rows,
           features: features.map(({ file, rf, executable, todo, todoUi, total }) => ({

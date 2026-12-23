@@ -412,12 +412,12 @@ export function exportSVG(
           if (c) layers += geom(escapeHtml(c));
           return;
         }
-        if (layer.kind === "image" || layer.kind === "noise") {
+        if (layer.kind === "image" || layer.kind === "noise" || layer.kind === "mesh" || layer.kind === "halftone" || layer.kind === "warp") {
           const pid = escapeHtml(`paprika-flp-${id}-${idx}`);
-          const def = svgImagePatternDef(doc, layer, pid, w, h);
+          const def = svgImagePatternDef(doc, layer, pid, w, h, mode);
           if (!def) return;
           defs += def;
-          layers += geom(`url(#${pid})`, layer.kind !== "noise");
+          layers += geom(`url(#${pid})`, layer.kind === "image");
           return;
         }
         const g = layer.gradient;
@@ -583,12 +583,12 @@ export function exportSVG(
         if (layer.kind === "solid") {
           const c = String(resolveValue(doc, layer.color, page.mode));
           pLayers += `<rect width="${f(cb!.width)}" height="${f(cb!.height)}" fill="${escapeHtml(c)}"${opAttr}${bmAttr}/>`;
-        } else if (layer.kind === "image" || layer.kind === "noise") {
+        } else if (layer.kind === "image" || layer.kind === "noise" || layer.kind === "mesh" || layer.kind === "halftone" || layer.kind === "warp") {
           const pid = escapeHtml(`paprika-pgp-${page.id}-${idx}`);
-          const def = svgImagePatternDef(doc, layer, pid, cb!.width, cb!.height);
+          const def = svgImagePatternDef(doc, layer, pid, cb!.width, cb!.height, page.mode);
           if (def) {
             pDefs += def;
-            const oa = layer.kind === "noise" ? "" : opAttr;
+            const oa = layer.kind === "image" ? opAttr : "";
             pLayers += `<rect width="${f(cb!.width)}" height="${f(cb!.height)}" fill="url(#${pid})"${oa}${bmAttr}/>`;
           }
         } else if (layer.gradient.type === "linear" || layer.gradient.type === "radial") {

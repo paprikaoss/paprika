@@ -13,15 +13,15 @@ type BrowserContext = Awaited<ReturnType<NonNullable<PaprikaWorld["session"]>["b
 type Page = NonNullable<PaprikaWorld["session"]>["page"];
 
 /**
- * Steps BDD de colaboração em time (RF-07 — qa/features/colaboracao-time.feature e
- * cenário de peer remoto em qa/features/historico-undo-por-autor.feature).
+ * BDD steps for team collaboration (RF-07 — qa/features/team-collaboration.feature
+ * and the remote peer scenario in qa/features/author-aware-undo-history.feature).
  *
- * Exercita instâncias reais `server/bin/paprika serve --team` acopladas a um
- * sidecar loopback leve (protocolo stdio JSON-lines de `docs/en-US/team-sync.md`)
- * via `PAPRIKA_SYNC`. Isso valida toda a stack real em Go (`team.Service`,
+ * Exercises real `server/bin/paprika serve --team` instances wired to a lightweight
+ * loopback sidecar (stdio JSON-lines protocol from `docs/en-US/team-sync.md`) via
+ * `PAPRIKA_SYNC`. This validates the full real Go stack (`team.Service`,
  * `/api/team/*`, `WriteGuard`, `ErrReadOnly`, `SetAgentScope`, `ApplyRemote`,
- * HTTP 403, MCP e UI do navegador) sem depender de rede externa nem do binário
- * Rust `paprika-sync` no job `bdd` da CI.
+ * HTTP 403, MCP, and browser UI) without relying on an external network or the
+ * Rust `paprika-sync` binary in the CI `bdd` job.
  */
 
 type RoleName = "admin" | "editor" | "commenter" | "viewer";
@@ -103,7 +103,7 @@ interface TeamState {
 const VALID_ROLES = new Set<string>(["admin", "editor", "commenter", "viewer"]);
 const ROLE_RANK: Record<string, number> = { viewer: 1, commenter: 2, editor: 3, admin: 4 };
 
-// Import dinâmico: evita require() de módulos ESM/vitest pelo cucumber-js (pitfall #1).
+// Dynamic import: avoids CJS require() of ESM/vitest modules by cucumber-js (pitfall #1).
 async function harnessModule() {
   return import("../../../e2e/test/harness.js");
 }
@@ -212,7 +212,7 @@ async function poll<T>(fn: () => Promise<T>, predicate: (value: T) => boolean, l
     await new Promise((r) => setTimeout(r, 40));
   }
   throw new Error(
-    `timeout aguardando "${label}" (último valor=${JSON.stringify(last)}${lastErr ? `, erro=${String(lastErr)}` : ""})`,
+    `timed out waiting for "${label}" (last value=${JSON.stringify(last)}${lastErr ? `, error=${String(lastErr)}` : ""})`,
   );
 }
 
@@ -372,7 +372,7 @@ const crypto = require("node:crypto");
 
 const hubUrl = process.env.PAPRIKA_BDD_TEAM_HUB;
 if (!hubUrl) {
-  process.stderr.write("PAPRIKA_BDD_TEAM_HUB ausente\\n");
+  process.stderr.write("PAPRIKA_BDD_TEAM_HUB missing\\n");
   process.exit(2);
 }
 
@@ -892,7 +892,7 @@ async function createLoopbackHub(): Promise<LoopbackHub> {
     server.listen(0, "127.0.0.1", () => resolve());
   });
   const address = server.address();
-  assert.ok(address && typeof address === "object", "hub loopback não retornou porta");
+  assert.ok(address && typeof address === "object", "loopback hub did not return a port");
   const url = `http://127.0.0.1:${address.port}`;
 
   return {
@@ -914,7 +914,7 @@ async function createLoopbackHub(): Promise<LoopbackHub> {
   };
 }
 
-// ---------------------------------------------------------------- Helpers de instância & MCP
+// ---------------------------------------------------------------- Instance & MCP helpers
 
 async function ensureHub(world: PaprikaWorld): Promise<LoopbackHub> {
   const state = teamState(world);
@@ -942,7 +942,7 @@ async function startTeamPeer(world: PaprikaWorld, name: string, seedFixture?: st
     args: ["--team", "--team-name", name, "--team-no-relay", "--team-bind", "127.0.0.1:0"],
   });
 
-  // Aguarda o sidecar conectar e o endpoint `/api/team` responder JSON 200.
+  // Wait for the sidecar to connect and `/api/team` to respond 200 JSON.
   await poll(
     async () => {
       const r = await server.fetch("/api/team");
@@ -953,9 +953,9 @@ async function startTeamPeer(world: PaprikaWorld, name: string, seedFixture?: st
   );
 
   const wsRes = await server.fetch("/api/workspaces");
-  assert.equal(wsRes.status, 200, `${name}: GET /api/workspaces falhou (${wsRes.status})`);
+  assert.equal(wsRes.status, 200, `${name}: GET /api/workspaces failed (${wsRes.status})`);
   const wsBody = (await wsRes.json()) as { active: string };
-  assert.ok(wsBody.active, `${name}: workspace ativo ausente`);
+  assert.ok(wsBody.active, `${name}: active workspace missing`);
 
   const peer: PeerInstance = {
     name,
@@ -970,13 +970,13 @@ async function startTeamPeer(world: PaprikaWorld, name: string, seedFixture?: st
 
 function requirePeer(world: PaprikaWorld, name: string): PeerInstance {
   const peer = teamState(world).peers.get(name);
-  assert.ok(peer, `instância de time "${name}" não foi iniciada`);
+  assert.ok(peer, `team instance "${name}" was not started`);
   return peer;
 }
 
 async function getTeamStatus(peer: PeerInstance): Promise<any> {
   const res = await peer.server.fetch("/api/team");
-  assert.equal(res.status, 200, `${peer.name}: GET /api/team retornou ${res.status}`);
+  assert.equal(res.status, 200, `${peer.name}: GET /api/team returned ${res.status}`);
   return res.json();
 }
 
@@ -994,10 +994,10 @@ async function createAndConnectAgent(
     body: JSON.stringify({ name: tokenName, scope }),
   });
   if (res.status !== 201) {
-    assert.fail(`${peer.name}: criar token ${tokenName} (${scope}) falhou: ${res.status} ${await res.text()}`);
+    assert.fail(`${peer.name}: creating token ${tokenName} (${scope}) failed: ${res.status} ${await res.text()}`);
   }
   const { token } = (await res.json()) as { token: string };
-  assert.ok(token.startsWith("ppk_"), `token inesperado: ${token.slice(0, 8)}`);
+  assert.ok(token.startsWith("ppk_"), `unexpected token: ${token.slice(0, 8)}`);
   peer.tokens.set(tokenName, token);
 
   const client = new Client({ name: tokenName, version: "0" });
@@ -1009,9 +1009,9 @@ async function createAndConnectAgent(
 async function openWorkspace(peer: PeerInstance, docId: string) {
   const res = await peer.server.fetch(`/api/workspaces/${encodeURIComponent(docId)}/open`, { method: "POST" });
   if (res.status !== 200) {
-    assert.fail(`${peer.name}: abrir workspace ${docId} falhou: ${res.status} ${await res.text()}`);
+    assert.fail(`${peer.name}: opening workspace ${docId} failed: ${res.status} ${await res.text()}`);
   }
-  // Aguarda o reconcile assíncrono de abertura do syncer assentar a versão antes de testar escritas.
+  // Wait for the syncer's async open reconcile to settle the document version before testing writes.
   let stable = await peer.server.version();
   let sameTicks = 0;
   const deadline = Date.now() + 3_000;
@@ -1026,25 +1026,25 @@ async function openWorkspace(peer: PeerInstance, docId: string) {
   }
 }
 
-async function postRectOp(peer: PeerInstance, actor = "user", label = "teste bdd") {
+async function postRectOp(peer: PeerInstance, actor = "user", label = "bdd test") {
   return peer.server.fetch("/api/ops", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       actor,
       label,
-      ops: [{ op: "create", node: { type: "rect", name: `Bloco ${actor}`, x: 24, y: 24, width: 90, height: 48 } }],
+      ops: [{ op: "create", node: { type: "rect", name: `Block ${actor}`, x: 24, y: 24, width: 90, height: 48 } }],
     }),
   });
 }
 
-// ---------------------------------------------------------------- Steps: Cenário 1
+// ---------------------------------------------------------------- Steps: Scenario 1
 
-Given("que {string} iniciou o Paprika em modo time com o workspace {string}", async function (this: PaprikaWorld, name: string, fixture: string) {
+Given("{string} started Paprika in team mode with workspace {string}", async function (this: PaprikaWorld, name: string, fixture: string) {
   await startTeamPeer(this, name, fixture);
 });
 
-When("{string} cria o time {string} e compartilha o workspace ativo", async function (this: PaprikaWorld, name: string, teamName: string) {
+When("{string} creates team {string} and shares the active workspace", async function (this: PaprikaWorld, name: string, teamName: string) {
   const state = teamState(this);
   const peer = requirePeer(this, name);
 
@@ -1054,7 +1054,7 @@ When("{string} cria o time {string} e compartilha o workspace ativo", async func
     body: JSON.stringify({ name: teamName }),
   });
   if (createRes.status !== 200) {
-    assert.fail(`${name}: criar time falhou (${createRes.status}): ${await createRes.text()}`);
+    assert.fail(`${name}: creating team failed (${createRes.status}): ${await createRes.text()}`);
   }
 
   const shareRes = await peer.server.fetch("/api/team/share", {
@@ -1063,30 +1063,30 @@ When("{string} cria o time {string} e compartilha o workspace ativo", async func
     body: JSON.stringify({ doc: peer.localDocId }),
   });
   if (shareRes.status !== 200) {
-    assert.fail(`${name}: compartilhar workspace falhou (${shareRes.status}): ${await shareRes.text()}`);
+    assert.fail(`${name}: sharing workspace failed (${shareRes.status}): ${await shareRes.text()}`);
   }
   state.sharedDocId = peer.localDocId;
 
   await poll(
     () => getTeamStatus(peer),
     (st) => st.team?.name === teamName && Array.isArray(st.docs) && st.docs.some((d: { id: string }) => d.id === peer.localDocId),
-    `${name}: status com time ${teamName} e doc compartilhado`,
+    `${name}: status with team ${teamName} and shared doc`,
   );
 });
 
 When(
-  "{string} emite um convite com papel {string} e validade de {int} segundos",
+  "{string} issues an invite with role {string} and TTL of {int} seconds",
   async function (this: PaprikaWorld, name: string, role: string, ttlSecs: number) {
     const state = teamState(this);
     const peer = requirePeer(this, name);
 
-    // Convite com papel admin nunca deve ser permitido pela regra de negócio.
+    // Invites with the admin role must never be permitted by business rules.
     const adminRes = await peer.server.fetch("/api/team/invites", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ ttlSecs, role: "admin" }),
     });
-    assert.equal(adminRes.status, 400, `convite com role=admin deveria ser recusado com 400, recebeu ${adminRes.status}`);
+    assert.equal(adminRes.status, 400, `invite with role=admin should be rejected with 400, got ${adminRes.status}`);
 
     const res = await peer.server.fetch("/api/team/invites", {
       method: "POST",
@@ -1094,27 +1094,27 @@ When(
       body: JSON.stringify({ ttlSecs, role }),
     });
     if (res.status !== 200) {
-      assert.fail(`${name}: emitir convite falhou (${res.status}): ${await res.text()}`);
+      assert.fail(`${name}: issuing invite failed (${res.status}): ${await res.text()}`);
     }
     state.lastInvite = (await res.json()) as NonNullable<TeamState["lastInvite"]>;
   },
 );
 
 Then(
-  /^o link de convite segue o formato paprika:\/\/join com papel "([^"]+)" e expiração futura$/,
+  /^the invite link follows the paprika:\/\/join format with role "([^"]+)" and a future expiration$/,
   async function (this: PaprikaWorld, expectedRole: string) {
     const inv = teamState(this).lastInvite;
-    assert.ok(inv, "nenhum convite foi emitido");
-    assert.match(inv.link, /^paprika:\/\/join\/[0-9a-f]+\?n=[^&]+&a=[^&]+&s=[^&]+&e=\d+$/, `formato de link inválido: ${inv.link}`);
-    assert.equal(inv.role, expectedRole, `papel do convite divergente: ${inv.role}`);
-    assert.ok(inv.expiresAt > Math.floor(Date.now() / 1000), `expiração deveria estar no futuro: ${inv.expiresAt}`);
-    assert.ok(inv.fingerprint.length > 0, "fingerprint do time ausente no convite");
+    assert.ok(inv, "no invite was issued");
+    assert.match(inv.link, /^paprika:\/\/join\/[0-9a-f]+\?n=[^&]+&a=[^&]+&s=[^&]+&e=\d+$/, `invalid invite link format: ${inv.link}`);
+    assert.equal(inv.role, expectedRole, `invite role mismatch: ${inv.role}`);
+    assert.ok(inv.expiresAt > Math.floor(Date.now() / 1000), `expiration should be in the future: ${inv.expiresAt}`);
+    assert.ok(inv.fingerprint.length > 0, "team fingerprint missing from invite");
   },
 );
 
-When("{string} inspeciona o convite emitido por {string}", async function (this: PaprikaWorld, inviteeName: string, _inviterName: string) {
+When("{string} inspects the invite issued by {string}", async function (this: PaprikaWorld, inviteeName: string, _inviterName: string) {
   const state = teamState(this);
-  assert.ok(state.lastInvite, "nenhum convite emitido para inspecionar");
+  assert.ok(state.lastInvite, "no issued invite to inspect");
   const invitee = await startTeamPeer(this, inviteeName);
 
   const res = await invitee.server.fetch("/api/team/invites/inspect", {
@@ -1123,35 +1123,35 @@ When("{string} inspeciona o convite emitido por {string}", async function (this:
     body: JSON.stringify({ link: state.lastInvite.link }),
   });
   if (res.status !== 200) {
-    assert.fail(`${inviteeName}: inspect falhou (${res.status}): ${await res.text()}`);
+    assert.fail(`${inviteeName}: inspect failed (${res.status}): ${await res.text()}`);
   }
   state.lastInspect = (await res.json()) as NonNullable<TeamState["lastInspect"]>;
 });
 
-Then("a prévia do convite exibe o time {string} como válido", async function (this: PaprikaWorld, expectedTeam: string) {
+Then("the invite preview shows team {string} as valid", async function (this: PaprikaWorld, expectedTeam: string) {
   const preview = teamState(this).lastInspect;
-  assert.ok(preview, "nenhuma prévia de convite registrada");
+  assert.ok(preview, "no invite preview recorded");
   assert.equal(preview.name, expectedTeam);
-  assert.equal(preview.expired, false, "convite recém-emitido não deveria constar expirado");
-  assert.ok(preview.fingerprint.length > 0, "prévia do convite deveria incluir fingerprint");
+  assert.equal(preview.expired, false, "newly issued invite should not be expired");
+  assert.ok(preview.fingerprint.length > 0, "invite preview should include fingerprint");
 });
 
-When("{string} revoga todos os convites ativos do time", async function (this: PaprikaWorld, name: string) {
+When("{string} revokes all active team invites", async function (this: PaprikaWorld, name: string) {
   const peer = requirePeer(this, name);
   const res = await peer.server.fetch("/api/team/invites", { method: "DELETE" });
   if (res.status !== 200) {
-    assert.fail(`${name}: revogar convites falhou (${res.status}): ${await res.text()}`);
+    assert.fail(`${name}: revoking invites failed (${res.status}): ${await res.text()}`);
   }
   const body = (await res.json()) as { revoked: number };
-  assert.ok(body.revoked >= 1, `esperava ao menos 1 convite revogado, recebeu ${body.revoked}`);
+  assert.ok(body.revoked >= 1, `expected at least 1 revoked invite, got ${body.revoked}`);
 
   const st = await getTeamStatus(peer);
-  assert.deepEqual(st.team?.invites, [], "lista de convites ativos deveria ficar vazia após revogação");
+  assert.deepEqual(st.team?.invites, [], "active invite list should be empty after revocation");
 });
 
-When("{string} tenta entrar no time com o convite revogado", async function (this: PaprikaWorld, name: string) {
+When("{string} tries to join the team with the revoked invite", async function (this: PaprikaWorld, name: string) {
   const state = teamState(this);
-  assert.ok(state.lastInvite, "convite ausente");
+  assert.ok(state.lastInvite, "invite missing");
   const peer = await startTeamPeer(this, name);
 
   const res = await peer.server.fetch("/api/team/join", {
@@ -1162,21 +1162,21 @@ When("{string} tenta entrar no time com o convite revogado", async function (thi
   state.lastJoinFailure = { status: res.status, body: await res.text() };
 });
 
-Then("a entrada no time é recusada informando convite revogado", async function (this: PaprikaWorld) {
+Then("joining the team is rejected reporting a revoked invite", async function (this: PaprikaWorld) {
   const state = teamState(this);
-  assert.ok(state.lastJoinFailure, "tentativa de entrada não registrada");
-  assert.equal(state.lastJoinFailure.status, 400, `esperava 400 ao usar convite revogado, recebeu ${state.lastJoinFailure.status}`);
-  assert.match(state.lastJoinFailure.body, /revoked/i, `mensagem de erro não cita revogação: ${state.lastJoinFailure.body}`);
+  assert.ok(state.lastJoinFailure, "join attempt not recorded");
+  assert.equal(state.lastJoinFailure.status, 400, `expected 400 when using a revoked invite, got ${state.lastJoinFailure.status}`);
+  assert.match(state.lastJoinFailure.body, /revoked/i, `error message does not mention revocation: ${state.lastJoinFailure.body}`);
 
   const bruno = requirePeer(this, "Bruno");
   const st = await getTeamStatus(bruno);
-  assert.equal(st.team, null, "instância com convite revogado não pode ter entrado no time");
+  assert.equal(st.team, null, "instance with a revoked invite must not have joined the team");
 });
 
-// ---------------------------------------------------------------- Steps: Setup compartilhado + Papéis (Cenários 2, 3, 5)
+// ---------------------------------------------------------------- Steps: Shared setup + Roles (Scenarios 2, 3, 5)
 
 Given(
-  "que {string} compartilhou o workspace {string} no time {string} com {string} como {string}",
+  "{string} shared workspace {string} in team {string} with {string} as {string}",
   async function (this: PaprikaWorld, ownerName: string, fixture: string, teamName: string, memberName: string, role: string) {
     const state = teamState(this);
     const owner = await startTeamPeer(this, ownerName, fixture);
@@ -1187,14 +1187,14 @@ Given(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: teamName }),
     });
-    assert.equal(createRes.status, 200, `${ownerName}: POST /api/team falhou (${createRes.status})`);
+    assert.equal(createRes.status, 200, `${ownerName}: POST /api/team failed (${createRes.status})`);
 
     const shareRes = await owner.server.fetch("/api/team/share", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ doc: owner.localDocId }),
     });
-    assert.equal(shareRes.status, 200, `${ownerName}: POST /api/team/share falhou (${shareRes.status})`);
+    assert.equal(shareRes.status, 200, `${ownerName}: POST /api/team/share failed (${shareRes.status})`);
     state.sharedDocId = owner.localDocId;
 
     const invRes = await owner.server.fetch("/api/team/invites", {
@@ -1202,7 +1202,7 @@ Given(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ ttlSecs: 900, role }),
     });
-    assert.equal(invRes.status, 200, `${ownerName}: POST /api/team/invites falhou (${invRes.status})`);
+    assert.equal(invRes.status, 200, `${ownerName}: POST /api/team/invites failed (${invRes.status})`);
     const inv = (await invRes.json()) as { link: string };
 
     const joinRes = await member.server.fetch("/api/team/join", {
@@ -1211,14 +1211,14 @@ Given(
       body: JSON.stringify({ link: inv.link }),
     });
     if (joinRes.status !== 200) {
-      assert.fail(`${memberName}: POST /api/team/join falhou (${joinRes.status}): ${await joinRes.text()}`);
+      assert.fail(`${memberName}: POST /api/team/join failed (${joinRes.status}): ${await joinRes.text()}`);
     }
 
-    // Aguarda o workspace compartilhado chegar e o papel refletir no status do membro.
+    // Wait for the shared workspace to arrive and the role to reflect in the member's status.
     await poll(
       () => getTeamStatus(member),
       (st) => st.team?.role === role && Array.isArray(st.docs) && st.docs.some((d: { id: string }) => d.id === owner.localDocId),
-      `${memberName}: status com papel ${role} e doc ${owner.localDocId}`,
+      `${memberName}: status with role ${role} and doc ${owner.localDocId}`,
     );
     await poll(
       async () => {
@@ -1226,44 +1226,44 @@ Given(
         return (await r.json()) as { workspaces: Array<{ id: string }> };
       },
       (ws) => ws.workspaces.some((w) => w.id === owner.localDocId),
-      `${memberName}: workspace compartilhado materializado`,
+      `${memberName}: shared workspace materialized`,
     );
   },
 );
 
-When("{string} abre o workspace compartilhado no time", async function (this: PaprikaWorld, name: string) {
+When("{string} opens the shared team workspace", async function (this: PaprikaWorld, name: string) {
   const state = teamState(this);
-  assert.ok(state.sharedDocId, "nenhum workspace compartilhado registrado");
+  assert.ok(state.sharedDocId, "no shared workspace recorded");
   const peer = requirePeer(this, name);
   await openWorkspace(peer, state.sharedDocId);
 });
 
 Then(
-  "a escrita HTTP no canvas de {string} é recusada com {int} citando {string}",
+  "HTTP canvas writes for {string} are rejected with {int} citing {string}",
   async function (this: PaprikaWorld, name: string, expectedStatus: number, expectedRole: string) {
     const peer = requirePeer(this, name);
     const versionBefore = await peer.server.version();
 
-    const opsRes = await postRectOp(peer, "user", "escrita bloqueada");
+    const opsRes = await postRectOp(peer, "user", "blocked write");
     const opsText = await opsRes.text();
-    assert.equal(opsRes.status, expectedStatus, `POST /api/ops deveria retornar ${expectedStatus}, retornou ${opsRes.status}: ${opsText}`);
-    assertIncludesCI(opsText, expectedRole, `erro de /api/ops não cita "${expectedRole}": ${opsText}`);
+    assert.equal(opsRes.status, expectedStatus, `POST /api/ops should return ${expectedStatus}, got ${opsRes.status}: ${opsText}`);
+    assertIncludesCI(opsText, expectedRole, `/api/ops error does not cite "${expectedRole}": ${opsText}`);
 
     const renameRes = await peer.server.fetch(`/api/workspaces/${encodeURIComponent(teamState(this).sharedDocId!)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: "Renomeação bloqueada" }),
+      body: JSON.stringify({ name: "Blocked Rename" }),
     });
     const renameText = await renameRes.text();
-    assert.equal(renameRes.status, expectedStatus, `PATCH workspace deveria retornar ${expectedStatus}, retornou ${renameRes.status}`);
-    assertIncludesCI(renameText, expectedRole, `erro de rename não cita "${expectedRole}": ${renameText}`);
+    assert.equal(renameRes.status, expectedStatus, `PATCH workspace should return ${expectedStatus}, got ${renameRes.status}`);
+    assertIncludesCI(renameText, expectedRole, `rename error does not cite "${expectedRole}": ${renameText}`);
 
-    assert.equal(await peer.server.version(), versionBefore, "versão do documento compartilhado não pode mudar após recusa");
+    assert.equal(await peer.server.version(), versionBefore, "shared document version must not change after rejection");
   },
 );
 
 Then(
-  "criar pin e enviar chat por HTTP em {string} também são recusados com {int} citando {string}",
+  "creating a pin and sending chat over HTTP for {string} are also rejected with {int} citing {string}",
   async function (this: PaprikaWorld, name: string, expectedStatus: number, expectedRole: string) {
     const peer = requirePeer(this, name);
 
@@ -1273,71 +1273,71 @@ Then(
       body: JSON.stringify({
         nodeId: "login",
         region: { x: 10, y: 10, width: 32, height: 32 },
-        text: "Pin bloqueado para viewer",
+        text: "Pin blocked for viewer",
       }),
     });
     const pinText = await pinRes.text();
-    assert.equal(pinRes.status, expectedStatus, `POST /api/pins deveria retornar ${expectedStatus}, retornou ${pinRes.status}: ${pinText}`);
-    assertIncludesCI(pinText, expectedRole, `erro de /api/pins não cita "${expectedRole}": ${pinText}`);
+    assert.equal(pinRes.status, expectedStatus, `POST /api/pins should return ${expectedStatus}, got ${pinRes.status}: ${pinText}`);
+    assertIncludesCI(pinText, expectedRole, `/api/pins error does not cite "${expectedRole}": ${pinText}`);
 
     const chatRes = await peer.server.fetch("/api/chat", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text: "Chat bloqueado para viewer" }),
+      body: JSON.stringify({ text: "Chat blocked for viewer" }),
     });
     const chatText = await chatRes.text();
-    assert.equal(chatRes.status, expectedStatus, `POST /api/chat deveria retornar ${expectedStatus}, retornou ${chatRes.status}: ${chatText}`);
-    assertIncludesCI(chatText, expectedRole, `erro de /api/chat não cita "${expectedRole}": ${chatText}`);
+    assert.equal(chatRes.status, expectedStatus, `POST /api/chat should return ${expectedStatus}, got ${chatRes.status}: ${chatText}`);
+    assertIncludesCI(chatText, expectedRole, `/api/chat error does not cite "${expectedRole}": ${chatText}`);
   },
 );
 
 Then(
-  "um agente MCP {string} conectado em {string} consegue ler o outline mas tem create_nodes recusado citando {string}",
+  "an {string} MCP agent connected to {string} can read the outline but has create_nodes rejected citing {string}",
   async function (this: PaprikaWorld, scope: string, name: string, expectedRole: string) {
     const peer = requirePeer(this, name);
-    assert.ok(scope === "viewer" || scope === "commenter" || scope === "editor", `escopo inválido: ${scope}`);
-    const { client } = await createAndConnectAgent(peer, `agente-${scope}-bdd`, scope);
+    assert.ok(scope === "viewer" || scope === "commenter" || scope === "editor", `invalid scope: ${scope}`);
+    const { client } = await createAndConnectAgent(peer, `bdd-${scope}-agent`, scope);
 
     const outline = (await client.callTool({ name: "get_document_outline", arguments: {} })) as ToolCallResult;
-    assert.notEqual(outline.isError, true, `get_document_outline falhou: ${toolResultText(outline)}`);
-    assert.match(toolResultText(outline), /Demo Paprika/, "outline deveria mostrar o workspace compartilhado");
+    assert.notEqual(outline.isError, true, `get_document_outline failed: ${toolResultText(outline)}`);
+    assert.match(toolResultText(outline), /Demo Paprika/, "outline should show the shared workspace");
 
     const write = (await client.callTool({
       name: "create_nodes",
-      arguments: { nodes: [{ type: "rect", name: "Bloqueado MCP", x: 12, y: 12, width: 60, height: 40 }] },
+      arguments: { nodes: [{ type: "rect", name: "Blocked MCP", x: 12, y: 12, width: 60, height: 40 }] },
     })) as ToolCallResult;
-    assert.equal(write.isError, true, `create_nodes deveria ser recusado para papel ${expectedRole}`);
+    assert.equal(write.isError, true, `create_nodes should be rejected for role ${expectedRole}`);
     assertIncludesCI(
       toolResultText(write),
       expectedRole,
-      `erro MCP não cita "${expectedRole}": ${toolResultText(write)}`,
+      `MCP error does not cite "${expectedRole}": ${toolResultText(write)}`,
     );
   },
 );
 
-When("{string} abre seu workspace local não compartilhado", async function (this: PaprikaWorld, name: string) {
+When("{string} opens their unshared local workspace", async function (this: PaprikaWorld, name: string) {
   const peer = requirePeer(this, name);
-  assert.notEqual(peer.localDocId, teamState(this).sharedDocId, "workspace local não pode ser o mesmo id do compartilhado");
+  assert.notEqual(peer.localDocId, teamState(this).sharedDocId, "local workspace cannot share the same id as the shared workspace");
   await openWorkspace(peer, peer.localDocId);
 });
 
-Then("{string} consegue editar o workspace local por HTTP e pelo agente MCP", async function (this: PaprikaWorld, name: string) {
+Then("{string} can edit the local workspace via HTTP and via the MCP agent", async function (this: PaprikaWorld, name: string) {
   const peer = requirePeer(this, name);
 
-  const opsRes = await postRectOp(peer, "user", "edição local permitida");
-  assert.equal(opsRes.status, 200, `escrita HTTP no workspace local deveria retornar 200, retornou ${opsRes.status}: ${await opsRes.text()}`);
+  const opsRes = await postRectOp(peer, "user", "allowed local edit");
+  assert.equal(opsRes.status, 200, `HTTP write on local workspace should return 200, got ${opsRes.status}: ${await opsRes.text()}`);
 
-  const client = peer.clients[peer.clients.length - 1] ?? (await createAndConnectAgent(peer, "agente-local-editor", "editor")).client;
+  const client = peer.clients[peer.clients.length - 1] ?? (await createAndConnectAgent(peer, "local-editor-agent", "editor")).client;
   const write = (await client.callTool({
     name: "create_nodes",
-    arguments: { nodes: [{ type: "rect", name: "Bloco local MCP", x: 40, y: 40, width: 80, height: 40 }] },
+    arguments: { nodes: [{ type: "rect", name: "Local MCP Block", x: 40, y: 40, width: 80, height: 40 }] },
   })) as ToolCallResult;
-  assert.notEqual(write.isError, true, `create_nodes em workspace local não compartilhado falhou: ${toolResultText(write)}`);
+  assert.notEqual(write.isError, true, `create_nodes on unshared local workspace failed: ${toolResultText(write)}`);
 });
 
-// ---------------------------------------------------------------- Steps: Cenário 3 (commenter)
+// ---------------------------------------------------------------- Steps: Scenario 3 (commenter)
 
-Then("{string} consegue criar pin e enviar mensagem de chat por HTTP e pelo MCP", async function (this: PaprikaWorld, name: string) {
+Then("{string} can create a pin and send a chat message via HTTP and MCP", async function (this: PaprikaWorld, name: string) {
   const peer = requirePeer(this, name);
 
   const pinRes = await peer.server.fetch("/api/pins", {
@@ -1346,85 +1346,85 @@ Then("{string} consegue criar pin e enviar mensagem de chat por HTTP e pelo MCP"
     body: JSON.stringify({
       nodeId: "login",
       region: { x: 14, y: 14, width: 36, height: 36 },
-      text: "Comentário HTTP do commenter",
+      text: "HTTP comment from commenter",
     }),
   });
   if (pinRes.status !== 201) {
-    assert.fail(`POST /api/pins para commenter falhou (${pinRes.status}): ${await pinRes.text()}`);
+    assert.fail(`POST /api/pins for commenter failed (${pinRes.status}): ${await pinRes.text()}`);
   }
   const { pin } = (await pinRes.json()) as { pin: { id: string } };
-  assert.ok(pin?.id, "pin criado sem id");
+  assert.ok(pin?.id, "created pin missing id");
 
   const chatRes = await peer.server.fetch("/api/chat", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text: "Mensagem HTTP do commenter" }),
+    body: JSON.stringify({ text: "HTTP message from commenter" }),
   });
   if (chatRes.status !== 201) {
-    assert.fail(`POST /api/chat para commenter falhou (${chatRes.status}): ${await chatRes.text()}`);
+    assert.fail(`POST /api/chat for commenter failed (${chatRes.status}): ${await chatRes.text()}`);
   }
 
-  const { client } = await createAndConnectAgent(peer, "agente-commenter-check", "editor");
+  const { client } = await createAndConnectAgent(peer, "commenter-check-agent", "editor");
   const mcpChat = (await client.callTool({
     name: "post_chat",
-    arguments: { text: "Mensagem MCP em conta commenter" },
+    arguments: { text: "MCP message on commenter account" },
   })) as ToolCallResult;
-  assert.notEqual(mcpChat.isError, true, `post_chat MCP falhou para commenter: ${toolResultText(mcpChat)}`);
+  assert.notEqual(mcpChat.isError, true, `MCP post_chat failed for commenter: ${toolResultText(mcpChat)}`);
 
   const mcpPin = (await client.callTool({
     name: "act_on_pin",
-    arguments: { action: "reply", id: pin.id, text: "Resposta MCP em conta commenter" },
+    arguments: { action: "reply", id: pin.id, text: "MCP reply on commenter account" },
   })) as ToolCallResult;
-  assert.notEqual(mcpPin.isError, true, `act_on_pin reply falhou para commenter: ${toolResultText(mcpPin)}`);
+  assert.notEqual(mcpPin.isError, true, `act_on_pin reply failed for commenter: ${toolResultText(mcpPin)}`);
 });
 
 Then(
-  "a escrita HTTP no canvas e a renomeação do workspace em {string} são recusadas com {int} citando {string}",
+  "HTTP canvas writes and workspace rename for {string} are rejected with {int} citing {string}",
   async function (this: PaprikaWorld, name: string, expectedStatus: number, expectedRole: string) {
     const peer = requirePeer(this, name);
     const versionBefore = await peer.server.version();
 
-    const opsRes = await postRectOp(peer, "user", "canvas bloqueado");
+    const opsRes = await postRectOp(peer, "user", "blocked canvas");
     const opsText = await opsRes.text();
-    assert.equal(opsRes.status, expectedStatus, `POST /api/ops retornou ${opsRes.status}: ${opsText}`);
-    assertIncludesCI(opsText, expectedRole, `erro de /api/ops não cita "${expectedRole}": ${opsText}`);
+    assert.equal(opsRes.status, expectedStatus, `POST /api/ops returned ${opsRes.status}: ${opsText}`);
+    assertIncludesCI(opsText, expectedRole, `/api/ops error does not cite "${expectedRole}": ${opsText}`);
 
     const renameRes = await peer.server.fetch(`/api/workspaces/${encodeURIComponent(teamState(this).sharedDocId!)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: "Rename bloqueado" }),
+      body: JSON.stringify({ name: "Blocked Rename" }),
     });
     const renameText = await renameRes.text();
-    assert.equal(renameRes.status, expectedStatus, `PATCH workspace retornou ${renameRes.status}: ${renameText}`);
-    assertIncludesCI(renameText, expectedRole, `erro de rename não cita "${expectedRole}": ${renameText}`);
+    assert.equal(renameRes.status, expectedStatus, `PATCH workspace returned ${renameRes.status}: ${renameText}`);
+    assertIncludesCI(renameText, expectedRole, `rename error does not cite "${expectedRole}": ${renameText}`);
 
-    assert.equal(await peer.server.version(), versionBefore, "versão do documento não deveria mudar");
+    assert.equal(await peer.server.version(), versionBefore, "document version should not change");
   },
 );
 
 Then(
-  "um agente MCP {string} conectado em {string} tem create_nodes recusado citando {string}",
+  "an {string} MCP agent connected to {string} has create_nodes rejected citing {string}",
   async function (this: PaprikaWorld, scope: string, name: string, expectedRole: string) {
     const peer = requirePeer(this, name);
-    assert.ok(scope === "viewer" || scope === "commenter" || scope === "editor", `escopo inválido: ${scope}`);
-    const { client } = await createAndConnectAgent(peer, `agente-${scope}-cap-check`, scope);
+    assert.ok(scope === "viewer" || scope === "commenter" || scope === "editor", `invalid scope: ${scope}`);
+    const { client } = await createAndConnectAgent(peer, `${scope}-cap-check-agent`, scope);
 
     const write = (await client.callTool({
       name: "create_nodes",
-      arguments: { nodes: [{ type: "rect", name: "Bloqueado commenter", x: 10, y: 10, width: 50, height: 30 }] },
+      arguments: { nodes: [{ type: "rect", name: "Blocked commenter", x: 10, y: 10, width: 50, height: 30 }] },
     })) as ToolCallResult;
-    assert.equal(write.isError, true, `create_nodes deveria falhar para ${expectedRole}`);
+    assert.equal(write.isError, true, `create_nodes should fail for ${expectedRole}`);
     assertIncludesCI(
       toolResultText(write),
       expectedRole,
-      `erro MCP não cita "${expectedRole}": ${toolResultText(write)}`,
+      `MCP error does not cite "${expectedRole}": ${toolResultText(write)}`,
     );
   },
 );
 
-// ---------------------------------------------------------------- Steps: Cenário 4 (PUT /api/team/agents/cap)
+// ---------------------------------------------------------------- Steps: Scenario 4 (PUT /api/team/agents/cap)
 
-When("{string} define o cap de agentes da instância para {string}", async function (this: PaprikaWorld, name: string, cap: string) {
+When("{string} sets the instance agent cap to {string}", async function (this: PaprikaWorld, name: string, cap: string) {
   const peer = requirePeer(this, name);
   const res = await peer.server.fetch("/api/team/agents/cap", {
     method: "PUT",
@@ -1432,66 +1432,66 @@ When("{string} define o cap de agentes da instância para {string}", async funct
     body: JSON.stringify({ role: cap }),
   });
   if (res.status !== 200) {
-    assert.fail(`PUT /api/team/agents/cap (${cap}) falhou: ${res.status} ${await res.text()}`);
+    assert.fail(`PUT /api/team/agents/cap (${cap}) failed: ${res.status} ${await res.text()}`);
   }
   await poll(
     () => getTeamStatus(peer),
     (st) => st.team?.agentCap === cap,
-    `${name}: status com agentCap=${cap}`,
+    `${name}: status with agentCap=${cap}`,
   );
 });
 
-Then("o status do time reporta agentCap {string}", async function (this: PaprikaWorld, expectedCap: string) {
+Then("team status reports agentCap {string}", async function (this: PaprikaWorld, expectedCap: string) {
   const ana = requirePeer(this, "Ana");
   const st = await getTeamStatus(ana);
   assert.equal(st.team?.agentCap, expectedCap);
 });
 
 Then(
-  "um agente sem token tem escrita no canvas recusada com {int} pelo cap {string}",
+  "a tokenless agent has canvas writes rejected with {int} by the {string} cap",
   async function (this: PaprikaWorld, expectedStatus: number, expectedCap: string) {
     const ana = requirePeer(this, "Ana");
-    const res = await postRectOp(ana, "agent:sem-token", "mutação bloqueada pelo cap");
+    const res = await postRectOp(ana, "agent:tokenless", "mutation blocked by cap");
     const body = await res.text();
-    assert.equal(res.status, expectedStatus, `esperava ${expectedStatus} para agente sem token, recebeu ${res.status}: ${body}`);
-    assert.match(body, /capped/i, `mensagem de recusa deveria citar cap: ${body}`);
-    assertIncludesCI(body, expectedCap, `mensagem de recusa deveria citar "${expectedCap}": ${body}`);
+    assert.equal(res.status, expectedStatus, `expected ${expectedStatus} for tokenless agent, got ${res.status}: ${body}`);
+    assert.match(body, /capped/i, `rejection message should mention cap: ${body}`);
+    assertIncludesCI(body, expectedCap, `rejection message should cite "${expectedCap}": ${body}`);
   },
 );
 
-Then("{string} como humana continua podendo editar o workspace compartilhado", async function (this: PaprikaWorld, name: string) {
+Then("{string} as a human can still edit the shared workspace", async function (this: PaprikaWorld, name: string) {
   const peer = requirePeer(this, name);
-  const res = await postRectOp(peer, "user", "edição humana sob cap");
-  assert.equal(res.status, 200, `escrita humana deveria continuar permitida, recebeu ${res.status}: ${await res.text()}`);
+  const res = await postRectOp(peer, "user", "human edit under cap");
+  assert.equal(res.status, 200, `human write should remain allowed, got ${res.status}: ${await res.text()}`);
 });
 
 Then(
-  "um token de agente {string} com escopo {string} em {string} tem escrita recusada citando {string}",
+  "an agent token {string} with scope {string} on {string} has writes rejected citing {string}",
   async function (this: PaprikaWorld, tokenName: string, scope: string, peerName: string, expectedScope: string) {
     const state = teamState(this);
     const peer = requirePeer(this, peerName);
-    assert.ok(scope === "viewer" || scope === "commenter" || scope === "editor", `escopo inválido: ${scope}`);
+    assert.ok(scope === "viewer" || scope === "commenter" || scope === "editor", `invalid scope: ${scope}`);
 
     const { token, client } = await createAndConnectAgent(peer, tokenName, scope);
     state.lastAgentToken = token;
 
     const write = (await client.callTool({
       name: "create_nodes",
-      arguments: { nodes: [{ type: "rect", name: "Bloqueado por token", x: 15, y: 15, width: 64, height: 32 }] },
+      arguments: { nodes: [{ type: "rect", name: "Blocked by token", x: 15, y: 15, width: 64, height: 32 }] },
     })) as ToolCallResult;
-    assert.equal(write.isError, true, `create_nodes deveria falhar para token ${scope}`);
+    assert.equal(write.isError, true, `create_nodes should fail for ${scope} token`);
     assertIncludesCI(
       toolResultText(write),
       expectedScope,
-      `erro MCP não cita "${expectedScope}": ${toolResultText(write)}`,
+      `MCP error does not cite "${expectedScope}": ${toolResultText(write)}`,
     );
   },
 );
 
-Then("o agente não consegue alterar o cap de agentes via API", async function (this: PaprikaWorld) {
+Then("the agent cannot change the agent cap via the API", async function (this: PaprikaWorld) {
   const state = teamState(this);
   const ana = requirePeer(this, "Ana");
-  assert.ok(state.lastAgentToken, "nenhum token de agente registrado");
+  assert.ok(state.lastAgentToken, "no agent token recorded");
 
   const res = await fetch(`${ana.server.url}/api/team/agents/cap`, {
     method: "PUT",
@@ -1504,12 +1504,12 @@ Then("o agente não consegue alterar o cap de agentes via API", async function (
   const body = await res.text();
   assert.ok(
     res.status === 401 || res.status === 403,
-    `agente não pode alterar /api/team/agents/cap (recebeu ${res.status}: ${body})`,
+    `agent must not be able to change /api/team/agents/cap (got ${res.status}: ${body})`,
   );
-  assert.match(body, /unauthorized|owner|person|team settings/i, `mensagem inesperada: ${body}`);
+  assert.match(body, /unauthorized|owner|person|team settings/i, `unexpected message: ${body}`);
 });
 
-When("{string} remove o cap de agentes da instância", async function (this: PaprikaWorld, name: string) {
+When("{string} clears the instance agent cap", async function (this: PaprikaWorld, name: string) {
   const peer = requirePeer(this, name);
   const res = await peer.server.fetch("/api/team/agents/cap", {
     method: "PUT",
@@ -1517,46 +1517,46 @@ When("{string} remove o cap de agentes da instância", async function (this: Pap
     body: JSON.stringify({ role: "" }),
   });
   if (res.status !== 200) {
-    assert.fail(`remover agentCap falhou (${res.status}): ${await res.text()}`);
+    assert.fail(`clearing agentCap failed (${res.status}): ${await res.text()}`);
   }
   await poll(
     () => getTeamStatus(peer),
     (st) => st.team?.agentCap === null || st.team?.agentCap === undefined || st.team?.agentCap === "",
-    `${name}: status com agentCap removido`,
+    `${name}: status with cleared agentCap`,
   );
 });
 
-Then("o status do time reporta agentCap vazio e o agente sem token volta a editar o canvas", async function (this: PaprikaWorld) {
+Then("team status reports an empty agentCap and the tokenless agent can edit the canvas again", async function (this: PaprikaWorld) {
   const ana = requirePeer(this, "Ana");
   const st = await getTeamStatus(ana);
-  assert.ok(!st.team?.agentCap, `agentCap deveria estar vazio, recebeu ${JSON.stringify(st.team?.agentCap)}`);
+  assert.ok(!st.team?.agentCap, `agentCap should be empty, got ${JSON.stringify(st.team?.agentCap)}`);
 
-  const res = await postRectOp(ana, "agent:sem-token", "mutação liberada após remover cap");
-  assert.equal(res.status, 200, `agente sem token deveria voltar a editar, recebeu ${res.status}: ${await res.text()}`);
+  const res = await postRectOp(ana, "agent:tokenless", "mutation allowed after clearing cap");
+  assert.equal(res.status, 200, `tokenless agent should be able to edit again, got ${res.status}: ${await res.text()}`);
 });
 
-// ---------------------------------------------------------------- Steps: Cenário 5 (Sync 2 peers)
+// ---------------------------------------------------------------- Steps: Scenario 5 (2-peer sync)
 
 When(
-  "{string} altera o nó {string} no workspace compartilhado e envia uma mensagem no chat",
+  "{string} updates node {string} in the shared workspace and sends a chat message",
   async function (this: PaprikaWorld, name: string, nodeId: string) {
     const state = teamState(this);
     const peer = requirePeer(this, name);
-    const newName = `Editado por ${name}`;
+    const newName = `Edited by ${name}`;
     const newOpacity = 0.65;
-    const chatText = `Oi time, ${name} ajustou o nó ${nodeId}!`;
+    const chatText = `Hi team, ${name} updated node ${nodeId}!`;
 
     const opsRes = await peer.server.fetch("/api/ops", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         actor: "user",
-        label: "ajuste remoto",
+        label: "remote adjustment",
         ops: [{ op: "update", id: nodeId, props: { name: newName, opacity: newOpacity } }],
       }),
     });
     if (opsRes.status !== 200) {
-      assert.fail(`${name}: alterar nó ${nodeId} falhou (${opsRes.status}): ${await opsRes.text()}`);
+      assert.fail(`${name}: updating node ${nodeId} failed (${opsRes.status}): ${await opsRes.text()}`);
     }
 
     const chatRes = await peer.server.fetch("/api/chat", {
@@ -1565,7 +1565,7 @@ When(
       body: JSON.stringify({ text: chatText, nodeIds: [nodeId] }),
     });
     if (chatRes.status !== 201) {
-      assert.fail(`${name}: enviar chat falhou (${chatRes.status}): ${await chatRes.text()}`);
+      assert.fail(`${name}: sending chat failed (${chatRes.status}): ${await chatRes.text()}`);
     }
 
     state.lastPeerEdit = { nodeId, name: newName, opacity: newOpacity, chatText };
@@ -1573,20 +1573,20 @@ When(
 );
 
 Then(
-  "{string} recebe a alteração no nó {string} e a mensagem de chat de {string}",
+  "{string} receives the update to node {string} and the chat message from {string}",
   async function (this: PaprikaWorld, receiverName: string, nodeId: string, _senderName: string) {
     const state = teamState(this);
-    assert.ok(state.lastPeerEdit, "nenhuma edição de peer registrada");
+    assert.ok(state.lastPeerEdit, "no peer edit recorded");
     const receiver = requirePeer(this, receiverName);
     const expected = state.lastPeerEdit;
 
     await poll(
       async () => {
         const doc = await receiver.server.doc();
-        return (doc.nodes as Record<string, any>)[nodeId];
+        return safeGet(doc.nodes as Record<string, any>, nodeId);
       },
       (node) => node?.name === expected.name && node?.opacity === expected.opacity,
-      `${receiverName}: receber alteração do nó ${nodeId}`,
+      `${receiverName}: receive update for node ${nodeId}`,
     );
 
     await poll(
@@ -1595,19 +1595,15 @@ Then(
         return (await r.json()) as { messages: Array<{ text: string }> };
       },
       (data) => data.messages.some((m) => m.text === expected.chatText),
-      `${receiverName}: receber mensagem de chat`,
+      `${receiverName}: receive chat message`,
     );
   },
 );
 
-// ---------------------------------------------------------------- Steps: historico-undo-por-autor.feature (peer fora do histórico)
+// ---------------------------------------------------------------- Steps: author-aware-undo-history.feature (peer outside history)
 
-Given("que estou em um workspace compartilhado em team mode", async function (this: PaprikaWorld) {
+Given("two Paprika team instances with Ana and Bruno connected to the same workspace", async function (this: PaprikaWorld) {
   const state = teamState(this);
-  assert.ok(this.session, "sessão Playwright não inicializada pelo hook");
-
-  const { authenticateContext } = await harnessModule();
-  const { pinLocale } = await localeModule();
 
   const ana = await startTeamPeer(this, "Ana-hist", "demo");
   const bruno = await startTeamPeer(this, "Bruno-hist");
@@ -1617,7 +1613,7 @@ Given("que estou em um workspace compartilhado em team mode", async function (th
   const createRes = await ana.server.fetch("/api/team", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name: "Estúdio Histórico" }),
+    body: JSON.stringify({ name: "History Studio" }),
   });
   assert.equal(createRes.status, 200);
 
@@ -1650,84 +1646,103 @@ Given("que estou em um workspace compartilhado em team mode", async function (th
       return (await r.json()) as { workspaces: Array<{ id: string }> };
     },
     (ws) => ws.workspaces.some((w) => w.id === ana.localDocId),
-    "Bruno-hist: receber workspace compartilhado",
+    "Bruno-hist: receive shared workspace",
   );
   await openWorkspace(bruno, ana.localDocId);
+});
+
+Given("Ana has the shared workspace open on the canvas", async function (this: PaprikaWorld) {
+  const state = teamState(this);
+  assert.ok(this.session, "Playwright session not initialized by hook");
+  assert.ok(state.historyAna, "Ana team instance not initialized");
+
+  const { authenticateContext } = await harnessModule();
+  const { pinLocale } = await localeModule();
 
   const context = await this.session.browser.newContext({ viewport: { width: 1440, height: 900 } });
   state.contexts.push(context);
-  await authenticateContext(context, ana.server.url);
+  await authenticateContext(context, state.historyAna.server.url);
   const page = await context.newPage();
   await pinLocale(page, "pt-BR");
-  await page.goto(`${ana.server.url}/w/${encodeURIComponent(ana.localDocId)}`);
+  await page.goto(`${state.historyAna.server.url}/w/${encodeURIComponent(state.historyAna.localDocId)}`);
   await page.waitForSelector('[data-testid="viewport"] [data-paprika-id="login"]', { timeout: 15_000 });
   state.historyPeerPage = page;
 });
 
-Given("que um peer remoto editou um nó", async function (this: PaprikaWorld) {
+When("Bruno edits the {string} node remotely", async function (this: PaprikaWorld, nodeId: string) {
   const state = teamState(this);
-  assert.ok(state.historyAna && state.historyBruno && state.historyPeerPage, "workspace compartilhado em team mode não preparado");
+  assert.ok(state.historyAna && state.historyBruno, "shared workspace in team mode not prepared");
+  assert.match(nodeId, /^[A-Za-z0-9_-]+$/, `invalid nodeId: ${nodeId}`);
 
-  const updatedName = "Login editado por peer remoto";
+  const updatedName = "Login edited by remote peer";
   const updatedOpacity = 0.55;
   const opsRes = await state.historyBruno.server.fetch("/api/ops", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       actor: "user",
-      label: "edição do peer",
-      ops: [{ op: "update", id: "login", props: { name: updatedName, opacity: updatedOpacity } }],
+      label: "peer edit",
+      ops: [{ op: "update", id: nodeId, props: { name: updatedName, opacity: updatedOpacity } }],
     }),
   });
-  assert.equal(opsRes.status, 200, `peer remoto falhou ao editar nó: ${opsRes.status}`);
+  assert.equal(opsRes.status, 200, `remote peer failed to edit node: ${opsRes.status}`);
 
   await poll(
     async () => {
       const doc = await state.historyAna!.server.doc();
-      return (doc.nodes as Record<string, any>).login;
+      return safeGet(doc.nodes as Record<string, any>, nodeId);
     },
     (node) => node?.name === updatedName && node?.opacity === updatedOpacity,
-    "Ana-hist: receber edição do peer remoto",
+    "Ana-hist: receive remote peer edit",
   );
 
-  // Confirma que a alteração chegou ao canvas ao vivo via WebSocket.
+  state.lastPeerEdit = { nodeId, name: updatedName, opacity: updatedOpacity, chatText: "" };
+});
+
+Then("Ana sees the updated node on the canvas", async function (this: PaprikaWorld) {
+  const state = teamState(this);
+  assert.ok(state.historyPeerPage && state.lastPeerEdit, "peer canvas page or peer edit missing");
+  const { nodeId, opacity } = state.lastPeerEdit;
+
+  // Confirm the change arrived on the live canvas over WebSocket.
   await poll(
     () =>
       state.historyPeerPage!
-        .locator('[data-testid="viewport"] [data-paprika-id="login"]')
+        .locator(`[data-testid="viewport"] [data-paprika-id="${nodeId}"]`)
         .evaluate((el) => getComputedStyle(el).opacity),
-    (op) => op === String(updatedOpacity),
-    "Ana-hist: opacidade atualizada no canvas",
+    (op) => op === String(opacity),
+    "Ana-hist: updated opacity on canvas",
   );
-
-  state.lastPeerEdit = { nodeId: "login", name: updatedName, opacity: updatedOpacity, chatText: "" };
 });
 
-When("eu abro o painel de histórico", async function (this: PaprikaWorld) {
-  const page = teamState(this).historyPeerPage ?? this.page;
-  await page.keyboard.press("Control+h");
-  await page.waitForSelector('[data-testid="history-panel"]', { timeout: 5_000 });
-});
-
-Then("a edição do peer não aparece como passo de undo", async function (this: PaprikaWorld) {
+Then("Ana's history panel does not list Bruno's edit", async function (this: PaprikaWorld) {
   const state = teamState(this);
-  assert.ok(state.historyPeerPage && state.historyAna && state.lastPeerEdit, "estado de histórico de peer ausente");
+  assert.ok(state.historyPeerPage, "peer canvas page missing");
 
   const panel = state.historyPeerPage.locator('[data-testid="history-panel"]');
+  if (!(await panel.isVisible())) {
+    await state.historyPeerPage.keyboard.press("Control+h");
+    await state.historyPeerPage.waitForSelector('[data-testid="history-panel"]', { timeout: 5_000 });
+  }
   assert.equal(
     await panel.locator("[data-author]").count(),
     0,
-    "a edição remota do peer não pode criar passo de undo no histórico local",
+    "remote peer edit must not create an undo step in local history",
   );
+});
 
-  // Ctrl+Z local não reverte a edição do peer remoto.
+Then("local Ctrl+Z does not revert the peer's edit", async function (this: PaprikaWorld) {
+  const state = teamState(this);
+  assert.ok(state.historyPeerPage && state.historyAna && state.lastPeerEdit, "peer history state missing");
+
   await state.historyPeerPage.keyboard.press("Control+z");
   await state.historyPeerPage.waitForTimeout(200);
   const doc = await state.historyAna.server.doc();
+  const node = safeGet(doc.nodes as Record<string, any>, state.lastPeerEdit.nodeId);
   assert.equal(
-    (doc.nodes as Record<string, any>).login?.name,
+    node?.name,
     state.lastPeerEdit.name,
-    "Ctrl+Z local não deveria desfazer a edição do peer remoto",
+    "local Ctrl+Z must not undo the remote peer's edit",
   );
 });
 
@@ -1741,7 +1756,7 @@ After(async function (this: PaprikaWorld) {
     try {
       await context.close();
     } catch (err) {
-      console.error("[bdd] cleanup contexto de time falhou:", err);
+      console.error("[bdd] team browser context cleanup failed:", err);
     }
   }
   for (const peer of state.peers.values()) {
@@ -1749,20 +1764,20 @@ After(async function (this: PaprikaWorld) {
       try {
         await client.close();
       } catch (err) {
-        console.error(`[bdd] cleanup cliente MCP (${peer.name}) falhou:`, err);
+        console.error(`[bdd] team MCP client cleanup (${peer.name}) failed:`, err);
       }
     }
     try {
       await peer.server.stop();
     } catch (err) {
-      console.error(`[bdd] cleanup servidor de time (${peer.name}) falhou:`, err);
+      console.error(`[bdd] team server cleanup (${peer.name}) failed:`, err);
     }
   }
   if (state.hub) {
     try {
       await state.hub.close();
     } catch (err) {
-      console.error("[bdd] cleanup hub de time falhou:", err);
+      console.error("[bdd] team loopback hub cleanup failed:", err);
     }
   }
 });

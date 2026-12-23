@@ -17,6 +17,7 @@ import {
   pathAttrs,
   resolveValue,
   safeStyleCSS,
+  shaderFilterDefs,
   shapeAttrs,
   textRunCSS,
   tokenStylesheet,
@@ -421,6 +422,8 @@ export function renderHTML(doc: Document, opts: RenderOptions = {}): { html: str
   }
   const tokensCSS = p.vars ? safeStyleCSS(tokenStylesheet(doc)) : "";
   const respCSS = safeStyleCSS(responsiveStylesheet(doc, opts.rootId, p.vars));
+  const fxDefsRaw = shaderFilterDefs(doc, opts.rootId);
+  const fxDefsSvg = fxDefsRaw ? `<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs>${fxDefsRaw}</defs></svg>` : "";
   const bgBlend = p.backgroundBlendMode ? `;background-blend-mode:${safeStyleCSS(escapeHtml(p.backgroundBlendMode))}` : "";
   const bgSize = p.backgroundSize ? `;background-size:${safeStyleCSS(escapeHtml(p.backgroundSize))}` : "";
   const bgRepeat = p.backgroundRepeat ? `;background-repeat:${safeStyleCSS(escapeHtml(p.backgroundRepeat))}` : "";
@@ -428,7 +431,7 @@ export function renderHTML(doc: Document, opts: RenderOptions = {}): { html: str
   const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>${escapeHtml(doc.name)}</title>
 ${headLinks}<style>html,body{margin:0;padding:0}body{position:relative;${bodySizeCSS(p.bounds, p.fluid, p.auto)};background:${safeStyleCSS(escapeHtml(p.background))}${bgBlend}${bgSize}${bgRepeat}${bgPos};font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}${fontsCSS}${tokensCSS}${respCSS}</style>
-</head><body${p.bodyMode}>${p.body}</body></html>`;
+</head><body${p.bodyMode}>${fxDefsSvg}${p.body}</body></html>`;
   return { html, bounds: p.bounds };
 }
 
@@ -546,5 +549,7 @@ export function exportReact(doc: Document, rootId: string, opts: { cssVariables?
   const css = vars ? `export const tokensCss = ${JSON.stringify(tokenStylesheet(doc))};\n\n` : "";
   const respRaw = responsiveStylesheet(doc, rootId, vars);
   const resp = respRaw ? `export const responsiveCss = ${JSON.stringify(respRaw)};\n\n` : "";
-  return `${fonts}${css}${resp}export function ${name}() {\n  return (\n${jsxNode(doc, node, true, "    ", vars, jsxStyleAttr)}\n  );\n}\n`;
+  const fxDefsRaw = shaderFilterDefs(doc, rootId);
+  const fxDefs = fxDefsRaw ? `export const svgFilterDefs = ${JSON.stringify(fxDefsRaw)};\n\n` : "";
+  return `${fonts}${css}${resp}${fxDefs}export function ${name}() {\n  return (\n${jsxNode(doc, node, true, "    ", vars, jsxStyleAttr)}\n  );\n}\n`;
 }

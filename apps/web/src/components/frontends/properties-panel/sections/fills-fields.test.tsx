@@ -157,4 +157,80 @@ describe("Blend mode and multiple fills in PropertiesPanel", () => {
       "fill",
     );
   });
+
+  it("supports adding and switching procedural shader fills (mesh, halftone, warp) and surface filters (texture, glass, distortion)", async () => {
+    const user = userEvent.setup();
+    const doc = makeDoc();
+    const onApply = vi.fn();
+    const first = render(<PropertiesPanel doc={doc} node={doc.nodes.r1 ?? null} selected={["r1"]} onApply={onApply} onSelect={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Shader" }));
+    expect(onApply).toHaveBeenCalledTimes(1);
+    const [shaderOps] = onApply.mock.calls[0]!;
+    expect(shaderOps[0].props.fills).toHaveLength(2);
+    expect(shaderOps[0].props.fills[1]).toMatchObject({ kind: "mesh", smoothness: 2 });
+    first.unmount();
+
+    const shaderDoc = makeDoc([
+      {
+        op: "update",
+        id: "r1",
+        props: {
+          fill: null,
+          fills: [
+            { kind: "mesh", points: [{ x: 0.1, y: 0.2, color: "rgb(200, 64, 31)" }, { x: 0.9, y: 0.8, color: "rgb(31, 163, 181)" }], smoothness: 2, opacity: 1, blendMode: "normal", visible: true },
+          ],
+          filter: { glass: 0.5 },
+        },
+      },
+    ]);
+    const onShader = vi.fn();
+    const second = render(<PropertiesPanel doc={shaderDoc} node={shaderDoc.nodes.r1 ?? null} selected={["r1"]} onApply={onShader} onSelect={vi.fn()} />);
+
+    await user.click(screen.getByRole("combobox", { name: "Fill type" }));
+    await user.click(await screen.findByRole("option", { name: "Halftone" }));
+    expect(onShader).toHaveBeenLastCalledWith(
+      [
+        {
+          op: "update",
+          id: "r1",
+          props: {
+            fills: [expect.objectContaining({ kind: "halftone", shape: "dot", size: 12 })],
+            fill: null,
+            gradient: null,
+          },
+        },
+      ],
+      "fill",
+    );
+
+    await user.click(screen.getByRole("combobox", { name: "Fill type" }));
+    await user.click(await screen.findByRole("option", { name: "Warp shader" }));
+    expect(onShader).toHaveBeenLastCalledWith(
+      [
+        {
+          op: "update",
+          id: "r1",
+          props: {
+            fills: [expect.objectContaining({ kind: "warp", style: "fluid" })],
+            fill: null,
+            gradient: null,
+          },
+        },
+      ],
+      "fill",
+    );
+
+    // Open Effects section and verify Texture/Glass/Distortion fields commit cleanly.
+    const effectsBtn = screen.getByRole("button", { name: /Effects/i });
+    if (effectsBtn.getAttribute("aria-expanded") === "false") await user.click(effectsBtn);
+    const texInput = screen.getByRole("textbox", { name: "Filter: Texture" });
+    await user.clear(texInput);
+    await user.type(texInput, "0.4{Enter}");
+    expect(onShader).toHaveBeenLastCalledWith(
+      [{ op: "update", id: "r1", props: { filter: { glass: 0.5, texture: 0.4 } } }],
+      "effects",
+    );
+    second.unmount();
+  });
 });

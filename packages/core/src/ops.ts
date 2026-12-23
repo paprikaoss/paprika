@@ -1798,6 +1798,50 @@ function detachTokenProps(doc: DocumentT, node: NodeT, fields: readonly string[]
         changed = true;
         return { ...layer, color: String(got.value) };
       }
+      if (layer.kind === "mesh") {
+        let mChanged = false;
+        const points = layer.points.map((pt, j) => {
+          const got = detachScalar(doc, node.id, `fills.${idx}.points.${j}.color`, pt.color, mode, "string", opIndex);
+          if (!got.changed) return pt;
+          mChanged = true;
+          return { ...pt, color: String(got.value) };
+        });
+        if (!mChanged) return layer;
+        changed = true;
+        return { ...layer, points };
+      }
+      if (layer.kind === "halftone") {
+        let hChanged = false;
+        let color = layer.color;
+        let background = layer.background;
+        const gotC = detachScalar(doc, node.id, `fills.${idx}.color`, layer.color, mode, "string", opIndex);
+        if (gotC.changed) {
+          color = String(gotC.value);
+          hChanged = true;
+        }
+        if (layer.background !== undefined) {
+          const gotB = detachScalar(doc, node.id, `fills.${idx}.background`, layer.background, mode, "string", opIndex);
+          if (gotB.changed) {
+            background = String(gotB.value);
+            hChanged = true;
+          }
+        }
+        if (!hChanged) return layer;
+        changed = true;
+        return { ...layer, color, ...(background !== undefined ? { background } : {}) };
+      }
+      if (layer.kind === "warp") {
+        let wChanged = false;
+        const colors = layer.colors.map((col, j) => {
+          const got = detachScalar(doc, node.id, `fills.${idx}.colors.${j}`, col, mode, "string", opIndex);
+          if (!got.changed) return col;
+          wChanged = true;
+          return String(got.value);
+        });
+        if (!wChanged) return layer;
+        changed = true;
+        return { ...layer, colors };
+      }
       if (layer.kind !== "gradient") return layer;
       let gChanged = false;
       const stops = layer.gradient.stops.map((stop, j) => {

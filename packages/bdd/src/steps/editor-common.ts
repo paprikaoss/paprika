@@ -1,13 +1,13 @@
-// Helpers compartilhados dos steps BDD do editor (atalhos de canvas, histórico e
-// spacing handles). Seletores e fluxos seguem os specs e2e do repositório
+// Shared helpers for editor BDD steps (canvas shortcuts, history, and
+// spacing handles). Selectors and flows follow the repository's e2e specs
 // (history-undo.e2e.test.ts, canvas.e2e.test.ts, panels.e2e.test.ts,
-// handle-hints.e2e.test.ts) — nada é inventado aqui.
-// O Given da fixture ("servidor Paprika ... fixture demo") vive em overview.ts.
+// handle-hints.e2e.test.ts) — nothing is invented here.
+// The fixture Given ("the Paprika server is running with the ... fixture") lives in overview.ts.
 import assert from "node:assert/strict";
 import { Given, When } from "@cucumber/cucumber";
 import { PaprikaWorld } from "../world.js";
 
-/** Import dinâmico do harness de e2e (cucumber-js carrega steps via CJS; vitest recusa require()). */
+/** Dynamic import of the e2e harness (cucumber-js loads steps via CJS; vitest rejects require()). */
 export async function seededCanvasModule() {
   return import("../../../e2e/test/e2e/seededCanvas.js");
 }
@@ -15,7 +15,7 @@ export async function seededCanvasModule() {
 export async function ensureAgent(world: PaprikaWorld) {
   if (!world.agent) {
     const { connectAgent } = await seededCanvasModule();
-    world.agent = await connectAgent(world.url, "bdd-agente", world.clients);
+    world.agent = await connectAgent(world.url, "bdd-agent", world.clients);
   }
   return world.agent;
 }
@@ -25,29 +25,29 @@ export async function callAgentTool(world: PaprikaWorld, tool: string, args: Rec
   return callTool(await ensureAgent(world), tool, args);
 }
 
-/** Aplica um patch num nó via agente MCP (update_nodes: updates[{id, props}]). */
+/** Applies a patch to a node via the MCP agent (update_nodes: updates[{id, props}]). */
 export async function agentUpdate(world: PaprikaWorld, nodeId: string, patch: Record<string, unknown>) {
   await callAgentTool(world, "update_nodes", { updates: [{ id: nodeId, props: patch }] });
 }
 
 /**
- * Resolve um nó por id (preferencial) ou nome. "login"/"plano" são ids da
- * fixture demo; "Título"/"Campo Senha" são nomes únicos de filhos.
+ * Resolves a node by id (preferred) or name. "login"/"plano" are ids from the
+ * demo fixture; "Título"/"Campo Senha" are unique child names.
  */
 export async function resolveNodeId(world: PaprikaWorld, ref: string): Promise<string> {
   const doc = await world.doc();
   const nodes = (doc as unknown as { nodes: Record<string, { id: string; name?: string }> }).nodes;
-  if (nodes[ref]) return ref;
+  if (Object.hasOwn(nodes, ref)) return ref;
   const found = Object.values(nodes).find((n) => n.name === ref);
-  assert.ok(found, `nenhum nó com id ou nome "${ref}" na fixture demo`);
+  assert.ok(found, `no node with id or name "${ref}" in the demo fixture`);
   return found.id;
 }
 
 export async function nodeById(world: PaprikaWorld, id: string): Promise<Record<string, any>> {
   const doc = await world.doc();
   const nodes = (doc as unknown as { nodes: Record<string, Record<string, any>> }).nodes;
-  const node = nodes[id];
-  assert.ok(node, `o nó "${id}" não existe mais no documento`);
+  const node = Object.hasOwn(nodes, id) ? nodes[id] : undefined;
+  assert.ok(node, `node "${id}" no longer exists in the document`);
   return node;
 }
 
@@ -56,33 +56,44 @@ export async function revealLayer(world: PaprikaWorld, id: string) {
   await revealLayer(world.page, id);
 }
 
-/** Seleciona um nó clicando na linha da camada (padrão panels/canvas e2e). */
+/** Selects a node by clicking its layer row (panels/canvas e2e pattern). */
 export async function selectLayerViaPanel(world: PaprikaWorld, id: string) {
   await revealLayer(world, id);
   await world.page.locator(`[data-layer-id="${id}"]`).click({ position: { x: 70, y: 14 } });
   world.data.lastSelectedId = id;
 }
 
-/** Clique em área vazia do canvas para desselecionar (empty() do spec de histórico). */
+/** Clicks an empty area on the canvas to deselect (empty() from the history spec). */
 export async function clickEmpty(world: PaprikaWorld) {
   await world.page.locator('[data-testid="viewport"]').click({ position: { x: 5, y: 5 } });
 }
 
-/** Foca a região Canvas — pré-requisito dos atalhos de escopo canvas (canvas-keys). */
+/** Focuses the Canvas region — prerequisite for canvas-scoped shortcuts (canvas-keys). */
 export async function focusCanvas(world: PaprikaWorld) {
   await world.page.getByRole("region", { name: "Canvas" }).focus();
 }
 
-/** Botão de ferramenta na barra (aria-label = rótulo pt-BR; labels em i18n/app.ts). */
+/** Maps English BDD tool names to the seeded pt-BR toolbar aria-labels. */
+const TOOL_LABELS_PT = new Map<string, string>([
+  ["Select", "Selecionar"],
+  ["Rectangle", "Retângulo"],
+  ["Text", "Texto"],
+  ["Frame", "Frame"],
+  ["Ellipse", "Elipse"],
+  ["Hand", "Mão"],
+]);
+
+/** Tool button in the toolbar (seeded UI aria-label is pt-BR; labels in i18n/app.ts). */
 async function toolButton(world: PaprikaWorld, label: string) {
+  const uiLabel = TOOL_LABELS_PT.get(label) ?? label;
   return world.page
     .locator('[aria-label="Ferramentas"]')
     .first()
-    .locator(`button[aria-label="${label}"]`)
+    .locator(`button[aria-label="${uiLabel}"]`)
     .first();
 }
 
-/** Ferramenta ativa = aria-pressed="true" ou data-pressed (ToolbarToggle). */
+/** Active tool = aria-pressed="true" or data-pressed (ToolbarToggle). */
 export async function isToolActive(world: PaprikaWorld, label: string): Promise<boolean> {
   const btn = await toolButton(world, label);
   const ariaPressed = await btn.getAttribute("aria-pressed");
@@ -90,16 +101,27 @@ export async function isToolActive(world: PaprikaWorld, label: string): Promise<
   return ariaPressed === "true" || dataPressed;
 }
 
-/** Registra a posição original de um nó (para asserções de "volta ao original"). */
+/** Records a node's original position (for "returns to original position" assertions). */
 export async function recordOrigin(world: PaprikaWorld, id: string) {
   const node = await nodeById(world, id);
-  world.data.origins = { ...(world.data.origins ?? {}), [id]: { x: node.x, y: node.y } };
+  let origins = world.data.origins as Map<string, { x: number; y: number }> | undefined;
+  if (!(origins instanceof Map)) {
+    origins = new Map<string, { x: number; y: number }>();
+    world.data.origins = origins;
+  }
+  origins.set(id, { x: node.x, y: node.y });
+}
+
+/** Retrieves a previously recorded origin for a node. */
+export function getOrigin(world: PaprikaWorld, id: string): { x: number; y: number } | undefined {
+  const origins = world.data.origins as Map<string, { x: number; y: number }> | undefined;
+  return origins instanceof Map ? origins.get(id) : undefined;
 }
 
 // ---------------------------------------------------------------- Given
 
 Given(
-  "que o nó {string} está selecionado",
+  "the node {string} is selected",
   async function (this: PaprikaWorld, ref: string) {
     const id = await resolveNodeId(this, ref);
     await selectLayerViaPanel(this, id);
@@ -108,21 +130,21 @@ Given(
 );
 
 Given(
-  "que o filho {string} está selecionado",
+  "the child {string} is selected",
   async function (this: PaprikaWorld, ref: string) {
     const id = await resolveNodeId(this, ref);
     await selectLayerViaPanel(this, id);
     const node = await nodeById(this, id);
     const parent = node.parentId ? await nodeById(this, node.parentId) : null;
-    // Ordem Z atual do filho dentro do pai (para o cenário Page Up/Down).
+    // Current Z order of the child inside its parent (for the Page Up/Down scenario).
     this.data.zBefore = parent ? (parent.children ?? []).indexOf(id) : -1;
   },
 );
 
 Given(
-  "que o campo de renome da camada está focado",
+  "the layer rename field is focused",
   async function (this: PaprikaWorld) {
-    // Renomeia via duplo clique na linha (fluxo comprovado em panels.e2e.test.ts).
+    // Rename via double-clicking the row (verified flow in panels.e2e.test.ts).
     const id = this.data.lastSelectedId as string;
     await this.page.locator(`[data-layer-id="${id}"]`).dblclick({ position: { x: 70, y: 14 } });
     const input = this.page.getByLabel("Nome da camada");
@@ -131,9 +153,9 @@ Given(
   },
 );
 
-// ---------------------------------------------------------------- Quando (genérico)
+// ---------------------------------------------------------------- When (generic)
 
-/** Sincroniza lastSelectedId com a seleção visível no painel de camadas. */
+/** Syncs lastSelectedId with the visible selection in the layers panel. */
 async function syncSelectedFromPanel(world: PaprikaWorld) {
   const sel = world.page.locator('[data-layer-id][aria-selected="true"]').first();
   if (await sel.count()) {
@@ -143,35 +165,36 @@ async function syncSelectedFromPanel(world: PaprikaWorld) {
 }
 
 /**
- * Tecla única/combinação pressionada no canvas. O foco de cada tecla segue o
- * padrão comprovado pelos runs da suíte e pelos specs e2e:
- * - Ctrl+Z: esseleciona antes (empty() do spec de histórico); undo é escopo
- *   "app" (works anywhere in the editor — shortcuts.ts), então o foco é livre.
- * - Esc/Enter: exigem alvo em [data-viewport] (onCanvasSurface); clicar o nó
- *   no canvas (+8,+8, padrão canvas.e2e.test.ts "hierarquia") dá esse foco sem
- *   alterar a seleção. Com foco na região Canvas (focusCanvas) o Enter era
- *   ignorado — a região não está dentro do viewport.
- * - Page Up/Page Down: são ignoradas com foco na árvore de camadas (OWNS_ARROWS
- *   inclui [role="tree"] — standsAside em shortcuts.ts) e o clique no nó não
- *   tira o foco da árvore; focusCanvas (região Canvas, sobre a edit surface e
- *   fora da árvore) é o padrão que fez o cenário passar no run 2.
+ * Single key or shortcut pressed on the canvas. Focus setup follows the
+ * patterns verified by suite runs and e2e specs:
+ * - Ctrl+Z: deselects first (empty() from the history spec); undo has "app"
+ *   scope (works anywhere in the editor — shortcuts.ts), so focus is free.
+ * - Esc/Enter: require target inside [data-viewport] (onCanvasSurface); clicking
+ *   the node on the canvas (+8,+8, canvas.e2e.test.ts "hierarchy" pattern) gives
+ *   that focus without changing the selection. With focus on the Canvas region
+ *   (focusCanvas), Enter was ignored because the region is outside the viewport.
+ * - Page Up/Page Down: ignored when focus is in the layers tree (OWNS_ARROWS
+ *   includes [role="tree"] — standsAside in shortcuts.ts) and clicking the node
+ *   does not move focus out of the tree; focusCanvas (Canvas region, over the
+ *   edit surface and outside the tree) is the pattern verified in run 2.
  */
-const KEY_MAP: Record<string, string> = {
-  V: "v",
-  R: "r",
-  T: "t",
-  "Ctrl+Z": "Control+z",
-  Esc: "Escape",
-  Enter: "Enter",
-  "Page Up": "PageUp",
-  "Page Down": "PageDown",
-  "Control+barra": "Control+\\",
-};
+const KEY_MAP = new Map<string, string>([
+  ["V", "v"],
+  ["R", "r"],
+  ["T", "t"],
+  ["Ctrl+Z", "Control+z"],
+  ["Esc", "Escape"],
+  ["Enter", "Enter"],
+  ["Page Up", "PageUp"],
+  ["Page Down", "PageDown"],
+  ["Control+backslash", "Control+\\"],
+  ["Ctrl+\\", "Control+\\"],
+]);
 
 When(
-  "eu pressiono {string}",
+  "I press {string}",
   async function (this: PaprikaWorld, key: string) {
-    const pressKey = KEY_MAP[key] ?? key;
+    const pressKey = KEY_MAP.get(key) ?? key;
     const id = this.data.lastSelectedId as string | undefined;
     if (key === "Ctrl+Z") {
       await clickEmpty(this);

@@ -1,0 +1,3262 @@
+{
+  "schemaVersion": 2,
+  "productVersion": "2.2.0 + Unreleased (v2.3)",
+  "updatedAt": "2026-12-23",
+  "source": "docs/en-US (canvas.md, mcp.md, team-sync.md, docker.md, visual-verification.md, performance.md, adr/0029-3d-transforms-perspective.md) + ACCESSIBILITY.md + SECURITY.md + CHANGELOG.md",
+  "total": 161,
+  "rules": [
+    {
+      "id": "R-001",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Single-key shortcuts: V select, F frame, R rectangle, O ellipse, T text, P pen; do not fire while focus is inside input/textarea/select/contenteditable or during typing",
+      "source": "docs/en-US/canvas.md — Shortcuts",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/editor-canvas-shortcuts.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/lib/single-key-shortcuts.test.ts",
+        "apps/web/src/editor/canvas-input.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-002",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "'Single-key shortcuts' toggle in the header is on by default (WCAG 2.1.4) and disables single-key shortcuts when turned off",
+      "source": "docs/en-US/canvas.md — Shortcuts",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/editor-canvas-shortcuts.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/a11y.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/lib/single-key-shortcuts.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-003",
+      "rf": "RF-02",
+      "area": "History & Undo",
+      "rule": "Ctrl+Z undoes the last action; Ctrl+Y and Ctrl+Shift+Z redo",
+      "source": "docs/en-US/canvas.md — Shortcuts",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/author-aware-undo-history.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts",
+        "packages/e2e/test/e2e/history-undo.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "server/internal/core/history_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-004",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Ctrl+D duplicates the selection; Delete removes it; arrow keys nudge (Shift = 10px); Esc selects the parent; Enter selects children",
+      "source": "docs/en-US/canvas.md — Shortcuts",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/editor-canvas-shortcuts.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/editor/use-selection-actions.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-005",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Ctrl+G groups, Ctrl+Shift+G ungroups, and Ctrl+Alt+G wraps the selection in a frame",
+      "source": "docs/en-US/canvas.md — Shortcuts",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts",
+        "packages/e2e/test/e2e/wrap-bounds.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "apps/web/src/editor/use-selection-actions.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-006",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Page Up/Down changes Z-order one step at a time; Ctrl+Page Up brings to front; Ctrl+Page Down sends to back; each operation is one undo step; ignored inside text inputs",
+      "source": "docs/en-US/canvas.md — Z-order",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/editor-canvas-shortcuts.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [],
+      "status": "covered"
+    },
+    {
+      "id": "R-007",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Shift/Cmd-click adds or removes from the selection; Ctrl-click selects the node under the pointer through groups and instances; dragging on empty space performs a marquee selection",
+      "source": "docs/en-US/canvas.md — Selection",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/surfaces-2-0.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/canvas/select.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-008",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Smart snap: snaps to sibling/parent/page edges, centers, and equal gaps with red guides and px distance pills; Ctrl/Cmd temporarily bypasses; persistent 'Magnet' toggle (localStorage paprika.snap) is on by default",
+      "source": "docs/en-US/canvas.md — Smart snap",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/smart-snap.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/canvas/snap.test.ts",
+        "apps/web/src/components/frontends/canvas/smart-guides.test.tsx",
+        "apps/web/src/editor/snap-preference.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-009",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "'Lock aspect ratio' toggle (paprika.ratioLock) preserves aspect ratio during resizes and numeric edits; Shift temporarily unlocks; Shift+Alt forces 1:1; holding Shift while drawing locks 1:1 live",
+      "source": "docs/en-US/canvas.md — Aspect ratio",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/aspect-ratio-lock.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/canvas/aspect-ratio-lock.test.tsx",
+        "apps/web/src/editor/ratio-lock-preference.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-010",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Resizing uses 4 corner handles with the opposite corner anchored; each resize is one undo step; handles and outline of a rotated node align to its rotated box; rotation handle sits above the top edge; Shift snaps to 15° increments",
+      "source": "docs/en-US/canvas.md — Resize & Rotation",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts",
+        "packages/e2e/test/e2e/drag.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/canvas/transform.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-011",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Holding Alt shows distance measurements in document px; Alt+Ctrl measures to the deepest node; multi-selection measures from the combined bounding box; measurement is disabled during drags, resizes, and text editing",
+      "source": "docs/en-US/canvas.md — Measurement",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/measure-alt.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/canvas/measure.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-012",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Spacing handles: per-side padding bars (4 distinct sides save top/right/bottom/left padding; Alt equalizes all 4) and gap bar edits layout.gap; live preview during drag and commit as ONE undo step on release; click without drag does not write; bars are hidden on locked frames, instances, and component copies",
+      "source": "docs/en-US/canvas.md — Spacing handles",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/spacing-handles.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [],
+      "status": "covered"
+    },
+    {
+      "id": "R-013",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "'Center' button enables row layout, centers justify/align, zeroes padding, and preserves gap; Alt+C centers all selected frames in one undo step; if all selected frames are already centered, removes auto-layout",
+      "source": "docs/en-US/canvas.md — Centering",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/center-content.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "packages/core/test/centerContent.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-014",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Content (text/icons/images) completely inside a visible, unlocked rectangle or ellipse can convert the shape into a frame in place while preserving id, geometry, and style; undo restores the original shape",
+      "source": "docs/en-US/canvas.md — Shape conversion",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/surfaces-2-2.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/frame-contour.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/shapeFrame.test.ts",
+        "packages/core/test/shapeFrameContour.test.ts",
+        "server/internal/core/shapeframe_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-015",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Inline text editing: double-click edits; Enter inserts a newline; Esc or Ctrl/Cmd+Enter confirms; replacing text in the inspector clears runs",
+      "source": "docs/en-US/canvas.md — Text",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts",
+        "packages/e2e/test/e2e/text-bounds.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/textRuns.test.ts",
+        "apps/web/src/components/frontends/canvas/double-click.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-016",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "A link without an explicit color inherits the text color and renders underlined identically across editor, canvas, screenshots, and exports",
+      "source": "docs/en-US/canvas.md — Links",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/export-link.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "packages/core/test/linkContrast.test.ts",
+        "packages/core/test/linkNested.test.ts",
+        "apps/web/src/components/frontends/canvas/link-field.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-017",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Theme modes use the 'dark: bg = #14161f' syntax; a theme mode set on a frame or page applies to everything inside it",
+      "source": "docs/en-US/canvas.md — Theme modes",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/themes.test.ts",
+        "apps/web/src/lib/token-parsing.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-018",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "'Make component' marks a frame as a component and 'New instance' creates an instance; clicking inside selects the whole instance; double-clicking a child overrides text/colors/opacity/visibility; master component edits propagate to all instances; 'Detach' reverts to plain nodes",
+      "source": "docs/en-US/canvas.md — Components",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/components-design-system.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/component.test.ts",
+        "server/internal/core/component_copy_order_test.go",
+        "server/internal/core/component_variant_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-019",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Path point editing: Alt moves one handle independently; double-clicking a point toggles corner/smooth; double-clicking the contour inserts a point; Delete removes; each gesture is one undo step; quadratic curves and arcs convert to cubics on edit",
+      "source": "docs/en-US/canvas.md — Paths",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "packages/core/test/pathEdit.test.ts",
+        "apps/web/src/components/frontends/canvas/vector.test.tsx",
+        "apps/web/src/components/frontends/canvas/vector/vector-math.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-020",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Single-key diagram shapes: S box, D diamond, G triangle, C cylinder, B parallelogram, U cloud, N sticky note, A arrow; dragging an arrow between two shapes attaches both ends; deleting a shape deletes its attached arrows",
+      "source": "docs/en-US/canvas.md — Diagrams",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/diagram.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-021",
+      "rf": "RF-08",
+      "area": "Import & Export",
+      "rule": "Drag & drop imports PNG/JPEG/WebP/AVIF/GIF/SVG/HTML/Aseprite; .ase/.aseprite files become editable sprite nodes via POST /api/sprite/import (raw file up to 3.5 MB); paste accepts SVG/HTML/raster and rejects .fig and PDF",
+      "source": "docs/en-US/canvas.md — Import",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts",
+        "packages/e2e/test/e2e/sprite-import.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/http_sprite_import_test.go",
+        "apps/web/src/components/frontends/import-dialog/import-dialog.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-022",
+      "rf": "RF-04",
+      "area": "Workspaces & Pages",
+      "rule": "Deep link via Alt+L or 'Copy link' uses /w/<workspace>?page=<page>&node=<id>,<id>; opens only in the current tab; page and node query params are cleared from the address bar after opening",
+      "source": "docs/en-US/canvas.md — Deep links",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/copy-link.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/lib/node-link.test.ts",
+        "apps/web/src/editor/use-node-link.test.tsx",
+        "server/internal/server/node_link_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-023",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Language switching EN ↔ pt-BR persists in localStorage as paprika.locale; toolbar dock position persists in paprika.toolbar.dock",
+      "source": "docs/en-US/canvas.md — Preferences",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/accessibility-audit.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/i18n.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/toolbar/toolbar.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-024",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Panels: collapsing preserves relative order; 200 ms transition; divider minimum height 92 px; Up/Down adjusts by 8 px (Shift 40 px); Enter/double-click resets",
+      "source": "docs/en-US/canvas.md — Panels",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/panels.e2e.test.ts",
+        "packages/e2e/test/e2e/inspector-collapse.e2e.test.ts",
+        "packages/e2e/test/e2e/panel-collapse-overflow.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/editor-layout/editor-layout.test.tsx",
+        "apps/web/src/components/ui/section-divider.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-025",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Ctrl/Cmd+K|F search filters Pages and Layers accent-insensitively; matching branches expand temporarily; results include 'In other pages'",
+      "source": "docs/en-US/canvas.md — Search",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/left-panel-search.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/adapters/left-panel-search.test.ts",
+        "apps/web/src/components/frontends/left-panel-search/left-panel-search.test.tsx",
+        "apps/web/src/editor/regions/left-panel-search.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-026",
+      "rf": "RF-04",
+      "area": "Workspaces & Pages",
+      "rule": "Overview: clicking a card (or focusing and pressing Enter) opens /w/<id>; F2 renames; Delete removes after confirmation; a single active workspace is shared between overview and agents",
+      "source": "docs/en-US/canvas.md — Overview",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/overview-workspaces.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts",
+        "packages/e2e/test/e2e/view-workspace.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "apps/web/src/components/frontends/overview/overview.test.tsx",
+        "apps/web/src/overview/overview-flows.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-027",
+      "rf": "RF-04",
+      "area": "Workspaces & Pages",
+      "rule": "Workspace open transition: a document loaded within ≤300 ms animates card expansion over 250 ms; prefers-reduced-motion uses a 150 ms fade; if no document loads after 5 s the route takes over",
+      "source": "docs/en-US/canvas.md — Overview",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/open-transition.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/overview/open-transition.test.ts",
+        "apps/web/src/overview/open-transition-mode.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-028",
+      "rf": "RF-05",
+      "area": "Sprites & Animation",
+      "rule": "Pixel edit mode enters by double-clicking a sprite or pressing Enter while it is selected; exits via Esc, the Done button, selecting another node, or switching pages",
+      "source": "docs/en-US/canvas.md — Sprites",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/sprites-animation.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/sprite-edit.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/pixel-editor/pixel-editor.test.tsx",
+        "apps/web/src/editor/regions/pixel.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-029",
+      "rf": "RF-05",
+      "area": "Sprites & Animation",
+      "rule": "Pixel tools: Pencil B (Alt = eyedropper), Eraser E, Bucket G, Eyedropper I, Line L (Shift snaps 45°), Rectangle U (Shift square); left click paints primary color, right click secondary; X swaps colors",
+      "source": "docs/en-US/canvas.md — Sprites",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/sprites-animation.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/sprite-edit.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/canvas/pixel.test.tsx",
+        "apps/web/src/components/frontends/canvas/pixel/stroke.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-030",
+      "rf": "RF-05",
+      "area": "Sprites & Animation",
+      "rule": "A paint stroke previews live and commits as a single paint op on release; one Ctrl+Z undoes the whole stroke; painting targets the topmost unlocked visible layer; locked layers cannot be painted and show a warning toast",
+      "source": "docs/en-US/canvas.md — Sprites",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/sprites-animation.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/sprite-edit.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/canvas/pixel/stroke.test.ts",
+        "server/internal/server/sprite_cels_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-031",
+      "rf": "RF-05",
+      "area": "Sprites & Animation",
+      "rule": "Painting on a frame with a linked cel prompts first: 'Separate and paint' copies pixels and paints in a single op with unlink: true (one undo); 'Cancel' keeps both cels linked",
+      "source": "docs/en-US/canvas.md — Sprites",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/sprites-animation.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/sprite-edit.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "packages/core/test/sprite.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-032",
+      "rf": "RF-05",
+      "area": "Sprites & Animation",
+      "rule": "Editing a palette color repaints all pixels of that index across all frames and sends a single update per palette edit (~16 ms / 1.3 KB for a 256×256 sprite with 8 layers × 24 frames)",
+      "source": "docs/en-US/canvas.md — Sprites",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/sprites-animation.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/sprite-edit.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/sprite.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-033",
+      "rf": "RF-05",
+      "area": "Sprites & Animation",
+      "rule": "Timeline: solid dot = normal cel, ring = linked cel; per-layer visibility and lock toggles send one update each; playback honors each frame's duration; ',' and '.' step one frame; Enter toggles play/pause; D edits duration in ms (one update)",
+      "source": "docs/en-US/canvas.md — Sprites",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/sprites-animation.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/sprite-edit.e2e.test.ts",
+        "packages/e2e/test/e2e/sprite-canvas.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/editor/pixel-playback.test.ts",
+        "apps/web/src/components/frontends/pixel-editor/pixel-editor.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-034",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "The 'Design system' page is pinned, cannot be renamed, deleted, or dragged, and renders data from the same get_design_system endpoint without creating canvas nodes",
+      "source": "docs/en-US/canvas.md — Design system",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/components-design-system.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/design-system-preview.e2e.test.ts",
+        "packages/e2e/test/e2e/reorder-pages.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "apps/web/src/components/frontends/design-system/design-system.test.tsx",
+        "apps/web/src/adapters/design-system.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-035",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "Design rules are editable in place: 'Save rule' commits a single set_design_system op (one Ctrl+Z undoes it); rules imported from a library are read-only with a badge",
+      "source": "docs/en-US/canvas.md — Design system",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/components-design-system.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/design-system-preview.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "apps/web/src/components/frontends/design-system/design-system.test.tsx",
+        "server/internal/server/designsystem_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-036",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "Rule findings in the Review panel: 'Use $token' fixes the violation in a single update; 'See rule' navigates to the Design system page",
+      "source": "docs/en-US/canvas.md — Design system",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/design-system-preview.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/properties-panel/sections/review-text.test.ts",
+        "packages/core/test/designLint.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-037",
+      "rf": "RF-08",
+      "area": "Import & Export",
+      "rule": "8 built-in device presets; Custom category accepts PNG/SVG/WebP uploads into doc.assets; bezels are canvas-only overlays and are omitted from code exports",
+      "source": "docs/en-US/canvas.md — Presets",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/code-export.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/device-frames.e2e.test.ts",
+        "packages/e2e/test/e2e/custom-bezel.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/deviceFrames.test.ts",
+        "server/internal/core/device_frames_test.go",
+        "apps/web/src/components/frontends/properties-panel/sections/device-section.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-038",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Each node supports up to 16 interactions; flowStart marks entry screens with 'Start' pills; Shift+P opens fullscreen Present mode",
+      "source": "docs/en-US/canvas.md — Interactions",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/interactive-flows.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/flows.test.ts",
+        "server/internal/core/flows_test.go",
+        "apps/web/src/components/frontends/present-player/present-player.test.tsx",
+        "apps/web/src/components/frontends/properties-panel/sections/interactions-section.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-039",
+      "rf": "RF-05",
+      "area": "Sprites & Animation",
+      "rule": "Shift+A opens the Animation timeline for playback and scrubbing without mutating the document",
+      "source": "docs/en-US/canvas.md — Animation",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/sprites-animation.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/animations-preview.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/animation.test.ts",
+        "server/internal/core/animation_test.go",
+        "apps/web/src/components/frontends/animation-timeline/animation-timeline.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-040",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Handle previews: hovering for 150 ms or pressing Tab highlights the handle's property and value",
+      "source": "docs/en-US/canvas.md — Previews",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/handle-hints.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/canvas/overlays/handle-hint.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-041",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Effects: single shadow or list of up to 8 layers; SVG warns and omits inner shadows and spread; outline and filter/backdropFilter are supported",
+      "source": "docs/en-US/canvas.md — Effects",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/wasm.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/effects.test.ts",
+        "packages/core/test/svgEffects.test.ts",
+        "packages/core/test/shadowToken.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-042",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "Recommended MCP connection over HTTP at http://127.0.0.1:4777/mcp with Authorization: Bearer <PAPRIKA_AGENT_TOKEN> header (plus stdio bridge via paprika mcp)",
+      "source": "docs/en-US/mcp.md — Connecting an agent",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-agent-canvas.feature",
+        "qa/features/distribution-cli.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/connect-agent.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "apps/web/src/components/frontends/connect-agent/connect-agent.test.tsx",
+        "server/cmd/paprika/mcpauth_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-043",
+      "rf": "RF-09",
+      "area": "Security & Auth",
+      "rule": "Mandatory authentication (v2.0 ADR 0028: owner login + scoped ppk_… agent tokens via PAPRIKA_AGENT_TOKEN) on /mcp, /api/*, /ws, and web app; /mcp without credentials returns 401 with WWW-Authenticate: Bearer",
+      "source": "docs/en-US/mcp.md — Per-agent tokens / ADR 0028",
+      "since": "2.0",
+      "bdd": [
+        "qa/features/access-security.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/access-token.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/cmd/paprika/access_test.go",
+        "server/internal/server/mcp_token_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-044",
+      "rf": "RF-09",
+      "area": "Security & Auth",
+      "rule": "Owner login issues an HttpOnly SameSite=Strict cookie (Secure on remote/proxied/TLS; omitted only on HTTP loopback), with backoff after 5 failures, 6-digit/30s TOTP (replay rejected), and 6 recovery codes; a fresh instance starts locked (423)",
+      "source": "SECURITY.md / docs/en-US/upgrading-v2.md",
+      "since": "2.0",
+      "bdd": [
+        "qa/features/access-security.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/access-token.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/access_test.go",
+        "server/internal/server/login_test.go",
+        "server/internal/server/login_totp_test.go",
+        "server/internal/totp/totp_test.go",
+        "apps/web/src/components/frontends/auth/auth.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-045",
+      "rf": "RF-09",
+      "area": "Security & Auth",
+      "rule": "GET /api/health stays open without auth and returns only {\"ok\": true}; startup logs never print credentials; headless unlock uses --key-file (0600) / PAPRIKA_KEY_FILE without overwriting an existing file",
+      "source": "docs/en-US/mcp.md / docs/en-US/docker.md",
+      "since": "2.0",
+      "bdd": [
+        "qa/features/access-security.feature",
+        "qa/features/distribution-cli.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/access-token.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/cmd/paprika/keyfile_test.go",
+        "server/internal/keystore/keyfile_test.go",
+        "server/cmd/paprika/health_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-046",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "The 73 unified tools (PR #745; previously 89 in v2.2 and 87 in 1.8, keeping absorbed legacy tools as hidden aliases) are served verbatim from server/contract/mcp.json with all 4 hints (readOnlyHint, destructiveHint, idempotentHint, openWorldHint) and a description on every parameter (TestEveryToolCarriesAnnotations and TestEveryToolParamHasDescription)",
+      "source": "docs/en-US/mcp.md — Hints / PR #745",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-unified-surface.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/mcp_annotations_test.go",
+        "server/internal/server/mcp_param_docs_test.go",
+        "server/internal/server/mcp_aliases_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-047",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "readOnlyHint true never modifies documents, workspaces, or the filesystem; render_screenshot, compare_reference, and export_sprite declare readOnlyHint false because they can write files",
+      "source": "docs/en-US/mcp.md — Hints",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/mcp_annotations_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-048",
+      "rf": "RF-02",
+      "area": "History & Undo",
+      "rule": "Every MCP write is undone via step_history {direction: \"undo\"}, except delete_workspace and unload_library (idempotentHint false with a single-use confirmation token)",
+      "source": "docs/en-US/mcp.md — Hints",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-agent-canvas.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/mcp_annotations_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-049",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "openWorldHint true covers filesystem access, the paprika-render sidecar, fonts outside SQLite, and remote servers",
+      "source": "docs/en-US/mcp.md — Hints",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "server/internal/server/mcp_annotations_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-050",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "Recommended read ladder to avoid blowing up context: get_document_outline → find_nodes → get_nodes → get_bounds",
+      "source": "docs/en-US/mcp.md — Reading",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-agent-canvas.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/mcp_guide_loop_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-051",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "get_document_outline starts with 'workspace <id> \"<name>\"', version, counts, a renderer: line (wasm/dom/none per connected tab), the page content box, and the next free space",
+      "source": "docs/en-US/mcp.md — get_document_outline",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-agent-canvas.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/outline_repeat_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-052",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "find_nodes filters by type, name (substring; exact: true is case-sensitive), or text and returns {nodes:[{id,type,name,parentId,x,y,width,height}], truncated}",
+      "source": "docs/en-US/mcp.md — find_nodes",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-agent-canvas.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/mcp_ergonomics_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-053",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "get_nodes returns existing nodes plus a missing list; fails only if none of the requested IDs exist",
+      "source": "docs/en-US/mcp.md — get_nodes",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-agent-canvas.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/mcp_strict_test.go",
+        "server/internal/zod/zod_test.go",
+        "server/internal/opgen/opgen_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-054",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "get_bounds returns post-auto-layout boxes with origin and 4 clockwise post-rotation corners starting from top-left; painted: true adds the ink bounds (path uses geometry instead of viewBox; frame/group is clipped union of visible children; excludes shadows); layout.wrap wraps like flex-wrap; unplaced nodes appear in unplaced with a reason",
+      "source": "docs/en-US/mcp.md — get_bounds",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-agent-canvas.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/wrap-bounds.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/mcp_bounds_test.go",
+        "server/internal/server/mcp_painted_test.go",
+        "packages/core/test/layoutWrap.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-055",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "lint_design checks WCAG AA text contrast measured against ancestor fills and rectangles/frames/images/shapes painted underneath (skipping images and gradients); non-text-contrast for borders/strokes below 3:1 (WCAG 1.4.11); small text; missing-glyph for codepoints absent from the configured font",
+      "source": "docs/en-US/mcp.md — lint_design",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/mcp_lint_test.go",
+        "server/internal/server/lint_glyphs_test.go",
+        "packages/core/test/designLint.test.ts",
+        "server/internal/core/designlint_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-056",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "create_nodes with place: \"free\" places to the right of existing content at the same top with an 80 px gap and wraps after 2400 px; overlap emits a warning with suggested free space; valid values: free, below, right, {near, side}, none",
+      "source": "docs/en-US/mcp.md — create_nodes",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-agent-canvas.feature",
+        "qa/features/mcp-advanced-flows.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/mcp_place_test.go",
+        "packages/core/test/placement.test.ts",
+        "server/internal/opgen/opgen_test.go",
+        "server/internal/zod/zod_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-057",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "A copied connector with x/y/width/height/d emits a warning instead of failing; a path without width/height/viewBox gets a tight ink-hugging box (d shifted to (0,0)); children on rect/ellipse/path create a frame with contour reported in converted",
+      "source": "docs/en-US/mcp.md — create_nodes",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/path-box.e2e.test.ts",
+        "packages/e2e/test/e2e/frame-contour.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/mcp_contour_test.go",
+        "server/internal/server/pathbox_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-058",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "upsert: true updates existing nodes by merging fields (types must be compatible) in a single undo step; prune: true deletes listed children that are no longer present and appends updated/deleted to the result",
+      "source": "docs/en-US/mcp.md — create_nodes",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "server/internal/server/upsert_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-059",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "path_info validates SVG path data and returns exact bounds (including Bézier/arc extrema), origin, normalized d, and anchors; edit_path moves anchors/handles in one undo step and rejects locked nodes, instance copies, and out-of-range indices",
+      "source": "docs/en-US/mcp.md — Paths",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/path_edit_test.go",
+        "packages/core/test/pathEdit.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-060",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "create_shape_path supports star/polygon/ring/arc/sector; angles in degrees clockwise from 12 o'clock; x/y = center; omitting fill, gradient, and stroke defaults fill to #000000",
+      "source": "docs/en-US/mcp.md — create_shape_path",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-advanced-flows.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/shapes.test.ts",
+        "server/internal/core/shapes_test.go",
+        "server/internal/server/shapes_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-061",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "combine_paths runs union/subtract/intersect/exclude over 2+ siblings; operations chain steps with as; style accepts bottom/top/first/last/{from}; deletes sources in one undo step; available via MCP, apply_ops, and multi-selection UI (v2.0)",
+      "source": "docs/en-US/mcp.md — combine_paths",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/surfaces-2-0.feature"
+      ],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "packages/core/test/boolean.test.ts",
+        "server/internal/core/boolean_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-062",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "normalize_paths repairs paths whose bounding box does not hug their ink, skipping paths with viewBox, locked nodes, and instance copies with a reported reason; one undo step",
+      "source": "docs/en-US/mcp.md — normalize_paths",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-advanced-flows.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/path-box.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/pathbox_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-063",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "draw_diagram draws flowchart/architecture/mind map with direction down|right; edges accept label and route (straight/elbow/rounded/curve); elbow and rounded route around sibling shapes; relayout: true reroutes existing connectors in one undo step",
+      "source": "docs/en-US/mcp.md — draw_diagram",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-advanced-flows.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/diagram.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-064",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "create_component marks a frame as a component with props (text/boolean/variant); bind references are validated at the end of the transaction so a single create_nodes call can include bound children and component: true",
+      "source": "docs/en-US/mcp.md — create_component",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/components-design-system.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/component_bind_test.go",
+        "packages/core/test/component.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-065",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "create_instance supports overrides, propValues, slots, and slotNodes (inline slot content wired in the same undo step); compact: true omits the full created list and returns totalCopies",
+      "source": "docs/en-US/mcp.md — create_instance",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/components-design-system.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/component.test.ts",
+        "packages/core/test/danglingSlot.test.ts",
+        "server/internal/core/dangling_slot_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-066",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "detach with target \"instances\" converts instances to plain frames; with \"tokens\" replaces $name with the resolved literal in each node's theme mode and records inherited fields in skipped instead of failing",
+      "source": "docs/en-US/mcp.md — detach",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/components-design-system.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/component.test.ts",
+        "packages/core/test/typedTokens.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-067",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "propose_tokens parses CSS variables, Tailwind themes (JS theme or v4 @theme), and JSON tokens (flat or DTCG) from the content string; filesystem paths are rejected; returns ready-to-apply set_tokens operations",
+      "source": "docs/en-US/mcp.md — propose_tokens",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/components-design-system.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/tokensource_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-068",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "set_tokens defines $name tokens with optional type validated on write and use; shadow tokens store box-shadow text of up to 8 layers; fontWeight/lineHeight are unitless; other numeric tokens are in px; mode sets per-theme values; export_code with cssVariables: true emits var(--token)",
+      "source": "docs/en-US/mcp.md — set_tokens",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/components-design-system.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/typedTokens.test.ts",
+        "packages/core/test/lengthTokens.test.ts",
+        "packages/core/test/shadowToken.test.ts",
+        "server/internal/core/shadowtoken_test.go",
+        "server/internal/server/mcp_tokens_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-069",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "set_assets maps $name to an http(s) or data:image/ URL (null removes); image nodes with src $name require a defined asset; exports inline the asset URL",
+      "source": "docs/en-US/mcp.md — set_assets",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/custom-bezel.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/store_assets_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-070",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "get_design_system returns all tokens, components, rules, fonts, groups, pages, and broken-reference warnings for the workspace in a single call (ADR 0019)",
+      "source": "docs/en-US/mcp.md — get_design_system",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/components-design-system.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/design-system-preview.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/designsystem_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-071",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "A library is a document with kind library; deleting a library loaded by any workspace returns 409 with loadedBy; publish_library creates an immutable version and refuses when nothing changed; dryRun reports notComponents",
+      "source": "docs/en-US/mcp.md — Libraries",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/components-design-system.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/library-canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/libraries_test.go",
+        "apps/web/src/components/frontends/library-publish/library-publish.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-072",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "search_components uses SQLite FTS5, case- and accent-insensitively with prefix matching, and returns local components first",
+      "source": "docs/en-US/mcp.md — search_components",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/components-design-system.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/libraries_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-073",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "load_library pins the workspace to a published version and reports conflicts without copying nodes; the onConflict policy is saved and reused by subsequent create_instance and update_library calls",
+      "source": "docs/en-US/mcp.md — load_library",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/components-design-system.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/library-canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/libraries_load_test.go",
+        "apps/web/src/components/frontends/library-load/library-load.test.tsx",
+        "apps/web/src/components/frontends/library-update/library-update.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-074",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "create_instance from a library copies the component, nested components, slot fills, and referenced tokens into the Libraries system page as read-only linked copies with libraryRef in a single undo step",
+      "source": "docs/en-US/mcp.md — create_instance",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/components-design-system.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/library-canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/libraries_load_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-075",
+      "rf": "RF-09",
+      "area": "Security & Auth",
+      "rule": "Imported external libraries carry readOnly: true and origin, and all writes to them are rejected (PAP-A-168)",
+      "source": "docs/en-US/mcp.md — Libraries",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/federation-explore.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/libraries_origin_test.go",
+        "server/internal/server/libraries_package_test.go",
+        "server/internal/libpkg/libpkg_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-076",
+      "rf": "RF-04",
+      "area": "Workspaces & Pages",
+      "rule": "manage_workspace: open activates the workspace for all tools and canvases (opening an archived workspace unarchives it); archive hands the active slot to the most recently updated non-archived workspace; favorite/unfavorite is a local SQLite bookmark not synced to peers",
+      "source": "docs/en-US/mcp.md — manage_workspace",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/overview-workspaces.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/workspace_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-077",
+      "rf": "RF-09",
+      "area": "Security & Auth",
+      "rule": "Two-step delete_workspace: without confirmToken nothing is deleted and a loss summary plus a single-use workspace-scoped token valid for ~2 minutes is returned; the last remaining workspace cannot be deleted",
+      "source": "docs/en-US/mcp.md — delete_workspace",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/overview-workspaces.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/workspace_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-078",
+      "rf": "RF-04",
+      "area": "Workspaces & Pages",
+      "rule": "list_workspace_ops records create/rename/open/archive/unarchive/favorite/unfavorite/delete/move with actor and timestamp; delete entries survive workspace deletion",
+      "source": "docs/en-US/mcp.md — list_workspace_ops",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/workspace_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-079",
+      "rf": "RF-04",
+      "area": "Workspaces & Pages",
+      "rule": "set_workspace_cover accepts rootId, image (base64/data URL), or clear — at most one; without a cover the card shows a live page thumbnail or the first letter",
+      "source": "docs/en-US/mcp.md — set_workspace_cover",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/overview-workspaces.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "apps/web/src/overview/cover-image.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-080",
+      "rf": "RF-02",
+      "area": "History & Undo",
+      "rule": "Every write tool accepts batch, grouping consecutive calls with the same key into a single undo step; step_history {direction} undoes/redoes the last transaction without switching the canvas",
+      "source": "docs/en-US/mcp.md — History",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-agent-canvas.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/mcp_history_label_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-081",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "post_chat accepts up to 4,000 characters and up to 12 nodeIds/links, and rejects the viewer role; read_chat defaults to limit 50 (max 200); wait_for_chat blocks until a message with rev > since addressed to any agent or the caller arrives",
+      "source": "docs/en-US/mcp.md — Chat",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/team-collaboration.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/chat.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/chat_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-082",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "release_nodes clears agent presence immediately instead of waiting for the 120 s timeout and propagates to peers in team mode",
+      "source": "docs/en-US/mcp.md — Presence",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-agent-canvas.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/roster.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "server/internal/server/presence_release_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-083",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "render_screenshot: pages and canvas paint over the page fill (white when unset); other roots use a transparent background in PNG/WebP/AVIF and flatten onto white in JPEG; path writes under <data>/screenshots or PAPRIKA_SCREENSHOTS (paths outside are rejected); supports compare, grid, region, mode, frame, and onion; 4096 px per-side cap",
+      "source": "docs/en-US/mcp.md — render_screenshot",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/screenshot_test.go",
+        "server/internal/server/screenshot_alpha_test.go",
+        "server/internal/server/screenshot_canvas_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-084",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "Default painter is the paprika-render sidecar (painter: \"paprika-render\", unsupported features listed in warnings); fallback is pure-Go rasterization; PDF preserves text and geometry as vectors and rasterizes frames with shadow/filter/backdropFilter/gradient at 2×",
+      "source": "docs/en-US/mcp.md — render_screenshot",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/screenshot_render_test.go",
+        "server/internal/render/render_test.go",
+        "server/internal/export/pdf_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-085",
+      "rf": "RF-08",
+      "area": "Import & Export",
+      "rule": "export_code generates standalone HTML, React (TSX), vector SVG (computed from layout(doc), no headless Chromium), React+Tailwind, HTML+Tailwind, React+CSS Modules, Angular, and Svelte; fonts accepts link/embed/none (PAP-A-155)",
+      "source": "docs/en-US/mcp.md — export_code",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/code-export.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/export.e2e.test.ts",
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/exportFonts.test.ts",
+        "server/internal/core/exportfonts_test.go",
+        "server/internal/export/export_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-086",
+      "rf": "RF-08",
+      "area": "Import & Export",
+      "rule": "import_html with computed: true runs the built-in CSS parser (selectors, specificity, !important, var() custom properties, rem/em units) and inlines resolved styles without Chromium or network access",
+      "source": "docs/en-US/mcp.md — import_html",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/code-export.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/htmlcomputed_test.go",
+        "packages/core/test/importExport.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-087",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "import_image rejects files over 3,500,000 bytes, .fig, and PDF; preserves original bytes of animated GIF/WebP/AVIF; crops in post-EXIF-rotation pixels; asReference: true inserts a locked background reference layer at 50% opacity",
+      "source": "docs/en-US/mcp.md — import_image",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/image-scaling.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/imageimport_test.go",
+        "server/internal/server/imagecrop_test.go",
+        "server/internal/server/reference_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-088",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "analyze_image is pure Go and deterministic: palette up to maxColors (default 8) via perceptual k-means in OKLab; blobs with shape fit (circle/ellipse/rect/roundRect/polygon/freeform), IoU, and ready node; regions classify photo/gradient/text/flat and layout detects repeats/grids/radials",
+      "source": "docs/en-US/mcp.md — analyze_image",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/analyzeimage_test.go",
+        "server/internal/vision/vision_test.go",
+        "server/internal/vision/regions_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-089",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "trace_image creates one path per palette color blob (largest silhouette first); default smoothness 50 degrees; default tolerance 1 px; default maxPaths 60; default group true; dryRun: true returns d and stats without modifying the document",
+      "source": "docs/en-US/mcp.md — trace_image",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/traceimage_test.go",
+        "server/internal/server/traceblobs_test.go",
+        "server/internal/vision/trace_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-090",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "fit_to_reference maximizes ink IoU against reference, is deterministic, and requires the screenshot renderer; runs coordinate descent with default maxIterations 60 and target 0.99; commits a single update_nodes transaction only when rendered IoU does not worsen",
+      "source": "docs/en-US/mcp.md — fit_to_reference",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-advanced-flows.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/fittoreference_test.go",
+        "server/internal/vision/fitref_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-091",
+      "rf": "RF-05",
+      "area": "Sprites & Animation",
+      "rule": "create_sprite supports grids up to 1024 with a palette having transparent at index 0 and default pixelScale guaranteeing side ≥ 256 px; paint_pixels is one undo step per call, rejects out-of-palette colors, and requires unlink: true on linked cels; get_pixels limits rows to 128×128 and png scale to 1–32",
+      "source": "docs/en-US/mcp.md — Sprites",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/sprites-animation.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/mcp_sprite_test.go",
+        "packages/core/test/sprite.test.ts",
+        "server/internal/core/sprite_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-092",
+      "rf": "RF-04",
+      "area": "Workspaces & Pages",
+      "rule": "Overview HTTP routes: GET/POST /api/workspaces, POST /api/workspaces/import, POST /api/workspaces/<id>/open, PATCH/DELETE (409 if only workspace); cover accepts PNG/JPEG/WebP/GIF up to 2 MiB and rejects SVG",
+      "source": "docs/en-US/canvas.md — HTTP routes",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/overview-workspaces.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/workspace_test.go",
+        "server/internal/server/store_import_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-093",
+      "rf": "RF-07",
+      "area": "Team Collaboration",
+      "rule": "Roles admin/editor/commenter/viewer: admin writes canvas, pins/chat, invites, removals, and roles; editor writes canvas and pins/chat; commenter writes only pins/chat; viewer writes nothing. Each peer checks the sender's role when accepting an envelope",
+      "source": "docs/en-US/team-sync.md — Roles (ADR 0018)",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/team-collaboration.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/team/team.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "server/internal/team/scope_test.go",
+        "server/internal/team/hardening_test.go",
+        "crates/sync/tests/team.rs"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-094",
+      "rf": "RF-07",
+      "area": "Team Collaboration",
+      "rule": "The local Go server rejects disallowed writes before the sidecar: a viewer instance blocks all writes to a shared workspace; a commenter blocks everything except comments and chat; HTTP endpoints return 403 and MCP/WebSocket return an error naming the role; unshared local workspaces remain writable",
+      "source": "docs/en-US/team-sync.md — Enforcement",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/team-collaboration.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/team/team.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "server/internal/team/scope_test.go",
+        "server/internal/server/http_team_test.go",
+        "server/internal/team/chat_sync_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-095",
+      "rf": "RF-07",
+      "area": "Team Collaboration",
+      "rule": "Pins and chat live in separate Loro subdocuments (<doc>/pins and <doc>/chat) so commenters can comment without canvas write permissions (PAP-A-160)",
+      "source": "docs/en-US/team-sync.md — Sync",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/team-collaboration.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/team/team.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "server/internal/team/chat_sync_test.go",
+        "crates/sync/tests/sync.rs"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-096",
+      "rf": "RF-07",
+      "area": "Team Collaboration",
+      "rule": "Invites (admin only): single-use link with QR code, role selection, expiry (15 min, 1 h, 24 h, 7 days) with countdown, team fingerprint for out-of-band verification, and revocation; the inviter stores only the SHA-256 hash of the secret",
+      "source": "docs/en-US/team-sync.md — Invites",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/team-collaboration.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/team/team.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "server/internal/team/invite_test.go",
+        "apps/web/src/components/frontends/team/invite-dialog.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-097",
+      "rf": "RF-07",
+      "area": "Team Collaboration",
+      "rule": "Invite link format: paprika://join/<team id>?n=<name>&a=<base64url address>&s=<secret>&e=<unix expiry>; joining uses ALPN paprika/join/1 verifying secret, expiry, single-use, and format",
+      "source": "docs/en-US/team-sync.md — Invite flow",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/team-collaboration.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/team/team.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "server/internal/team/invite_test.go",
+        "crates/sync/tests/transport.rs"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-098",
+      "rf": "RF-07",
+      "area": "Team Collaboration",
+      "rule": "Role changes are signed paprika-role/1; removals are signed paprika-remove/1 with per-doc/author upto cutoff; the current founder cannot be removed or leave before handing off the role; key rotation is signed by both keys (paprika-rotate/1), requires at least one other online member, and revokes all active invites",
+      "source": "docs/en-US/team-sync.md — Roles and keys",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "server/internal/team/keys_test.go",
+        "server/internal/team/hardening_test.go",
+        "server/internal/team/hardening_wave2_test.go",
+        "crates/sync/tests/team.rs"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-099",
+      "rf": "RF-07",
+      "area": "Team Collaboration",
+      "rule": "Peer protocol: ALPN paprika/sync/1, single QUIC stream with u32 big-endian length-prefixed JSON frames up to 64 MiB; mismatched format or teamFormat refuses sync (application error code 3); envelope sig covers paprika-env/1, doc, author, seq, and blob SHA-256; peers accept envelopes only from current members or agents with a valid certificate, otherwise discarding and incrementing status.rejected",
+      "source": "docs/en-US/team-sync.md — Protocol",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "server/internal/team/hardening_test.go",
+        "server/internal/team/transport_test.go",
+        "crates/sync/tests/transport.rs",
+        "crates/sync/tests/sync.rs"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-100",
+      "rf": "RF-07",
+      "area": "Team Collaboration",
+      "rule": "Agent certificate {member, agent, name, cap?, sig} is signed by the member running the agent; cap (editor/commenter/viewer) limits that member's agents and the effective cap never exceeds the member's role; an agent with its own token signs with the token scope as cap",
+      "source": "docs/en-US/team-sync.md — Certificates",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/team-collaboration.feature"
+      ],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "server/internal/team/scope_test.go",
+        "server/internal/team/hardening_wave2_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-101",
+      "rf": "RF-07",
+      "area": "Team Collaboration",
+      "rule": "Local change set: moves precede deletes; setting a field or token to null removes it; derived data never crosses the wire (instance copies, connector x/y/width/height/d, and group width/height)",
+      "source": "docs/en-US/team-sync.md — Change set",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "server/internal/team/diff_test.go",
+        "server/internal/team/sync_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-102",
+      "rf": "RF-07",
+      "area": "Team Collaboration",
+      "rule": "Shared library versions travel in <doc>/versions accepting envelopes only from editors and admins; versions cannot be removed; two concurrent offline publishes are ordered by createdAt and then key",
+      "source": "docs/en-US/team-sync.md — Versions",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "server/internal/team/library_sync_test.go",
+        "server/internal/server/libraries_sync_test.go",
+        "server/internal/server/libraries_team_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-103",
+      "rf": "RF-07",
+      "area": "Team Collaboration",
+      "rule": "Local undo reverts only local transactions and may partially fail if a peer deleted a touched node; a CRDT merge rejected by core makes Go apply op by op and report rejected ops",
+      "source": "docs/en-US/team-sync.md — v1 limits",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/author-aware-undo-history.feature",
+        "qa/features/team-collaboration.feature"
+      ],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "server/internal/team/sync_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-104",
+      "rf": "RF-12",
+      "area": "Installation & Distribution",
+      "rule": "DNS-rebinding protection: the server only accepts requests whose Host or Origin is localhost:4777, 127.0.0.1:4777, or [::1]:4777; publishing -p 8080:4777 results in 403",
+      "source": "docs/en-US/docker.md — Exposure",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/distribution-cli.feature"
+      ],
+      "e2e": [
+        ".github/scripts/docker-smoke.sh"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/http_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-105",
+      "rf": "RF-12",
+      "area": "Installation & Distribution",
+      "rule": "Inside the container the bind is 0.0.0.0 for port forwarding (publish at 127.0.0.1:4777:4777), with owner login and SQLite encryption always active since v2.0; publishing beyond loopback requires TLS in front",
+      "source": "docs/en-US/docker.md — Exposure",
+      "since": "2.0",
+      "bdd": [
+        "qa/features/distribution-cli.feature",
+        "qa/features/federation-explore.feature"
+      ],
+      "e2e": [
+        ".github/scripts/docker-smoke.sh"
+      ],
+      "api": [],
+      "unit": [
+        "server/cmd/paprika/login_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-106",
+      "rf": "RF-12",
+      "area": "Installation & Distribution",
+      "rule": "Hardened run: --read-only, --cap-drop=ALL, only /data and /tmp writable, binaries with mode 0555, USER 65532:65532; bind-mounting /data requires chown 65532:65532",
+      "source": "docs/en-US/docker.md — Hardening",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        ".github/scripts/docker-smoke.sh"
+      ],
+      "api": [],
+      "unit": [],
+      "status": "covered"
+    },
+    {
+      "id": "R-107",
+      "rf": "RF-12",
+      "area": "Installation & Distribution",
+      "rule": "HEALTHCHECK runs /app/paprika health (replaced /app/healthcheck in PAP-A-091) probing GET /api/health on port 4777 (PAPRIKA_HEALTH_PORT or --port); docker stop with SIGTERM exits 0 in under 1 s (smoke test requires < 8 s)",
+      "source": "docs/en-US/docker.md — Health & Shutdown",
+      "since": "2.2",
+      "bdd": [
+        "qa/features/distribution-cli.feature"
+      ],
+      "e2e": [
+        ".github/scripts/docker-smoke.sh"
+      ],
+      "api": [],
+      "unit": [
+        "server/cmd/paprika/health_cli_test.go",
+        "server/cmd/paprika/health_test.go",
+        "server/cmd/paprika/shutdown_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-108",
+      "rf": "RF-12",
+      "area": "Installation & Distribution",
+      "rule": "Path-based import uses PAPRIKA_IMPORT_DIRS (compose mounts ./import as read-only /import); paths outside allowed directories are rejected; data URLs work without mounts up to 3,500,000 bytes",
+      "source": "docs/en-US/docker.md — Import",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/distribution-cli.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/imageimport_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-109",
+      "rf": "RF-09",
+      "area": "Security & Auth",
+      "rule": "Initial setup is restricted to a browser on the same machine or via paprika setup-link (single-use link valid for 10 minutes, cancels previous, no secrets logged; opening reserves setup for 30 minutes); CLI with login+2FA prompts for password and TOTP on the first command and reuses the in-memory session until the server locks or restarts",
+      "source": "docs/en-US/docker.md — Setup with login",
+      "since": "2.0",
+      "bdd": [
+        "qa/features/access-security.feature"
+      ],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "server/cmd/paprika/setuplink_test.go",
+        "server/cmd/paprika/cli_auth_test.go",
+        "server/internal/server/login_setuplink_test.go",
+        "server/internal/server/login_cli_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-110",
+      "rf": "RF-12",
+      "area": "Installation & Distribution",
+      "rule": "Backups: paprika backup --to /data/backups creates an age-encrypted artifact with a SHA-256 manifest; restore verifies and never overwrites an existing database; scheduling via PAPRIKA_BACKUP_TO=s3://... defaults to 1×/day with status at GET /api/backup/status",
+      "source": "docs/en-US/docker.md — Backups",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/cli-security.feature"
+      ],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "server/cmd/paprika/backup_test.go",
+        "server/internal/backup/backup_test.go",
+        "server/internal/backup/encrypted_test.go",
+        "server/internal/backup/schedule_test.go",
+        "server/internal/server/backup_status_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-111",
+      "rf": "RF-12",
+      "area": "Installation & Distribution",
+      "rule": "Images published to GHCR and Docker Hub with exact release tags; major.minor, major, and latest move only when a release is stable and newest; digest verification via cosign verify and verify-attestation (SPDX SBOM)",
+      "source": "docs/en-US/docker.md — Published images",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [],
+      "unit": [],
+      "status": "manual",
+      "note": "Post-publish verification of container images, cosign signatures, and SBOM in the release pipeline"
+    },
+    {
+      "id": "R-112",
+      "rf": "RF-11",
+      "area": "Performance",
+      "rule": "Container memory: active workspace plus the 2 most recently read stay in memory; a workspace idle for 5 minutes is evicted back to DB; a 15,000-node workspace uses ~75 MiB Go heap; screenshots hold a 4 bytes/px pixmap; Go heap has a 60% soft limit of the memory cap with warnings above 80% at most 1×/10 min",
+      "source": "docs/en-US/docker.md — Memory",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "server/internal/server/aside_memory_test.go",
+        "server/internal/server/memlimit_test.go"
+      ],
+      "status": "partial",
+      "note": "Aside cache and soft-limit/warning mechanisms are covered by Go unit tests; 15k-node soak inside a container with a real cgroup limit is manual"
+    },
+    {
+      "id": "R-113",
+      "rf": "RF-10",
+      "area": "Accessibility",
+      "rule": "prefers-reduced-motion: node creation animation is skipped and workspace open transition becomes a 150 ms fade; lint_design enforces WCAG AA text contrast and 3:1 non-text contrast",
+      "source": "docs/en-US/canvas.md / docs/en-US/mcp.md",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/open-transition.e2e.test.ts",
+        "packages/e2e/test/e2e/a11y.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "apps/web/src/overview/open-transition-mode.test.ts",
+        "packages/core/test/designLint.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-114",
+      "rf": "RF-02",
+      "area": "History & Undo",
+      "rule": "Author-aware undo: Ctrl+Z undoes only the human's last step in that tab, never an agent step; toasts distinguish 'Undone: <step>', newer agent steps kept, 'Nothing of yours to undo', and footprint conflict",
+      "source": "docs/en-US/canvas.md — Author-aware undo",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/author-aware-undo-history.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/history-undo.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "server/internal/core/history_author_test.go",
+        "server/internal/server/ws_author_test.go",
+        "apps/web/src/lib/history-model.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-115",
+      "rf": "RF-02",
+      "area": "History & Undo",
+      "rule": "History panel (Ctrl+H): up to 500 steps grouped by author, All/Only mine filter, per-step menu with Undo/Redo/Select/Copy label; undoing an agent step asks for confirmation in a destructive dialog",
+      "source": "docs/en-US/canvas.md — History",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/author-aware-undo-history.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/history-undo.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/history-panel/history-panel.test.tsx",
+        "apps/web/src/adapters/history.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-116",
+      "rf": "RF-02",
+      "area": "History & Undo",
+      "rule": "Selective undo records actor and footprint in history.meta and applies the inverse as a normal write only if no newer applied step has an overlapping footprint; otherwise returns conflict; undone step moves to the redo list marked with who undid it",
+      "source": "docs/en-US/canvas.md — Selective undo",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/author-aware-undo-history.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/history-undo.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "server/internal/core/history_select_test.go",
+        "server/internal/server/history_steps_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-117",
+      "rf": "RF-02",
+      "area": "History & Undo",
+      "rule": "WebSocket: Ctrl+Z sends {\"type\":\"undo\",\"mode\":\"own\"} and the panel sends {\"type\":\"undo\"|\"redo\",\"mode\":\"step\",\"step\":<id>}; result ∈ undone/redone/nothing/conflict/missing; GET /api/workspaces/<id>/history feeds the panel; team peer edits are not history steps",
+      "source": "docs/en-US/canvas.md — Author-aware undo",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/author-aware-undo-history.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/history-undo.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "server/internal/server/ws_author_test.go",
+        "server/internal/server/history_steps_test.go",
+        "apps/web/src/data/queries/history.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-118",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "Agent presence on canvas: per-agent cursor, name, and color; idle agents fade after 15 s and disappear after 2 minutes; every tool call (including reads) moves the cursor; follow mode limits to at most 1 node every 300 ms",
+      "source": "docs/en-US/canvas.md — Presence",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/mcp-agent-canvas.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts",
+        "packages/e2e/test/e2e/agent-focus.e2e.test.ts",
+        "packages/e2e/test/e2e/roster.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "apps/web/src/components/frontends/agents/agents.test.tsx",
+        "apps/web/src/components/frontends/agents/follow-chip.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-119",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Pins: I activates Comment; Ctrl+Enter sends and Esc cancels; To recipient selector (Any agent default, specific agent, Everyone on the team, or member); numbered pins with agent color; Shift+I opens Comments with 'N for you' chip; up to 6 attachments per comment (PNG/JPEG/WebP/GIF up to 5 MiB or http(s) links); pins are never exported or added to undo",
+      "source": "docs/en-US/canvas.md — Pins",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/pins.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "apps/web/src/components/frontends/pins/pins.test.tsx",
+        "apps/web/src/adapters/pins.test.ts",
+        "apps/web/src/editor/regions/pins.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-120",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Pin routes: GET/POST /api/pins, PATCH /api/pins/<id>, POST /api/pins/<id>/replies, DELETE /api/pins/<id>; WebSocket broadcasts {type: \"pins\", rev}",
+      "source": "docs/en-US/canvas.md — Pins",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/pins.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/pins_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-121",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Chat dock (Shift+C): per-workspace channel shared by people and MCP agents, outside undo and exports; to accepts \"\", \"agent:<name>\", \"people\", and \"person:<id>\"; agents use read_chat, wait_for_chat, and post_chat",
+      "source": "docs/en-US/canvas.md — Chat",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/chat.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "apps/web/src/components/frontends/chat/chat.test.tsx",
+        "apps/web/src/editor/regions/chat.test.tsx",
+        "server/internal/server/chat_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-122",
+      "rf": "RF-VV",
+      "area": "Visual Verification",
+      "rule": "Visual verification loop: approved reference in light and dark modes; generator iterates until screenshot similarity ≥95%; independent discriminator rejects mismatches; max 3 rounds before escalating to a human",
+      "source": "docs/en-US/visual-verification.md",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/visual-verification.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/verify-report.e2e.test.ts",
+        "packages/e2e/test/e2e/visual-capture.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "server/internal/verify/discriminator_test.go",
+        "server/internal/verify/rounds_test.go",
+        "server/internal/visualdiff/visualdiff_test.go",
+        "apps/web/src/components/frontends/verify-report/verify-report.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-123",
+      "rf": "RF-VV",
+      "area": "Visual Verification",
+      "rule": "paprika verify refs writes *.manifest.json with frameId, mode, width×height, masks, frameHash, and pngHash (SHA-256) (PAP-A-150); paprika verify loop supports --max-rounds, --generator-cmd, --session, and --publish",
+      "source": "docs/en-US/visual-verification.md",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/visual-verification.feature"
+      ],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "server/cmd/paprika/verify_test.go",
+        "server/internal/verify/verify_test.go",
+        "server/internal/server/verify_http_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-124",
+      "rf": "RF-12",
+      "area": "Installation & Distribution",
+      "rule": "The container image bundles the Go server, web app, WASM renderer, paprika-render, and paprika-sync with no Chrome or host install; entrypoint is the paprika CLI so import/export/list and MCP stdio (paprika mcp) run against the same volume",
+      "source": "docs/en-US/docker.md",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/distribution-cli.feature"
+      ],
+      "e2e": [
+        ".github/scripts/docker-smoke.sh"
+      ],
+      "api": [],
+      "unit": [
+        "server/cmd/paprika/cli_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-125",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Blend modes and multiple fills (PAP-A-102): scene nodes support all 16 W3C/CSS blendModes and stackable fills[] (1–8 solid/gradient layers with per-layer opacity, visible, and blendMode, superseding fill/gradient; detach resolves $tokens in fills), with parity across nodeStyle, HTML/Tailwind/SVG, paprika-render, and WASM→DOM fallback",
+      "source": "docs/en-US/mcp.md — Strokes, gradients, and corner radius / CHANGELOG 2.2.0",
+      "since": "2.2",
+      "bdd": [
+        "qa/features/surfaces-2-2.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/wasm.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/blendMultiFill.test.ts",
+        "packages/core/test/wasmPaintable.test.ts",
+        "apps/web/src/components/frontends/properties-panel/sections/fills-fields.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-126",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Image, repeating pattern, and procedural noise fills (PAP-A-103): fills[] accepts {kind: \"image\"} (fit cover/contain/tile, tileSize 4–4096, src http(s)/data/$asset) and {kind: \"noise\"} (deterministic 64×64 procedural tile with amount, scale, monochrome, seed), rendered consistently across CSS nodeStyle, SVG <pattern>, paprika-render, and WASM→DOM fallback",
+      "source": "docs/en-US/mcp.md — Strokes, gradients, and corner radius / CHANGELOG 2.2.0",
+      "since": "2.2",
+      "bdd": [
+        "qa/features/surfaces-2-2.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/imageNoiseFill.test.ts",
+        "packages/core/test/wasmPaintable.test.ts",
+        "apps/web/src/components/frontends/properties-panel/sections/fills-fields.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-127",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "3D transforms and frame perspective (PAP-A-104, ADR 0029): visual nodes accept rotateX/rotateY (−3600..3600°), translateZ (−10000..10000 px), and backfaceVisible; frames accept perspective (1–100000 px) and transformStyle (flat | preserve-3d); get_bounds projects corners in 3D, WASM delegates to DOM (transform-3d), HTML/Tailwind emit native CSS 3D, and SVG emits a 2D affine approximation with a warning",
+      "source": "docs/en-US/adr/0029-3d-transforms-perspective.md / docs/en-US/mcp.md",
+      "since": "2.2",
+      "bdd": [
+        "qa/features/surfaces-2-2.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/transforms3d.test.ts",
+        "server/internal/core/transforms3d_test.go",
+        "packages/core/test/wasmPaintable.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-128",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Advanced typography (v2.2): text and shape nodes support fontStyle: \"italic\", lineHeight: \"auto\" (CSS normal, 1.2 layout fallback), fontAxes (up to 16 4-char tags → font-variation-settings), and fontFeatures (up to 24 tags → font-feature-settings), delegating paint to DOM (text-opentype) for parity with HTML/React/Tailwind/SVG exports",
+      "source": "docs/en-US/mcp.md — Advanced typography / CHANGELOG 2.2.0",
+      "since": "2.2",
+      "bdd": [
+        "qa/features/surfaces-2-2.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/advancedTypography.test.ts",
+        "server/internal/core/advanced_typography_test.go",
+        "packages/core/test/wasmPaintable.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-129",
+      "rf": "RF-05",
+      "area": "Sprites & Animation",
+      "rule": "Post-MVP pixel art (PAP-A-116 Part A): transform_pixels performs shift (with wrap), outline (4/8-dir or inside), and simultaneous recolor in one undo step; sprite layers support all 16 blendModes; set_palette {fromTokens} builds palette ramps from tokens; editor supports marquee/lasso selection, X/Y symmetry, and dithering/shading brushes",
+      "source": "docs/en-US/mcp.md — Sprites / CHANGELOG 2.2.0",
+      "since": "2.2",
+      "bdd": [
+        "qa/features/surfaces-2-2.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/sprite-edit.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/spriteTransform.test.ts",
+        "server/internal/core/spritetransform_test.go",
+        "apps/web/src/components/frontends/canvas/pixel.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-130",
+      "rf": "RF-05",
+      "area": "Sprites & Animation",
+      "rule": "Game metadata and .ase/.aseprite round-trip (PAP-A-116 Part B): edit_sprite_meta edits hierarchical layer groups, slices (pivot/hitbox/hurtbox/anchor/9-slice), deduplicated tileset extraction, and tilemaps in one undo step; export_sprite {format: \"ase\"} exports binary .aseprite preserving layers, groups, blend modes, linked cels, tags, named palette, and slices in round-trip with import_sprite",
+      "source": "docs/en-US/mcp.md — Sprites / CHANGELOG 2.2.0",
+      "since": "2.2",
+      "bdd": [
+        "qa/features/surfaces-2-2.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/sprite-import.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/spriteMeta.test.ts",
+        "server/internal/aseprite/aseprite_test.go",
+        "server/internal/export/sprite_test.go",
+        "apps/web/src/components/frontends/export-dialog/sprite.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-131",
+      "rf": "RF-05",
+      "area": "Sprites & Animation",
+      "rule": "Sprites in groups/components, nearest-neighbor WASM painting, and 16×16 tile CRDT merge (PAP-A-116 Part C + #713): sprite nodes can be grouped and used in components/instances; WASM/GPU renderer paints spriteFrames nearest-neighbor in pixel-for-pixel parity with DOM (handing off in pixel-edit mode); team sync performs Loro merge per 16×16 tile (cel_tiles)",
+      "source": "CHANGELOG.md — 2.2.0 (PAP-A-116 Part C, #713)",
+      "since": "2.2",
+      "bdd": [
+        "qa/features/surfaces-2-2.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/wasm.e2e.test.ts",
+        "packages/e2e/test/e2e/sprite-canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/sprite.test.ts",
+        "packages/core/test/displayList.test.ts",
+        "server/internal/team/sync_test.go",
+        "crates/sync/tests/sync.rs"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-132",
+      "rf": "RF-04",
+      "area": "Workspaces & Pages",
+      "rule": "Overview top header (OverviewHeader, PAP-A-076): displays the Paprika brand (omitted when Tauri desktop chrome is active), clickable team badge (<team> · N online via GET /api/team + live WS without opening a workspace), interactive v<version> · MCP at /mcp pill (mcpPath from GET /api/version opening About and Connect agent), and locale/theme controls",
+      "source": "CHANGELOG.md — Unreleased (PAP-A-076)",
+      "since": "2.2",
+      "bdd": [
+        "qa/features/surfaces-2-2.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/overview-header.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/overview/overview.test.tsx",
+        "server/internal/server/version_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-133",
+      "rf": "RF-09",
+      "area": "Security & Auth",
+      "rule": "Profile menu in the Overview sidebar with Sign out and encrypted DB lock (PAP-A-228): groups Connect agent, Import…, Settings, and destructive Sign out action that calls POST /api/auth/lock, clears non-auth client caches, and immediately returns to the lock screen",
+      "source": "CHANGELOG.md — 2.1.0 (PAP-A-228)",
+      "since": "2.1",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/profile-sign-out.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/routes/auth-gate.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-134",
+      "rf": "RF-09",
+      "area": "Security & Auth",
+      "rule": "Scoped agent tokens (ppk_…, PAP-A-183 / PAP-A-207): generated in Settings › Agents (shown once, stored hashed), enforce per-scope MCP limits (viewer: readOnlyHint + inline export without path/dir only; commenter adds pins/chat; editor ≤ member role), and sign history with the same actor name across HTTP and stdio",
+      "source": "SECURITY.md / docs/en-US/mcp.md — Per-agent tokens",
+      "since": "2.0",
+      "bdd": [
+        "qa/features/access-security.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/mcp_token_test.go",
+        "server/internal/server/mcp_actor_parity_test.go",
+        "server/internal/server/agents_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-135",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "Related pins and automatic region snapshot on creation (PAP-A-044): creating a pin captures a compact region snapshot (≤480 px, 3 s best-effort) served at GET /api/pins/:id/snapshot and attached inline in list_pins {includeImages: true} and act_on_pin {action: \"claim\"}; relatedPinId validates and links pins with team-mode sync",
+      "source": "docs/en-US/mcp.md — Pins / CHANGELOG 2.1.0 (PAP-A-044)",
+      "since": "2.1",
+      "bdd": [
+        "qa/features/surfaces-2-2.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/pin_snapshots_test.go",
+        "server/internal/server/pins_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-136",
+      "rf": "RF-12",
+      "area": "Installation & Distribution",
+      "rule": "paprika health [port] subcommand (PAP-A-091): probes loopback GET /api/health (default port 4777, configurable via positional arg, --port/-p, or PAPRIKA_HEALTH_PORT), returning exit 0 on 200 OK and non-zero on failure; used in Docker HEALTHCHECK without curl or a separate binary",
+      "source": "docs/en-US/docker.md — Shutdown and health check / CHANGELOG Unreleased (PAP-A-091)",
+      "since": "2.2",
+      "bdd": [
+        "qa/features/access-security.feature",
+        "qa/features/distribution-cli.feature"
+      ],
+      "e2e": [
+        ".github/scripts/docker-smoke.sh"
+      ],
+      "api": [],
+      "unit": [
+        "server/cmd/paprika/health_cli_test.go",
+        "server/cmd/paprika/health_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-137",
+      "rf": "RF-11",
+      "area": "Performance",
+      "rule": "Server (workspace, version) snapshot cache and 5k layer tree (PAP-A-074, PAP-A-085): bounded per-engine snapshotCache caches serialized JSON per version without changing the contract; LayersPanel avoids full rebuilds and unchanged row re-renders on rename/collapse/scroll, with enforced server-snapshot and layers-5k perf budgets",
+      "source": "CHANGELOG.md — 2.1.0 (PAP-A-074, PAP-A-085) / docs/en-US/performance.md",
+      "since": "2.1",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/perf/perf.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "server/internal/server/snapshot_cache_test.go",
+        "apps/web/src/components/frontends/layers-panel/layers-panel.stable.test.tsx",
+        "apps/web/src/components/frontends/layers-panel/tree-data.test.ts",
+        "packages/e2e/test/perf/budgets.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-138",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "v2.0 surfaces (PAP-A-090, PAP-A-053/054): Focus mode (Ctrl/Cmd+\\) collapses panels/header with an exit pill; configurable nudge step (paprika.nudge, default 1/10 px) controls arrows and Shift+Arrows; Selection colors batch-replaces colors in one undo step; Alt-drag duplicates; layoutGrow (flex-grow 0–1000) works across layout, inspector, and import_html round-trip",
+      "source": "CHANGELOG.md — 2.0.0 (PAP-A-090, PAP-A-053, PAP-A-054)",
+      "since": "2.0",
+      "bdd": [
+        "qa/features/surfaces-2-0.feature"
+      ],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "packages/core/test/layoutGrow.test.ts",
+        "server/internal/core/layout_grow_test.go",
+        "apps/web/src/editor/nudge-preference.test.ts",
+        "apps/web/src/components/frontends/properties-panel/selection-colors.test.ts"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-139",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "v2.1 MCP ergonomics (PAP-A-028..050): move_nodes/group_nodes return parents with final child order; set_workspace_cover supports fit: \"contain\" + background; PathNode supports preserveAspectRatio (\"xMidYMid meet\" | \"none\"); export_image supports grid contact sheets (rootIds, layout: \"grid\") and structuredContent.svg; lint_design emits ignoreHint per rule group",
+      "source": "CHANGELOG.md — 2.1.0 (PAP-A-028, 030, 043, 045, 046, 048, 050)",
+      "since": "2.1",
+      "bdd": [],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/pathAspect.test.ts",
+        "server/internal/server/mcp_ergonomics_slice2_test.go",
+        "server/internal/export/ergonomics_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-140",
+      "rf": "RF-12",
+      "area": "Installation & Distribution",
+      "rule": "Signed desktop OTA updater (PAP-A-161): tauri-plugin-updater with origin-checked IPC commands (desktop_updater_capabilities|check|install), minisign verification, monotonic anti-downgrade comparison, deterministic install-id rollout bucketing, pending-update.json closing rollback loops, and honest Manual badge fallback on unsigned builds",
+      "source": "CHANGELOG.md — 1.8.0 (PAP-A-161) / qa/TEST-PLAN.md §9 G1",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/ota-updater.feature"
+      ],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "apps/desktop/src-tauri/src/updater.rs",
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/scripts/make-updater-manifest.test.mjs",
+        ".github/scripts/test/updater-contract.test.mjs",
+        "apps/web/src/data/desktop-updater.test.ts",
+        "apps/web/src/components/frontends/update-notice/update-notice.test.tsx"
+      ],
+      "status": "partial",
+      "note": "Rust logic (11 tests in updater.rs + guards in main.rs in CI Desktop shell), manifest generator, and CI contract are covered; BDD scenarios in ota-updater.feature remain @todo because they require a signed build with a real public key"
+    },
+    {
+      "id": "R-141",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "Design System fonts and Settings › Fonts (PAP-A-226, PAP-A-227): personal SQLite font library (user_fonts with SHA-256 dedup), /api/user-fonts/* routes, OpenType glyph inspector (metrics, features, fvar axes), designSystem.fonts, and propagation across library publish/load/update",
+      "source": "docs/en-US/canvas.md — Font family and workspace fonts / CHANGELOG 1.7.0",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/design-system-fonts.e2e.test.ts",
+        "packages/e2e/test/e2e/settings-fonts.e2e.test.ts",
+        "packages/e2e/test/e2e/fonts.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/designSystemFonts.test.ts",
+        "packages/core/test/workspaceFonts.test.ts",
+        "server/internal/server/user_fonts_test.go",
+        "server/internal/fonts/glyphs_test.go",
+        "server/internal/fonts/inspect_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-142",
+      "rf": "RF-04",
+      "area": "Workspaces & Pages",
+      "rule": "Page reordering (PAP-A-225): drag & drop honoring prefers-reduced-motion, Alt+↑/Alt+↓ keyboard shortcuts, Move up/down menu, guards (active search, single page, rename), pinned Design system entry, and a single undo step",
+      "source": "CHANGELOG.md — 1.7.0 (PAP-A-225) / qa/TEST-PLAN.md RF-04",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/reorder-pages.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/pageReorder.test.ts",
+        "server/internal/core/page_reorder_test.go",
+        "apps/web/src/components/frontends/pages-panel/pages-panel.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-143",
+      "rf": "RF-04",
+      "area": "Workspaces & Pages",
+      "rule": "Overview Favorites/Recent (lastOpenedAt), segmented All/Favorites/Archived filter, Move across projects with undo, atomic Import (POST /api/workspaces/import), and Damaged cards (GET /api/workspaces/:id/raw with open/drag disabled and restricted menu)",
+      "source": "CHANGELOG.md — 1.8.0 (PAP-A-077..084, PAP-A-098)",
+      "since": "1.8",
+      "bdd": [
+        "qa/features/overview-workspaces.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/store_invalid_test.go",
+        "server/internal/server/store_import_test.go",
+        "apps/web/src/overview/overview-container.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-144",
+      "rf": "RF-10",
+      "area": "Accessibility",
+      "rule": "WCAG 2.2 AA — keyboard (single tab stop toolbar, arrows, Esc in menus/dialogs), landmarks and accessible names (aria-label, aria-keyshortcuts, aria-current), numeric fields with aria-invalid/alert, visible focus ring, and ≥4.5:1 / ≥3:1 contrast",
+      "source": "ACCESSIBILITY.md / qa/TEST-PLAN.md RF-10",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/e2e/a11y.e2e.test.ts",
+        "packages/e2e/test/e2e/canvas.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/test/focus-ring.test.ts",
+        "apps/web/src/components/frontends/properties-panel/fields/numeric-field.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-145",
+      "rf": "RF-10",
+      "area": "Accessibility",
+      "rule": "Automated axe-core audit (overview and canvas free of serious/critical wcag2a/2aa/21a/21aa violations), dynamic <html lang> per locale, live status region in editor-header, and reflow without horizontal scroll on a narrow viewport",
+      "source": "ACCESSIBILITY.md / qa/TEST-PLAN.md §9 G3",
+      "since": "2.1",
+      "bdd": [
+        "qa/features/accessibility-audit.feature"
+      ],
+      "e2e": [],
+      "api": [],
+      "unit": [],
+      "status": "covered"
+    },
+    {
+      "id": "R-146",
+      "rf": "RF-11",
+      "area": "Performance",
+      "rule": "Worst-case perf suite with 100% enforced budgets (pan/zoom p95, panel resize, incoming write, agent-created 200-node frame, component master write with 1k instances, sprite stroke/scrub/onion)",
+      "source": "docs/en-US/performance.md / AGENTS.md rule 7",
+      "since": "2.0",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/perf/perf.test.ts",
+        ".github/workflows/perf.yml"
+      ],
+      "api": [],
+      "unit": [
+        "packages/e2e/test/perf/budgets.test.ts",
+        "packages/e2e/test/perf/desktop-perf.test.ts",
+        ".github/scripts/test/ci-plan.test.mjs"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-147",
+      "rf": "RF-12",
+      "area": "Installation & Distribution",
+      "rule": "Tauri desktop — default native Vulkan renderer on Linux with DOM/CPU fallback (ADR 0026) and about:srcdoc navigation allowlist in sandboxed subframes for Design System component previews",
+      "source": "CHANGELOG.md — 2.0.0 / docs/en-US/adr/0026-desktop-native-gpu-canvas-linux.md",
+      "since": "2.0",
+      "bdd": [
+        "qa/features/surfaces-2-0.feature"
+      ],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/canvas/wasm/native-gpu.test.ts",
+        "apps/web/src/editor/desktop-gpu-transport.test.ts",
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src-tauri/src/native_gpu.rs"
+      ],
+      "status": "partial",
+      "note": "JS transport and Rust logic (is_allowed_navigation allowing about:srcdoc in main.rs + Vulkan default/fallback in native_gpu.rs, running in CI Desktop shell) are covered by unit tests; BDD scenarios in surfaces-2-0.feature remain @todo (require a live Tauri WebView window and real Vulkan GPU)"
+    },
+    {
+      "id": "R-148",
+      "rf": "RF-12",
+      "area": "Installation & Distribution",
+      "rule": "Tauri desktop shell (ADR 0017): unified window chrome, native application menu (File/Edit/View/Help), splash screen with error recovery, and clean sidecar lifecycle (paprika, paprika-render, paprika-sync)",
+      "source": "docs/en-US/adr/0017-desktop-app-tauri.md / qa/DESKTOP-QA.md",
+      "since": "1.8",
+      "bdd": [],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "apps/desktop/src-tauri/src/main.rs",
+        "apps/desktop/src-tauri/src/native_gpu.rs",
+        "apps/desktop/src-tauri/src/updater.rs",
+        "apps/desktop/src-tauri/src/keychain.rs",
+        "apps/web/src/components/frontends/desktop-chrome/desktop-chrome.test.tsx",
+        "server/cmd/paprika/desktop_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-149",
+      "rf": "RF-09",
+      "area": "Security & Auth",
+      "rule": "Community (Explore & Federation) 100% opt-in via UI in Settings › Community (no env vars in v2.0), with explicit human consent, external content marked readOnly + untrusted: true for agents, and signed .paprika-lib packages",
+      "source": "SECURITY.md / CHANGELOG.md — 2.0.0 (ADR 0028)",
+      "since": "2.0",
+      "bdd": [
+        "qa/features/federation-explore.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/federation_test.go",
+        "server/internal/server/explore_test.go",
+        "server/internal/server/community_http_test.go",
+        "server/cmd/paprika/federation_test.go",
+        "server/cmd/paprika/explore_test.go",
+        "apps/web/src/components/frontends/community/community.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-150",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "Hardened apply_ops batching (dryRun without mutation, symbolic $ref:<name> references, atomicity with structured unknown-field hints, and best_effort mode) and openBatch exposure in get_history/HistoryPanel grouping multiple mutations into a single undo via step_history",
+      "source": "CHANGELOG.md — Unreleased (PR #745, PR #725) / docs/en-US/mcp.md",
+      "since": "2.3",
+      "bdd": [
+        "qa/features/mcp-unified-surface.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/opsBatch.test.ts",
+        "server/internal/core/ops_batch_test.go",
+        "server/internal/server/conveniences_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-151",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "Opaque cursor pagination (limit/cursor/nextCursor) on find_nodes and list_workspaces with no duplicates or drops (rejecting malformed cursors or cursors reused on a mismatched filter) and MCP 2026-07-28 extensions (server/discover, skills/list|get, resources/read|directory/read, events/list|poll, and tasks/get capability gate)",
+      "source": "docs/en-US/mcp.md / PR #745",
+      "since": "2.3",
+      "bdd": [
+        "qa/features/mcp-unified-surface.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/cursor_test.go",
+        "server/internal/server/mcp_modern_test.go",
+        "server/internal/server/mcp_skills_test.go",
+        "server/internal/server/mcp_events_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-152",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "Read-only sql_query MCP tool over an ephemeral :memory: SQLite snapshot (nodes, pages, tokens; PRAGMA query_only = ON, 2 s timeout, max 500 rows) isolated to the active workspace, rejecting SQL mutations (INSERT/UPDATE/DELETE/DROP/destructive PRAGMA) and internal persistent DB tables",
+      "source": "CHANGELOG.md — Unreleased (PR #725) / docs/en-US/mcp.md",
+      "since": "2.3",
+      "bdd": [
+        "qa/features/mcp-unified-surface.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/conveniences_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-153",
+      "rf": "RF-06",
+      "area": "MCP & Agents",
+      "rule": "create_nodes accepts a target pageId without switching the active page (defaults to first page on paginated docs; rejects simultaneous parentId+pageId or non-page pageId) and get_nodes with resolve: true returns effective mode, paints, and computed tokens (omitting resolved by default)",
+      "source": "CHANGELOG.md — Unreleased (PR #725) / docs/en-US/mcp.md",
+      "since": "2.3",
+      "bdd": [
+        "qa/features/mcp-unified-surface.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/conveniences_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-154",
+      "rf": "RF-04",
+      "area": "Workspaces & Pages",
+      "rule": "Workspace covers in live: true mode via manage_workspace (action: set_cover, debounced automatic refresh on frame edits, rejects live+clear and live+image, clearing disables live) and cover round-trip as optional cover data URL field in .paprika.json",
+      "source": "CHANGELOG.md — Unreleased (PR #725) / docs/en-US/mcp.md",
+      "since": "2.3",
+      "bdd": [
+        "qa/features/mcp-unified-surface.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/conveniences_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-155",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "Numeric sizing tokens ($token) scale proportionally inside scaled component instances (scaleGeometry in both TS and Go cores, mode-aware, and automatically rescaled when editing the token via set_tokens)",
+      "source": "CHANGELOG.md — Unreleased (PR #725)",
+      "since": "2.3",
+      "bdd": [
+        "qa/features/responsive-tokens.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/component.test.ts",
+        "server/internal/core/scale_tokens_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-156",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "Computed tokens calc(...) and color-mix(...) resolve deterministically and mode-aware across TS/Go cores, the canvas, the Design system page, and export_code with cssVariables: true (var(--...)), rejecting cycles, division by zero, invalid units, and malformed expressions/references",
+      "source": "CHANGELOG.md — Unreleased (PR #723) / docs/en-US/mcp.md",
+      "since": "2.3",
+      "bdd": [
+        "qa/features/responsive-tokens.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/tokenExpr.test.ts",
+        "server/internal/core/tokenexpr_test.go",
+        "apps/web/src/components/frontends/design-system/design-system.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-157",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "Portable cross-workspace token copy (TokenBundle, GET /api/workspaces/:id/tokens, MCP set_tokens fromWorkspaceId/names/overwrite, and the Import tokens… dialog on the Design system page) preserves expressions, modes, and metadata, respects conflicts by default, and supports overwrite and undo in the destination",
+      "source": "CHANGELOG.md — Unreleased (PR #723) / docs/en-US/mcp.md",
+      "since": "2.3",
+      "bdd": [
+        "qa/features/responsive-tokens.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/tokens_copy_test.go",
+        "apps/web/src/components/frontends/design-system/design-system.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-158",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "Typed container and breakpoint tokens, $token minWidth/maxWidth bounds, and responsive frames (containerName, responsive[] with layout and per-child visible/width/height/fontSize/layoutGrow overrides) switch layout and visibility across breakpoints with undo and emit faithful container-type and @container queries in HTML/React/Tailwind export_code",
+      "source": "CHANGELOG.md — Unreleased (PR #727) / docs/en-US/mcp.md",
+      "since": "2.3",
+      "bdd": [
+        "qa/features/responsive-tokens.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/responsive.test.ts",
+        "server/internal/core/responsive_test.go",
+        "apps/web/src/components/frontends/properties-panel/sections/responsive-section.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-159",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Vector tools mirror_nodes (horizontal/vertical mirroring in-place or as a copy with gap, flipping arcs, negating rotation, and reversing auto-layout child order in one undo step) and shape_builder (non-mutating inspect and build with subtract/union/keepSources in one undo step)",
+      "source": "CHANGELOG.md — Unreleased (PR #744) / docs/en-US/mcp.md",
+      "since": "2.3",
+      "bdd": [
+        "qa/features/vectors-handdrawn.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/vectorTools.test.ts",
+        "server/internal/core/vector_tools_test.go",
+        "server/internal/server/vector_tools_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-160",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Branched vector networks (PathNode.network with vertices, segments with Bézier tangents, and regions) compile and normalize deterministically in TS/Go applyOps, recompute geometry when vertices update, export faithful SVG, and reject out-of-range segment indices",
+      "source": "CHANGELOG.md — Unreleased (PR #744) / docs/en-US/mcp.md",
+      "since": "2.3",
+      "bdd": [
+        "qa/features/vectors-handdrawn.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/vectorTools.test.ts",
+        "server/internal/core/vector_tools_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-161",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Deterministic hand-drawn style (handDrawn/roughness on shapes, connectors, paths, and draw_diagram with DOM fallback, SVG export, and undo) and vector-point/half-pixel snapping (alignment guides on edges/anchors, 0.5 px grid on odd centered strokes, bypass when snap is off, and promoting an edited path inside auto-layout to layoutPositioning absolute)",
+      "source": "CHANGELOG.md — Unreleased (PR #741, PR #725) / docs/en-US/mcp.md",
+      "since": "2.3",
+      "bdd": [
+        "qa/features/vectors-handdrawn.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/sketch.test.ts",
+        "packages/core/test/wasmPaintable.test.ts",
+        "server/internal/core/sketch_test.go",
+        "apps/web/src/components/frontends/canvas/snap.test.ts",
+        "apps/web/src/components/frontends/canvas/gestures/path-edit.test.ts",
+        "apps/web/src/components/frontends/properties-panel/sections/shape-section.test.tsx"
+      ],
+      "status": "covered"
+    }
+  ]
+}

@@ -6714,6 +6714,70 @@ describe("API: MCP Hardening (unified tools, batch, cursors, extensions)", () =>
     );
     expect(withCap.body.error.code).toBe(-32602);
   });
+
+  it("procedural effect layers (mesh, halftone, warp) e filtros de imagem (texture, glass, distortion) no MCP e exports", async () => {
+    await call(client, "set_tokens", { type: "color", tokens: { "sh.warm": "#ee4a35", "sh.cool": "#1fa3b5" } });
+    const created = await call(client, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "shaderBoard",
+          name: "ShaderBoard",
+          x: 0,
+          y: 0,
+          width: 320,
+          height: 200,
+          fill: "#141827",
+          children: [
+            {
+              type: "rect",
+              id: "shMesh",
+              x: 16,
+              y: 16,
+              width: 120,
+              height: 120,
+              fills: [
+                {
+                  kind: "mesh",
+                  smoothness: 2,
+                  points: [
+                    { x: 0.2, y: 0.2, color: "$sh.warm" },
+                    { x: 0.8, y: 0.8, color: "$sh.cool" },
+                  ],
+                },
+                { kind: "halftone", shape: "dot", size: 10, density: 0.4, angle: 45, color: "#ffffff", opacity: 0.35, blendMode: "overlay" },
+              ],
+            },
+            {
+              type: "rect",
+              id: "shWarp",
+              x: 152,
+              y: 16,
+              width: 120,
+              height: 120,
+              fills: [{ kind: "warp", style: "fluid", colors: ["$sh.warm", "$sh.cool"], amplitude: 0.5, frequency: 2, seed: 5 }],
+              filter: { texture: 0.4, glass: 0.5, distortion: 0.2 },
+            },
+          ],
+        },
+      ],
+    });
+    expect(created.isError, textOf(created)).toBeFalsy();
+
+    const html = textOf(await call(client, "export_code", { rootId: "shaderBoard", format: "html" }));
+    expect(html).toContain("data:image/png;base64,");
+    expect(html).toContain("paprika-fx-t40-g50-d20");
+    expect(html).toContain("feDisplacementMap");
+
+    const svgRes = await call(client, "render_screenshot", { rootId: "shaderBoard", format: "svg" });
+    expect(svgRes.isError, textOf(svgRes)).toBeFalsy();
+    expect(textOf(svgRes)).toContain("feDiffuseLighting");
+
+    const detached = await call(client, "detach", { target: "tokens", ids: ["shMesh", "shWarp"] });
+    expect(detached.isError, textOf(detached)).toBeFalsy();
+    const doc = await srv.doc();
+    expect((doc.nodes.shWarp as { fills: Array<{ colors: string[] }> }).fills[0]!.colors).toEqual(["#ee4a35", "#1fa3b5"]);
+  });
 });
 
 function status(port: number, headers: Record<string, string>): Promise<number> {

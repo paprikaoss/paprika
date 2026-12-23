@@ -634,11 +634,15 @@ func RenderHTML(doc *Document, opts RenderOptions) (string, Bounds, error) {
 	if p.backgroundPosition != "" {
 		bgExtra += ";background-position:" + SafeStyleCSS(EscapeHTML(p.backgroundPosition))
 	}
+	fxDefsSvg := ""
+	if fx := ShaderFilterDefs(doc, opts.RootID); fx != "" {
+		fxDefsSvg = `<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs>` + fx + `</defs></svg>`
+	}
 	html := "<!doctype html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>" + EscapeHTML(doc.Str("name")) + "</title>\n" +
 		headLinks +
 		"<style>html,body{margin:0;padding:0}body{position:relative;" + BodySizeCSS(p.bounds, p.fluid, p.autoW, p.autoH) +
 		";background:" + SafeStyleCSS(EscapeHTML(p.background)) + bgExtra + ";font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}" + sheet + "</style>\n" +
-		"</head><body" + p.bodyMode + ">" + p.body + "</body></html>"
+		"</head><body" + p.bodyMode + ">" + fxDefsSvg + p.body + "</body></html>"
 	return html, p.bounds, nil
 }
 
@@ -889,5 +893,9 @@ func ExportReactOpts(doc *Document, rootID string, opts ExportCodeOptions) (stri
 	if r := ResponsiveStylesheet(doc, rootID, opts.CSSVariables); r != "" {
 		resp = "export const responsiveCss = " + jsonv.Quote(r) + ";\n\n"
 	}
-	return fonts + css + resp + "export function " + componentName(n) + "() {\n  return (\n" + jsxNode(doc, node, true, "    ", opts.CSSVariables, jsxStyleAttr, linkCtx{}) + "\n  );\n}\n", nil
+	fxDefs := ""
+	if fx := ShaderFilterDefs(doc, rootID); fx != "" {
+		fxDefs = "export const svgFilterDefs = " + jsonv.Quote(fx) + ";\n\n"
+	}
+	return fonts + css + resp + fxDefs + "export function " + componentName(n) + "() {\n  return (\n" + jsxNode(doc, node, true, "    ", opts.CSSVariables, jsxStyleAttr, linkCtx{}) + "\n  );\n}\n", nil
 }

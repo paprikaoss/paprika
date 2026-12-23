@@ -61,6 +61,60 @@ function encodeBase64(bytes: Uint8Array): string {
 const MAX_CACHE = 64;
 const cache = new Map<string, string>();
 
+/** Encodes a square `size`×`size` RGBA byte buffer (size <= 64) as an uncompressed PNG data URI. */
+export function encodeRgbaPngDataURI(size: number, rgba: Uint8Array): string {
+  const stride = 1 + size * 4;
+  const rawLen = size * stride;
+  const zlibLen = 2 + 5 + rawLen + 4;
+  const png = new Uint8Array(8 + 25 + 12 + zlibLen + 12);
+
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+
+  let p = 8;
+  writeU32BE(png, p, 13);
+  png.set([0x49, 0x48, 0x44, 0x52], p + 4);
+  writeU32BE(png, p + 8, size);
+  writeU32BE(png, p + 12, size);
+  png[p + 16] = 8;
+  png[p + 17] = 6;
+  png[p + 18] = 0;
+  png[p + 19] = 0;
+  png[p + 20] = 0;
+  writeU32BE(png, p + 21, crc32(png, p + 4, 17));
+  p += 25;
+
+  writeU32BE(png, p, zlibLen);
+  png.set([0x49, 0x44, 0x41, 0x54], p + 4);
+  const zStart = p + 8;
+  png[zStart] = 0x78;
+  png[zStart + 1] = 0x01;
+  png[zStart + 2] = 0x01;
+  png[zStart + 3] = rawLen & 0xff;
+  png[zStart + 4] = (rawLen >>> 8) & 0xff;
+  const nlen = (~rawLen) & 0xffff;
+  png[zStart + 5] = nlen & 0xff;
+  png[zStart + 6] = (nlen >>> 8) & 0xff;
+
+  const rawStart = zStart + 7;
+  let cur = rawStart;
+  const rowBytes = size * 4;
+  for (let y = 0; y < size; y++) {
+    png[cur++] = 0;
+    const off = y * rowBytes;
+    png.set(rgba.subarray(off, off + rowBytes), cur);
+    cur += rowBytes;
+  }
+  writeU32BE(png, rawStart + rawLen, adler32(png, rawStart, rawLen));
+  writeU32BE(png, zStart + zlibLen, crc32(png, p + 4, 4 + zlibLen));
+  p = zStart + zlibLen + 4;
+
+  writeU32BE(png, p, 0);
+  png.set([0x49, 0x45, 0x4e, 0x44], p + 4);
+  writeU32BE(png, p + 8, 0xae426082);
+
+  return `data:image/png;base64,${encodeBase64(png)}`;
+}
+
 /**
  * Generates a deterministic 64×64 RGBA PNG data URI of procedural grain.
  * Produces byte-for-byte identical output with `server/internal/core/noise.go`

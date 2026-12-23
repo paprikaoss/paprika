@@ -1809,7 +1809,39 @@ func (s *Store) ApplyIn(id string, ops []any, actor, label, batch string) (*core
 	return s.applyIn(id, ops, actor, label, batch, false)
 }
 
+func (s *Store) ApplyInWithOptions(id string, ops []any, actor, label, batch string, opts core.ApplyOpsOptions) (*core.ApplyResult, WorkspaceHead, error) {
+	return s.applyInWithOptions(id, ops, actor, label, batch, false, opts)
+}
+
+func (s *Store) DryRunIn(id string, ops []any, opts core.ApplyOpsOptions) (*core.ApplyResult, WorkspaceHead, error) {
+	s.mu.Lock()
+	live, aside, err := s.liveLocked(id)
+	if err != nil {
+		s.mu.Unlock()
+		return nil, WorkspaceHead{}, err
+	}
+	target := s.docID
+	if aside {
+		target = id
+	}
+	prevDoc := live.history.Doc()
+	head := headOf(target, live)
+	s.mu.Unlock()
+
+	opts.DryRun = true
+	r, err := core.ApplyOpsCOWWithOptions(prevDoc, ops, nil, opts)
+	if err != nil {
+		return nil, WorkspaceHead{}, err
+	}
+	removedIDs(prevDoc, r)
+	return r, head, nil
+}
+
 func (s *Store) applyIn(id string, ops []any, actor, label, batch string, bypass bool) (*core.ApplyResult, WorkspaceHead, error) {
+	return s.applyInWithOptions(id, ops, actor, label, batch, bypass, core.ApplyOpsOptions{})
+}
+
+func (s *Store) applyInWithOptions(id string, ops []any, actor, label, batch string, bypass bool, opts core.ApplyOpsOptions) (*core.ApplyResult, WorkspaceHead, error) {
 	s.mu.Lock()
 	live, aside, err := s.liveLocked(id)
 	if err != nil {
@@ -1827,7 +1859,7 @@ func (s *Store) applyIn(id string, ops []any, actor, label, batch string, bypass
 	prevDoc := live.history.Doc()
 	prevUndo := append([]core.HistoryEntry(nil), live.history.Entries()...)
 	prevRedo := append([]core.HistoryEntry(nil), live.history.RedoEntries()...)
-	r, err := live.history.ApplyBatch(ops, actor, label, batch)
+	r, err := live.history.ApplyBatchWithOptions(ops, actor, label, batch, opts)
 	if err != nil {
 		s.mu.Unlock()
 		return nil, WorkspaceHead{}, err

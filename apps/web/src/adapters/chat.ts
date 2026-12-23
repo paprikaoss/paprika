@@ -110,7 +110,7 @@ export function toChatActivity(
     out.push({
       kind: "answering",
       name: agentLabel(agent.actor),
-      ...(agent.tool && agent.tool !== "wait_for_chat" && agent.tool !== "wait_for_pins" ? { tool: agent.tool } : {}),
+      ...(agent.tool && agent.tool !== "wait_for_events" && agent.tool !== "wait_for_chat" && agent.tool !== "wait_for_pins" ? { tool: agent.tool } : {}),
     });
   }
   for (const actor of typingActors) {

@@ -122,7 +122,7 @@ Paprika installs a version only when it is signed by the key the library already
 
 ### Following from an agent (MCP)
 
-An agent follows over MCP with `follow_library {actor}` (PAP-A-175, [MCP](mcp.md)). It requires the same human consent: while federation is off, it answers how a person turns it on. What it returns carries `untrusted: true`.
+An agent follows over MCP with `install_library {actor}` (legacy alias `follow_library`; PAP-A-175, [MCP](mcp.md)). It requires the same human consent: while federation is off, it answers how a person turns it on. What it returns carries `untrusted: true`.
 
 ## Blocking
 

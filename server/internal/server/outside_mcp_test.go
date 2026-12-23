@@ -238,7 +238,7 @@ func TestFollowLibraryTool(t *testing.T) {
 	}})
 	m := NewMCP(s, "agent:test", nil)
 	out := structured(t, m, "follow_library", obj("actor", "@marca@fed.example.org"))
-	if asked != "@marca@fed.example.org" || !out.Bool("untrusted") || out.Num("newVersions") != 2 || out.Obj("following").Str("libraryId") != "lib1" || !strings.Contains(out.Str("next"), "load_library") {
+	if asked != "@marca@fed.example.org" || !out.Bool("untrusted") || out.Num("newVersions") != 2 || out.Obj("following").Str("libraryId") != "lib1" || !strings.Contains(out.Str("next"), "manage_library") {
 		t.Fatalf("follow: %v", out)
 	}
 	if text := outsideToolError(t, m, "follow_library", obj("actor", "@fail@fed.example.org")); !strings.Contains(text, "no actor") {

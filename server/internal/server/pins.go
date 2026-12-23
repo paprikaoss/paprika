@@ -771,10 +771,32 @@ func (s *Store) ApplySyncedPin(docID string, p Pin) error {
 	return err
 }
 
-const pinsWaitPoll = 150 * time.Millisecond
+const (
+	pinsWaitPoll         = 150 * time.Millisecond
+	waitFallbackInterval = 2 * time.Second
+)
 
 func (s *Store) WaitForPins(ctx context.Context, workspaceID, agent string, since int64, timeout time.Duration) ([]Pin, int64, error) {
-	deadline := time.Now().Add(timeout)
+	if timeout < 0 {
+		timeout = 0
+	}
+	if timeout > MaxPinWait {
+		timeout = MaxPinWait
+	}
+	wake := make(chan struct{}, 1)
+	unsub := s.OnPins(func(string) {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	})
+	defer unsub()
+
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	fallback := time.NewTicker(waitFallbackInterval)
+	defer fallback.Stop()
+
 	for {
 		pins, err := s.ListPins(PinFilter{WorkspaceID: workspaceID, Status: PinOpen, AfterRev: since, To: "agents", Agent: agent})
 		if err != nil {
@@ -787,13 +809,109 @@ func (s *Store) WaitForPins(ctx context.Context, workspaceID, agent string, sinc
 			}
 		}
 		rev := s.PinsRev()
-		if len(fresh) > 0 || time.Now().After(deadline) {
+		if len(fresh) > 0 || timeout == 0 {
 			return fresh, rev, nil
 		}
 		select {
 		case <-ctx.Done():
 			return []Pin{}, rev, nil
-		case <-time.After(pinsWaitPoll):
+		case <-deadline.C:
+			return fresh, rev, nil
+		case <-wake:
+		case <-fallback.C:
+		}
+	}
+}
+
+// WaitEventsResult holds results from WaitForEvents across pins and/or chat channels.
+type WaitEventsResult struct {
+	Pins     []Pin
+	PinsRev  int64
+	Messages []ChatMessage
+	ChatRev  int64
+	TimedOut bool
+}
+
+// WaitForEvents blocks until new open pins and/or chat messages for the agent arrive on any requested channel, or timeout expires.
+func (s *Store) WaitForEvents(ctx context.Context, workspaceID, agent string, wantPins, wantChat bool, pinSince, chatSince int64, timeout time.Duration) (WaitEventsResult, error) {
+	if timeout < 0 {
+		timeout = 0
+	}
+	if timeout > MaxPinWait {
+		timeout = MaxPinWait
+	}
+	wake := make(chan struct{}, 1)
+	signal := func(string) {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	}
+	if wantPins {
+		unsub := s.OnPins(signal)
+		defer unsub()
+	}
+	if wantChat {
+		unsub := s.OnChat(signal)
+		defer unsub()
+	}
+
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	fallback := time.NewTicker(waitFallbackInterval)
+	defer fallback.Stop()
+
+	for {
+		var res WaitEventsResult
+		if wantPins {
+			pins, err := s.ListPins(PinFilter{WorkspaceID: workspaceID, Status: PinOpen, AfterRev: pinSince, To: "agents", Agent: agent})
+			if err != nil {
+				return WaitEventsResult{}, err
+			}
+			fresh := make([]Pin, 0, len(pins))
+			for _, p := range pins {
+				if p.Status == PinOpen {
+					fresh = append(fresh, p)
+				}
+			}
+			res.Pins = fresh
+			res.PinsRev = s.PinsRev()
+		}
+		if wantChat {
+			list, err := s.ListChat(ChatFilter{
+				WorkspaceID: workspaceID,
+				AfterRev:    chatSince,
+				Limit:       DefaultChatLimit,
+				To:          "agents",
+				Agent:       agent,
+			})
+			if err != nil {
+				return WaitEventsResult{}, err
+			}
+			fresh := make([]ChatMessage, 0, len(list.Messages))
+			for _, m := range list.Messages {
+				if agent != "" && m.Author == agent {
+					continue
+				}
+				fresh = append(fresh, m)
+			}
+			res.Messages = fresh
+			res.ChatRev = list.Rev
+		}
+		hasAny := len(res.Pins) > 0 || len(res.Messages) > 0
+		if hasAny || timeout == 0 {
+			res.TimedOut = !hasAny
+			return res, nil
+		}
+		select {
+		case <-ctx.Done():
+			res.TimedOut = true
+			return res, nil
+		case <-deadline.C:
+			res.TimedOut = true
+			return res, nil
+		case <-wake:
+		case <-fallback.C:
 		}
 	}
 }

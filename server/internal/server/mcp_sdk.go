@@ -6,8 +6,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 
@@ -25,7 +27,8 @@ const (
 	codeHeaderMismatch     = -32020
 	codeUnsupportedVersion = -32022
 
-	contractTTLMs = 3_600_000
+	contractTTLMs        = 3_600_000
+	defaultToolsPageSize = 100
 )
 
 func isModernRequest(header string, o *jsonv.Object) bool {
@@ -80,7 +83,29 @@ var sdkContractTools = func() []*mcp.Tool {
 
 type sdkMCPCtxKey struct{}
 
-func newSDKServer(resolve func(context.Context) *MCP) *mcp.Server {
+// sdkServerConfig tunes page sizes and extension managers (used with defaults in production and overridden in tests).
+type sdkServerConfig struct {
+	ToolsPageSize  int
+	SkillsPageSize int
+	EventsPageSize int
+	Tasks          *TaskManager
+	Events         *EventManager
+}
+
+func newSDKServerWithConfig(resolve func(context.Context) *MCP, cfg sdkServerConfig) *mcp.Server {
+	toolsPageSize := cfg.ToolsPageSize
+	if toolsPageSize <= 0 {
+		toolsPageSize = defaultToolsPageSize
+	}
+	tm := cfg.Tasks
+	if tm == nil {
+		tm = NewTaskManager(TaskManagerOptions{SyncGrace: defaultTaskSyncGrace})
+	}
+	em := cfg.Events
+	if em == nil {
+		em = NewEventManager(maxEventStreams)
+	}
+
 	s := mcp.NewServer(
 		&mcp.Implementation{
 			Name:    mcpContract.ServerInfo.Str("name"),
@@ -89,10 +114,21 @@ func newSDKServer(resolve func(context.Context) *MCP) *mcp.Server {
 		&mcp.ServerOptions{
 			Instructions: mcpContract.Instructions,
 			Capabilities: &mcp.ServerCapabilities{
-				Tools: &mcp.ToolCapabilities{},
+				Tools:     &mcp.ToolCapabilities{},
+				Resources: &mcp.ResourceCapabilities{},
+				Extensions: map[string]any{
+					extSkillsID: map[string]any{"directoryRead": true},
+					extEventsID: map[string]any{"listChanged": false},
+					extTasksID:  map[string]any{},
+				},
 			},
-			PageSize: 1000,
-			SetCacheable: func(_ context.Context, _ mcp.Request, c *mcp.Cacheable) {
+			PageSize: max(toolsPageSize, 1000),
+			SetCacheable: func(_ context.Context, req mcp.Request, c *mcp.Cacheable) {
+				if rrr, ok := req.(*mcp.ReadResourceRequest); ok && rrr.Params != nil && strings.HasPrefix(rrr.Params.URI, "paprika://") {
+					c.TTLMs = 0
+					c.CacheScope = "private"
+					return
+				}
 				c.TTLMs = contractTTLMs
 				c.CacheScope = "public"
 			},
@@ -107,28 +143,76 @@ func newSDKServer(resolve func(context.Context) *MCP) *mcp.Server {
 					m.SetClient(ci.Name)
 				}
 			}
+
+			hasTasksCap := requestHasTasksCapability(req)
+			ctx = context.WithValue(ctx, taskCapCtxKey{}, hasTasksCap)
+
+			if method == "events/stream" {
+				if sr, ok := req.(*mcp.ServerRequest[*StreamEventsParams]); ok {
+					if rt, has := ctx.Value(eventStreamCtxKey{}).(eventStreamRuntime); has {
+						rt.subID = sr.ID.Raw()
+						ctx = context.WithValue(ctx, eventStreamCtxKey{}, rt)
+					}
+				}
+			}
+
 			switch method {
 			case "tools/list":
-				res, err := next(ctx, method, req)
-				if err != nil {
-					return nil, err
+				cursor := ""
+				if ltr, ok := req.(*mcp.ListToolsRequest); ok && ltr.Params != nil {
+					cursor = ltr.Params.Cursor
 				}
-				// Preserve server/contract/mcp.json order instead of SDK's alphabetical sort.
-				if lt, ok := res.(*mcp.ListToolsResult); ok && len(lt.Tools) == len(sdkContractTools) {
-					lt.Tools = sdkContractTools
+				qHash := CursorQueryHash("tools/list")
+				offset := 0
+				if cursor != "" {
+					v, ok, err := DecodeIntCursor(cursor, qHash)
+					if err != nil {
+						return nil, err
+					}
+					if ok {
+						if v < 0 || int(v) > len(sdkContractTools) {
+							return nil, InvalidCursorError("offset out of range")
+						}
+						offset = int(v)
+					}
 				}
-				return res, nil
+				end := min(offset+toolsPageSize, len(sdkContractTools))
+				page := slices.Clone(sdkContractTools[offset:end])
+				if page == nil {
+					page = []*mcp.Tool{}
+				}
+				nextCursor := ""
+				if end < len(sdkContractTools) {
+					nextCursor = EncodeIntCursor(qHash, int64(end))
+				}
+				return &mcp.ListToolsResult{
+					Tools:      page,
+					NextCursor: nextCursor,
+					Cacheable: mcp.Cacheable{
+						TTLMs:      contractTTLMs,
+						CacheScope: "public",
+					},
+				}, nil
+
 			case "tools/call":
 				if ctr, ok := req.(*mcp.CallToolRequest); ok && ctr.Params != nil {
 					name := ctr.Params.Name
-					if _, isAlias := m.aliases[name]; isAlias {
-						return m.sdkCallTool(ctx, name, ctr.Params.Arguments), nil
-					}
 					if !m.hasTool(name) {
 						return nil, &jsonrpc.Error{
 							Code:    jsonrpc.CodeInvalidParams,
 							Message: "Unknown tool: " + name,
 						}
+					}
+					if hasTasksCap && IsAsyncEligibleTool(name, ctr.Params.Arguments) {
+						// Snapshot MCP struct so concurrent stdio requests cannot race on m.client.
+						mCopy := *m
+						rawArgs := bytes.Clone(ctr.Params.Arguments)
+						return tm.RunOrPromote(ctx, name, taskPrincipalOf(&mCopy), func(bgCtx context.Context) (*mcp.CallToolResult, error) {
+							return mCopy.sdkCallTool(bgCtx, name, rawArgs), nil
+						})
+					}
+					if _, isAlias := m.aliases[name]; isAlias {
+						return m.sdkCallTool(ctx, name, ctr.Params.Arguments), nil
 					}
 				}
 			}
@@ -146,6 +230,10 @@ func newSDKServer(resolve func(context.Context) *MCP) *mcp.Server {
 			return m.sdkCallTool(ctx, name, req.Params.Arguments), nil
 		})
 	}
+
+	registerSkillsExtension(s, resolve, cfg.SkillsPageSize)
+	registerEventsExtension(s, em, resolve, cfg.EventsPageSize)
+	registerTasksExtension(s, tm, resolve)
 	return s
 }
 
@@ -190,9 +278,10 @@ func toolResultToSDK(res ToolResult) *mcp.CallToolResult {
 					MIMEType: r.Str("mimeType"),
 					Text:     r.Str("text"),
 				}
-				if b := r.Str("blob"); b != "" {
-					data, _ := base64.StdEncoding.DecodeString(b)
-					rc.Blob = data
+				if b64 := r.Str("blob"); b64 != "" {
+					if data, err := base64.StdEncoding.DecodeString(b64); err == nil {
+						rc.Blob = data
+					}
 				}
 				out.Content = append(out.Content, &mcp.EmbeddedResource{Resource: rc})
 			}
@@ -204,15 +293,64 @@ func toolResultToSDK(res ToolResult) *mcp.CallToolResult {
 	return out
 }
 
+func validateExtensionHTTPNameHeader(r *http.Request, method string, params *jsonv.Object) (int, *jsonv.Object) {
+	var (
+		field string
+		want  string
+	)
+	switch {
+	case isTaskMethodWithID(method):
+		field = "taskId"
+		if params != nil {
+			want = params.Str("taskId")
+		}
+	case isEventMethodWithName(method):
+		field = "name"
+		if params != nil {
+			want = params.Str("name")
+		}
+	default:
+		return 0, nil
+	}
+
+	vals := r.Header.Values("Mcp-Name")
+	if len(vals) == 0 {
+		return http.StatusBadRequest, jsonv.NewObject("code", float64(codeHeaderMismatch), "message", fmt.Sprintf("missing required Mcp-Name header for method %q", method))
+	}
+	if len(vals) > 1 {
+		return http.StatusBadRequest, jsonv.NewObject("code", float64(codeHeaderMismatch), "message", "header mismatch: duplicate Mcp-Name header")
+	}
+	decoded, ok := decodeHeaderValue(vals[0])
+	if !ok {
+		return http.StatusBadRequest, jsonv.NewObject("code", float64(codeHeaderMismatch), "message", "header mismatch: Mcp-Name header contains invalid Base64 encoding")
+	}
+	if decoded != want {
+		return http.StatusBadRequest, jsonv.NewObject("code", float64(codeHeaderMismatch), "message", fmt.Sprintf("header mismatch: Mcp-Name header value %q does not match params.%s %q", decoded, field, want))
+	}
+	return 0, nil
+}
+
 func newSDKHTTPHandler(store *Store, shot Screenshotter, lg *login) http.Handler {
+	return newSDKHTTPHandlerWithConfig(store, shot, lg, sdkServerConfig{})
+}
+
+func newSDKHTTPHandlerWithConfig(store *Store, shot Screenshotter, lg *login, cfg sdkServerConfig) http.Handler {
 	clients := newClientNames(1024)
-	// Reuse one *mcp.Server so the 87 contract tools are registered once at startup.
-	sharedServer := newSDKServer(func(ctx context.Context) *MCP {
+	if cfg.Tasks == nil {
+		cfg.Tasks = NewTaskManager(TaskManagerOptions{SyncGrace: defaultTaskSyncGrace})
+	}
+	if cfg.Events == nil {
+		cfg.Events = NewEventManager(maxEventStreams)
+	}
+	em := cfg.Events
+
+	// Reuse one *mcp.Server so the contract tools and extensions are registered once at startup.
+	sharedServer := newSDKServerWithConfig(func(ctx context.Context) *MCP {
 		if m, ok := ctx.Value(sdkMCPCtxKey{}).(*MCP); ok && m != nil {
 			return m
 		}
 		return NewMCP(store, "agent:http", shot)
-	})
+	}, cfg)
 	sdkHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
 		return sharedServer
 	}, &mcp.StreamableHTTPOptions{
@@ -244,37 +382,221 @@ func newSDKHTTPHandler(store *Store, shot Screenshotter, lg *login) http.Handler
 		}
 		actor := "agent:" + strings.SplitN(ua, "/", 2)[0]
 		m := NewMCP(store, actor, shot)
+		var checkAuth EventAuthCheck
 		if lg != nil {
 			if a, ok := lg.agentFor(r); ok {
 				m.SetAgentToken(a.Actor(), a.Scope)
+				// Re-verify agent token is still active (unrevoked & unexpired) during streams/polls.
+				reqClone := r.Clone(context.Background())
+				checkAuth = func() bool {
+					_, stillOK := lg.agentFor(reqClone)
+					return stillOK
+				}
 			}
 		}
 
 		if raw, perr := jsonv.Parse(data); perr == nil {
-			if o, ok := raw.(*jsonv.Object); ok && o.Str("jsonrpc") == "2.0" && !isModernRequest(r.Header.Get("Mcp-Protocol-Version"), o) {
-				if o.Str("method") == "initialize" {
-					if v, has := o.Obj("params").Obj("clientInfo").Get("name"); has {
-						if name, isStr := v.(string); isStr {
-							w.Header().Set("Mcp-Session-Id", clients.remember(name))
+			if o, ok := raw.(*jsonv.Object); ok && o.Str("jsonrpc") == "2.0" {
+				hdrVer := r.Header.Get("Mcp-Protocol-Version")
+				modern := isModernRequest(hdrVer, o)
+				method := o.Str("method")
+				id, _ := o.Get("id")
+
+				if modern {
+					if hdrVer >= "2026-07-28" && (isTaskMethodWithID(method) || isEventMethodWithName(method)) {
+						// Verify protocol version and Mcp-Method first so mismatched headers get accurate codes.
+						bodyVer := o.Obj("params").Obj("_meta").Str(metaProtocolVersion)
+						if hdrVer != "2026-07-28" {
+							// Let SDK handle unsupported version or header mismatch below, except for events/stream.
+							if method != "events/stream" {
+								goto dispatchSDK
+							}
+						}
+						if bodyVer != "" && bodyVer != hdrVer {
+							writeRPC(w, http.StatusBadRequest, rpcError(id, codeHeaderMismatch, fmt.Sprintf("header mismatch: Mcp-Protocol-Version %q does not match body %q", hdrVer, bodyVer)))
+							return
+						}
+						if mm := r.Header.Get("Mcp-Method"); mm != method {
+							writeRPC(w, http.StatusBadRequest, rpcError(id, codeHeaderMismatch, fmt.Sprintf("header mismatch: Mcp-Method %q does not match body %q", mm, method)))
+							return
+						}
+						if status, errObj := validateExtensionHTTPNameHeader(r, method, o.Obj("params")); errObj != nil {
+							writeRPC(w, status, jsonv.NewObject("jsonrpc", "2.0", "id", id, "error", errObj))
+							return
 						}
 					}
-				} else if sid := r.Header.Get("Mcp-Session-Id"); sid != "" {
-					name, ok := clients.get(sid)
-					if !ok {
-						id, _ := o.Get("id")
-						writeRPC(w, http.StatusNotFound, rpcError(id, codeSessionNotFound, "Session not found: send initialize again to start a new session"))
+
+					if method == "events/stream" {
+						serveHTTPEventStream(w, r, store, em, m, o, checkAuth)
 						return
 					}
-					m.SetSession(sid)
-					if name != "" {
-						m.SetClient(name)
+				} else {
+					if method == "initialize" {
+						if v, has := o.Obj("params").Obj("clientInfo").Get("name"); has {
+							if name, isStr := v.(string); isStr {
+								w.Header().Set("Mcp-Session-Id", clients.remember(name))
+							}
+						}
+					} else if sid := r.Header.Get("Mcp-Session-Id"); sid != "" {
+						name, ok := clients.get(sid)
+						if !ok {
+							writeRPC(w, http.StatusNotFound, rpcError(id, codeSessionNotFound, "Session not found: send initialize again to start a new session"))
+							return
+						}
+						m.SetSession(sid)
+						if name != "" {
+							m.SetClient(name)
+						}
 					}
 				}
 			}
 		}
-		r = r.WithContext(context.WithValue(r.Context(), sdkMCPCtxKey{}, m))
+
+	dispatchSDK:
+		ctx := context.WithValue(r.Context(), sdkMCPCtxKey{}, m)
+		if checkAuth != nil {
+			ctx = context.WithValue(ctx, eventStreamCtxKey{}, eventStreamRuntime{checkAuth: checkAuth})
+		}
+		r = r.WithContext(ctx)
 		sdkHandler.ServeHTTP(w, r)
 	})
+}
+
+func serveHTTPEventStream(w http.ResponseWriter, r *http.Request, store *Store, em *EventManager, m *MCP, o *jsonv.Object, checkAuth EventAuthCheck) {
+	id, hasID := o.Get("id")
+	if !hasID || id == nil {
+		writeRPC(w, http.StatusBadRequest, rpcError(nil, codeInvalidRequest, "events/stream requires a request id"))
+		return
+	}
+	paramsObj := o.Obj("params")
+	meta := paramsObj.Obj("_meta")
+	hdrVer := r.Header.Get("Mcp-Protocol-Version")
+	bodyVer := meta.Str(metaProtocolVersion)
+	if bodyVer == "" {
+		writeRPC(w, http.StatusBadRequest, rpcError(id, codeInvalidParams, "missing required _meta.io.modelcontextprotocol/protocolVersion"))
+		return
+	}
+	if hdrVer != "" && hdrVer != bodyVer {
+		writeRPC(w, http.StatusBadRequest, rpcError(id, codeHeaderMismatch, fmt.Sprintf("header mismatch: Mcp-Protocol-Version %q does not match body %q", hdrVer, bodyVer)))
+		return
+	}
+	if bodyVer != "2026-07-28" {
+		errObj := jsonv.NewObject(
+			"code", float64(codeUnsupportedVersion),
+			"message", "unsupported protocol version: "+bodyVer,
+			"data", jsonv.NewObject("requested", bodyVer, "supported", []any{"2026-07-28"}),
+		)
+		writeRPC(w, http.StatusBadRequest, jsonv.NewObject("jsonrpc", "2.0", "id", id, "error", errObj))
+		return
+	}
+	if !meta.Has(metaClientCapabilities) {
+		writeRPC(w, http.StatusBadRequest, rpcError(id, codeInvalidParams, "missing required _meta.io.modelcontextprotocol/clientCapabilities"))
+		return
+	}
+	if mm := r.Header.Get("Mcp-Method"); mm != "events/stream" {
+		writeRPC(w, http.StatusBadRequest, rpcError(id, codeHeaderMismatch, fmt.Sprintf("header mismatch: Mcp-Method %q does not match body %q", mm, "events/stream")))
+		return
+	}
+	if status, errObj := validateExtensionHTTPNameHeader(r, "events/stream", paramsObj); errObj != nil {
+		writeRPC(w, status, jsonv.NewObject("jsonrpc", "2.0", "id", id, "error", errObj))
+		return
+	}
+	if ci := meta.Obj("io.modelcontextprotocol/clientInfo"); ci != nil && ci.Str("name") != "" {
+		m.SetClient(ci.Str("name"))
+	}
+
+	var params StreamEventsParams
+	if paramsObj != nil {
+		if err := json.Unmarshal([]byte(jsonv.Stringify(paramsObj, "")), &params); err != nil {
+			writeRPC(w, http.StatusBadRequest, rpcError(id, codeInvalidParams, "invalid params: "+err.Error()))
+			return
+		}
+	}
+
+	flusher, _ := w.(http.Flusher)
+	var (
+		writeMu sync.Mutex
+		started bool
+	)
+	emit := func(method string, payload any) error {
+		msg := map[string]any{
+			"jsonrpc": "2.0",
+			"method":  method,
+			"params":  payload,
+		}
+		b, err := json.Marshal(msg)
+		if err != nil {
+			return err
+		}
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		if !started {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.Header().Set("Cache-Control", "no-cache, no-transform")
+			w.WriteHeader(http.StatusOK)
+			started = true
+		}
+		if _, err := fmt.Fprintf(w, "data: %s\n\n", b); err != nil {
+			return err
+		}
+		if flusher != nil {
+			flusher.Flush()
+		}
+		return nil
+	}
+
+	err := em.Stream(r.Context(), store, m.actorName(), eventStreamRuntime{
+		subID:     id,
+		emit:      emit,
+		checkAuth: checkAuth,
+	}, &params)
+	if err != nil {
+		if !started {
+			writeJSONRPCErr(w, http.StatusBadRequest, id, err)
+		}
+		return
+	}
+
+	// If server ended the stream while the HTTP connection is still open (e.g. terminated),
+	// write the final StreamEventsResult frame per ext-events spec.
+	if started && r.Context().Err() == nil {
+		final := map[string]any{
+			"jsonrpc": "2.0",
+			"id":      id,
+			"result": map[string]any{
+				"resultType": "complete",
+				"_meta": map[string]any{
+					"io.modelcontextprotocol/subscriptionId": id,
+					metaServerInfo: map[string]any{
+						"name":    mcpContract.ServerInfo.Str("name"),
+						"version": Version,
+					},
+				},
+			},
+		}
+		if b, merr := json.Marshal(final); merr == nil {
+			writeMu.Lock()
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", b)
+			if flusher != nil {
+				flusher.Flush()
+			}
+			writeMu.Unlock()
+		}
+	}
+}
+
+func writeJSONRPCErr(w http.ResponseWriter, status int, id any, err error) {
+	var rpcErr *jsonrpc.Error
+	if !errors.As(err, &rpcErr) {
+		rpcErr = &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: err.Error()}
+	}
+	errObj := jsonv.NewObject("code", float64(rpcErr.Code), "message", rpcErr.Message)
+	if len(rpcErr.Data) > 0 {
+		if v, perr := jsonv.Parse(rpcErr.Data); perr == nil {
+			errObj.Set("data", v)
+		}
+	}
+	writeRPC(w, status, jsonv.NewObject("jsonrpc", "2.0", "id", id, "error", errObj))
 }
 
 type nopWriteCloser struct {
@@ -290,9 +612,15 @@ func (n *nopWriteCloser) Write(p []byte) (int, error) {
 
 func (n *nopWriteCloser) Close() error { return nil }
 
-// drainOnEOFTransport wraps mcp.IOTransport so that when stdin hits io.EOF
-// (e.g. piped scripts or unit tests), in-flight requests finish writing their
-// responses instead of being immediately cancelled by jsonrpc2.
+func isLongLivedStreamMethod(method string) bool {
+	return method == "events/stream" || method == "subscriptions/listen"
+}
+
+// drainOnEOFTransport wraps mcp.IOTransport so that:
+//  1. Normal piped requests preserve deterministic order and finish writing responses
+//     when stdin hits io.EOF (instead of premature EOF cancellation by jsonrpc2).
+//  2. Long-lived streaming requests (events/stream, subscriptions/listen) do NOT block
+//     reading subsequent stdin frames (e.g. notifications/cancelled or concurrent tools/call).
 type drainOnEOFTransport struct {
 	inner mcp.Transport
 }
@@ -304,55 +632,74 @@ func (t drainOnEOFTransport) Connect(ctx context.Context) (mcp.Connection, error
 	}
 	return &drainOnEOFConn{
 		Connection: conn,
+		streamIDs:  map[any]bool{},
 		done:       make(chan struct{}, 1),
 	}, nil
 }
 
 type drainOnEOFConn struct {
 	mcp.Connection
-	mu       sync.Mutex
-	inFlight int
-	done     chan struct{}
+	mu           sync.Mutex
+	syncInFlight int
+	streamIDs    map[any]bool
+	done         chan struct{}
 }
 
-func (c *drainOnEOFConn) Read(ctx context.Context) (jsonrpc.Message, error) {
-	// Wait for any previous call's response before reading the next frame or EOF,
-	// preserving request order and avoiding premature EOF cancellation on piped stdin.
+func (c *drainOnEOFConn) waitSyncInFlight(ctx context.Context) error {
 	for {
 		c.mu.Lock()
-		n := c.inFlight
+		n := c.syncInFlight
 		c.mu.Unlock()
 		if n == 0 {
-			break
+			return nil
 		}
 		select {
 		case <-c.done:
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return ctx.Err()
 		}
+	}
+}
+
+func (c *drainOnEOFConn) Read(ctx context.Context) (jsonrpc.Message, error) {
+	// Wait for any previous synchronous call's response before reading the next frame or EOF,
+	// while never blocking on long-lived streaming calls (events/stream, subscriptions/listen).
+	if err := c.waitSyncInFlight(ctx); err != nil {
+		return nil, err
 	}
 	msg, err := c.Connection.Read(ctx)
-	if err == nil {
-		if req, ok := msg.(*jsonrpc.Request); ok && req.IsCall() {
-			c.mu.Lock()
-			c.inFlight++
-			c.mu.Unlock()
+	if err != nil {
+		if errors.Is(err, io.EOF) {
+			_ = c.waitSyncInFlight(ctx)
 		}
+		return nil, err
 	}
-	return msg, err
+	if req, ok := msg.(*jsonrpc.Request); ok && req.IsCall() {
+		c.mu.Lock()
+		if isLongLivedStreamMethod(req.Method) {
+			c.streamIDs[req.ID.Raw()] = true
+		} else {
+			c.syncInFlight++
+		}
+		c.mu.Unlock()
+	}
+	return msg, nil
 }
 
 func (c *drainOnEOFConn) Write(ctx context.Context, msg jsonrpc.Message) error {
 	err := c.Connection.Write(ctx, msg)
-	if _, ok := msg.(*jsonrpc.Response); ok {
+	if resp, ok := msg.(*jsonrpc.Response); ok {
 		c.mu.Lock()
-		if c.inFlight > 0 {
-			c.inFlight--
-		}
-		if c.inFlight == 0 {
-			select {
-			case c.done <- struct{}{}:
-			default:
+		rawID := resp.ID.Raw()
+		if c.streamIDs[rawID] {
+			delete(c.streamIDs, rawID)
+		} else if c.syncInFlight > 0 {
+			c.syncInFlight--
+			if c.syncInFlight == 0 {
+				select {
+				case c.done <- struct{}{}:
+				default:
+				}
 			}
 		}
 		c.mu.Unlock()
@@ -361,15 +708,34 @@ func (c *drainOnEOFConn) Write(ctx context.Context, msg jsonrpc.Message) error {
 }
 
 func serveStdioSDK(ctx context.Context, m *MCP, in io.Reader, out io.Writer) error {
-	s := newSDKServer(func(context.Context) *MCP { return m })
+	return serveStdioSDKWithConfig(ctx, m, in, out, sdkServerConfig{})
+}
+
+func serveStdioSDKWithConfig(ctx context.Context, m *MCP, in io.Reader, out io.Writer, cfg sdkServerConfig) error {
+	writer := &nopWriteCloser{w: out}
+	stdioEmit := func(method string, payload any) error {
+		b, err := json.Marshal(map[string]any{
+			"jsonrpc": "2.0",
+			"method":  method,
+			"params":  payload,
+		})
+		if err != nil {
+			return err
+		}
+		_, err = writer.Write(append(b, '\n'))
+		return err
+	}
+
+	s := newSDKServerWithConfig(func(context.Context) *MCP { return m }, cfg)
 	t := drainOnEOFTransport{
 		inner: &mcp.IOTransport{
 			Reader:        io.NopCloser(in),
-			Writer:        &nopWriteCloser{w: out},
+			Writer:        writer,
 			MaxLineLength: maxBody + 1024,
 		},
 	}
-	err := s.Run(ctx, t)
+	runCtx := context.WithValue(ctx, eventStreamCtxKey{}, eventStreamRuntime{emit: stdioEmit})
+	err := s.Run(runCtx, t)
 	if errors.Is(err, io.EOF) {
 		return nil
 	}

@@ -90,7 +90,7 @@ Renomear, gerenciar capa, arquivar, abrir e excluir bibliotecas usam as rotas `/
 | `GET /api/components?workspaceId=&q=` | Busca componentes locais e de bibliotecas carregadas. |
 | `POST /api/workspaces/<id>/instances` | Insere uma instância (`{ "componentId", "libraryId"?, "parentId"?, "x"?, "y"? }`), igual a `create_instance`. |
 | `GET /api/workspaces/<id>/library-updates` | Lista cada biblioteca carregada com `current`, `latest`, `available`, `summary`, `affected`, `notes` e `lostOverrides`. |
-| `POST /api/workspaces/<id>/library-updates/<libraryId>` | Atualiza ou pula uma versão (`{ "version"?, "skip"? }`), igual a `update_library`. Responde `409` se não estiver carregada, nunca tiver sido publicada ou já estiver nessa versão. |
+| `POST /api/workspaces/<id>/library-updates/<libraryId>` | Atualiza ou pula uma versão (`{ "version"?, "skip"? }`), igual a `manage_library {action: "update"}`. Responde `409` se não estiver carregada, nunca tiver sido publicada ou já estiver nessa versão. |
 
 ### Navegação, páginas e interface do workspace
 
@@ -390,9 +390,9 @@ Escolha o destinatário em **Para**:
 - Um agente pelo nome: apenas esse agente pode pegá-lo.
 - **Todos do time** ou uma pessoa específica do time (sem modo time, a opção para pessoas é **Só uma nota**, que nenhum agente lê como tarefa).
 
-Comentários abertos aparecem no canvas como pinos numerados: vermelhos para agentes ou na cor da pessoa para membros do time. Quando um agente pega um comentário com `claim_pin`, o pino assume a cor e o nome dele; `resolve_pin` remove o pino do canvas.
+Comentários abertos aparecem no canvas como pinos numerados: vermelhos para agentes ou na cor da pessoa para membros do time. Quando um agente pega um comentário com `act_on_pin {action: "claim"}`, o pino assume a cor e o nome dele; `act_on_pin {action: "resolve"}` remove o pino do canvas.
 
-Tecle `Shift+I` (ou clique no chip na barra superior) para abrir o painel **Comentários**. O chip da barra superior diz `"N para você"` enquanto houver comentários abertos direcionados a você, e mostra o total de comentários abertos nos demais casos. No painel, filtre por destinatário (**Para mim**: endereçados a você ou a todos; **Agentes**; **Todos**) e estado (abertos, resolvidos, todos). Cada card mostra o fio de respostas (pessoas e agentes), o campo **Para** editável e ações para ver no canvas, reabrir, marcar como resolvido ou apagar. Tanto o compositor do pino quanto o do painel acrescentam respostas, e o painel e o compositor de comentários podem ser arrastados livremente pelo canvas. Comentários também aceitam até 6 referências externas anexadas — imagens raster (`PNG`, `JPEG`, `WebP`, `GIF`, até 5 MiB por upload ou `Ctrl+V`) e links `http(s)` com rótulos opcionais — acessíveis aos agentes via `list_pins`, `wait_for_pins` e `act_on_pin` (`claim`).
+Tecle `Shift+I` (ou clique no chip na barra superior) para abrir o painel **Comentários**. O chip da barra superior diz `"N para você"` enquanto houver comentários abertos direcionados a você, e mostra o total de comentários abertos nos demais casos. No painel, filtre por destinatário (**Para mim**: endereçados a você ou a todos; **Agentes**; **Todos**) e estado (abertos, resolvidos, todos). Cada card mostra o fio de respostas (pessoas e agentes), o campo **Para** editável e ações para ver no canvas, reabrir, marcar como resolvido ou apagar. Tanto o compositor do pino quanto o do painel acrescentam respostas, e o painel e o compositor de comentários podem ser arrastados livremente pelo canvas. Comentários também aceitam até 6 referências externas anexadas — imagens raster (`PNG`, `JPEG`, `WebP`, `GIF`, até 5 MiB por upload ou `Ctrl+V`) e links `http(s)` com rótulos opcionais — acessíveis aos agentes via `list_pins`, `wait_for_events` e `act_on_pin` (`claim`).
 
 Links deste workspace colados num pino ou resposta viram etiquetas clicáveis com o nome do nó (`Nome +2` para vários nós, ou o nome da página para links de página) e levam direto ao destino. Links de outros workspaces e endereços externos continuam texto simples. Apontamentos não fazem parte do design: não entram no export nem no histórico de desfazer.
 
@@ -410,7 +410,7 @@ O WebSocket envia `{type:"pins", rev}` sempre que os pinos mudam.
 
 #### Chat no canvas
 
-Tecle `Shift+C` (ou clique na pílula flutuante na base do canvas, com contador de não lidas) para abrir o dock de **Chat** do workspace, compartilhado entre pessoas e agentes MCP conectados ([ADR 0025](adr/0025-chat-no-canvas.md)). As mensagens vivem em um canal próprio por workspace (fora do histórico de desfazer e dos exports do documento, sincronizado P2P no modo time), suportam endereçamento `to` (`""`, `"agent:<nome>"`, `"people"`, `"person:<id>"`), exibem chips clicáveis de nós citados que focam a câmera e mostram indicadores de digitação e resposta de agentes. Os agentes interagem por `read_chat`, `wait_for_chat` e `post_chat`.
+Tecle `Shift+C` (ou clique na pílula flutuante na base do canvas, com contador de não lidas) para abrir o dock de **Chat** do workspace, compartilhado entre pessoas e agentes MCP conectados ([ADR 0025](adr/0025-chat-no-canvas.md)). As mensagens vivem em um canal próprio por workspace (fora do histórico de desfazer e dos exports do documento, sincronizado P2P no modo time), suportam endereçamento `to` (`""`, `"agent:<nome>"`, `"people"`, `"person:<id>"`), exibem chips clicáveis de nós citados que focam a câmera e mostram indicadores de digitação e resposta de agentes. Os agentes interagem por `read_chat`, `wait_for_events` e `post_chat`.
 
 #### Conectar agente e overlay de verificação visual
 

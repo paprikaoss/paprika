@@ -97,18 +97,19 @@ export function rebasePanelOps(ops: readonly Op[], shown: Document | null, live:
   const forced: Op[] = [];
   const conflicts: PanelConflict[] = [];
   for (const op of ops) {
-    if (op.op !== "update" || !shown || !live || shown === live) {
+    if (op.op !== "update" || op.id === undefined || !shown || !live || shown === live) {
       out.push(op);
       continue;
     }
-    const before = shown.nodes[op.id] as unknown as Record<string, unknown> | undefined;
-    const now = live.nodes[op.id] as unknown as Record<string, unknown> | undefined;
+    const id = op.id;
+    const before = shown.nodes[id] as unknown as Record<string, unknown> | undefined;
+    const now = live.nodes[id] as unknown as Record<string, unknown> | undefined;
     if (!before || !now || before === now) {
       out.push(op);
       continue;
     }
     const mine = op.props as Record<string, unknown>;
-    const ownNode = own?.get(op.id);
+    const ownNode = own?.get(id);
     const props: Record<string, unknown> = {};
     const forcedProps: Record<string, unknown> = {};
     for (const key of Object.keys(mine)) {
@@ -118,11 +119,11 @@ export function rebasePanelOps(ops: readonly Op[], shown: Document | null, live:
       if (!sameValue(merged.value, now[key])) props[key] = merged.value === undefined ? null : merged.value;
       if (found.length > 0) {
         forcedProps[key] = merged.forced === undefined ? null : merged.forced;
-        for (const path of found) conflicts.push({ id: op.id, path });
+        for (const path of found) conflicts.push({ id, path });
       }
     }
     if (Object.keys(props).length > 0) out.push({ ...op, props } as Op);
-    if (Object.keys(forcedProps).length > 0) forced.push({ op: "update", id: op.id, props: forcedProps } as Op);
+    if (Object.keys(forcedProps).length > 0) forced.push({ op: "update", id, props: forcedProps } as Op);
   }
   return { ops: out, conflicts, forced };
 }
@@ -131,17 +132,20 @@ export function rebasePanelOps(ops: readonly Op[], shown: Document | null, live:
 export function rememberWrites(own: OwnWrites, ops: readonly Op[]) {
   for (const op of ops) {
     if (op.op !== "update") continue;
-    const entry = own.get(op.id) ?? {};
-    for (const [key, value] of Object.entries(op.props as Record<string, unknown>)) {
-      const dot = key.indexOf(".");
-      if (dot < 0) {
-        entry[key] = value;
-        continue;
+    const ids = op.id !== undefined ? [op.id] : (op.ids ?? []);
+    for (const id of ids) {
+      const entry = own.get(id) ?? {};
+      for (const [key, value] of Object.entries(op.props as Record<string, unknown>)) {
+        const dot = key.indexOf(".");
+        if (dot < 0) {
+          entry[key] = value;
+          continue;
+        }
+        const field = key.slice(0, dot);
+        const prev = entry[field];
+        entry[field] = { ...(isRecord(prev) ? prev : {}), [key.slice(dot + 1)]: value };
       }
-      const field = key.slice(0, dot);
-      const prev = entry[field];
-      entry[field] = { ...(isRecord(prev) ? prev : {}), [key.slice(dot + 1)]: value };
+      own.set(id, entry);
     }
-    own.set(op.id, entry);
   }
 }

@@ -324,7 +324,20 @@ func (s *Store) WaitForChat(ctx context.Context, workspaceID, agent string, sinc
 	if timeout > MaxChatWait {
 		timeout = MaxChatWait
 	}
-	deadline := time.Now().Add(timeout)
+	wake := make(chan struct{}, 1)
+	unsub := s.OnChat(func(string) {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	})
+	defer unsub()
+
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	fallback := time.NewTicker(waitFallbackInterval)
+	defer fallback.Stop()
+
 	for {
 		list, err := s.ListChat(ChatFilter{
 			WorkspaceID: workspaceID,
@@ -343,13 +356,16 @@ func (s *Store) WaitForChat(ctx context.Context, workspaceID, agent string, sinc
 			}
 			fresh = append(fresh, m)
 		}
-		if len(fresh) > 0 || time.Now().After(deadline) {
+		if len(fresh) > 0 || timeout == 0 {
 			return fresh, list.Rev, nil
 		}
 		select {
 		case <-ctx.Done():
 			return []ChatMessage{}, list.Rev, nil
-		case <-time.After(chatWaitPoll):
+		case <-deadline.C:
+			return fresh, list.Rev, nil
+		case <-wake:
+		case <-fallback.C:
 		}
 	}
 }

@@ -248,7 +248,7 @@ export function Properties({ header, library }: { header?: ReactNode; library?: 
       const live = liveStore.state.doc;
       const { ops: whole, conflicts, forced } = rebasePanelOps(ops, rendered.current.doc, live, own.current);
       const rebased = whole
-        .map((op) => (op.op === "update" ? toPatchKeys(op, live?.nodes[op.id] as unknown as Record<string, unknown> | undefined) : op))
+        .map((op) => (op.op === "update" && op.id !== undefined ? toPatchKeys(op, live?.nodes[op.id] as unknown as Record<string, unknown> | undefined) : op))
         .filter((op) => op.op !== "update" || Object.keys(op.props).length > 0);
       const send = (next: typeof ops) => {
         rememberWrites(own.current, next);

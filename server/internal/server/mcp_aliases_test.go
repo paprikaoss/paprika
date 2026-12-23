@@ -38,6 +38,7 @@ func TestLegacyAliasesHiddenFromToolsListAndAllWork(t *testing.T) {
 	h := newSDKHTTPHandler(s, nil, nil)
 
 	expectedAliases := []string{
+		// Wave 1 (24)
 		"show_all", "unlock_all",
 		"align_nodes", "distribute_nodes",
 		"wrap_nodes", "ungroup_nodes",
@@ -47,6 +48,20 @@ func TestLegacyAliasesHiddenFromToolsListAndAllWork(t *testing.T) {
 		"claim_pin", "reply_pin", "resolve_pin", "update_pin",
 		"detach_instance", "detach_tokens",
 		"place_reference", "preview_animation", "get_library_updates",
+		// Wave 2 (23)
+		"wait_for_pins", "wait_for_chat",
+		"create_component",
+		"load_library", "update_library", "unload_library",
+		"import_svg", "import_html",
+		"follow_library",
+		"resize_image",
+		"set_rig", "pose_rig", "interpolate_rig", "bake_rig",
+		"round_path_corners", "outline_stroke", "normalize_paths", "convert_to_path",
+		"repeat_nodes",
+		"export_image",
+		"set_workspace_cover",
+		"set_assets",
+		"transform_pixels",
 	}
 	if len(m.aliases) != len(expectedAliases) {
 		t.Fatalf("registered %d aliases, want %d", len(m.aliases), len(expectedAliases))
@@ -182,6 +197,89 @@ func TestLegacyAliasesHiddenFromToolsListAndAllWork(t *testing.T) {
 	// get_library_updates
 	if r := m.CallTool(ctx, "get_library_updates", obj(), true); r.Bool("isError") || r.Obj("structuredContent").Arr("libraries") == nil {
 		t.Fatalf("get_library_updates: %s", jsonv.Stringify(r, ""))
+	}
+
+	// Wave 2 aliases smoke tests
+	// wait_for_pins, wait_for_chat
+	if r := m.CallTool(ctx, "wait_for_pins", obj("timeoutMs", 0.0), true); r.Bool("isError") || !r.Obj("structuredContent").Has("pins") {
+		t.Fatalf("wait_for_pins: %s", jsonv.Stringify(r, ""))
+	}
+	if r := m.CallTool(ctx, "wait_for_chat", obj("timeoutMs", 0.0), true); r.Bool("isError") || !r.Obj("structuredContent").Has("messages") {
+		t.Fatalf("wait_for_chat: %s", jsonv.Stringify(r, ""))
+	}
+	// import_svg, import_html
+	if r := m.CallTool(ctx, "import_svg", obj("svg", `<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#ff0000"/></svg>`), true); r.Bool("isError") {
+		t.Fatalf("import_svg: %s", jsonv.Stringify(r, ""))
+	}
+	if r := m.CallTool(ctx, "import_html", obj("html", `<div style="width:20px;height:10px;background:#00ff00"></div>`), true); r.Bool("isError") {
+		t.Fatalf("import_html: %s", jsonv.Stringify(r, ""))
+	}
+	// resize_image
+	if r := m.CallTool(ctx, "resize_image", obj("src", filepath.Join(dir, "pixel.png"), "preset", obj("width", 16.0, "height", 16.0)), true); r.Bool("isError") {
+		t.Fatalf("resize_image: %s", jsonv.Stringify(r, ""))
+	}
+	// convert_to_path, round_path_corners, outline_stroke, normalize_paths
+	callText(t, m, "create_nodes", obj("nodes", []any{
+		obj("type", "rect", "id", "conv1", "width", 40.0, "height", 20.0, "fill", "#111111"),
+		obj("type", "path", "id", "strk1", "d", "M 0 0 L 40 0 L 40 20 Z", "stroke", obj("color", "#000000", "width", 2.0)),
+	}))
+	if r := m.CallTool(ctx, "convert_to_path", obj("id", "conv1"), true); r.Bool("isError") {
+		t.Fatalf("convert_to_path: %s", jsonv.Stringify(r, ""))
+	}
+	if r := m.CallTool(ctx, "round_path_corners", obj("id", "conv1", "radius", 2.0), true); r.Bool("isError") {
+		t.Fatalf("round_path_corners: %s", jsonv.Stringify(r, ""))
+	}
+	if r := m.CallTool(ctx, "outline_stroke", obj("id", "strk1"), true); r.Bool("isError") {
+		t.Fatalf("outline_stroke: %s", jsonv.Stringify(r, ""))
+	}
+	if r := m.CallTool(ctx, "normalize_paths", obj("ids", []any{"conv1"}), true); r.Bool("isError") {
+		t.Fatalf("normalize_paths: %s", jsonv.Stringify(r, ""))
+	}
+	// repeat_nodes
+	if r := m.CallTool(ctx, "repeat_nodes", obj("id", "conv1", "count", 3.0, "mode", "linear", "step", obj("x", 50.0)), true); r.Bool("isError") {
+		t.Fatalf("repeat_nodes: %s", jsonv.Stringify(r, ""))
+	}
+	// export_image
+	if r := m.CallTool(ctx, "export_image", obj("rootId", "conv1", "format", "svg"), true); r.Bool("isError") {
+		t.Fatalf("export_image: %s", jsonv.Stringify(r, ""))
+	}
+	// set_assets
+	if r := m.CallTool(ctx, "set_assets", obj("assets", obj("logo", "data:image/png;base64,iVBORw0KGgo=")), true); r.Bool("isError") {
+		t.Fatalf("set_assets: %s", jsonv.Stringify(r, ""))
+	}
+	// transform_pixels
+	layerID := sp.Strings("layerIds")[0]
+	callText(t, m, "paint_pixels", obj("id", layerID, "points", []any{[]any{1.0, 1.0, 1.0}}))
+	if r := m.CallTool(ctx, "transform_pixels", obj("id", layerID, "action", "shift", "dx", 1.0), true); r.Bool("isError") {
+		t.Fatalf("transform_pixels: %s", jsonv.Stringify(r, ""))
+	}
+	// set_rig, pose_rig, interpolate_rig, bake_rig
+	if r := m.CallTool(ctx, "set_rig", obj("id", sp.Str("spriteId"), "bones", []any{obj("id", "root", "name", "Root", "parentId", nil, "x", 2.0, "y", 2.0, "rotation", 0.0, "length", 2.0)}, "bindings", obj(layerID, "root")), true); r.Bool("isError") {
+		t.Fatalf("set_rig: %s", jsonv.Stringify(r, ""))
+	}
+	if r := m.CallTool(ctx, "pose_rig", obj("id", sp.Str("spriteId"), "frame", 1.0, "bones", obj("root", obj("dx", 1.0))), true); r.Bool("isError") {
+		t.Fatalf("pose_rig: %s", jsonv.Stringify(r, ""))
+	}
+	if r := m.CallTool(ctx, "interpolate_rig", obj("id", sp.Str("spriteId"), "from", 0.0, "to", 1.0), true); r.Bool("isError") {
+		t.Fatalf("interpolate_rig: %s", jsonv.Stringify(r, ""))
+	}
+	if r := m.CallTool(ctx, "bake_rig", obj("id", sp.Str("spriteId"), "frames", []any{1.0}, "keepRig", true), true); r.Bool("isError") {
+		t.Fatalf("bake_rig: %s", jsonv.Stringify(r, ""))
+	}
+	// load_library, update_library, unload_library
+	lib := m.CallTool(ctx, "create_library", obj("name", "Alias Kit"), true).Obj("structuredContent").Obj("library").Str("id")
+	callText(t, m, "create_nodes", obj("workspaceId", lib, "nodes", []any{obj("type", "frame", "id", "kbtn", "width", 40.0, "height", 20.0, "component", true)}))
+	callText(t, m, "publish_library", obj("libraryId", lib))
+	if r := m.CallTool(ctx, "load_library", obj("libraryId", lib), true); r.Bool("isError") {
+		t.Fatalf("load_library: %s", jsonv.Stringify(r, ""))
+	}
+	callText(t, m, "update_nodes", obj("workspaceId", lib, "updates", []any{obj("id", "kbtn", "props", obj("width", 60.0))}))
+	callText(t, m, "publish_library", obj("libraryId", lib))
+	if r := m.CallTool(ctx, "update_library", obj("libraryId", lib), true); r.Bool("isError") {
+		t.Fatalf("update_library: %s", jsonv.Stringify(r, ""))
+	}
+	if r := m.CallTool(ctx, "unload_library", obj("libraryId", lib), true); r.Bool("isError") {
+		t.Fatalf("unload_library: %s", jsonv.Stringify(r, ""))
 	}
 }
 

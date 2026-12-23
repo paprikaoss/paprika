@@ -211,7 +211,7 @@ Quando a verificação em duas etapas (TOTP) está ativa, a primeira execução 
 
 ## Screenshots sem navegador
 
-O `paprika-render` desenha `render_screenshot` (nos dois renderizadores), `/api/screenshot`, `export_image` (PNG, JPEG, WebP e AVIF), `compare_reference` e `fit_to_reference` a partir de uma display list montada pelo core Go ([ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)). O resultado traz `painter: "paprika-render"` e bate com o Chrome em 0,997 ou mais em todas as pranchas de fixture. Tudo o que ele não desenha aparece em `warnings`, agrupado por regra.
+O `paprika-render` desenha `render_screenshot` (PNG, JPEG, WebP e AVIF; nos dois renderizadores), `/api/screenshot`, `compare_reference` e `fit_to_reference` a partir de uma display list montada pelo core Go ([ADR 0012](adr/0012-render-no-servidor-sem-chromium.md)). O resultado traz `painter: "paprika-render"` e bate com o Chrome em 0,997 ou mais em todas as pranchas de fixture. Tudo o que ele não desenha aparece em `warnings`, agrupado por regra.
 
 ### Fontes
 

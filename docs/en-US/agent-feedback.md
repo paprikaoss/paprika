@@ -1616,3 +1616,17 @@ Task: draw the UI board (`board_sprite_comp`) for sprite components (`NodePanel`
 | 370 | Geometric symbols (`⬚`, `▣`) in text layers rendered via `paprika-render` | `render_screenshot` warned that geometric icon glyphs had no match in Inter or fallback fonts and drew empty boxes, whereas `❖` and `◇` rendered cleanly | Document recommended fallback-safe glyphs or bundle a minimal symbol fallback font in `paprika-render` | P3 |
 
 - Fine: `create_workspace` with `page` + `create_nodes` + `render_screenshot` produced a clean board without disturbing the active workspace.
+
+
+## 2026-12-21 · MCP Hardening (`feat/mcp-hardening`, protocol `2026-07-28`, extensions, and batch ops)
+
+Summary of prior agent-feedback friction resolved in the MCP hardening pass (see [MCP docs](mcp.md) for full details):
+
+| Ref | Friction resolved | What shipped |
+|---|---|---|
+| #254 | Partial delete batches failing when an id was already removed | `delete_nodes` and `apply_ops` `delete` op now accept `ignoreMissing: true` |
+| #355 | Instantiating components in bulk or by library ref | `create_instance` supports batch `instances[]` alongside library refs |
+| #367 | Open-pin notice appended after JSON breaking `JSON.parse()` on `content[0].text` | Document writes keep `content[0].text` valid JSON (`openPins` in `structuredContent`) and move the pin notice into a separate MCP `content` block |
+| Surface & context | Large tool schema payload (87 → 70 active tools; 668 KB → 430 KB, instructions 30 KB → 2.5 KB) | Consolidated 23 single-action tools into unified multi-action tools (`edit_path`, `edit_rig`, `manage_library`, `manage_workspace`, `import_markup`, `import_image`, `render_screenshot`, `paint_pixels`, `duplicate_nodes`, `wait_for_events`, `update_nodes`, `apply_ops`), keeping all 47 legacy aliases working in `tools/call`; recursive parameter descriptions enforced on nested schemas |
+| Batch ergonomics | Multi-step creation/wiring requiring extra round-trips | `apply_ops` unified onto 16 canonical ops (+ 12 legacy aliases) with `$ref:<name>` symbolic references, `dryRun: true`, `mode: "atomic" \| "best_effort"`, `compact: true` (auto-compact >200 created nodes), structured `structuredContent.errors` with field hints, and uniform caps (`1000` / `2000` / `5000`) |
+| Protocol & pagination | Truncated lists without cursors, blocking sleep-poll loops, and long-running tools | Full MCP `2026-07-28` opaque cursor pagination across protocol list methods + 11 domain tools; event-driven `wait_for_events` (no sleep polling); MCP **Skills** (`io.modelcontextprotocol/skills`), **Events** (`io.modelcontextprotocol/events`, poll + SSE push), and **Tasks** (`io.modelcontextprotocol/tasks`, 500 ms sync grace + poll) extensions |

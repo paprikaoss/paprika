@@ -230,6 +230,36 @@ describe("perf: worst-case document", () => {
     assertWithinBudgets([record("serverCreate200Ms", big.create, base.create), record("serverDelete200Ms", big.remove, base.remove)]);
   }, 180_000);
 
+  it.skipIf(browserOnly)("server-write: apply_ops 200-op batch ($ref) and dryRun cost time proportional to the change", async () => {
+    const page = worst.doc.rootIds[worst.doc.rootIds.length - 1]!;
+    const smallPage = (await small.doc()).rootIds[0]!;
+    const batchOps = (prefix: string, parentId: string) => [
+      { op: "create", ref: "root", parentId, place: "none", node: { type: "frame", id: prefix, x: 0, y: 95_000, width: 400, height: 400 } },
+      ...Array.from({ length: 199 }, (_, i) => ({
+        op: "create",
+        parentId: "$ref:root",
+        node: { type: "rect", id: `${prefix}_${i}`, x: (i % 20) * 12, y: Math.floor(i / 20) * 12, width: 10, height: 10 },
+      })),
+    ];
+    const run = async (srv: ExternalServer, parentId: string) => {
+      const applied: number[] = [];
+      const dry: number[] = [];
+      for (let i = 0; i < 5; i++) {
+        const prefix = `perfb${i}`;
+        const ops = batchOps(prefix, parentId);
+        dry.push((await mcp(srv.url, "apply_ops", { ops, dryRun: true, compact: true })).ms);
+        applied.push((await mcp(srv.url, "apply_ops", { ops, compact: true })).ms);
+        await mcp(srv.url, "delete_nodes", { ids: [prefix] });
+      }
+      return { apply: median(applied.slice(1)), dry: median(dry.slice(1)) };
+    };
+    const base = await run(small, smallPage);
+    const big = await run(heavy, page);
+    notes.serverApplyBatch200 = { small: base.apply, heavy: big.apply };
+    notes.serverDryRun200 = { small: base.dry, heavy: big.dry };
+    assertWithinBudgets([record("serverApplyBatch200Ms", big.apply, base.apply), record("serverDryRun200Ms", big.dry, base.dry)]);
+  }, 180_000);
+
   it.skipIf(browserOnly)("sprite: scrubbing and a 200-pixel stroke on a 256×256 sprite with 8 layers × 24 frames", async () => {
     const dir = await mkdtemp(join(tmpdir(), "paprika-perf-sprite-"));
     const size = 256;

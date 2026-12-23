@@ -204,6 +204,56 @@ func Footprint(ops, inverse []any, doc *Document) ([]string, bool) {
 			f.add("name")
 		case "set_design_system":
 			f.add("designSystem")
+		case "update_document":
+			anyField := false
+			if op.Has("name") {
+				f.add("name")
+				anyField = true
+			}
+			if op.Has("assets") {
+				f.add("assets")
+				anyField = true
+			}
+			if op.Has("fonts") {
+				f.add("fonts")
+				anyField = true
+			}
+			if op.Has("designSystem") {
+				f.add("designSystem")
+				anyField = true
+			}
+			if !anyField {
+				f.wide = true
+			}
+		case "convert", "convert_to_frame", "convert_to_shape":
+			if id := op.Str("id"); id != "" {
+				f.node(doc, id, true)
+			} else if ids := op.Strings("ids"); len(ids) > 0 {
+				for _, id := range ids {
+					f.node(doc, id, true)
+				}
+			} else {
+				f.wide = true
+			}
+		case "paint":
+			if id := op.Str("id"); id != "" {
+				f.node(doc, id, false)
+			} else {
+				f.wide = true
+			}
+		case "sprite_frames":
+			if id := op.Str("id"); id != "" {
+				f.node(doc, id, false)
+				if doc != nil {
+					if sp := GetNode(doc, id); sp != nil {
+						for _, cid := range sp.Strings("children") {
+							f.add("n:" + cid)
+						}
+					}
+				}
+			} else {
+				f.wide = true
+			}
 		default:
 			f.wide = true
 		}

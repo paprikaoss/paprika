@@ -32,6 +32,7 @@ export function toneFor(actor: string, given: Readonly<Record<string, AgentColor
 const readTools = new Set([
   "get_nodes",
   "find_nodes",
+  "sql_query",
   "get_document_outline",
   "get_design_guide",
   "path_info",
@@ -39,7 +40,10 @@ const readTools = new Set([
   "analyze_image",
   "compare_reference",
   "search_components",
+  "wait_for_events",
   "wait_for_pins",
+  "wait_for_chat",
+  "read_chat",
   "render_screenshot",
   "lint_design",
   "export_code",

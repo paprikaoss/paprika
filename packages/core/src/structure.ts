@@ -127,7 +127,7 @@ const ARRANGE_EPS = 1e-3;
 
 export type AlignEdge = "left" | "center" | "right" | "top" | "middle" | "bottom";
 export type DistributeAxis = "horizontal" | "vertical";
-export type RevealKind = "hidden" | "locked";
+export type RevealKind = "hidden" | "locked" | "all";
 
 export function localBox(n: NodeT, size?: { width: number; height: number }): { minX: number; minY: number; maxX: number; maxY: number } {
   if (!isScene(n)) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
@@ -294,7 +294,7 @@ export function wrapOps(doc: Document, ids: readonly string[], opts: { id?: stri
 }
 
 export function revealOps(doc: Document, kind: RevealKind, pageId?: string): { ops: Op[]; ids: string[] } {
-  if (kind !== "hidden" && kind !== "locked") throw new Error("kind must be hidden or locked");
+  if (kind !== "hidden" && kind !== "locked" && kind !== "all") throw new Error("kind must be hidden, locked or all");
   let start: string[];
   if (pageId !== undefined) {
     const page = doc.nodes[pageId];
@@ -308,10 +308,15 @@ export function revealOps(doc: Document, kind: RevealKind, pageId?: string): { o
       const n = doc.nodes[id];
       if (!n) continue;
       if (isScene(n)) {
-        if (kind === "hidden" && n.visible === false) {
+        const show = (kind === "hidden" || kind === "all") && n.visible === false;
+        const unlock = (kind === "locked" || kind === "all") && n.locked && !copyOwner(doc, n);
+        if (show && unlock) {
+          ops.push({ op: "update", id, props: { visible: true, locked: false } });
+          ids.push(id);
+        } else if (show) {
           ops.push({ op: "update", id, props: { visible: true } });
           ids.push(id);
-        } else if (kind === "locked" && n.locked && !copyOwner(doc, n)) {
+        } else if (unlock) {
           ops.push({ op: "update", id, props: { locked: false } });
           ids.push(id);
         }

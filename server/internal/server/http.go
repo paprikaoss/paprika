@@ -211,7 +211,7 @@ func postWorkspace(c *gin.Context, store *Store, run func(id, actor string) (Wor
 var clientMessage = z.DiscriminatedUnion("type",
 	z.Option("ops", z.Object(
 		z.Field{Name: "type", Schema: z.Literal("ops")},
-		z.Field{Name: "ops", Schema: z.Array(core.OpSchema).Min(1)},
+		z.Field{Name: "ops", Schema: z.Array(core.OpSchema).Min(1).Max(core.MaxOps)},
 		z.Field{Name: "label", Schema: z.Optional(z.String().Max(200))},
 		z.Field{Name: "reqId", Schema: z.Optional(z.String())},
 	)),
@@ -256,7 +256,7 @@ var clientMessage = z.DiscriminatedUnion("type",
 )
 
 var apiOpsBody = z.Object(
-	z.Field{Name: "ops", Schema: z.Array(core.OpSchema).Min(1)},
+	z.Field{Name: "ops", Schema: z.Array(core.OpSchema).Min(1).Max(core.MaxOps)},
 	z.Field{Name: "label", Schema: z.Optional(z.String())},
 	z.Field{Name: "actor", Schema: z.Optional(z.String().Max(100))},
 )

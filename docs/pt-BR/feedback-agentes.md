@@ -1618,3 +1618,17 @@ Tarefa: desenhar a prancha (`board_sprite_comp`) para componentes de sprite (se�
 | 370 | Símbolos geométricos (`⬚`, `▣`) em camadas de texto renderizadas pelo `paprika-render` | O `render_screenshot` avisou que esses glifos não existem na Inter nem nas fontes de fallback e desenhou caixas vazias, enquanto `❖` e `◇` renderizaram normalmente | Documentar glifos garantidos no fallback ou embutir uma fonte mínima de símbolos no `paprika-render` | P3 |
 
 - Bom: `create_workspace` com `page` + `create_nodes` + `render_screenshot` montou a prancha sem alterar o workspace ativo.
+
+
+## 2026-12-21 · Endurecimento do MCP (`feat/mcp-hardening`, protocolo `2026-07-28`, extensões e lotes)
+
+Resumo das fricções anteriores resolvidas na rodada de endurecimento do MCP (veja a [documentação do MCP](mcp.md) para detalhes completos):
+
+| Ref | Fricção resolvida | O que entrou |
+|---|---|---|
+| #254 | Lotes de exclusão falhando quando algum id já havia sido removido | `delete_nodes` e a op `delete` em `apply_ops` agora aceitam `ignoreMissing: true` |
+| #355 | Instanciar componentes em lote ou por referência de biblioteca | `create_instance` suporta `instances[]` em lote junto de referências de biblioteca |
+| #367 | Aviso de apontamentos abertos colado após o JSON quebrando `JSON.parse()` em `content[0].text` | Escritas no documento mantêm `content[0].text` como JSON válido (`openPins` em `structuredContent`) e movem o aviso de apontamentos para um segundo bloco `content` do MCP |
+| Superfície e contexto | Payload grande de schemas (87 → 70 ferramentas ativas; 668 KB → 430 KB, instruções 30 KB → 2,5 KB) | 23 ferramentas de ação única consolidadas em ferramentas multi-ação (`edit_path`, `edit_rig`, `manage_library`, `manage_workspace`, `import_markup`, `import_image`, `render_screenshot`, `paint_pixels`, `duplicate_nodes`, `wait_for_events`, `update_nodes`, `apply_ops`), mantendo todos os 47 aliases legados ativos em `tools/call`; descrições recursivas exigidas em schemas aninhados |
+| Ergonomia em lote | Criação e ligação em múltiplas etapas exigindo idas e voltas extras | `apply_ops` unificado nas 16 ops canônicas (+ 12 aliases legados) com referências simbólicas `$ref:<nome>`, `dryRun: true`, `mode: "atomic" \| "best_effort"`, `compact: true` (auto-compacto acima de 200 nós criados), `structuredContent.errors` estruturado com dicas de campo e limites uniformes (`1000` / `2000` / `5000`) |
+| Protocolo e paginação | Listas truncadas sem cursor, loops de polling por sleep e ferramentas demoradas | Paginação por cursor opaco MCP `2026-07-28` nos métodos de listagem do protocolo + 11 ferramentas de domínio; `wait_for_events` orientado a eventos (sem polling por sleep); extensões MCP **Skills** (`io.modelcontextprotocol/skills`), **Events** (`io.modelcontextprotocol/events`, poll + push SSE) e **Tasks** (`io.modelcontextprotocol/tasks`, janela síncrona de 500 ms + poll) |

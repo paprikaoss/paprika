@@ -360,33 +360,42 @@ var readOnlyTools = func() map[string]bool {
 	return out
 }()
 
-var localReadArgTools = map[string]string{
-	"analyze_image":     "src",
-	"compare_reference": "src",
+var localReadArgTools = map[string][]string{
+	"analyze_image":     {"src"},
+	"compare_reference": {"reference", "src"},
+	"render_screenshot": {"compare"},
 }
 
 func localReadArg(tool string, rawArgs any) string {
-	field := localReadArgTools[tool]
-	if field == "" {
+	fields := localReadArgTools[tool]
+	if len(fields) == 0 {
 		return ""
 	}
 	o, ok := rawArgs.(*jsonv.Object)
 	if !ok || o == nil {
 		return ""
 	}
-	v, has := o.Get(field)
-	if !has || v == nil {
-		return ""
-	}
-	s, isStr := v.(string)
-	if !isStr {
+	for _, field := range fields {
+		v, has := o.Get(field)
+		if !has || v == nil {
+			continue
+		}
+		s, isStr := v.(string)
+		if !isStr {
+			return field
+		}
+		s = strings.TrimSpace(s)
+		if s == "" || strings.HasPrefix(strings.ToLower(s), "data:") {
+			continue
+		}
+		if tool == "compare_reference" && field == "reference" {
+			if isInlineSVGReference(s) || looksLikeBase64(s) || !strings.ContainsAny(s, `/\.:`) {
+				continue
+			}
+		}
 		return field
 	}
-	s = strings.TrimSpace(s)
-	if s == "" || strings.HasPrefix(strings.ToLower(s), "data:") {
-		return ""
-	}
-	return field
+	return ""
 }
 
 func scopeRefusal(scope, tool string) string {

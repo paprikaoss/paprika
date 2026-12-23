@@ -1154,8 +1154,16 @@ func (d *instanceDiff) unchanged(inst *Node) bool {
 		}
 	}
 	for _, x := range slotRefIDs(d.cur, inst) {
-		if !d.same(x) || lagsOnePass(GetNode(d.cur, x)) {
+		xn := GetNode(d.cur, x)
+		if !d.same(x) || (xn != nil && lagsOnePass(xn)) {
 			return false
+		}
+		if xn != nil && IsInstance(xn) {
+			for _, y := range d.closure(xn.Str("instanceOf"), map[string]bool{}) {
+				if !d.same(y) || lagsOnePass(GetNode(d.cur, y)) {
+					return false
+				}
+			}
 		}
 	}
 	return true

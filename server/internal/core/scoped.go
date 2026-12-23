@@ -93,7 +93,11 @@ func scopedEligible(doc *Document, n *Node, idx *ScopeIndex) bool {
 	return true
 }
 
-func ApplyScoped(doc *Document, ops []any, idx *ScopeIndex) (res *ApplyResult, ok bool) {
+func ApplyScoped(doc *Document, ops []any, idx *ScopeIndex) (*ApplyResult, bool) {
+	return applyScopedWithLimits(doc, ops, idx, 0, 0)
+}
+
+func applyScopedWithLimits(doc *Document, ops []any, idx *ScopeIndex, maxOps, maxExpanded int) (res *ApplyResult, ok bool) {
 	defer func() {
 		if p := recover(); p != nil {
 			if _, frozen := p.(*jsonv.FrozenError); !frozen || strictOwnership.Load() {
@@ -107,9 +111,13 @@ func ApplyScoped(doc *Document, ops []any, idx *ScopeIndex) (res *ApplyResult, o
 	if len(ops) == 0 || nodes == nil || idx == nil {
 		return nil, false
 	}
+	if maxOps > 0 && len(ops) > maxOps {
+		return nil, false
+	}
 	parsed := make([]*jsonv.Object, len(ops))
 	var touched []string
 	seen := map[string]bool{}
+	expanded := 0
 	for i, raw := range ops {
 		p, err := z.Parse(OpSchema, raw)
 		if err != nil {
@@ -119,10 +127,13 @@ func ApplyScoped(doc *Document, ops []any, idx *ScopeIndex) (res *ApplyResult, o
 		if op.Str("op") != "update" {
 			return nil, false
 		}
-		id := op.Str("id")
-		n := nodes.Obj(id)
+		hasID := op.Has("id")
+		hasIDs := op.Has("ids")
+		if hasID == hasIDs {
+			return nil, false
+		}
 		props := op.Obj("props")
-		if n == nil || props == nil || props.Len() == 0 {
+		if props == nil || props.Len() == 0 {
 			return nil, false
 		}
 		for _, k := range props.Keys() {
@@ -130,20 +141,43 @@ func ApplyScoped(doc *Document, ops []any, idx *ScopeIndex) (res *ApplyResult, o
 				return nil, false
 			}
 		}
-		if !seen[id] {
-			if !scopedEligible(doc, n, idx) {
+		var targetIDs []string
+		if hasID {
+			targetIDs = []string{op.Str("id")}
+		} else {
+			targetIDs = op.Strings("ids")
+		}
+		if len(targetIDs) == 0 {
+			return nil, false
+		}
+		expanded += len(targetIDs)
+		if maxExpanded > 0 && expanded > maxExpanded {
+			return nil, false
+		}
+		for _, id := range targetIDs {
+			if _, isRef := isRefString(id); isRef {
 				return nil, false
 			}
-			seen[id] = true
-			touched = append(touched, id)
+			n := nodes.Obj(id)
+			if n == nil {
+				return nil, false
+			}
+			if !seen[id] {
+				if !scopedEligible(doc, n, idx) {
+					return nil, false
+				}
+				seen[id] = true
+				touched = append(touched, id)
+			}
 		}
 		parsed[i] = op
 	}
 	draft := newDraft(doc)
 	var inverse []any
 	created := []string{}
+	ctx := &applyCtx{created: &created, refs: map[string]string{}}
 	for i, op := range parsed {
-		inv, err := applyOne(draft, op, i, &created)
+		inv, _, err := applyOne(draft, op, i, ctx, doc, nil)
 		if err != nil {
 			return nil, false
 		}

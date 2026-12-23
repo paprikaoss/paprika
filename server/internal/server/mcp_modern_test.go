@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -290,5 +291,74 @@ func TestModernOverStdio(t *testing.T) {
 	}
 	if !strings.Contains(legacyOut.String(), `"protocolVersion":"2025-11-25"`) {
 		t.Fatalf("initialize: %s", legacyOut.String())
+	}
+}
+
+func TestModernToolsListOrderedPagination(t *testing.T) {
+	s, _ := openTemp(t)
+	h := newSDKHTTPHandlerWithConfig(s, nil, nil, sdkServerConfig{ToolsPageSize: 20})
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	var collected []string
+	cursor := ""
+	pages := 0
+	for {
+		params := modernMeta
+		if cursor != "" {
+			params = `"cursor":"` + cursor + `",` + modernMeta
+		}
+		code, res := postJSONAt(t, srv.URL, modernHeaders("tools/list", ""), `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{`+params+`}}`)
+		if code != 200 {
+			t.Fatalf("page %d status=%d %s", pages, code, jsonv.Stringify(res, ""))
+		}
+		r := res.Obj("result")
+		if r.Str("resultType") != "complete" || r.Str("cacheScope") != "public" || r.Num("ttlMs") <= 0 {
+			t.Fatalf("page %d envelope: %s", pages, jsonv.Stringify(r, ""))
+		}
+		for _, item := range r.Arr("tools") {
+			collected = append(collected, item.(*jsonv.Object).Str("name"))
+		}
+		pages++
+		cursor = r.Str("nextCursor")
+		if cursor == "" {
+			break
+		}
+		if pages > 20 {
+			t.Fatal("pagination did not terminate")
+		}
+	}
+	if pages < 2 {
+		t.Fatalf("expected multiple pages, got %d", pages)
+	}
+	if len(collected) != len(sdkContractTools) {
+		t.Fatalf("collected %d tools, want %d", len(collected), len(sdkContractTools))
+	}
+	// Exact server/contract/mcp.json order must be preserved across pages!
+	for i, tool := range sdkContractTools {
+		if collected[i] != tool.Name {
+			t.Fatalf("order mismatch at index %d: got %q, want %q", i, collected[i], tool.Name)
+		}
+	}
+}
+
+func TestExtensionMethodsEnforceOriginAndHost(t *testing.T) {
+	c, _ := startMCPHTTP(t)
+	cases := []struct {
+		method string
+		name   string
+		body   string
+	}{
+		{"skills/list", "", `{"jsonrpc":"2.0","id":1,"method":"skills/list","params":{` + modernMeta + `}}`},
+		{"tasks/get", "task_123", `{"jsonrpc":"2.0","id":2,"method":"tasks/get","params":{"taskId":"task_123",` + tasksMeta + `}}`},
+		{"events/stream", "pin.activity", `{"jsonrpc":"2.0","id":3,"method":"events/stream","params":{"name":"pin.activity","cursor":null,` + modernMeta + `}}`},
+	}
+	for _, tc := range cases {
+		h := modernHeaders(tc.method, tc.name)
+		h["Origin"] = "https://evil.example"
+		code, _, _ := c.postRaw(h, tc.body)
+		if code != http.StatusForbidden {
+			t.Fatalf("%s with evil Origin: status=%d, want 403", tc.method, code)
+		}
 	}
 }

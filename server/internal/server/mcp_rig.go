@@ -110,22 +110,18 @@ func rigColorValue(doc *core.Document, sprite *core.Node, raw any) ([]byte, erro
 }
 
 func registerRigTools(k spriteToolKit) {
-	k.add("set_rig", z.Object(
-		z.Field{Name: "id", Schema: z.String().Min(1)},
-		z.Field{Name: "bones", Schema: z.Optional(z.Array(z.Object(
-			z.Field{Name: "id", Schema: core.BoneIDSchema},
-			z.Field{Name: "name", Schema: z.String().Min(1).Max(100)},
-			z.Field{Name: "parentId", Schema: z.Optional(z.Nullable(core.BoneIDSchema))},
-			z.Field{Name: "x", Schema: z.Optional(z.Number().Min(-10_000).Max(10_000))},
-			z.Field{Name: "y", Schema: z.Optional(z.Number().Min(-10_000).Max(10_000))},
-			z.Field{Name: "rotation", Schema: z.Optional(z.Number().Min(-3600).Max(3600))},
-			z.Field{Name: "length", Schema: z.Optional(z.Number().Min(0).Max(core.SpriteMaxGrid))},
-		)).Max(core.SpriteMaxBones))},
-		z.Field{Name: "bindings", Schema: z.Optional(z.Record(z.String().Min(1), z.Nullable(core.BoneIDSchema)))},
-		z.Field{Name: "rotationFilter", Schema: z.Optional(z.Enum("nearest", "rotsprite"))},
-		z.Field{Name: "clear", Schema: z.Optional(z.Bool())},
-		label(), batch(), workspaceID(),
-	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+	boneDefSchema := z.Array(z.Object(
+		z.Field{Name: "id", Schema: core.BoneIDSchema},
+		z.Field{Name: "name", Schema: z.String().Min(1).Max(100)},
+		z.Field{Name: "parentId", Schema: z.Optional(z.Nullable(core.BoneIDSchema))},
+		z.Field{Name: "x", Schema: z.Optional(z.Number().Min(-10_000).Max(10_000))},
+		z.Field{Name: "y", Schema: z.Optional(z.Number().Min(-10_000).Max(10_000))},
+		z.Field{Name: "rotation", Schema: z.Optional(z.Number().Min(-3600).Max(3600))},
+		z.Field{Name: "length", Schema: z.Optional(z.Number().Min(0).Max(core.SpriteMaxGrid))},
+	)).Max(core.SpriteMaxBones)
+	bonePoseRecordSchema := z.Record(core.BoneIDSchema, rigBonePoseInputSchema())
+
+	runSetRig := func(a *jsonv.Object) (ToolResult, error) {
 		doc, err := k.docOf(a)
 		if err != nil {
 			return nil, err
@@ -141,6 +137,12 @@ func registerRigTools(k spriteToolKit) {
 		}
 		if !clearing && !a.Has("bones") && !a.Has("bindings") && !a.Has("rotationFilter") {
 			return nil, fmt.Errorf("nothing to change: pass bones, bindings, rotationFilter or clear")
+		}
+		if a.Has("bones") {
+			v, _ := a.Get("bones")
+			if _, ok := v.([]any); !ok {
+				return nil, fmt.Errorf(`action "set" expects bones to be an array of bone definitions`)
+			}
 		}
 		var ops []any
 		if clearing {
@@ -270,17 +272,9 @@ func registerRigTools(k spriteToolKit) {
 		}
 		k.stamp(out, head)
 		return jsonResult(out), nil
-	})
+	}
 
-	k.add("pose_rig", z.Object(
-		z.Field{Name: "id", Schema: z.String().Min(1)},
-		z.Field{Name: "frame", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames - 1))},
-		z.Field{Name: "bones", Schema: z.Optional(z.Record(core.BoneIDSchema, rigBonePoseInputSchema()))},
-		z.Field{Name: "poses", Schema: z.Optional(z.Record(z.String().Regex(`^(0|[1-9][0-9]{0,2})$`, `/^(0|[1-9][0-9]{0,2})$/`, "a pose key is a frame index (0, 1, 2...)"), z.Nullable(z.Record(core.BoneIDSchema, rigBonePoseInputSchema()))))},
-		z.Field{Name: "replace", Schema: z.Optional(z.Bool())},
-		z.Field{Name: "linkCelsFrom", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames - 1))},
-		label(), batch(), workspaceID(),
-	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+	runPoseRig := func(a *jsonv.Object) (ToolResult, error) {
 		doc, err := k.docOf(a)
 		if err != nil {
 			return nil, err
@@ -292,13 +286,16 @@ func registerRigTools(k spriteToolKit) {
 		id := sprite.Str("id")
 		rig := sprite.Obj("rig")
 		if rig == nil || len(rig.Arr("bones")) == 0 {
-			return nil, fmt.Errorf("sprite %q has no rig; define bones with set_rig first", id)
+			return nil, fmt.Errorf("sprite %q has no rig; define bones with edit_rig (action \"set\") first", id)
 		}
 		if !a.Has("bones") && !a.Has("poses") {
 			return nil, fmt.Errorf("nothing to pose: pass bones (for one frame) or poses (for one or more frames)")
 		}
 		if a.Has("bones") && a.Has("poses") {
 			return nil, fmt.Errorf("pass bones or poses, not both")
+		}
+		if a.Has("bones") && a.Obj("bones") == nil {
+			return nil, fmt.Errorf(`action "pose" expects bones to be an object mapping boneId to {dx, dy, rotation}`)
 		}
 		nFrames := len(sprite.Arr("frames"))
 		boneSet := map[string]bool{}
@@ -425,7 +422,7 @@ func registerRigTools(k spriteToolKit) {
 		)
 		k.stamp(out, head)
 		return jsonResult(out), nil
-	})
+	}
 
 	k.add("get_rig", z.Object(
 		z.Field{Name: "id", Schema: z.String().Min(1)},
@@ -489,24 +486,7 @@ func registerRigTools(k spriteToolKit) {
 		return jsonResult(out), nil
 	})
 
-	k.add("bake_rig", z.Object(
-		z.Field{Name: "id", Schema: z.String().Min(1)},
-		z.Field{Name: "frames", Schema: z.Optional(z.Array(z.Int().Min(0).Max(core.SpriteMaxFrames - 1)).Min(1).Max(core.SpriteMaxFrames))},
-		z.Field{Name: "keepRig", Schema: z.Optional(z.Bool())},
-		z.Field{Name: "rotationFilter", Schema: z.Optional(z.Enum("nearest", "rotsprite"))},
-		z.Field{Name: "cleanupOrphans", Schema: z.Optional(z.Bool())},
-		z.Field{Name: "postOutline", Schema: z.Optional(z.Object(
-			z.Field{Name: "color", Schema: spriteColorSchema()},
-			z.Field{Name: "connectivity", Schema: z.Optional(z.Int().Min(4).Max(8))},
-		))},
-		z.Field{Name: "smear", Schema: z.Optional(z.Array(z.Object(
-			z.Field{Name: "boneId", Schema: core.BoneIDSchema},
-			z.Field{Name: "color", Schema: spriteColorSchema()},
-			z.Field{Name: "thickness", Schema: z.Optional(z.Int().Min(1).Max(8))},
-			z.Field{Name: "frames", Schema: z.Optional(z.Array(z.Int().Min(0).Max(core.SpriteMaxFrames - 1)).Min(1).Max(core.SpriteMaxFrames))},
-		)).Min(1).Max(core.SpriteMaxBones))},
-		label(), batch(), workspaceID(),
-	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+	runBakeRig := func(a *jsonv.Object) (ToolResult, error) {
 		doc, err := k.docOf(a)
 		if err != nil {
 			return nil, err
@@ -604,24 +584,9 @@ func registerRigTools(k spriteToolKit) {
 		}
 		k.stamp(out, head)
 		return jsonResult(out), nil
-	})
+	}
 
-	k.add("interpolate_rig", z.Object(
-		z.Field{Name: "id", Schema: z.String().Min(1)},
-		z.Field{Name: "keyframes", Schema: z.Optional(z.Record(z.String().Regex(`^(0|[1-9][0-9]{0,2})$`, `/^(0|[1-9][0-9]{0,2})$/`, "a keyframe key is a frame index (0, 1, 2...)"), z.Record(core.BoneIDSchema, z.Object(
-			z.Field{Name: "dx", Schema: z.Optional(z.Number().Min(-10_000).Max(10_000))},
-			z.Field{Name: "dy", Schema: z.Optional(z.Number().Min(-10_000).Max(10_000))},
-			z.Field{Name: "rotation", Schema: z.Optional(z.Number().Min(-3600).Max(3600))},
-		))))},
-		z.Field{Name: "tag", Schema: z.Optional(z.String().Min(1).Max(100))},
-		z.Field{Name: "from", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames - 1))},
-		z.Field{Name: "to", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames - 1))},
-		z.Field{Name: "easing", Schema: z.Optional(z.Enum("linear", "ease-in", "ease-out", "ease-in-out", "overshoot"))},
-		z.Field{Name: "loop", Schema: z.Optional(z.Bool())},
-		z.Field{Name: "lockBones", Schema: z.Optional(z.Array(core.BoneIDSchema).Max(core.SpriteMaxBones))},
-		z.Field{Name: "linkCelsFrom", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames - 1))},
-		label(), batch(), workspaceID(),
-	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+	runInterpolateRig := func(a *jsonv.Object) (ToolResult, error) {
 		doc, err := k.docOf(a)
 		if err != nil {
 			return nil, err
@@ -682,5 +647,61 @@ func registerRigTools(k spriteToolKit) {
 		)
 		k.stamp(out, head)
 		return jsonResult(out), nil
+	}
+
+	k.add("edit_rig", z.Object(
+		z.Field{Name: "action", Schema: z.Enum("set", "pose", "interpolate", "bake")},
+		z.Field{Name: "id", Schema: z.String().Min(1)},
+		// set / pose shared name ("bones") with discriminated schema
+		z.Field{Name: "bones", Schema: z.Optional(z.Union(boneDefSchema, bonePoseRecordSchema))},
+		// set fields
+		z.Field{Name: "bindings", Schema: z.Optional(z.Record(z.String().Min(1), z.Nullable(core.BoneIDSchema)))},
+		z.Field{Name: "rotationFilter", Schema: z.Optional(z.Enum("nearest", "rotsprite"))},
+		z.Field{Name: "clear", Schema: z.Optional(z.Bool())},
+		// pose fields
+		z.Field{Name: "frame", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames - 1))},
+		z.Field{Name: "poses", Schema: z.Optional(z.Record(z.String().Regex(`^(0|[1-9][0-9]{0,2})$`, `/^(0|[1-9][0-9]{0,2})$/`, "a pose key is a frame index (0, 1, 2...)"), z.Nullable(z.Record(core.BoneIDSchema, rigBonePoseInputSchema()))))},
+		z.Field{Name: "replace", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "linkCelsFrom", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames - 1))},
+		// interpolate fields
+		z.Field{Name: "keyframes", Schema: z.Optional(z.Record(z.String().Regex(`^(0|[1-9][0-9]{0,2})$`, `/^(0|[1-9][0-9]{0,2})$/`, "a keyframe key is a frame index (0, 1, 2...)"), z.Record(core.BoneIDSchema, z.Object(
+			z.Field{Name: "dx", Schema: z.Optional(z.Number().Min(-10_000).Max(10_000))},
+			z.Field{Name: "dy", Schema: z.Optional(z.Number().Min(-10_000).Max(10_000))},
+			z.Field{Name: "rotation", Schema: z.Optional(z.Number().Min(-3600).Max(3600))},
+		))))},
+		z.Field{Name: "tag", Schema: z.Optional(z.String().Min(1).Max(100))},
+		z.Field{Name: "from", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames - 1))},
+		z.Field{Name: "to", Schema: z.Optional(z.Int().Min(0).Max(core.SpriteMaxFrames - 1))},
+		z.Field{Name: "easing", Schema: z.Optional(z.Enum("linear", "ease-in", "ease-out", "ease-in-out", "overshoot"))},
+		z.Field{Name: "loop", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "lockBones", Schema: z.Optional(z.Array(core.BoneIDSchema).Max(core.SpriteMaxBones))},
+		// bake fields
+		z.Field{Name: "frames", Schema: z.Optional(z.Array(z.Int().Min(0).Max(core.SpriteMaxFrames - 1)).Min(1).Max(core.SpriteMaxFrames))},
+		z.Field{Name: "keepRig", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "cleanupOrphans", Schema: z.Optional(z.Bool())},
+		z.Field{Name: "postOutline", Schema: z.Optional(z.Object(
+			z.Field{Name: "color", Schema: spriteColorSchema()},
+			z.Field{Name: "connectivity", Schema: z.Optional(z.Int().Min(4).Max(8))},
+		))},
+		z.Field{Name: "smear", Schema: z.Optional(z.Array(z.Object(
+			z.Field{Name: "boneId", Schema: core.BoneIDSchema},
+			z.Field{Name: "color", Schema: spriteColorSchema()},
+			z.Field{Name: "thickness", Schema: z.Optional(z.Int().Min(1).Max(8))},
+			z.Field{Name: "frames", Schema: z.Optional(z.Array(z.Int().Min(0).Max(core.SpriteMaxFrames - 1)).Min(1).Max(core.SpriteMaxFrames))},
+		)).Min(1).Max(core.SpriteMaxBones))},
+		label(), batch(), workspaceID(),
+	), func(_ context.Context, a *jsonv.Object) (ToolResult, error) {
+		switch a.Str("action") {
+		case "set":
+			return runSetRig(a)
+		case "pose":
+			return runPoseRig(a)
+		case "interpolate":
+			return runInterpolateRig(a)
+		case "bake":
+			return runBakeRig(a)
+		default:
+			return nil, fmt.Errorf("unknown action %q", a.Str("action"))
+		}
 	})
 }

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -30,10 +31,18 @@ func NewID() string {
 var NodeInputSchema z.Schema
 
 func init() {
+	refNameSchema := z.String().Regex(`^[A-Za-z0-9_-]{1,64}$`, `/^[A-Za-z0-9_-]{1,64}$/`, "ref must be [A-Za-z0-9_-]{1,64}").Refine(func(v string) string {
+		if v == "__proto__" {
+			return "ref cannot be __proto__"
+		}
+		return ""
+	})
+	tokenFieldSchema := z.String().Regex(`^[A-Za-z][A-Za-z.]{0,39}$`, `/^[a-zA-Z][a-zA-Z.]{0,39}$/`, "field must be a token field name")
 	NodeInputSchema = z.Lazy(func() z.Schema { return nodeInput })
 	nodeInput = z.Object(
 		z.Field{Name: "type", Schema: NodeTypeSchema},
 		z.Field{Name: "id", Schema: z.Optional(z.String())},
+		z.Field{Name: "ref", Schema: z.Optional(refNameSchema)},
 		z.Field{Name: "children", Schema: z.Optional(z.Array(NodeInputSchema))},
 	).Catchall(z.Unknown())
 	OpSchema = z.DiscriminatedUnion("op",
@@ -49,21 +58,32 @@ func init() {
 					z.Field{Name: "side", Schema: z.Enum("left", "right", "above", "below")},
 				),
 			))},
+			z.Field{Name: "ref", Schema: z.Optional(refNameSchema)},
 		)),
 		z.Option("update", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("update")},
-			z.Field{Name: "id", Schema: z.String()},
+			z.Field{Name: "id", Schema: z.Optional(z.String())},
+			z.Field{Name: "ids", Schema: z.Optional(z.Array(z.String().Min(1)).Min(1).Max(500))},
 			z.Field{Name: "props", Schema: z.Record(z.String(), z.Unknown())},
 		)),
 		z.Option("delete", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("delete")},
-			z.Field{Name: "id", Schema: z.String()},
+			z.Field{Name: "id", Schema: z.Optional(z.String())},
+			z.Field{Name: "ids", Schema: z.Optional(z.Array(z.String().Min(1)).Min(1).Max(500))},
+			z.Field{Name: "ignoreMissing", Schema: z.Optional(z.Bool())},
 		)),
 		z.Option("move", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("move")},
 			z.Field{Name: "id", Schema: z.String()},
 			z.Field{Name: "parentId", Schema: z.Nullable(z.String())},
 			z.Field{Name: "index", Schema: z.Optional(z.Union(z.Int().Min(0), z.Enum("front", "back", "forward", "backward")))},
+		)),
+		z.Option("restore", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("restore")},
+			z.Field{Name: "nodes", Schema: z.Array(NodeSchema)},
+			z.Field{Name: "rootId", Schema: z.String()},
+			z.Field{Name: "parentId", Schema: z.Nullable(z.String())},
+			z.Field{Name: "index", Schema: z.Int().Min(0)},
 		)),
 		z.Option("set_tokens", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("set_tokens")},
@@ -73,26 +93,43 @@ func init() {
 			z.Field{Name: "collection", Schema: z.Optional(z.Nullable(CollectionNameSchema))},
 			z.Field{Name: "library", Schema: z.Optional(z.Nullable(LibraryTokenSourceSchema))},
 		)),
-		z.Option("rename_document", z.Object(
-			z.Field{Name: "op", Schema: z.Literal("rename_document")},
-			z.Field{Name: "name", Schema: z.String().Min(1).Max(200)},
-		)),
-		z.Option("restore", z.Object(
-			z.Field{Name: "op", Schema: z.Literal("restore")},
-			z.Field{Name: "nodes", Schema: z.Array(NodeSchema)},
-			z.Field{Name: "rootId", Schema: z.String()},
-			z.Field{Name: "parentId", Schema: z.Nullable(z.String())},
-			z.Field{Name: "index", Schema: z.Int().Min(0)},
+		z.Option("update_document", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("update_document")},
+			z.Field{Name: "name", Schema: z.Optional(z.String().Min(1).Max(200))},
+			z.Field{Name: "assets", Schema: z.Optional(z.Record(AssetNameSchema, z.Nullable(AssetSrcSchema)))},
+			z.Field{Name: "fonts", Schema: z.Optional(z.Record(FontAssetNameSchema, z.Nullable(FontAssetSchema)))},
+			z.Field{Name: "designSystem", Schema: z.Optional(z.Nullable(DesignSystemSchema))},
 		)),
 		z.Option("group", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("group")},
+			z.Field{Name: "action", Schema: z.Optional(z.Enum("group", "wrap", "ungroup"))},
 			z.Field{Name: "ids", Schema: z.Array(z.String()).Min(1).Max(500)},
 			z.Field{Name: "id", Schema: z.Optional(z.String())},
 			z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
+			z.Field{Name: "ref", Schema: z.Optional(refNameSchema)},
 		)),
-		z.Option("ungroup", z.Object(
-			z.Field{Name: "op", Schema: z.Literal("ungroup")},
+		z.Option("arrange", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("arrange")},
+			z.Field{Name: "action", Schema: z.Enum("align", "distribute")},
+			z.Field{Name: "ids", Schema: z.Array(z.String()).Min(2).Max(500)},
+			z.Field{Name: "edge", Schema: z.Optional(z.Enum("left", "center", "right", "top", "middle", "bottom"))},
+			z.Field{Name: "axis", Schema: z.Optional(z.Enum("horizontal", "vertical"))},
+		)),
+		z.Option("detach", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("detach")},
+			z.Field{Name: "target", Schema: z.Optional(z.Enum("instances", "tokens"))},
 			z.Field{Name: "ids", Schema: z.Array(z.String()).Min(1).Max(500)},
+			z.Field{Name: "fields", Schema: z.Optional(z.Array(tokenFieldSchema).Max(20))},
+		)),
+		z.Option("convert", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("convert")},
+			z.Field{Name: "to", Schema: z.Enum("path", "frame", "shape")},
+			z.Field{Name: "id", Schema: z.Optional(z.String())},
+			z.Field{Name: "ids", Schema: z.Optional(z.Array(z.String()).Min(1).Max(500))},
+			z.Field{Name: "adopt", Schema: z.Optional(z.Array(z.String()).Max(500))},
+			z.Field{Name: "shape", Schema: z.Optional(z.Enum("rect", "ellipse", "path"))},
+			z.Field{Name: "radius", Schema: z.Optional(z.Union(z.Number(), z.String()))},
+			z.Field{Name: "props", Schema: z.Optional(z.Record(z.String(), z.Unknown()))},
 		)),
 		z.Option("add_page", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("add_page")},
@@ -100,15 +137,12 @@ func init() {
 			z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
 			z.Field{Name: "firstId", Schema: z.Optional(z.String())},
 			z.Field{Name: "firstName", Schema: z.Optional(z.String().Max(200))},
+			z.Field{Name: "ref", Schema: z.Optional(refNameSchema)},
 		)),
-		z.Option("detach", z.Object(
-			z.Field{Name: "op", Schema: z.Literal("detach")},
-			z.Field{Name: "ids", Schema: z.Array(z.String()).Min(1).Max(500)},
-		)),
-		z.Option("detach_tokens", z.Object(
-			z.Field{Name: "op", Schema: z.Literal("detach_tokens")},
-			z.Field{Name: "ids", Schema: z.Array(z.String()).Min(1).Max(500)},
-			z.Field{Name: "fields", Schema: z.Optional(z.Array(z.String().Regex(`^[A-Za-z][A-Za-z.]{0,39}$`, `/^[a-zA-Z][a-zA-Z.]{0,39}$/`, "field must be a token field name")).Max(20))},
+		z.Option("reveal", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("reveal")},
+			z.Field{Name: "kind", Schema: z.Enum("hidden", "locked", "all")},
+			z.Field{Name: "pageId", Schema: z.Optional(z.String())},
 		)),
 		z.Option("combine_paths", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("combine_paths")},
@@ -118,6 +152,46 @@ func init() {
 			z.Field{Name: "style", Schema: z.Optional(combineStyleSchema)},
 			z.Field{Name: "id", Schema: z.Optional(z.String())},
 			z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
+			z.Field{Name: "ref", Schema: z.Optional(refNameSchema)},
+		)),
+		z.Option("paint", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("paint")},
+			z.Field{Name: "id", Schema: z.String()},
+			z.Field{Name: "frame", Schema: spriteInt(0, SpriteMaxFrames-1)},
+			z.Field{Name: "runs", Schema: z.Optional(z.Array(z.Object(
+				z.Field{Name: "x", Schema: spriteInt(0, SpriteMaxGrid-1)},
+				z.Field{Name: "y", Schema: spriteInt(0, SpriteMaxGrid-1)},
+				z.Field{Name: "values", Schema: z.Array(spriteInt(0, 255)).Min(1).Max(4 * SpriteMaxGrid)},
+			)).Max(65_536))},
+			z.Field{Name: "rect", Schema: z.Optional(z.Object(append(paintBoxFields(), z.Field{Name: "data", Schema: z.String().Max(SpriteMaxLayerData)})...))},
+			z.Field{Name: "unlink", Schema: z.Optional(z.Bool())},
+			z.Field{Name: "cel", Schema: z.Optional(z.Nullable(z.Union(
+				z.Object(paintBoxFields()...),
+				z.Object(z.Field{Name: "link", Schema: spriteInt(0, SpriteMaxFrames-1)}),
+			)))},
+		)),
+		z.Option("sprite_frames", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("sprite_frames")},
+			z.Field{Name: "id", Schema: z.String()},
+			z.Field{Name: "action", Schema: z.Enum("insert", "delete", "move", "duplicate")},
+			z.Field{Name: "at", Schema: spriteInt(0, SpriteMaxFrames)},
+			z.Field{Name: "count", Schema: z.Optional(spriteInt(1, SpriteMaxFrames))},
+			z.Field{Name: "to", Schema: z.Optional(spriteInt(0, SpriteMaxFrames-1))},
+			z.Field{Name: "durations", Schema: z.Optional(z.Array(spriteInt(1, 65_535)).Max(SpriteMaxFrames))},
+		)),
+		// Legacy op aliases (preserved for persisted SQLite history & backwards compat)
+		z.Option("rename_document", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("rename_document")},
+			z.Field{Name: "name", Schema: z.String().Min(1).Max(200)},
+		)),
+		z.Option("ungroup", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("ungroup")},
+			z.Field{Name: "ids", Schema: z.Array(z.String()).Min(1).Max(500)},
+		)),
+		z.Option("detach_tokens", z.Object(
+			z.Field{Name: "op", Schema: z.Literal("detach_tokens")},
+			z.Field{Name: "ids", Schema: z.Array(z.String()).Min(1).Max(500)},
+			z.Field{Name: "fields", Schema: z.Optional(z.Array(tokenFieldSchema).Max(20))},
 		)),
 		z.Option("align", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("align")},
@@ -134,11 +208,7 @@ func init() {
 			z.Field{Name: "ids", Schema: z.Array(z.String()).Min(1).Max(500)},
 			z.Field{Name: "id", Schema: z.Optional(z.String())},
 			z.Field{Name: "name", Schema: z.Optional(z.String().Max(200))},
-		)),
-		z.Option("reveal", z.Object(
-			z.Field{Name: "op", Schema: z.Literal("reveal")},
-			z.Field{Name: "kind", Schema: z.Enum("hidden", "locked")},
-			z.Field{Name: "pageId", Schema: z.Optional(z.String())},
+			z.Field{Name: "ref", Schema: z.Optional(refNameSchema)},
 		)),
 		z.Option("convert_to_path", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("convert_to_path")},
@@ -167,31 +237,6 @@ func init() {
 		z.Option("set_design_system", z.Object(
 			z.Field{Name: "op", Schema: z.Literal("set_design_system")},
 			z.Field{Name: "designSystem", Schema: z.Nullable(DesignSystemSchema)},
-		)),
-		z.Option("paint", z.Object(
-			z.Field{Name: "op", Schema: z.Literal("paint")},
-			z.Field{Name: "id", Schema: z.String()},
-			z.Field{Name: "frame", Schema: spriteInt(0, SpriteMaxFrames-1)},
-			z.Field{Name: "runs", Schema: z.Optional(z.Array(z.Object(
-				z.Field{Name: "x", Schema: spriteInt(0, SpriteMaxGrid-1)},
-				z.Field{Name: "y", Schema: spriteInt(0, SpriteMaxGrid-1)},
-				z.Field{Name: "values", Schema: z.Array(spriteInt(0, 255)).Min(1).Max(4 * SpriteMaxGrid)},
-			)).Max(65_536))},
-			z.Field{Name: "rect", Schema: z.Optional(z.Object(append(paintBoxFields(), z.Field{Name: "data", Schema: z.String().Max(SpriteMaxLayerData)})...))},
-			z.Field{Name: "unlink", Schema: z.Optional(z.Bool())},
-			z.Field{Name: "cel", Schema: z.Optional(z.Nullable(z.Union(
-				z.Object(paintBoxFields()...),
-				z.Object(z.Field{Name: "link", Schema: spriteInt(0, SpriteMaxFrames-1)}),
-			)))},
-		)),
-		z.Option("sprite_frames", z.Object(
-			z.Field{Name: "op", Schema: z.Literal("sprite_frames")},
-			z.Field{Name: "id", Schema: z.String()},
-			z.Field{Name: "action", Schema: z.Enum("insert", "delete", "move", "duplicate")},
-			z.Field{Name: "at", Schema: spriteInt(0, SpriteMaxFrames)},
-			z.Field{Name: "count", Schema: z.Optional(spriteInt(1, SpriteMaxFrames))},
-			z.Field{Name: "to", Schema: z.Optional(spriteInt(0, SpriteMaxFrames-1))},
-			z.Field{Name: "durations", Schema: z.Optional(z.Array(spriteInt(1, 65_535)).Max(SpriteMaxFrames))},
 		)),
 	)
 }
@@ -310,16 +355,17 @@ func updatePlain(doc *Document, node *Node, props *jsonv.Object, i int) (any, er
 	for _, k := range props.Keys() {
 		v, _ := props.Get(k)
 		if ImmutableKeys[k] {
-			return nil, opErr(i, `field "%s" cannot be changed by update (use move/create)`, k)
+			return nil, opErrMeta(i, "update", id, k, "immutable_field", "", `field "%s" cannot be changed by update (use move/create)`, k)
 		}
 		if !allowed[k] {
-			return nil, opErr(i, "unknown field for %s: %s", node.Str("type"), k)
+			msg, hint := formatUnknownFieldError(node.Str("type"), []string{k}, false)
+			return nil, opErrMeta(i, "update", id, k, "unknown_field", hint, "%s", msg)
 		}
 		if node.Str("type") == "group" && (k == "width" || k == "height") {
-			return nil, opErr(i, groupSize)
+			return nil, opErrMeta(i, "update", id, k, "derived_field", "", "%s", groupSize)
 		}
 		if node.Str("type") == "connector" && connectorDerived[k] {
-			return nil, opErr(i, connectorGeometry)
+			return nil, opErrMeta(i, "update", id, k, "derived_field", "", "%s", connectorGeometry)
 		}
 		if old, has := node.Get(k); has {
 			prev.Set(k, jsonv.Clone(old))
@@ -334,7 +380,7 @@ func updatePlain(doc *Document, node *Node, props *jsonv.Object, i int) (any, er
 	}
 	parsed, err := z.Parse(NodeSchema, next)
 	if err != nil {
-		return nil, opErr(i, `invalid update on "%s": %s`, id, formatZod(err))
+		return nil, opErrMeta(i, "update", id, "", "invalid_update", "", `invalid update on "%s": %s`, id, formatZod(err))
 	}
 	Nodes(doc).Set(id, parsed)
 	return jsonv.NewObject("op", "update", "id", id, "props", prev), nil
@@ -343,8 +389,8 @@ func updatePlain(doc *Document, node *Node, props *jsonv.Object, i int) (any, er
 func updateOverride(doc *Document, inst, node *Node, srcID string, props *jsonv.Object, i int) (any, error) {
 	id := node.Str("id")
 	leaf := srcID
-	if i := strings.LastIndex(srcID, "/"); i >= 0 {
-		leaf = srcID[i+1:]
+	if idx := strings.LastIndex(srcID, "/"); idx >= 0 {
+		leaf = srcID[idx+1:]
 	}
 	src := GetNode(doc, leaf)
 	prev := jsonv.NewObject()
@@ -356,7 +402,8 @@ func updateOverride(doc *Document, inst, node *Node, srcID string, props *jsonv.
 		}
 	}
 	if len(unknown) > 0 {
-		return nil, opErr(i, "unknown field for %s: %s", node.Str("type"), strings.Join(unknown, ", "))
+		msg, hint := formatUnknownFieldError(node.Str("type"), unknown, false)
+		return nil, opErrMeta(i, "update", id, unknown[0], "unknown_field", hint, "%s", msg)
 	}
 	for _, k := range props.Keys() {
 		v, _ := props.Get(k)
@@ -382,7 +429,7 @@ func updateOverride(doc *Document, inst, node *Node, srcID string, props *jsonv.
 	}
 	parsed, err := z.Parse(NodeSchema, next)
 	if err != nil {
-		return nil, opErr(i, `invalid update on "%s": %s`, id, formatZod(err))
+		return nil, opErrMeta(i, "update", id, "", "invalid_update", "", `invalid update on "%s": %s`, id, formatZod(err))
 	}
 	Nodes(doc).Set(id, parsed)
 	return jsonv.NewObject("op", "update", "id", id, "props", prev), nil
@@ -392,25 +439,20 @@ var nodeInput *z.ObjectSchema
 
 var OpSchema *z.DiscUnion
 
-type OpError struct {
-	Msg   string
-	Index int
-}
-
-func (e *OpError) Error() string { return fmt.Sprintf("op[%d]: %s", e.Index, e.Msg) }
-
-func opErr(i int, format string, a ...any) *OpError { return &OpError{fmt.Sprintf(format, a...), i} }
-
 type ApplyResult struct {
-	Doc     *Document
-	Inverse []any
-	Created []string
-	Removed []string
-	Touched []string
-	Journal *Journal
-	Scope   *ScopeIndex
-	Derived bool
-	Plain   bool
+	Doc         *Document
+	Inverse     []any
+	Created     []string
+	Removed     []string
+	Touched     []string
+	Journal     *Journal
+	Scope       *ScopeIndex
+	Derived     bool
+	Plain       bool
+	Refs        map[string]string
+	ResolvedOps []any
+	Failed      []OpErrorDetail
+	Succeeded   int
 }
 
 func (r *ApplyResult) Scoped() bool { return r.Touched != nil }
@@ -576,9 +618,27 @@ func formatZod(err error) string {
 	return err.Error()
 }
 
-func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i int, created *[]string) error {
+func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i int, ctx *applyCtx, topRef string) (string, *jsonv.Object, error) {
+	if ctx.maxCreatedNodes > 0 && len(*ctx.created) >= ctx.maxCreatedNodes {
+		return "", nil, opErrMeta(i, "create", "", "", "limit_exceeded", "", "batch would create more than %d nodes", ctx.maxCreatedNodes)
+	}
 	rest := input.Spread()
 	rest.Delete("children")
+	nodeRef := ""
+	if rv, hasRef := rest.Get("ref"); hasRef {
+		nodeRef, _ = rv.(string)
+		rest.Delete("ref")
+	}
+	if topRef != "" && nodeRef != "" && topRef != nodeRef {
+		return "", nil, opErrMeta(i, "create", "", "ref", "conflicting_ref", "", `conflicting refs "%s" and "%s" on the same create op`, topRef, nodeRef)
+	}
+	effectiveRef := topRef
+	if effectiveRef == "" {
+		effectiveRef = nodeRef
+	}
+	if err := ctx.resolveNodeRefs(rest, i, "create"); err != nil {
+		return "", nil, err
+	}
 	childrenV, hasChildren := input.Get("children")
 	typ := input.Str("type")
 	id, hasID := input.Get("id")
@@ -587,13 +647,13 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 		idStr = NewID()
 	}
 	if idStr == "__proto__" {
-		return opErr(i, `id "__proto__" is reserved`)
+		return "", nil, opErrMeta(i, "create", "", "id", "reserved_id", "", `id "__proto__" is reserved`)
 	}
 	if GetNode(doc, idStr) != nil {
-		return opErr(i, `id "%s" already exists`, idStr)
+		return "", nil, opErrMeta(i, "create", idStr, "id", "duplicate_id", "", `id "%s" already exists`, idStr)
 	}
 	if hasChildren && !IsContainer(typ) && typ != "sprite" && !IsFlatShape(typ) {
-		return opErr(i, "only frame, group, page and sprite take children, and a rect, ellipse or path with children becomes a frame with that contour (got %s)", typ)
+		return "", nil, opErr(i, "only frame, group, page and sprite take children, and a rect, ellipse or path with children becomes a frame with that contour (got %s)", typ)
 	}
 	doNormalize := typ == "path" && !rest.Has("width") && !rest.Has("height") && !rest.Has("viewBox")
 	if rest.Has("normalize") {
@@ -605,7 +665,7 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 				doNormalize = b
 				rest.Delete("normalize")
 			default:
-				return opErr(i, "normalize must be true or false")
+				return "", nil, opErr(i, "normalize must be true or false")
 			}
 		}
 	}
@@ -613,11 +673,11 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 		v, _ := rest.Get("preset")
 		ps, ok := v.(string)
 		if !ok {
-			return opErr(i, "preset must be one of: %s", DevicePresetIDList())
+			return "", nil, opErr(i, "preset must be one of: %s", DevicePresetIDList())
 		}
 		preset, found := LookupDevicePreset(ps)
 		if !found {
-			return opErr(i, `unknown frame preset "%s" (valid: %s)`, ps, DevicePresetIDList())
+			return "", nil, opErr(i, `unknown frame preset "%s" (valid: %s)`, ps, DevicePresetIDList())
 		}
 		if !rest.Has("width") {
 			rest.Set("width", preset.Width)
@@ -635,38 +695,39 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 		}
 	}
 	if len(unknown) > 0 {
-		return opErr(i, "unknown fields for %s: %s", typ, strings.Join(unknown, ", "))
+		msg, hint := formatUnknownFieldError(typ, unknown, true)
+		return "", nil, opErrMeta(i, "create", idStr, unknown[0], "unknown_field", hint, "%s", msg)
 	}
 	if rest.Has("parentId") {
-		return opErr(i, "use the operation's parentId, not the node's")
+		return "", nil, opErr(i, "use the operation's parentId, not the node's")
 	}
 	if typ == "group" && (rest.Has("width") || rest.Has("height")) {
-		return opErr(i, groupSize)
+		return "", nil, opErr(i, groupSize)
 	}
 	if typ == "connector" {
 		for _, k := range rest.Keys() {
 			if connectorDerived[k] {
-				return opErr(i, connectorGeometry)
+				return "", nil, opErr(i, connectorGeometry)
 			}
 		}
 	}
 	if rest.Has("sourceId") {
-		return opErr(i, sourceIDRule)
+		return "", nil, opErr(i, sourceIDRule)
 	}
 	if owner := InstanceOwner(doc, parentID); owner != nil {
-		return opErr(i, "%s", inInstance(owner.Str("id")))
+		return "", nil, opErr(i, "%s", inInstance(owner.Str("id")))
 	}
 	if inst, ok := rest.Get("instanceOf"); ok {
 		if _, isStr := inst.(string); isStr && hasChildren && len(childrenV.([]any)) > 0 {
-			return opErr(i, "an instance's children come from the component; create the instance without children")
+			return "", nil, opErr(i, "an instance's children come from the component; create the instance without children")
 		}
 	}
 	list, err := container(doc, parentID, i)
 	if err != nil {
-		return err
+		return "", nil, err
 	}
 	if err := checkPlacement(doc, typ, parentID, i); err != nil {
-		return err
+		return "", nil, err
 	}
 	props := rest.Spread()
 	if typ == "path" {
@@ -784,28 +845,41 @@ func createNode(doc *Document, input *jsonv.Object, parentID any, index *int, i 
 	}
 	parsed, perr := z.Parse(NodeSchema, props)
 	if perr != nil {
-		return opErr(i, "invalid node: %s", formatZod(perr))
+		return "", nil, opErrMeta(i, "create", idStr, "", "invalid_node", "", "invalid node: %s", formatZod(perr))
 	}
 	if hasChildren && IsFlatShape(typ) {
 		framed, ferr := frameFromShape(doc, parsed.(*jsonv.Object))
 		if ferr != nil {
-			return opErr(i, "%s", ferr.Error())
+			return "", nil, opErr(i, "%s", ferr.Error())
 		}
 		if parsed, perr = z.Parse(NodeSchema, framed); perr != nil {
-			return opErr(i, "invalid node: %s", formatZod(perr))
+			return "", nil, opErrMeta(i, "create", idStr, "", "invalid_node", "", "invalid node: %s", formatZod(perr))
 		}
 	}
 	Nodes(doc).Set(idStr, parsed)
 	list.insertAt(idStr, index)
-	*created = append(*created, idStr)
-	if hasChildren {
-		for _, child := range childrenV.([]any) {
-			if err := createNode(doc, child.(*jsonv.Object), idStr, nil, i, created); err != nil {
-				return err
-			}
+	*ctx.created = append(*ctx.created, idStr)
+	if effectiveRef != "" {
+		if err := ctx.declareRef(effectiveRef, idStr, i, "create"); err != nil {
+			return "", nil, err
 		}
 	}
-	return nil
+	resolvedNode := rest.Spread()
+	resolvedNode.Set("type", typ)
+	resolvedNode.Set("id", idStr)
+	if hasChildren {
+		ch := childrenV.([]any)
+		resolvedKids := make([]any, len(ch))
+		for k, child := range ch {
+			_, rChild, err := createNode(doc, child.(*jsonv.Object), idStr, nil, i, ctx, "")
+			if err != nil {
+				return "", nil, err
+			}
+			resolvedKids[k] = rChild
+		}
+		resolvedNode.Set("children", resolvedKids)
+	}
+	return idStr, resolvedNode, nil
 }
 
 func jsToNumberAt(arr []any, i int) float64 {
@@ -989,74 +1063,178 @@ func patchInverse(inv any, id string, fields map[string]*patchedField, order []s
 	return list
 }
 
-func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, error) {
-	if op.Str("op") == "update" {
-		if props := op.Obj("props"); props != nil && slices.ContainsFunc(props.Keys(), func(k string) bool { return strings.Contains(k, ".") }) {
-			node := GetNode(doc, op.Str("id"))
-			if node == nil {
-				return nil, opErr(i, `node "%s" does not exist`, op.Str("id"))
-			}
-			expanded, fields, order, err := expandPatch(node, props, i)
-			if err != nil {
-				return nil, err
-			}
-			next := op.Spread()
-			next.Set("props", expanded)
-			inv, err := applyOne(doc, next, i, created)
-			if err != nil {
-				return nil, err
-			}
-			return patchInverse(inv, op.Str("id"), fields, order), nil
-		}
+func applyUpdateDocument(doc *Document, op *jsonv.Object, i int, opName string) (any, error) {
+	hasName := op.Has("name")
+	hasAssets := op.Has("assets")
+	hasFonts := op.Has("fonts")
+	hasDS := op.Has("designSystem")
+	if !hasName && !hasAssets && !hasFonts && !hasDS {
+		return nil, opErrMeta(i, opName, "", "", "empty_update", "", "update_document requires at least one of name, assets, fonts or designSystem")
 	}
-	switch op.Str("op") {
-	case "create":
-		if m := gradientColorProblem(op.Obj("node"), nil); m != "" {
-			return nil, opErr(i, "invalid node: %s", m)
-		}
-	case "update":
-		if m := gradientColorProblem(op.Obj("props"), nil); m != "" {
-			return nil, opErr(i, "invalid props: %s", m)
-		}
+	prev := jsonv.NewObject("op", "update_document")
+	if hasName {
+		prev.Set("name", doc.Str("name"))
+		doc.Set("name", op.Str("name"))
 	}
-	switch op.Str("op") {
-	case "create":
-		parentID, _ := op.Get("parentId")
-		node := op.Obj("node")
-		if op.Has("place") {
-			p, _ := op.Get("place")
-			next, err := ResolvePlace(doc, parentID, node, p)
-			if err != nil {
-				return nil, opErr(i, "%s", err.Error())
+	if hasAssets {
+		ownDocMaps(doc)
+		prevAssets := jsonv.NewObject()
+		assets := doc.Obj("assets")
+		if assets == nil {
+			assets = jsonv.NewObject()
+			doc.Set("assets", assets)
+		}
+		in := op.Obj("assets")
+		for _, k := range in.Keys() {
+			if k == "__proto__" {
+				continue
 			}
-			parentID = next
+			v, _ := in.Get(k)
+			if old, has := assets.Get(k); has && old != nil {
+				prevAssets.Set(k, old)
+			} else {
+				prevAssets.Set(k, nil)
+			}
+			if v == nil {
+				assets.Delete(k)
+			} else {
+				assets.Set(k, v)
+			}
 		}
-		before := len(*created)
-		if err := createNode(doc, node, parentID, optIndex(op), i, created); err != nil {
-			return nil, err
+		if assets.Len() == 0 {
+			doc.Delete("assets")
 		}
-		return jsonv.NewObject("op", "delete", "id", (*created)[before]), nil
+		prev.Set("assets", prevAssets)
+	}
+	if hasFonts {
+		ownDocMaps(doc)
+		prevFonts := jsonv.NewObject()
+		fonts := doc.Obj("fonts")
+		if fonts == nil {
+			fonts = jsonv.NewObject()
+			doc.Set("fonts", fonts)
+		}
+		in := op.Obj("fonts")
+		for _, k := range in.Keys() {
+			if k == "__proto__" {
+				continue
+			}
+			v, _ := in.Get(k)
+			if old, has := fonts.Get(k); has && old != nil {
+				prevFonts.Set(k, jsonv.Clone(old))
+			} else {
+				prevFonts.Set(k, nil)
+			}
+			if v == nil {
+				fonts.Delete(k)
+			} else {
+				fonts.Set(k, jsonv.Clone(v))
+			}
+		}
+		if fonts.Len() == 0 {
+			doc.Delete("fonts")
+		}
+		prev.Set("fonts", prevFonts)
+	}
+	if hasDS {
+		var prevDS any
+		if cur := DesignSystemOf(doc); cur != nil {
+			prevDS = jsonv.Clone(cur)
+		}
+		if next := op.Obj("designSystem"); !designSystemEmpty(next) {
+			doc.Set("designSystem", jsonv.Clone(next))
+		} else {
+			doc.Delete("designSystem")
+		}
+		prev.Set("designSystem", prevDS)
+	}
+	return prev, nil
+}
 
-	case "update":
-		id := op.Str("id")
+func stringsToAny(list []string) []any {
+	out := make([]any, len(list))
+	for i, s := range list {
+		out[i] = s
+	}
+	return out
+}
+
+func applyOne(doc *Document, op *jsonv.Object, i int, ctx *applyCtx, origDoc *Document, deleted map[string]bool) (any, *jsonv.Object, error) {
+	opName := op.Str("op")
+	if opName == "update" {
+		hasID := op.Has("id")
+		hasIDs := op.Has("ids")
+		if hasID && hasIDs {
+			return nil, nil, opErrMeta(i, "update", "", "", "invalid_op", "", `update cannot set both "id" and "ids"`)
+		}
+		if !hasID && !hasIDs {
+			return nil, nil, opErrMeta(i, "update", "", "", "invalid_op", "", `update requires "id" or "ids"`)
+		}
+		if hasIDs {
+			ids, err := ctx.resolveRefList(op.Strings("ids"), i, "update", "ids")
+			if err != nil {
+				return nil, nil, err
+			}
+			propsCopy := op.Obj("props").Spread()
+			if err := ctx.resolveNodeRefs(propsCopy, i, "update"); err != nil {
+				return nil, nil, err
+			}
+			var inverse []any
+			for _, id := range ids {
+				inv, _, err := applyOne(doc, jsonv.NewObject("op", "update", "id", id, "props", propsCopy), i, ctx, origDoc, deleted)
+				if err != nil {
+					return nil, nil, err
+				}
+				inverse = append(flatten(inv), inverse...)
+			}
+			return inverse, jsonv.NewObject("op", "update", "ids", stringsToAny(ids), "props", propsCopy), nil
+		}
+		id, err := ctx.resolveRef(op.Str("id"), i, "update", "id")
+		if err != nil {
+			return nil, nil, err
+		}
+		propsIn := op.Obj("props").Spread()
+		if err := ctx.resolveNodeRefs(propsIn, i, "update"); err != nil {
+			return nil, nil, err
+		}
+		resolvedUpdate := jsonv.NewObject("op", "update", "id", id, "props", propsIn)
+		if slices.ContainsFunc(propsIn.Keys(), func(k string) bool { return strings.Contains(k, ".") }) {
+			node := GetNode(doc, id)
+			if node == nil {
+				return nil, nil, opErrMeta(i, "update", id, "", "not_found", "", `node "%s" does not exist`, id)
+			}
+			expanded, fields, order, err := expandPatch(node, propsIn, i)
+			if err != nil {
+				return nil, nil, err
+			}
+			next := jsonv.NewObject("op", "update", "id", id, "props", expanded)
+			inv, _, err := applyOne(doc, next, i, ctx, origDoc, deleted)
+			if err != nil {
+				return nil, nil, err
+			}
+			return patchInverse(inv, id, fields, order), resolvedUpdate, nil
+		}
+		if m := gradientColorProblem(propsIn, nil); m != "" {
+			return nil, nil, opErrMeta(i, "update", id, "", "invalid_props", "", "invalid props: %s", m)
+		}
 		node := GetNode(doc, id)
 		if node == nil {
-			return nil, opErr(i, `node "%s" does not exist`, id)
+			return nil, nil, opErrMeta(i, "update", id, "", "not_found", "", `node "%s" does not exist`, id)
 		}
-		props := op.Obj("props")
+		props := propsIn
 		var reorder []any
 		if props.Has("index") {
 			v, _ := props.Get("index")
 			if !validZIndex(v) {
-				return nil, opErr(i, "%s (got %s)", zIndexHint, jsonv.Stringify(v, ""))
+				return nil, nil, opErrMeta(i, "update", id, "index", "invalid_value", "", "%s (got %s)", zIndexHint, jsonv.Stringify(v, ""))
 			}
 			if owner := CopyOwner(doc, node); owner != nil {
-				return nil, opErr(i, "%s", copyRule(id, owner.Str("id")))
+				return nil, nil, opErrMeta(i, "update", id, "", "instance_copy", "", "%s", copyRule(id, owner.Str("id")))
 			}
 			parentID := mustGet(node, "parentId")
 			list, err := container(doc, parentID, i)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			fromIndex := list.indexOf(id)
 			list.removeAt(fromIndex)
@@ -1067,7 +1245,7 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 		}
 		if inst, key, ok := CopyOverrideTarget(doc, node); ok {
 			if node.Str("type") == "sprite_layer" {
-				return nil, opErr(i, "%s", inInstance(inst.Str("id")))
+				return nil, nil, opErrMeta(i, "update", id, "", "instance_copy", "", "%s", inInstance(inst.Str("id")))
 			}
 			var bad []string
 			for _, k := range props.Keys() {
@@ -1076,32 +1254,32 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 				}
 			}
 			if len(bad) > 0 {
-				return nil, opErr(i, "%s (got %s)", copyRule(id, inst.Str("id")), strings.Join(bad, ", "))
+				return nil, nil, opErrMeta(i, "update", id, bad[0], "instance_copy", "", "%s (got %s)", copyRule(id, inst.Str("id")), strings.Join(bad, ", "))
 			}
 			inv, err := updateOverride(doc, ownNode(doc, inst), node, key, props, i)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			return withReorder(inv, reorder), nil
+			return withReorder(inv, reorder), resolvedUpdate, nil
 		}
 		if props.Has("sourceId") && InstanceOwner(doc, mustGet(node, "parentId")) != nil {
-			return nil, opErr(i, sourceIDRule)
+			return nil, nil, opErrMeta(i, "update", id, "sourceId", "immutable_field", "", sourceIDRule)
 		}
 		if node.Str("type") == "sprite" && props.Has("colorMode") {
 			if v, _ := props.Get("colorMode"); v != node.Str("colorMode") && SpriteHasPixels(doc, node) {
-				return nil, opErr(i, `sprite "%s" has pixels; colorMode can change only while its layers are empty`, id)
+				return nil, nil, opErrMeta(i, "update", id, "colorMode", "invalid_state", "", `sprite "%s" has pixels; colorMode can change only while its layers are empty`, id)
 			}
 		}
 		if !IsInstance(node) {
 			np, err := renormalizeUpdate(node, props, i)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			inv, err := updatePlain(doc, node, np, i)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			return withReorder(inv, reorder), nil
+			return withReorder(inv, reorder), resolvedUpdate, nil
 		}
 		var derived []string
 		for _, k := range props.Keys() {
@@ -1110,7 +1288,7 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 			}
 		}
 		if len(derived) > 0 {
-			return nil, opErr(i, `%s of "%s" come from the component "%s"; edit the component, change scale or detach it`, strings.Join(derived, ", "), id, node.Str("instanceOf"))
+			return nil, nil, opErrMeta(i, "update", id, derived[0], "instance_derived", "", `%s of "%s" come from the component "%s"; edit the component, change scale or detach it`, strings.Join(derived, ", "), id, node.Str("instanceOf"))
 		}
 		rest := props.Spread()
 		rest.Delete("fill")
@@ -1118,7 +1296,7 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 		if rest.Len() > 0 {
 			inv, err := updatePlain(doc, node, rest, i)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			inverse = append(inverse, inv)
 		}
@@ -1133,20 +1311,124 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 				inv, err = updatePlain(doc, cur, fp, i)
 			}
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			inverse = append([]any{inv}, inverse...)
 		}
-		return withReorder(inverse, reorder), nil
+		return withReorder(inverse, reorder), resolvedUpdate, nil
+	}
+	if opName == "create" {
+		if m := gradientColorProblem(op.Obj("node"), nil); m != "" {
+			return nil, nil, opErrMeta(i, "create", "", "", "invalid_node", "", "invalid node: %s", m)
+		}
+	}
+	switch opName {
+	case "create":
+		parentID, _ := op.Get("parentId")
+		if ps, ok := parentID.(string); ok {
+			resolvedParent, err := ctx.resolveRef(ps, i, "create", "parentId")
+			if err != nil {
+				return nil, nil, err
+			}
+			parentID = resolvedParent
+		}
+		node := op.Obj("node")
+		var placeVal any
+		hasPlace := op.Has("place")
+		if hasPlace {
+			placeVal, _ = op.Get("place")
+			if po, isObj := placeVal.(*jsonv.Object); isObj {
+				if near := po.Str("near"); strings.HasPrefix(near, RefPrefix) {
+					rn, err := ctx.resolveRef(near, i, "create", "place.near")
+					if err != nil {
+						return nil, nil, err
+					}
+					nextPo := po.Spread()
+					nextPo.Set("near", rn)
+					placeVal = nextPo
+				}
+			}
+			if placeVal != "none" {
+				next, err := ResolvePlace(doc, parentID, node, placeVal)
+				if err != nil {
+					return nil, nil, opErrMeta(i, "create", "", "place", "invalid_place", "", "%s", err.Error())
+				}
+				parentID = next
+			}
+		}
+		topRef := op.Str("ref")
+		createdID, resolvedNode, err := createNode(doc, node, parentID, optIndex(op), i, ctx, topRef)
+		if err != nil {
+			return nil, nil, err
+		}
+		resolved := jsonv.NewObject("op", "create", "node", resolvedNode, "parentId", parentID)
+		if idx, ok := op.Get("index"); ok {
+			resolved.Set("index", idx)
+		}
+		if hasPlace {
+			resolved.Set("place", placeVal)
+		}
+		return jsonv.NewObject("op", "delete", "id", createdID), resolved, nil
 
 	case "delete":
-		id := op.Str("id")
+		hasID := op.Has("id")
+		hasIDs := op.Has("ids")
+		if hasID && hasIDs {
+			return nil, nil, opErrMeta(i, "delete", "", "", "invalid_op", "", `delete cannot set both "id" and "ids"`)
+		}
+		if !hasID && !hasIDs {
+			return nil, nil, opErrMeta(i, "delete", "", "", "invalid_op", "", `delete requires "id" or "ids"`)
+		}
+		ignoreMissing := op.Bool("ignoreMissing")
+		if hasIDs {
+			ids, err := ctx.resolveRefList(op.Strings("ids"), i, "delete", "ids")
+			if err != nil {
+				return nil, nil, err
+			}
+			var inverse []any
+			for _, id := range ids {
+				if deleted != nil && GetNode(doc, id) == nil && !deleted[id] && origDoc != nil {
+					if orig := GetNode(origDoc, id); orig != nil && orig.Str("type") == "connector" {
+						deleted[id] = true
+						continue
+					}
+				}
+				if deleted != nil {
+					deleted[id] = true
+				}
+				sub := jsonv.NewObject("op", "delete", "id", id)
+				if ignoreMissing {
+					sub.Set("ignoreMissing", true)
+				}
+				inv, _, err := applyOne(doc, sub, i, ctx, origDoc, deleted)
+				if err != nil {
+					return nil, nil, err
+				}
+				inverse = append(flatten(inv), inverse...)
+			}
+			resolved := jsonv.NewObject("op", "delete", "ids", stringsToAny(ids))
+			if ignoreMissing {
+				resolved.Set("ignoreMissing", true)
+			}
+			return inverse, resolved, nil
+		}
+		id, err := ctx.resolveRef(op.Str("id"), i, "delete", "id")
+		if err != nil {
+			return nil, nil, err
+		}
+		resolved := jsonv.NewObject("op", "delete", "id", id)
+		if ignoreMissing {
+			resolved.Set("ignoreMissing", true)
+		}
 		node := GetNode(doc, id)
 		if node == nil {
-			return nil, opErr(i, `node "%s" does not exist`, id)
+			if ignoreMissing {
+				return []any{}, resolved, nil
+			}
+			return nil, nil, opErrMeta(i, "delete", id, "", "not_found", "", `node "%s" does not exist`, id)
 		}
 		if owner := CopyOwner(doc, node); owner != nil {
-			return nil, opErr(i, "%s; to hide it, use visible: false", copyRule(id, owner.Str("id")))
+			return nil, nil, opErrMeta(i, "delete", id, "", "instance_copy", "", "%s; to hide it, use visible: false", copyRule(id, owner.Str("id")))
 		}
 		gone := map[string]bool{}
 		for _, n := range subtree(doc, id) {
@@ -1161,23 +1443,23 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 		if len(attached) > 0 {
 			var inverse []any
 			for _, cid := range attached {
-				inv, err := applyOne(doc, jsonv.NewObject("op", "delete", "id", cid), i, created)
+				inv, _, err := applyOne(doc, jsonv.NewObject("op", "delete", "id", cid), i, ctx, nil, nil)
 				if err != nil {
-					return nil, err
+					return nil, nil, err
 				}
 				inverse = append(flatten(inv), inverse...)
 			}
-			main, err := applyOne(doc, op, i, created)
+			main, _, err := applyOne(doc, jsonv.NewObject("op", "delete", "id", id), i, ctx, nil, nil)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			return append(flatten(main), inverse...), nil
+			return append(flatten(main), inverse...), resolved, nil
 		}
 		nodes := subtree(doc, id)
 		parentID, _ := node.Get("parentId")
 		list, err := container(doc, parentID, i)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		index := list.indexOf(id)
 		list.removeAt(index)
@@ -1188,28 +1470,39 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 			goneIDs[k] = n.Str("id")
 		}
 		Nodes(doc).DeleteAll(goneIDs)
-		return jsonv.NewObject("op", "restore", "nodes", saved, "rootId", id, "parentId", parentID, "index", float64(index)), nil
+		return jsonv.NewObject("op", "restore", "nodes", saved, "rootId", id, "parentId", parentID, "index", float64(index)), resolved, nil
 
 	case "restore":
+		rootID, err := ctx.resolveRef(op.Str("rootId"), i, "restore", "rootId")
+		if err != nil {
+			return nil, nil, err
+		}
+		parentID, _ := op.Get("parentId")
+		if ps, ok := parentID.(string); ok {
+			rp, err := ctx.resolveRef(ps, i, "restore", "parentId")
+			if err != nil {
+				return nil, nil, err
+			}
+			parentID = rp
+		}
 		nodes := op.Arr("nodes")
 		for _, n := range nodes {
 			nid := n.(*jsonv.Object).Str("id")
 			if nid == "__proto__" {
-				return nil, opErr(i, `id "__proto__" is reserved`)
+				return nil, nil, opErr(i, `id "__proto__" is reserved`)
 			}
 			if GetNode(doc, nid) != nil {
-				return nil, opErr(i, `id "%s" already exists`, nid)
+				return nil, nil, opErr(i, `id "%s" already exists`, nid)
 			}
 		}
-		parentID, _ := op.Get("parentId")
 		list, err := container(doc, parentID, i)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, n := range nodes {
-			if no := n.(*jsonv.Object); no.Str("id") == op.Str("rootId") {
+			if no := n.(*jsonv.Object); no.Str("id") == rootID {
 				if err := checkPlacement(doc, no.Str("type"), parentID, i); err != nil {
-					return nil, err
+					return nil, nil, err
 				}
 				break
 			}
@@ -1218,242 +1511,580 @@ func applyOne(doc *Document, op *jsonv.Object, i int, created *[]string) (any, e
 			no := n.(*jsonv.Object)
 			Nodes(doc).Set(no.Str("id"), jsonv.Clone(no))
 		}
-		list.insertAt(op.Str("rootId"), optIndex(op))
-		return jsonv.NewObject("op", "delete", "id", op.Str("rootId")), nil
+		list.insertAt(rootID, optIndex(op))
+		resolved := op.Spread()
+		resolved.Set("rootId", rootID)
+		resolved.Set("parentId", parentID)
+		return jsonv.NewObject("op", "delete", "id", rootID), resolved, nil
 
 	case "move":
-		id := op.Str("id")
-		node := GetNode(doc, id)
-		if node == nil {
-			return nil, opErr(i, `node "%s" does not exist`, id)
+		id, err := ctx.resolveRef(op.Str("id"), i, "move", "id")
+		if err != nil {
+			return nil, nil, err
 		}
 		target, _ := op.Get("parentId")
+		if ps, ok := target.(string); ok {
+			rt, err := ctx.resolveRef(ps, i, "move", "parentId")
+			if err != nil {
+				return nil, nil, err
+			}
+			target = rt
+		}
+		node := GetNode(doc, id)
+		if node == nil {
+			return nil, nil, opErrMeta(i, "move", id, "", "not_found", "", `node "%s" does not exist`, id)
+		}
 		if ts, ok := target.(string); ok && (ts == id || isDescendant(doc, ts, id)) {
-			return nil, opErr(i, `moving "%s" into itself would create a cycle`, id)
+			return nil, nil, opErrMeta(i, "move", id, "", "cycle", "", `moving "%s" into itself would create a cycle`, id)
 		}
 		if owner := CopyOwner(doc, node); owner != nil {
-			return nil, opErr(i, "%s", copyRule(id, owner.Str("id")))
+			return nil, nil, opErrMeta(i, "move", id, "", "instance_copy", "", "%s", copyRule(id, owner.Str("id")))
 		}
 		if t := InstanceOwner(doc, target); t != nil {
-			return nil, opErr(i, "%s", inInstance(t.Str("id")))
+			return nil, nil, opErrMeta(i, "move", id, "", "instance_copy", "", "%s", inInstance(t.Str("id")))
 		}
 		oldParent, _ := node.Get("parentId")
 		from, err := container(doc, oldParent, i)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		fromIndex := from.indexOf(id)
 		to, err := container(doc, target, i)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := checkPlacement(doc, node.Str("type"), target, i); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if node.Str("type") == "sprite_layer" && target != oldParent {
-			return nil, opErr(i, `a sprite_layer cannot leave its sprite "%v"`, oldParent)
+			return nil, nil, opErrMeta(i, "move", id, "", "invalid_placement", "", `a sprite_layer cannot leave its sprite "%v"`, oldParent)
 		}
 		from.removeAt(fromIndex)
 		to.insertAt(id, moveIndex(op, fromIndex))
 		own(doc, id).Set("parentId", target)
-		return jsonv.NewObject("op", "move", "id", id, "parentId", oldParent, "index", float64(fromIndex)), nil
+		resolved := op.Spread()
+		resolved.Set("id", id)
+		resolved.Set("parentId", target)
+		return jsonv.NewObject("op", "move", "id", id, "parentId", oldParent, "index", float64(fromIndex)), resolved, nil
 
 	case "set_tokens":
 		ownDocMaps(doc)
-		return applySetTokens(doc, op, i)
-	case "detach_tokens":
-		ownDocMaps(doc)
-		return applyDetachTokens(doc, op, i, created)
+		inv, err := applySetTokens(doc, op, i)
+		if err != nil {
+			return nil, nil, err
+		}
+		return inv, op, nil
 
-	case "set_assets":
-		ownDocMaps(doc)
-		prev := jsonv.NewObject()
-		assets := doc.Obj("assets")
-		if assets == nil {
-			assets = jsonv.NewObject()
-			doc.Set("assets", assets)
+	case "update_document":
+		inv, err := applyUpdateDocument(doc, op, i, "update_document")
+		if err != nil {
+			return nil, nil, err
 		}
-		in := op.Obj("assets")
-		for _, k := range in.Keys() {
-			if k == "__proto__" {
-				continue
-			}
-			v, _ := in.Get(k)
-			if old, has := assets.Get(k); has && old != nil {
-				prev.Set(k, old)
-			} else {
-				prev.Set(k, nil)
-			}
-			if v == nil {
-				assets.Delete(k)
-			} else {
-				assets.Set(k, v)
-			}
-		}
-		if assets.Len() == 0 {
-			doc.Delete("assets")
-		}
-		return jsonv.NewObject("op", "set_assets", "assets", prev), nil
-
-	case "set_fonts":
-		ownDocMaps(doc)
-		prev := jsonv.NewObject()
-		fonts := doc.Obj("fonts")
-		if fonts == nil {
-			fonts = jsonv.NewObject()
-			doc.Set("fonts", fonts)
-		}
-		in := op.Obj("fonts")
-		for _, k := range in.Keys() {
-			if k == "__proto__" {
-				continue
-			}
-			v, _ := in.Get(k)
-			if old, has := fonts.Get(k); has && old != nil {
-				prev.Set(k, jsonv.Clone(old))
-			} else {
-				prev.Set(k, nil)
-			}
-			if v == nil {
-				fonts.Delete(k)
-			} else {
-				fonts.Set(k, jsonv.Clone(v))
-			}
-		}
-		if fonts.Len() == 0 {
-			doc.Delete("fonts")
-		}
-		return jsonv.NewObject("op", "set_fonts", "fonts", prev), nil
-
-	case "set_design_system":
-		var prev any
-		if cur := DesignSystemOf(doc); cur != nil {
-			prev = jsonv.Clone(cur)
-		}
-		if next := op.Obj("designSystem"); !designSystemEmpty(next) {
-			doc.Set("designSystem", jsonv.Clone(next))
-		} else {
-			doc.Delete("designSystem")
-		}
-		return jsonv.NewObject("op", "set_design_system", "designSystem", prev), nil
+		return inv, op, nil
 
 	case "rename_document":
-		prev := doc.Str("name")
-		doc.Set("name", op.Str("name"))
-		return jsonv.NewObject("op", "rename_document", "name", prev), nil
+		inv, err := applyUpdateDocument(doc, jsonv.NewObject("name", op.Str("name")), i, "rename_document")
+		if err != nil {
+			return nil, nil, err
+		}
+		return inv, op, nil
+
+	case "set_assets":
+		v, _ := op.Get("assets")
+		inv, err := applyUpdateDocument(doc, jsonv.NewObject("assets", v), i, "set_assets")
+		if err != nil {
+			return nil, nil, err
+		}
+		return inv, op, nil
+
+	case "set_fonts":
+		v, _ := op.Get("fonts")
+		inv, err := applyUpdateDocument(doc, jsonv.NewObject("fonts", v), i, "set_fonts")
+		if err != nil {
+			return nil, nil, err
+		}
+		return inv, op, nil
+
+	case "set_design_system":
+		v, _ := op.Get("designSystem")
+		inv, err := applyUpdateDocument(doc, jsonv.NewObject("designSystem", v), i, "set_design_system")
+		if err != nil {
+			return nil, nil, err
+		}
+		return inv, op, nil
+
+	case "detach_tokens":
+		ownDocMaps(doc)
+		return applyDetachTokens(doc, op, i, ctx)
+
+	case "detach":
+		target := op.Str("target")
+		if target == "" {
+			target = "instances"
+		}
+		ids, err := ctx.resolveRefList(op.Strings("ids"), i, "detach", "ids")
+		if err != nil {
+			return nil, nil, err
+		}
+		if target == "tokens" {
+			ownDocMaps(doc)
+			sub := jsonv.NewObject("op", "detach_tokens", "ids", stringsToAny(ids))
+			if op.Has("fields") {
+				f, _ := op.Get("fields")
+				sub.Set("fields", f)
+			}
+			inv, _, err := applyDetachTokens(doc, sub, i, ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			resolved := jsonv.NewObject("op", "detach", "target", "tokens", "ids", stringsToAny(ids))
+			if op.Has("fields") {
+				f, _ := op.Get("fields")
+				resolved.Set("fields", f)
+			}
+			return inv, resolved, nil
+		}
+		if op.Has("fields") {
+			return nil, nil, opErrMeta(i, "detach", "", "fields", "invalid_op", "", `fields is only valid with target "tokens"`)
+		}
+		if err := SyncInstances(doc); err != nil {
+			return nil, nil, opErrMeta(i, "detach", "", "", "op_error", "", "%s", err.Error())
+		}
+		plan, err := DetachOps(doc, ids)
+		if err != nil {
+			return nil, nil, opErrMeta(i, "detach", "", "", "op_error", "", "%s", err.Error())
+		}
+		var inverse []any
+		for _, sub := range plan {
+			parsed, perr := z.Parse(OpSchema, sub)
+			if perr != nil {
+				return nil, nil, opErr(i, "invalid operation: %s", formatZod(perr))
+			}
+			inv, _, aerr := applyOne(doc, parsed.(*jsonv.Object), i, ctx, nil, nil)
+			if aerr != nil {
+				return nil, nil, aerr
+			}
+			inverse = append(flatten(inv), inverse...)
+		}
+		resolved := jsonv.NewObject("op", "detach", "ids", stringsToAny(ids))
+		if op.Has("target") {
+			resolved.Set("target", op.Str("target"))
+		}
+		return inverse, resolved, nil
+
+	case "convert":
+		to := op.Str("to")
+		if to == "path" {
+			if op.Has("adopt") || op.Has("shape") || op.Has("radius") || op.Has("props") {
+				return nil, nil, opErrMeta(i, "convert", "", "", "invalid_op", "", `adopt, shape, radius and props are not valid with convert to "path"`)
+			}
+			var rawIDs []string
+			if op.Has("ids") {
+				rawIDs = op.Strings("ids")
+			} else if op.Has("id") {
+				rawIDs = []string{op.Str("id")}
+			} else {
+				return nil, nil, opErrMeta(i, "convert", "", "", "invalid_op", "", `convert to "path" requires id or ids`)
+			}
+			ids, err := ctx.resolveRefList(rawIDs, i, "convert", "ids")
+			if err != nil {
+				return nil, nil, err
+			}
+			inv, _, err := applyOne(doc, jsonv.NewObject("op", "convert_to_path", "ids", stringsToAny(ids)), i, ctx, nil, nil)
+			if err != nil {
+				return nil, nil, err
+			}
+			return inv, jsonv.NewObject("op", "convert", "to", "path", "ids", stringsToAny(ids)), nil
+		}
+		if to == "frame" {
+			if op.Has("ids") || op.Has("shape") || op.Has("radius") || op.Has("props") {
+				return nil, nil, opErrMeta(i, "convert", "", "", "invalid_op", "", `ids, shape, radius and props are not valid with convert to "frame"`)
+			}
+			if !op.Has("id") {
+				return nil, nil, opErrMeta(i, "convert", "", "id", "invalid_op", "", `convert to "frame" requires id`)
+			}
+			id, err := ctx.resolveRef(op.Str("id"), i, "convert", "id")
+			if err != nil {
+				return nil, nil, err
+			}
+			sub := jsonv.NewObject("op", "convert_to_frame", "id", id)
+			resolved := jsonv.NewObject("op", "convert", "to", "frame", "id", id)
+			if op.Has("adopt") {
+				adopt, err := ctx.resolveRefList(op.Strings("adopt"), i, "convert", "adopt")
+				if err != nil {
+					return nil, nil, err
+				}
+				sub.Set("adopt", stringsToAny(adopt))
+				resolved.Set("adopt", stringsToAny(adopt))
+			}
+			inv, _, err := applyOne(doc, sub, i, ctx, nil, nil)
+			if err != nil {
+				return nil, nil, err
+			}
+			return inv, resolved, nil
+		}
+		// to == "shape"
+		if op.Has("ids") || op.Has("adopt") {
+			return nil, nil, opErrMeta(i, "convert", "", "", "invalid_op", "", `ids and adopt are not valid with convert to "shape"`)
+		}
+		if !op.Has("id") {
+			return nil, nil, opErrMeta(i, "convert", "", "id", "invalid_op", "", `convert to "shape" requires id`)
+		}
+		if !op.Has("shape") {
+			return nil, nil, opErrMeta(i, "convert", "", "shape", "invalid_op", "", `convert to "shape" requires shape ("rect", "ellipse" or "path")`)
+		}
+		id, err := ctx.resolveRef(op.Str("id"), i, "convert", "id")
+		if err != nil {
+			return nil, nil, err
+		}
+		sub := jsonv.NewObject("op", "convert_to_shape", "id", id, "shape", op.Str("shape"))
+		resolved := jsonv.NewObject("op", "convert", "to", "shape", "id", id, "shape", op.Str("shape"))
+		if v, ok := op.Get("radius"); ok {
+			sub.Set("radius", v)
+			resolved.Set("radius", v)
+		}
+		if v, ok := op.Get("props"); ok {
+			sub.Set("props", v)
+			resolved.Set("props", v)
+		}
+		inv, _, err := applyOne(doc, sub, i, ctx, nil, nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		return inv, resolved, nil
 
 	case "convert_to_frame":
-		return convertToFrame(doc, op, i, created)
+		return convertToFrame(doc, op, i, ctx)
 
 	case "convert_to_shape":
-		return convertToShape(doc, op, i)
+		return convertToShape(doc, op, i, ctx)
 
 	case "paint", "sprite_frames":
-		if op.Str("op") == "paint" {
-			if layer := GetNode(doc, op.Str("id")); layer != nil {
+		id, err := ctx.resolveRef(op.Str("id"), i, opName, "id")
+		if err != nil {
+			return nil, nil, err
+		}
+		resolved := op.Spread()
+		resolved.Set("id", id)
+		if opName == "paint" {
+			if layer := GetNode(doc, id); layer != nil {
 				owner := CopyOwner(doc, layer)
 				if owner == nil {
 					p, _ := layer.Get("parentId")
 					owner = InstanceOwner(doc, p)
 				}
 				if owner != nil {
-					return nil, opErr(i, "%s", inInstance(owner.Str("id")))
+					return nil, nil, opErrMeta(i, "paint", id, "", "instance_copy", "", "%s", inInstance(owner.Str("id")))
 				}
 			}
 		} else {
-			if sp := GetNode(doc, op.Str("id")); sp != nil {
+			if sp := GetNode(doc, id); sp != nil {
 				owner := CopyOwner(doc, sp)
 				if IsInstance(sp) {
 					owner = sp
 				}
 				if owner != nil {
-					return nil, opErr(i, "%s", inInstance(owner.Str("id")))
+					return nil, nil, opErrMeta(i, "sprite_frames", id, "", "instance_copy", "", "%s", inInstance(owner.Str("id")))
 				}
 			}
 		}
 		var inv []any
-		var err error
-		if op.Str("op") == "paint" {
-			inv, err = ApplyPaint(doc, op)
+		if opName == "paint" {
+			inv, err = ApplyPaint(doc, resolved)
 		} else {
-			inv, err = ApplySpriteFrames(doc, op)
+			inv, err = ApplySpriteFrames(doc, resolved)
 		}
 		if err != nil {
-			return nil, opErr(i, "%s", err.Error())
+			return nil, nil, opErrMeta(i, opName, id, "", "op_error", "", "%s", err.Error())
 		}
-		return inv, nil
+		return inv, resolved, nil
 
-	case "group", "ungroup", "add_page", "detach", "combine_paths", "align", "distribute", "wrap", "reveal", "convert_to_path":
-		var plan []any
-		var err error
-		switch op.Str("op") {
-		case "group":
-			plan, _, err = GroupOps(doc, op.Strings("ids"), op.Str("id"), op.Str("name"))
-		case "ungroup":
-			plan, _, err = UngroupOps(doc, op.Strings("ids"))
-		case "detach":
-			if err = SyncInstances(doc); err == nil {
-				plan, err = DetachOps(doc, op.Strings("ids"))
+	case "arrange":
+		ids, err := ctx.resolveRefList(op.Strings("ids"), i, "arrange", "ids")
+		if err != nil {
+			return nil, nil, err
+		}
+		if op.Str("action") == "align" {
+			if op.Has("axis") {
+				return nil, nil, opErrMeta(i, "arrange", "", "axis", "invalid_op", "", `axis goes with action "distribute", not "align"`)
 			}
-		case "combine_paths":
-			plan, _, err = CombinePathsOps(doc, op)
-		case "align":
-			plan, err = AlignOps(doc, op.Strings("ids"), op.Str("edge"))
-		case "distribute":
-			plan, err = DistributeOps(doc, op.Strings("ids"), op.Str("axis"))
-		case "wrap":
-			plan, _, err = WrapOps(doc, op.Strings("ids"), op.Str("id"), op.Str("name"))
-		case "reveal":
-			plan, _, err = RevealOps(doc, op.Str("kind"), op.Str("pageId"))
-		case "convert_to_path":
-			plan, err = ConvertToPathOps(doc, op.Strings("ids"))
-		default:
-			plan, _ = AddPageOps(doc, op.Str("id"), op.Str("name"), op.Str("firstId"), op.Str("firstName"))
+			if !op.Has("edge") {
+				return nil, nil, opErrMeta(i, "arrange", "", "edge", "invalid_op", "", `action "align" requires edge`)
+			}
+			edge := op.Str("edge")
+			inv, _, err := applyOne(doc, jsonv.NewObject("op", "align", "ids", stringsToAny(ids), "edge", edge), i, ctx, nil, nil)
+			if err != nil {
+				return nil, nil, err
+			}
+			return inv, jsonv.NewObject("op", "arrange", "action", "align", "ids", stringsToAny(ids), "edge", edge), nil
+		}
+		if op.Has("edge") {
+			return nil, nil, opErrMeta(i, "arrange", "", "edge", "invalid_op", "", `edge goes with action "align", not "distribute"`)
+		}
+		if !op.Has("axis") {
+			return nil, nil, opErrMeta(i, "arrange", "", "axis", "invalid_op", "", `action "distribute" requires axis`)
+		}
+		if len(ids) < 3 {
+			return nil, nil, opErrMeta(i, "arrange", "", "ids", "invalid_op", "", `distribute requires at least 3 ids`)
+		}
+		axis := op.Str("axis")
+		inv, _, err := applyOne(doc, jsonv.NewObject("op", "distribute", "ids", stringsToAny(ids), "axis", axis), i, ctx, nil, nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		return inv, jsonv.NewObject("op", "arrange", "action", "distribute", "ids", stringsToAny(ids), "axis", axis), nil
+
+	case "group":
+		action := op.Str("action")
+		if action == "" {
+			action = "group"
+		}
+		ids, err := ctx.resolveRefList(op.Strings("ids"), i, "group", "ids")
+		if err != nil {
+			return nil, nil, err
+		}
+		if action == "ungroup" {
+			if op.Has("id") || op.Has("name") || op.Has("ref") {
+				return nil, nil, opErrMeta(i, "group", "", "", "invalid_op", "", `id, name and ref are only used with action "group" or "wrap"`)
+			}
+			inv, _, err := applyOne(doc, jsonv.NewObject("op", "ungroup", "ids", stringsToAny(ids)), i, ctx, nil, nil)
+			if err != nil {
+				return nil, nil, err
+			}
+			return inv, jsonv.NewObject("op", "group", "action", "ungroup", "ids", stringsToAny(ids)), nil
+		}
+		var plan []any
+		var createdID string
+		if action == "wrap" {
+			plan, createdID, err = WrapOps(doc, ids, op.Str("id"), op.Str("name"))
+		} else {
+			plan, createdID, err = GroupOps(doc, ids, op.Str("id"), op.Str("name"))
 		}
 		if err != nil {
-			return nil, opErr(i, "%s", err.Error())
+			return nil, nil, opErrMeta(i, "group", "", "", "op_error", "", "%s", err.Error())
 		}
 		var inverse []any
 		for _, sub := range plan {
 			parsed, perr := z.Parse(OpSchema, sub)
 			if perr != nil {
-				return nil, opErr(i, "invalid operation: %s", formatZod(perr))
+				return nil, nil, opErr(i, "invalid operation: %s", formatZod(perr))
 			}
-			inv, aerr := applyOne(doc, parsed.(*jsonv.Object), i, created)
+			inv, _, aerr := applyOne(doc, parsed.(*jsonv.Object), i, ctx, nil, nil)
 			if aerr != nil {
-				return nil, aerr
+				return nil, nil, aerr
 			}
 			inverse = append(flatten(inv), inverse...)
 		}
-		return inverse, nil
+		if ref := op.Str("ref"); ref != "" {
+			if err := ctx.declareRef(ref, createdID, i, "group"); err != nil {
+				return nil, nil, err
+			}
+		}
+		resolved := jsonv.NewObject("op", "group", "ids", stringsToAny(ids), "id", createdID)
+		if op.Has("action") {
+			resolved.Set("action", op.Str("action"))
+		}
+		if op.Has("name") {
+			resolved.Set("name", op.Str("name"))
+		}
+		return inverse, resolved, nil
+
+	case "ungroup", "add_page", "combine_paths", "align", "distribute", "wrap", "reveal", "convert_to_path":
+		var plan []any
+		var createdID string
+		var err error
+		resolved := op
+		switch opName {
+		case "ungroup":
+			ids, rerr := ctx.resolveRefList(op.Strings("ids"), i, "ungroup", "ids")
+			if rerr != nil {
+				return nil, nil, rerr
+			}
+			plan, _, err = UngroupOps(doc, ids)
+			resolved = jsonv.NewObject("op", "ungroup", "ids", stringsToAny(ids))
+		case "combine_paths":
+			nextOp := op.Spread()
+			if nextOp.Has("ids") {
+				ids, rerr := ctx.resolveRefList(nextOp.Strings("ids"), i, "combine_paths", "ids")
+				if rerr != nil {
+					return nil, nil, rerr
+				}
+				nextOp.Set("ids", stringsToAny(ids))
+			}
+			if steps := nextOp.Arr("operations"); steps != nil {
+				nextSteps := make([]any, len(steps))
+				for k, st := range steps {
+					so := st.(*jsonv.Object).Spread()
+					sids, rerr := ctx.resolveRefList(so.Strings("ids"), i, "combine_paths", "operations.ids")
+					if rerr != nil {
+						return nil, nil, rerr
+					}
+					so.Set("ids", stringsToAny(sids))
+					nextSteps[k] = so
+				}
+				nextOp.Set("operations", nextSteps)
+			}
+			if st := nextOp.Obj("style"); st != nil {
+				if from := st.Str("from"); strings.HasPrefix(from, RefPrefix) {
+					rf, rerr := ctx.resolveRef(from, i, "combine_paths", "style.from")
+					if rerr != nil {
+						return nil, nil, rerr
+					}
+					nst := st.Spread()
+					nst.Set("from", rf)
+					nextOp.Set("style", nst)
+				}
+			}
+			plan, createdID, err = CombinePathsOps(doc, nextOp)
+			resolved = nextOp.Spread()
+			resolved.Delete("ref")
+			resolved.Set("id", createdID)
+		case "align":
+			ids, rerr := ctx.resolveRefList(op.Strings("ids"), i, "align", "ids")
+			if rerr != nil {
+				return nil, nil, rerr
+			}
+			plan, err = AlignOps(doc, ids, op.Str("edge"))
+			resolved = jsonv.NewObject("op", "align", "ids", stringsToAny(ids), "edge", op.Str("edge"))
+		case "distribute":
+			ids, rerr := ctx.resolveRefList(op.Strings("ids"), i, "distribute", "ids")
+			if rerr != nil {
+				return nil, nil, rerr
+			}
+			plan, err = DistributeOps(doc, ids, op.Str("axis"))
+			resolved = jsonv.NewObject("op", "distribute", "ids", stringsToAny(ids), "axis", op.Str("axis"))
+		case "wrap":
+			ids, rerr := ctx.resolveRefList(op.Strings("ids"), i, "wrap", "ids")
+			if rerr != nil {
+				return nil, nil, rerr
+			}
+			plan, createdID, err = WrapOps(doc, ids, op.Str("id"), op.Str("name"))
+			resolved = jsonv.NewObject("op", "wrap", "ids", stringsToAny(ids), "id", createdID)
+			if op.Has("name") {
+				resolved.Set("name", op.Str("name"))
+			}
+		case "reveal":
+			pageID := op.Str("pageId")
+			if op.Has("pageId") {
+				rp, rerr := ctx.resolveRef(pageID, i, "reveal", "pageId")
+				if rerr != nil {
+					return nil, nil, rerr
+				}
+				pageID = rp
+			}
+			plan, _, err = RevealOps(doc, op.Str("kind"), pageID)
+			resolved = jsonv.NewObject("op", "reveal", "kind", op.Str("kind"))
+			if op.Has("pageId") {
+				resolved.Set("pageId", pageID)
+			}
+		case "convert_to_path":
+			ids, rerr := ctx.resolveRefList(op.Strings("ids"), i, "convert_to_path", "ids")
+			if rerr != nil {
+				return nil, nil, rerr
+			}
+			plan, err = ConvertToPathOps(doc, ids)
+			resolved = jsonv.NewObject("op", "convert_to_path", "ids", stringsToAny(ids))
+		default:
+			plan, createdID = AddPageOps(doc, op.Str("id"), op.Str("name"), op.Str("firstId"), op.Str("firstName"))
+			resolved = op.Spread()
+			resolved.Delete("ref")
+			resolved.Set("id", createdID)
+		}
+		if err != nil {
+			return nil, nil, opErrMeta(i, opName, "", "", "op_error", "", "%s", err.Error())
+		}
+		var inverse []any
+		for _, sub := range plan {
+			parsed, perr := z.Parse(OpSchema, sub)
+			if perr != nil {
+				return nil, nil, opErr(i, "invalid operation: %s", formatZod(perr))
+			}
+			inv, _, aerr := applyOne(doc, parsed.(*jsonv.Object), i, ctx, nil, nil)
+			if aerr != nil {
+				return nil, nil, aerr
+			}
+			inverse = append(flatten(inv), inverse...)
+		}
+		if ref := op.Str("ref"); ref != "" && createdID != "" {
+			if err := ctx.declareRef(ref, createdID, i, opName); err != nil {
+				return nil, nil, err
+			}
+		}
+		return inverse, resolved, nil
 	}
-	return nil, opErr(i, "unknown operation")
+	return nil, nil, opErr(i, "unknown operation")
 }
 
 func ApplyOps(doc *Document, ops []any) (*ApplyResult, error) {
-	return applyOps(doc, ops, false, nil)
+	return applyOpsWithOpts(doc, ops, false, nil, ApplyOpsOptions{})
+}
+
+func ApplyOpsWithOptions(doc *Document, ops []any, opts ApplyOpsOptions) (*ApplyResult, error) {
+	return applyOpsWithOpts(doc, ops, false, nil, opts)
+}
+
+func ValidateOps(doc *Document, ops []any) (*ApplyResult, []OpErrorDetail) {
+	res, err := ApplyOpsWithOptions(doc, ops, ApplyOpsOptions{DryRun: true})
+	if err != nil {
+		if oe, ok := errors.AsType[*OpError](err); ok {
+			return nil, oe.Details()
+		}
+		return nil, []OpErrorDetail{{OpIndex: 0, Code: "op_error", Message: err.Error()}}
+	}
+	return res, nil
 }
 
 // ApplyOpsCOW applies ops with copy-on-write journaling against an already-settled document (e.g. remote sync).
 func ApplyOpsCOW(doc *Document, ops []any, idx *ScopeIndex) (*ApplyResult, error) {
+	return ApplyOpsCOWWithOptions(doc, ops, idx, ApplyOpsOptions{})
+}
+
+func ApplyOpsCOWWithOptions(doc *Document, ops []any, idx *ScopeIndex, opts ApplyOpsOptions) (*ApplyResult, error) {
 	if !isShared(doc) {
 		jsonv.Freeze(doc)
 	}
 	if idx == nil {
 		idx = BuildScopeIndex(doc)
 	}
-	if r, ok := ApplyScoped(doc, ops, idx); ok {
-		r.Scope = idx
-		r.Derived = true
-		r.Plain = true
-		return r, nil
+	if !opts.DryRun && opts.Mode != "best_effort" {
+		maxOps, maxExpanded, _ := opts.limits()
+		if r, ok := applyScopedWithLimits(doc, ops, idx, maxOps, maxExpanded); ok {
+			r.Scope = idx
+			r.Derived = true
+			r.Plain = true
+			return r, nil
+		}
 	}
-	return applyOps(doc, ops, true, idx)
+	return applyOpsWithOpts(doc, ops, true, idx, opts)
 }
 
-func applyOps(doc *Document, ops []any, settled bool, idx *ScopeIndex) (r *ApplyResult, err error) {
+func applyOpsWithOpts(doc *Document, ops []any, settled bool, idx *ScopeIndex, opts ApplyOpsOptions) (r *ApplyResult, err error) {
+	maxOps, _, _ := opts.limits()
+	if maxOps > 0 && len(ops) > maxOps {
+		return nil, opErrMeta(0, "", "", "", "limit_exceeded", "", "too many operations: %d (limit %d)", len(ops), maxOps)
+	}
+	if opts.Mode == "best_effort" {
+		if !isShared(doc) {
+			return applyOpsBestEffort(doc, ops, settled, false, nil, opts)
+		}
+		defer func() {
+			p := recover()
+			if p == nil {
+				return
+			}
+			if _, ok := p.(*jsonv.FrozenError); !ok || strictOwnership.Load() {
+				panic(p)
+			}
+			ownershipFallbacks.Add(1)
+			r, err = applyOpsBestEffort(doc, ops, settled, false, nil, opts)
+			if err == nil && !opts.DryRun {
+				jsonv.Freeze(r.Doc)
+			}
+		}()
+		return applyOpsBestEffort(doc, ops, settled, true, idx, opts)
+	}
 	if !isShared(doc) {
-		return applyOpsOn(doc, jsonv.Clone(doc).(*jsonv.Object), ops, settled, false, nil)
+		return applyOpsOn(doc, jsonv.Clone(doc).(*jsonv.Object), ops, settled, false, nil, opts)
 	}
 	defer func() {
 		p := recover()
@@ -1464,15 +2095,322 @@ func applyOps(doc *Document, ops []any, settled bool, idx *ScopeIndex) (r *Apply
 			panic(p)
 		}
 		ownershipFallbacks.Add(1)
-		r, err = applyOpsOn(doc, jsonv.Clone(doc).(*jsonv.Object), ops, settled, false, nil)
-		if err == nil {
+		r, err = applyOpsOn(doc, jsonv.Clone(doc).(*jsonv.Object), ops, settled, false, nil, opts)
+		if err == nil && !opts.DryRun {
 			jsonv.Freeze(r.Doc)
 		}
 	}()
-	return applyOpsOn(doc, newDraft(doc), ops, settled, true, idx)
+	return applyOpsOn(doc, newDraft(doc), ops, settled, true, idx, opts)
 }
 
-func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIndex) (*ApplyResult, error) {
+func expandedOpCount(op *jsonv.Object) int {
+	name := op.Str("op")
+	if (name == "update" || name == "delete") && op.Has("ids") {
+		return len(op.Arr("ids"))
+	}
+	return 1
+}
+
+func rawOpNameOf(raw any) string {
+	switch o := raw.(type) {
+	case *jsonv.Object:
+		return o.Str("op")
+	case map[string]any:
+		if s, ok := o["op"].(string); ok {
+			return s
+		}
+	}
+	return ""
+}
+
+func recordOpTouched(draft *Document, op *jsonv.Object, i int, touched *[]string, restored map[string]bool, lastOpByNode map[string]int) {
+	switch op.Str("op") {
+	case "update":
+		if op.Has("id") {
+			id := op.Str("id")
+			*touched = append(*touched, id)
+			lastOpByNode[id] = i
+		}
+		if op.Has("ids") {
+			for _, id := range op.Strings("ids") {
+				*touched = append(*touched, id)
+				lastOpByNode[id] = i
+			}
+		}
+	case "move", "sprite_frames", "convert_to_frame", "convert_to_shape":
+		id := op.Str("id")
+		*touched = append(*touched, id)
+		lastOpByNode[id] = i
+	case "convert":
+		if op.Has("id") {
+			id := op.Str("id")
+			*touched = append(*touched, id)
+			lastOpByNode[id] = i
+		}
+		if op.Has("ids") {
+			for _, id := range op.Strings("ids") {
+				*touched = append(*touched, id)
+				lastOpByNode[id] = i
+			}
+		}
+	case "paint":
+		id := op.Str("id")
+		lastOpByNode[id] = i
+		if l := GetNode(draft, id); l != nil {
+			if p, ok := l.Get("parentId"); ok && p != nil {
+				*touched = append(*touched, p.(string))
+			}
+		}
+	case "restore":
+		for _, n := range op.Arr("nodes") {
+			if no, ok := n.(*jsonv.Object); ok {
+				nid := no.Str("id")
+				*touched = append(*touched, nid)
+				restored[nid] = true
+				lastOpByNode[nid] = i
+			}
+		}
+	case "delete":
+		if op.Has("id") {
+			lastOpByNode[op.Str("id")] = i
+		}
+		if op.Has("ids") {
+			for _, id := range op.Strings("ids") {
+				lastOpByNode[id] = i
+			}
+		}
+	}
+}
+
+func opErrDetailFrom(err error, i int, opName string) OpErrorDetail {
+	if oe, ok := errors.AsType[*OpError](err); ok {
+		return oe.Details()[0]
+	}
+	return OpErrorDetail{OpIndex: i, Op: opName, Code: "op_error", Message: err.Error()}
+}
+
+func applyOpsBestEffort(doc *Document, ops []any, settled, cow bool, idx *ScopeIndex, opts ApplyOpsOptions) (*ApplyResult, error) {
+	cur := doc
+	if !cow {
+		cur = jsonv.Clone(doc).(*jsonv.Object)
+	}
+	var inverse []any
+	created := []string{}
+	deleted := map[string]bool{}
+	var touched []string
+	restored := map[string]bool{}
+	lastOpByNode := map[string]int{}
+	refs := map[string]string{}
+	refOrder := []string{}
+	anyRef := false
+	resolvedOps := []any{}
+	failed := []OpErrorDetail{}
+	succeeded := 0
+	expandedTotal := 0
+	lastSucceededIdx := 0
+	var journalNodes []jsonv.JournalEntry
+	var journalDoc []jsonv.JournalEntry
+
+	_, maxExpanded, maxCreated := opts.limits()
+	for i, raw := range ops {
+		rawOpName := rawOpNameOf(raw)
+		parsed, err := z.Parse(OpSchema, raw)
+		if err != nil {
+			failed = append(failed, OpErrorDetail{
+				OpIndex: i,
+				Op:      rawOpName,
+				Code:    "invalid_op",
+				Message: "invalid operation: " + formatZod(err),
+			})
+			continue
+		}
+		op := parsed.(*jsonv.Object)
+		expandedTotal += expandedOpCount(op)
+		if maxExpanded > 0 && expandedTotal > maxExpanded {
+			failed = append(failed, OpErrorDetail{
+				OpIndex: i,
+				Op:      op.Str("op"),
+				Code:    "limit_exceeded",
+				Message: fmt.Sprintf("too many expanded operations: %d (limit %d)", expandedTotal, maxExpanded),
+			})
+			break
+		}
+		var stepDoc *Document
+		if cow {
+			stepDoc = newDraft(cur)
+		} else {
+			stepDoc = jsonv.Clone(cur).(*jsonv.Object)
+		}
+		stepRefs := maps.Clone(refs)
+		stepRefOrder := slices.Clone(refOrder)
+		stepDeleted := maps.Clone(deleted)
+		stepCreatedBuf := slices.Clone(created)
+		beforeCreated := len(stepCreatedBuf)
+		stepCtx := &applyCtx{
+			created:         &stepCreatedBuf,
+			refs:            stepRefs,
+			refOrder:        stepRefOrder,
+			maxCreatedNodes: maxCreated,
+			anyRef:          anyRef,
+		}
+		var stepInv any
+		stepResolved := op
+		skipped := false
+		if op.Str("op") == "delete" && op.Has("id") && !strings.HasPrefix(op.Str("id"), RefPrefix) {
+			id := op.Str("id")
+			if GetNode(stepDoc, id) == nil && !stepDeleted[id] {
+				if orig := GetNode(doc, id); orig != nil && orig.Str("type") == "connector" {
+					stepDeleted[id] = true
+					skipped = true
+				}
+			}
+			stepDeleted[id] = true
+		}
+		var aerr error
+		if !skipped {
+			stepInv, stepResolved, aerr = applyOne(stepDoc, op, i, stepCtx, doc, stepDeleted)
+		}
+		if aerr != nil {
+			failed = append(failed, opErrDetailFrom(aerr, i, op.Str("op")))
+			continue
+		}
+		if cow {
+			sj := sealDraft(stepDoc)
+			journalNodes = append(journalNodes, sj.Nodes...)
+			journalDoc = append(journalDoc, sj.Doc...)
+		}
+		cur = stepDoc
+		refs = stepCtx.refs
+		refOrder = stepCtx.refOrder
+		anyRef = stepCtx.anyRef
+		maps.Copy(deleted, stepDeleted)
+		for k := beforeCreated; k < len(stepCreatedBuf); k++ {
+			cid := stepCreatedBuf[k]
+			created = append(created, cid)
+			lastOpByNode[cid] = i
+		}
+		if !skipped {
+			inverse = append(flatten(stepInv), inverse...)
+		}
+		resolvedOps = append(resolvedOps, stepResolved)
+		recordOpTouched(cur, stepResolved, i, &touched, restored, lastOpByNode)
+		succeeded++
+		lastSucceededIdx = i
+	}
+
+	if succeeded == 0 && len(failed) > 0 {
+		first := failed[0]
+		return nil, &OpError{
+			Msg:        first.Message,
+			Index:      first.OpIndex,
+			Op:         first.Op,
+			NodeID:     first.NodeID,
+			Field:      first.Field,
+			Code:       first.Code,
+			Suggestion: first.Suggestion,
+			Errors:     failed,
+		}
+	}
+	if succeeded > 0 {
+		finalDoc := cur
+		if cow {
+			finalDoc = newDraft(cur)
+		}
+		check := &slotCheck{prev: doc, restored: restored}
+		if err := checkPages(finalDoc, lastSucceededIdx, lastOpByNode); err != nil {
+			return nil, err
+		}
+		applyConstraints(doc, finalDoc)
+		inverse = append(fitGroups(finalDoc), inverse...)
+		var base *Document
+		if settled {
+			base = doc
+		}
+		if err := syncInstances(base, finalDoc, false, check); err != nil {
+			return nil, opErrMeta(blameOpIndex(err.Error(), lastOpByNode, lastSucceededIdx), "", "", "", "instance_error", "", "%s", err.Error())
+		}
+		inverse = append(fitGroups(finalDoc), inverse...)
+		if msg := LengthTokenError(finalDoc); msg != "" {
+			return nil, opErrMeta(blameOpIndex(msg, lastOpByNode, lastSucceededIdx), "", "", "", "token_error", "", "%s", msg)
+		}
+		if msg := webSemanticsError(finalDoc); msg != "" {
+			return nil, opErrMeta(blameOpIndex(msg, lastOpByNode, lastSucceededIdx), "", "", "", "web_semantics", "", "%s", msg)
+		}
+		if msg := NestingError(doc, finalDoc); msg != "" {
+			return nil, opErrMeta(blameOpIndex(msg, lastOpByNode, lastSucceededIdx), "", "", "", "nesting_limit", "", "%s", msg)
+		}
+		if msg := SpriteError(finalDoc, append(touched, created...)); msg != "" {
+			return nil, opErrMeta(blameOpIndex(msg, lastOpByNode, lastSucceededIdx), "", "", "", "sprite_error", "", "%s", msg)
+		}
+		if err := RouteConnectors(finalDoc); err != nil {
+			return nil, opErrMeta(blameOpIndex(err.Error(), lastOpByNode, lastSucceededIdx), "", "", "", "connector_error", "", "%s", err.Error())
+		}
+		if cow && !opts.DryRun {
+			fj := sealDraft(finalDoc)
+			journalNodes = append(journalNodes, fj.Nodes...)
+			journalDoc = append(journalDoc, fj.Doc...)
+		}
+		cur = finalDoc
+	}
+	if inverse == nil {
+		inverse = []any{}
+	}
+	res := &ApplyResult{
+		Doc:       cur,
+		Inverse:   inverse,
+		Created:   created,
+		Failed:    failed,
+		Succeeded: succeeded,
+	}
+	if len(refs) > 0 {
+		res.Refs = refs
+	}
+	if anyRef || len(failed) > 0 {
+		res.ResolvedOps = resolvedOps
+	}
+	if cow && !opts.DryRun {
+		res.Journal = &Journal{Nodes: journalNodes, Doc: journalDoc}
+	}
+	return res, nil
+}
+
+func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIndex, opts ApplyOpsOptions) (*ApplyResult, error) {
+	parsedOps := make([]*jsonv.Object, len(ops))
+	var schemaErrors []OpErrorDetail
+	expandedTotal := 0
+	for i, raw := range ops {
+		parsed, err := z.Parse(OpSchema, raw)
+		if err != nil {
+			schemaErrors = append(schemaErrors, OpErrorDetail{
+				OpIndex: i,
+				Op:      rawOpNameOf(raw),
+				Code:    "invalid_op",
+				Message: "invalid operation: " + formatZod(err),
+			})
+			if len(schemaErrors) >= MaxCollectedErrors {
+				break
+			}
+			continue
+		}
+		op := parsed.(*jsonv.Object)
+		parsedOps[i] = op
+		expandedTotal += expandedOpCount(op)
+	}
+	if len(schemaErrors) > 0 {
+		first := schemaErrors[0]
+		return nil, &OpError{
+			Msg:    first.Message,
+			Index:  first.OpIndex,
+			Op:     first.Op,
+			Code:   first.Code,
+			Errors: schemaErrors,
+		}
+	}
+	_, maxExpanded, maxCreated := opts.limits()
+	if maxExpanded > 0 && expandedTotal > maxExpanded {
+		return nil, opErrMeta(0, "", "", "", "limit_exceeded", "", "too many expanded operations: %d (limit %d)", expandedTotal, maxExpanded)
+	}
+
 	var inverse []any
 	var scope *ScopeIndex
 	derived, plain := false, false
@@ -1480,50 +2418,37 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 	deleted := map[string]bool{}
 	var touched []string
 	restored := map[string]bool{}
-	for i, raw := range ops {
-		parsed, err := z.Parse(OpSchema, raw)
-		if err != nil {
-			return nil, opErr(i, "invalid operation: %s", formatZod(err))
-		}
-		op := parsed.(*jsonv.Object)
-		switch op.Str("op") {
-		case "update", "move":
-			touched = append(touched, op.Str("id"))
-		case "sprite_frames":
-			touched = append(touched, op.Str("id"))
-		case "paint":
-			if l := GetNode(draft, op.Str("id")); l != nil {
-				if p, ok := l.Get("parentId"); ok && p != nil {
-					touched = append(touched, p.(string))
-				}
-			}
-		case "restore":
-			for _, n := range op.Arr("nodes") {
-				if no, ok := n.(*jsonv.Object); ok {
-					touched = append(touched, no.Str("id"))
-					restored[no.Str("id")] = true
-				}
-			}
-		}
-		if op.Str("op") == "delete" {
+	lastOpByNode := map[string]int{}
+	ctx := &applyCtx{created: &created, refs: map[string]string{}, maxCreatedNodes: maxCreated}
+	resolvedOps := make([]any, 0, len(parsedOps))
+	for i, op := range parsedOps {
+		beforeCreated := len(created)
+		if op.Str("op") == "delete" && op.Has("id") && !strings.HasPrefix(op.Str("id"), RefPrefix) {
 			id := op.Str("id")
 			if GetNode(draft, id) == nil && !deleted[id] {
 				if orig := GetNode(doc, id); orig != nil && orig.Str("type") == "connector" {
 					deleted[id] = true
+					resolvedOps = append(resolvedOps, op)
 					continue
 				}
 			}
 			deleted[id] = true
 		}
-		inv, err := applyOne(draft, op, i, &created)
+		inv, resolvedOp, err := applyOne(draft, op, i, ctx, doc, deleted)
 		if err != nil {
 			return nil, err
 		}
 		inverse = append(flatten(inv), inverse...)
+		resolvedOps = append(resolvedOps, resolvedOp)
+		for k := beforeCreated; k < len(created); k++ {
+			lastOpByNode[created[k]] = i
+		}
+		recordOpTouched(draft, resolvedOp, i, &touched, restored, lastOpByNode)
 	}
 	if len(ops) > 0 {
+		last := len(ops) - 1
 		check := &slotCheck{prev: doc, restored: restored}
-		if err := checkPages(draft, len(ops)-1); err != nil {
+		if err := checkPages(draft, last, lastOpByNode); err != nil {
 			return nil, err
 		}
 		var d *derivedScope
@@ -1536,15 +2461,15 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 			first := d.beforeSync()
 			if !d.plain {
 				if err := syncInstances(doc, draft, !d.structural, check); err != nil {
-					return nil, opErr(len(ops)-1, "%s", err.Error())
+					return nil, opErrMeta(blameOpIndex(err.Error(), lastOpByNode, last), "", "", "", "instance_error", "", "%s", err.Error())
 				}
 			}
-			inv, err := d.afterSync(len(ops)-1, first)
+			inv, err := d.afterSync(last, first, lastOpByNode)
 			if err != nil {
 				return nil, err
 			}
 			if msg := SpriteError(draft, append(touched, created...)); msg != "" {
-				return nil, opErr(len(ops)-1, "%s", msg)
+				return nil, opErrMeta(blameOpIndex(msg, lastOpByNode, last), "", "", "", "sprite_error", "", "%s", msg)
 			}
 			inverse = append(inv, inverse...)
 			derived = true
@@ -1560,23 +2485,23 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 				base = doc
 			}
 			if err := syncInstances(base, draft, false, check); err != nil {
-				return nil, opErr(len(ops)-1, "%s", err.Error())
+				return nil, opErrMeta(blameOpIndex(err.Error(), lastOpByNode, last), "", "", "", "instance_error", "", "%s", err.Error())
 			}
 			inverse = append(fitGroups(draft), inverse...)
 			if msg := LengthTokenError(draft); msg != "" {
-				return nil, opErr(len(ops)-1, "%s", msg)
+				return nil, opErrMeta(blameOpIndex(msg, lastOpByNode, last), "", "", "", "token_error", "", "%s", msg)
 			}
 			if msg := webSemanticsError(draft); msg != "" {
-				return nil, opErr(len(ops)-1, "%s", msg)
+				return nil, opErrMeta(blameOpIndex(msg, lastOpByNode, last), "", "", "", "web_semantics", "", "%s", msg)
 			}
 			if msg := NestingError(doc, draft); msg != "" {
-				return nil, opErr(len(ops)-1, "%s", msg)
+				return nil, opErrMeta(blameOpIndex(msg, lastOpByNode, last), "", "", "", "nesting_limit", "", "%s", msg)
 			}
 			if msg := SpriteError(draft, append(touched, created...)); msg != "" {
-				return nil, opErr(len(ops)-1, "%s", msg)
+				return nil, opErrMeta(blameOpIndex(msg, lastOpByNode, last), "", "", "", "sprite_error", "", "%s", msg)
 			}
 			if err := RouteConnectors(draft); err != nil {
-				return nil, opErr(len(ops)-1, "%s", err.Error())
+				return nil, opErrMeta(blameOpIndex(err.Error(), lastOpByNode, last), "", "", "", "connector_error", "", "%s", err.Error())
 			}
 		}
 	}
@@ -1584,7 +2509,13 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 		inverse = []any{}
 	}
 	res := &ApplyResult{Doc: draft, Inverse: inverse, Created: created, Scope: scope, Derived: derived, Plain: plain}
-	if cow {
+	if len(ctx.refs) > 0 {
+		res.Refs = ctx.refs
+	}
+	if ctx.anyRef {
+		res.ResolvedOps = resolvedOps
+	}
+	if cow && !opts.DryRun {
 		res.Journal = sealDraft(draft)
 	}
 	return res, nil
@@ -1785,20 +2716,29 @@ func webSemanticsError(doc *Document) string {
 	return ""
 }
 
-func checkPages(doc *Document, i int) error {
+func checkPages(doc *Document, fallback int, lastOpByNode map[string]int) error {
 	var loose []string
+	var looseIDs []string
 	hasPage := false
 	for _, id := range doc.Strings("rootIds") {
 		if n := GetNode(doc, id); n != nil && n.Str("type") == "page" {
 			hasPage = true
 		} else {
 			loose = append(loose, `"`+id+`"`)
+			looseIDs = append(looseIDs, id)
 		}
 	}
 	if !hasPage || len(loose) == 0 {
 		return nil
 	}
-	return opErr(i, "the document has pages, but %s is at the canvas level; move it to a page (parentId = the page id)", strings.Join(loose, ", "))
+	idx := fallback
+	for _, id := range looseIDs {
+		if hit, ok := lastOpByNode[id]; ok {
+			idx = hit
+			break
+		}
+	}
+	return opErrMeta(idx, "", looseIDs[0], "", "page_required", "", "the document has pages, but %s is at the canvas level; move it to a page (parentId = the page id)", strings.Join(loose, ", "))
 }
 
 func Round4(v float64) float64 { return jsonv.Round(v*10_000)/10_000 + 0 }

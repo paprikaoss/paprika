@@ -4,6 +4,7 @@ export * from "./flows.js";
 export * from "./animation.js";
 export * from "./color.js";
 export * from "./ops.js";
+export * from "./opHints.js";
 export * from "./history.js";
 export * from "./style.js";
 export * from "./tokenExpr.js";

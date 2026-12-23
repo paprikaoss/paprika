@@ -758,8 +758,8 @@ func WrapOps(doc *Document, ids []string, id, name string) ([]any, string, error
 }
 
 func RevealOps(doc *Document, kind, pageID string) ([]any, []string, error) {
-	if kind != "hidden" && kind != "locked" {
-		return nil, nil, errors.New("kind must be hidden or locked")
+	if kind != "hidden" && kind != "locked" && kind != "all" {
+		return nil, nil, errors.New("kind must be hidden, locked or all")
 	}
 	var start []string
 	if pageID != "" {
@@ -781,12 +781,20 @@ func RevealOps(doc *Document, kind, pageID string) ([]any, []string, error) {
 				continue
 			}
 			if n.Str("type") != "page" {
-				if kind == "hidden" {
+				show := false
+				if kind == "hidden" || kind == "all" {
 					if v, ok := n.Get("visible"); ok && v == false {
-						ops = append(ops, jsonv.NewObject("op", "update", "id", id, "props", jsonv.NewObject("visible", true)))
-						ids = append(ids, id)
+						show = true
 					}
-				} else if n.Bool("locked") && CopyOwner(doc, n) == nil {
+				}
+				unlock := (kind == "locked" || kind == "all") && n.Bool("locked") && CopyOwner(doc, n) == nil
+				if show && unlock {
+					ops = append(ops, jsonv.NewObject("op", "update", "id", id, "props", jsonv.NewObject("visible", true, "locked", false)))
+					ids = append(ids, id)
+				} else if show {
+					ops = append(ops, jsonv.NewObject("op", "update", "id", id, "props", jsonv.NewObject("visible", true)))
+					ids = append(ids, id)
+				} else if unlock {
 					ops = append(ops, jsonv.NewObject("op", "update", "id", id, "props", jsonv.NewObject("locked", false)))
 					ids = append(ids, id)
 				}

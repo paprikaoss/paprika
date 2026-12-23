@@ -90,7 +90,7 @@ Renaming, cover images, archiving, opening, and deleting libraries use the `/api
 | `GET /api/components?workspaceId=&q=` | Searches local and loaded library components. |
 | `POST /api/workspaces/<id>/instances` | Inserts an instance (`{ "componentId", "libraryId"?, "parentId"?, "x"?, "y"? }`), matching `create_instance`. |
 | `GET /api/workspaces/<id>/library-updates` | Lists each loaded library with `current`, `latest`, `available`, `summary`, `affected`, `notes`, and `lostOverrides`. |
-| `POST /api/workspaces/<id>/library-updates/<libraryId>` | Updates or skips a library version (`{ "version"?, "skip"? }`), matching `update_library`. Returns `409` if not loaded, never published, or already on that version. |
+| `POST /api/workspaces/<id>/library-updates/<libraryId>` | Updates or skips a library version (`{ "version"?, "skip"? }`), matching `manage_library {action: "update"}`. Returns `409` if not loaded, never published, or already on that version. |
 
 ### Navigation, pages, and workspace UI
 
@@ -390,9 +390,9 @@ Choose the recipient in **To**:
 - A specific agent by name: only that agent may claim it.
 - **Everyone on the team** or a specific team member (outside team mode, the people option is **Just a note**, which agents ignore).
 
-Open comments appear on the canvas as numbered pins: red for agents, or the person's color for team members. When an agent claims a pin via `claim_pin`, the pin adopts that agent's color and name; `resolve_pin` removes it from the canvas.
+Open comments appear on the canvas as numbered pins: red for agents, or the person's color for team members. When an agent claims a pin via `act_on_pin {action: "claim"}`, the pin adopts that agent's color and name; `act_on_pin {action: "resolve"}` removes it from the canvas.
 
-Press `Shift+I` (or click the chip in the top bar) to open the **Comments** panel. The top-bar chip displays `"N for you"` whenever open comments are addressed to you, and the total open comment count otherwise. Inside the panel, filter by recipient (**For me**: addressed to you or everyone; **Agents**; **All**) and status (open, resolved, all). Each card shows the reply thread (human and agent messages), an editable **To** field, and actions to show on canvas, reopen, resolve, or delete. Both the pin popover and the panel composer append replies, and the comments panel and composer can be dragged freely around the canvas. Comments also support up to 6 external reference attachments — raster images (`PNG`, `JPEG`, `WebP`, `GIF`, up to 5 MiB via upload or `Ctrl+V` paste) and `http(s)` links with optional labels — exposed to agents via `list_pins`, `wait_for_pins`, and `act_on_pin` (`claim`).
+Press `Shift+I` (or click the chip in the top bar) to open the **Comments** panel. The top-bar chip displays `"N for you"` whenever open comments are addressed to you, and the total open comment count otherwise. Inside the panel, filter by recipient (**For me**: addressed to you or everyone; **Agents**; **All**) and status (open, resolved, all). Each card shows the reply thread (human and agent messages), an editable **To** field, and actions to show on canvas, reopen, resolve, or delete. Both the pin popover and the panel composer append replies, and the comments panel and composer can be dragged freely around the canvas. Comments also support up to 6 external reference attachments — raster images (`PNG`, `JPEG`, `WebP`, `GIF`, up to 5 MiB via upload or `Ctrl+V` paste) and `http(s)` links with optional labels — exposed to agents via `list_pins`, `wait_for_events`, and `act_on_pin` (`claim`).
 
 Workspace links pasted into a pin or reply render as clickable chips showing the target name (`Name +2` for multiple nodes, or the page name for a page link) and jump straight to the target. Links to other workspaces or external URLs stay plain text. Pins are separate from the design itself: they are never exported and do not enter the undo history.
 
@@ -410,7 +410,7 @@ The WebSocket broadcasts `{type:"pins", rev}` whenever pins change.
 
 #### Chat on the canvas
 
-Press `Shift+C` (or click the floating bottom pill showing unread counts) to open the workspace **Chat** dock shared by people and connected MCP agents ([ADR 0025](adr/0025-canvas-chat.md)). Messages live in a dedicated per-workspace channel (outside undo history and document exports, synced peer to peer in team mode), support `to` routing (`""`, `"agent:<name>"`, `"people"`, `"person:<id>"`), render clickable cited-node chips that focus the camera, and show live typing and agent-answering indicators. Agents read, wait on, and reply through `read_chat`, `wait_for_chat`, and `post_chat`.
+Press `Shift+C` (or click the floating bottom pill showing unread counts) to open the workspace **Chat** dock shared by people and connected MCP agents ([ADR 0025](adr/0025-canvas-chat.md)). Messages live in a dedicated per-workspace channel (outside undo history and document exports, synced peer to peer in team mode), support `to` routing (`""`, `"agent:<name>"`, `"people"`, `"person:<id>"`), render clickable cited-node chips that focus the camera, and show live typing and agent-answering indicators. Agents read, wait on, and reply through `read_chat`, `wait_for_events`, and `post_chat`.
 
 #### Connect agent and visual verification overlay
 

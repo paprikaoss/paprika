@@ -210,7 +210,7 @@ func Ops(rng *rand.Rand, doc *jsonv.Object, serial *int) []any {
 		func() *jsonv.Object { return jsonv.NewObject("bogus", 1.0) },
 	}
 	one := func() any {
-		switch k := rng.Intn(42); {
+		switch k := rng.Intn(50); {
 		case k < 5:
 			ps := []any{pickParent("frame", "page", "group"), nil}
 			op := jsonv.NewObject("op", "create", "parentId", ps[rng.Intn(2)], "node", newNode())
@@ -262,7 +262,7 @@ func Ops(rng *rand.Rand, doc *jsonv.Object, serial *int) []any {
 		case k == 35:
 			return jsonv.NewObject("op", "wrap", "id", fresh(), "ids", pickIDs(1, "rect", "text", "frame"))
 		case k == 36:
-			return jsonv.NewObject("op", "reveal", "kind", []any{"hidden", "locked"}[rng.Intn(2)])
+			return jsonv.NewObject("op", "reveal", "kind", []any{"hidden", "locked", "all"}[rng.Intn(3)])
 		case k == 37:
 			return jsonv.NewObject("op", "convert_to_path", "ids", pickIDs(1, "rect", "ellipse"))
 		case k == 38:
@@ -271,6 +271,32 @@ func Ops(rng *rand.Rand, doc *jsonv.Object, serial *int) []any {
 			return jsonv.NewObject("op", "convert_to_frame", "id", pickIDs(1, "rect", "ellipse")[0], "adopt", pickIDs(rng.Intn(3), "rect", "text", "path"))
 		case k == 40:
 			return jsonv.NewObject("op", "convert_to_shape", "id", pickIDs(1, "frame")[0], "shape", []any{"rect", "ellipse"}[rng.Intn(2)])
+		case k == 41:
+			return jsonv.NewObject("op", "update_document", "name", fmt.Sprintf("ud%d", rng.Intn(5)), "assets", jsonv.NewObject("other", []any{"data:image/png;base64,AAAA", nil}[rng.Intn(2)]))
+		case k == 42:
+			return jsonv.NewObject("op", "group", "action", "wrap", "id", fresh(), "ids", pickIDs(1, "rect", "text", "frame"))
+		case k == 43:
+			return jsonv.NewObject("op", "group", "action", "ungroup", "ids", pickIDs(1, "group"))
+		case k == 44:
+			if rng.Intn(2) == 0 {
+				return jsonv.NewObject("op", "arrange", "action", "align", "ids", pickIDs(2, "rect", "ellipse"), "edge", "left")
+			}
+			return jsonv.NewObject("op", "arrange", "action", "distribute", "ids", pickIDs(3, "rect", "ellipse"), "axis", "horizontal")
+		case k == 45:
+			return jsonv.NewObject("op", "detach", "target", "tokens", "ids", pickIDs(1, "frame", "rect"))
+		case k == 46:
+			switch rng.Intn(3) {
+			case 0:
+				return jsonv.NewObject("op", "convert", "to", "path", "ids", pickIDs(1, "rect", "ellipse"))
+			case 1:
+				return jsonv.NewObject("op", "convert", "to", "frame", "id", pickIDs(1, "rect", "ellipse")[0])
+			default:
+				return jsonv.NewObject("op", "convert", "to", "shape", "id", pickIDs(1, "frame")[0], "shape", "rect")
+			}
+		case k == 47:
+			return jsonv.NewObject("op", "update", "ids", pickIDs(2, "rect", "ellipse"), "props", jsonv.NewObject("opacity", 0.5))
+		case k == 48:
+			return jsonv.NewObject("op", "delete", "ids", pickIDs(2), "ignoreMissing", true)
 		default:
 			id, par := fresh(), pickParent("frame", "page")
 			return jsonv.NewObject("op", "restore", "rootId", id, "parentId", par, "index", 0.0,

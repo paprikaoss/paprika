@@ -309,3 +309,153 @@ pub fn timings(state: &DesktopGpuState) -> DesktopGpuTimings {
 pub fn reset(state: &DesktopGpuState) {
     state.shutdown();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enabled_defaults_to_linux_only() {
+        #[cfg(target_os = "linux")]
+        assert!(enabled());
+        #[cfg(not(target_os = "linux"))]
+        assert!(!enabled());
+    }
+
+    #[test]
+    fn state_default_timings_and_idempotent_shutdown() {
+        let state = DesktopGpuState::default();
+        let t = timings(&state);
+        assert_eq!(t.scene_us, 0);
+        assert!(!t.scene_cache_hit);
+        assert_eq!(t.append_us, 0);
+        assert_eq!(t.submit_us, 0);
+        assert_eq!(t.readback_us, 0);
+        assert_eq!(t.width, 0);
+        assert_eq!(t.height, 0);
+
+        state.shutdown();
+        reset(&state);
+        assert_eq!(timings(&state).width, 0);
+    }
+
+    #[test]
+    fn gpu_info_and_timings_serialize_with_camel_case_contract() {
+        let info = DesktopGpuInfo {
+            enabled: true,
+            supported: false,
+            adapter_name: "Test GPU".to_string(),
+            backend: "Vulkan".to_string(),
+            device_type: "DiscreteGpu".to_string(),
+            driver: "mesa".to_string(),
+            reason: "fallback".to_string(),
+        };
+        let info_json = serde_json::to_value(&info).expect("serialize DesktopGpuInfo");
+        assert_eq!(info_json["enabled"], true);
+        assert_eq!(info_json["supported"], false);
+        assert_eq!(info_json["adapterName"], "Test GPU");
+        assert_eq!(info_json["backend"], "Vulkan");
+        assert_eq!(info_json["deviceType"], "DiscreteGpu");
+        assert_eq!(info_json["driver"], "mesa");
+        assert_eq!(info_json["reason"], "fallback");
+
+        let timings = DesktopGpuTimings {
+            scene_us: 120,
+            scene_cache_hit: true,
+            append_us: 45,
+            submit_us: 300,
+            readback_us: 180,
+            width: 1280,
+            height: 720,
+        };
+        let timings_json = serde_json::to_value(timings).expect("serialize DesktopGpuTimings");
+        assert_eq!(timings_json["sceneUs"], 120);
+        assert_eq!(timings_json["sceneCacheHit"], true);
+        assert_eq!(timings_json["appendUs"], 45);
+        assert_eq!(timings_json["submitUs"], 300);
+        assert_eq!(timings_json["readbackUs"], 180);
+        assert_eq!(timings_json["width"], 1280);
+        assert_eq!(timings_json["height"], 720);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn to_timings_preserves_all_fields() {
+        let converted = to_timings(NativeGpuTimings {
+            scene_us: 11,
+            scene_cache_hit: true,
+            append_us: 22,
+            submit_us: 33,
+            readback_us: 44,
+            width: 800,
+            height: 600,
+        });
+        assert_eq!(converted.scene_us, 11);
+        assert!(converted.scene_cache_hit);
+        assert_eq!(converted.append_us, 22);
+        assert_eq!(converted.submit_us, 33);
+        assert_eq!(converted.readback_us, 44);
+        assert_eq!(converted.width, 800);
+        assert_eq!(converted.height, 600);
+    }
+
+    #[test]
+    fn info_reports_vulkan_or_clean_fallback_without_panicking() {
+        let state = DesktopGpuState::new();
+        let reported = tauri::async_runtime::block_on(info(&state));
+        #[cfg(target_os = "linux")]
+        {
+            assert!(reported.enabled);
+            assert_eq!(reported.backend, "Vulkan");
+            if reported.supported {
+                assert!(!reported.adapter_name.is_empty());
+                assert!(reported.reason.is_empty());
+            } else {
+                assert!(
+                    !reported.reason.is_empty(),
+                    "unsupported Linux Vulkan fallback must report a clear reason"
+                );
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            assert!(!reported.enabled);
+            assert!(!reported.supported);
+            assert!(reported.reason.contains("Linux-only"));
+        }
+        reset(&state);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn binary_ipc_decoders_reject_malformed_packets() {
+        assert!(decode_scene_packet(&[]).is_err());
+        assert!(decode_image_packet(&[0u8; 4]).is_err());
+        assert!(decode_font_packet(&[0u8; 4]).is_err());
+        assert!(decode_render_view_packet(&[0u8; 47]).is_err());
+
+        // Minimal valid empty scene packet: 0 floats, 3 empty strings, 0 images.
+        let empty_scene = [0u8; 20];
+        let pkt = decode_scene_packet(&empty_scene).expect("empty scene packet");
+        assert!(pkt.data.is_empty());
+        assert!(pkt.paths.is_empty());
+        assert!(pkt.texts.is_empty());
+        assert!(pkt.gradients.is_empty());
+        assert!(pkt.images.is_empty());
+
+        // Valid 48-byte render_view packet.
+        let mut rv = Vec::with_capacity(48);
+        rv.extend_from_slice(&10.0_f64.to_le_bytes());
+        rv.extend_from_slice(&(-5.0_f64).to_le_bytes());
+        rv.extend_from_slice(&2.0_f64.to_le_bytes());
+        rv.extend_from_slice(&640_u32.to_le_bytes());
+        rv.extend_from_slice(&480_u32.to_le_bytes());
+        for c in [1.0_f32, 0.5, 0.25, 1.0] {
+            rv.extend_from_slice(&c.to_le_bytes());
+        }
+        let view = decode_render_view_packet(&rv).expect("valid render_view packet");
+        assert_eq!(view.width, 640);
+        assert_eq!(view.height, 480);
+        assert_eq!(view.zoom, 2.0);
+    }
+}

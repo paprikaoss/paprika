@@ -58,10 +58,12 @@ const FEATURE_RF_MAP = {
   "mcp-fluxos-avancados.feature": "RF-06",
   "colaboracao-time.feature": "RF-07",
   "exportacao.feature": "RF-08",
+  "federation-explore.feature": "RF-09",
   "seguranca-acesso.feature": "RF-09",
   "seguranca-cli.feature": "RF-09",
   "acessibilidade-auditoria.feature": "RF-10",
   "atualizador-ota.feature": "RF-12",
+  "distribuicao-cli.feature": "RF-12",
   "verificacao-visual.feature": "RF-VV",
 };
 

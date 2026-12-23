@@ -7,12 +7,12 @@
 | Versão do produto | 2.2.0 |
 | Inventário atualizado em | 2026-12-21 |
 | Total de regras mapeadas | **149** |
-| Cobertas (automação completa) | **144** (96.6%) |
+| Cobertas (automação completa) | **145** (97.3%) |
 | Parciais (automação parcial / BDD `@todo`) | **3** (2.0%) |
-| Com alguma automação (coberta + parcial) | **147** (98.7%) |
+| Com alguma automação (coberta + parcial) | **148** (99.3%) |
 | Manuais (fora de escopo de CI) | **1** (0.7%) |
-| Gaps (sem teste automatizado) | **1** (0.7%) |
-| Cenários BDD (`qa/features/*.feature`) | **95** executáveis, **7** `@todo`, **0** `@todo-ui` (**102** total em 17 features) |
+| Gaps (sem teste automatizado) | **0** (0.0%) |
+| Cenários BDD (`qa/features/*.feature`) | **107** executáveis, **7** `@todo`, **0** `@todo-ui` (**114** total em 19 features) |
 
 ## Resumo por área (RF)
 
@@ -26,12 +26,12 @@
 | RF-06 | MCP & Agentes | 29 | 29 | 0 | 0 | 0 | 100.0% | 100.0% | 10 | 0 |
 | RF-07 | Colaboração & Time | 11 | 11 | 0 | 0 | 0 | 100.0% | 100.0% | 5 | 0 |
 | RF-08 | Importação & Exportação | 4 | 4 | 0 | 0 | 0 | 100.0% | 100.0% | 4 | 0 |
-| RF-09 | Segurança & Auth | 9 | 9 | 0 | 0 | 0 | 100.0% | 100.0% | 11 | 0 |
+| RF-09 | Segurança & Auth | 9 | 9 | 0 | 0 | 0 | 100.0% | 100.0% | 17 | 0 |
 | RF-10 | Acessibilidade | 3 | 3 | 0 | 0 | 0 | 100.0% | 100.0% | 6 | 0 |
 | RF-11 | Performance | 3 | 2 | 1 | 0 | 0 | 66.7% | 100.0% | 0 | 0 |
-| RF-12 | Instalação & Distribuição | 12 | 8 | 2 | 1 | 1 | 66.7% | 83.3% | 0 | 5 |
+| RF-12 | Instalação & Distribuição | 12 | 9 | 2 | 1 | 0 | 75.0% | 91.7% | 6 | 5 |
 | RF-VV | Verificação Visual | 2 | 2 | 0 | 0 | 0 | 100.0% | 100.0% | 3 | 0 |
-| **Total** | **Todas as áreas** | **149** | **144** | **3** | **1** | **1** | **96.6%** | **98.7%** | **95** | **7** |
+| **Total** | **Todas as áreas** | **149** | **145** | **3** | **1** | **0** | **97.3%** | **99.3%** | **107** | **7** |
 
 ## Inventário de features BDD (`qa/features/*.feature`)
 
@@ -42,8 +42,10 @@
 | `atualizador-ota.feature` | RF-12 | 0 | 5 | 0 | 5 |
 | `colaboracao-time.feature` | RF-07 | 5 | 0 | 0 | 5 |
 | `componentes-design-system.feature` | RF-03 | 7 | 0 | 0 | 7 |
+| `distribuicao-cli.feature` | RF-12 | 6 | 0 | 0 | 6 |
 | `editor-atalhos-canvas.feature` | RF-01 | 6 | 0 | 0 | 6 |
 | `exportacao.feature` | RF-08 | 4 | 0 | 0 | 4 |
+| `federation-explore.feature` | RF-09 | 6 | 0 | 0 | 6 |
 | `historico-undo-por-autor.feature` | RF-02 | 6 | 0 | 0 | 6 |
 | `mcp-fluxos-avancados.feature` | RF-06 | 4 | 0 | 0 | 4 |
 | `overview-workspaces.feature` | RF-04 | 9 | 0 | 0 | 9 |
@@ -54,17 +56,16 @@
 | `superficies-2-0.feature` | RF-01 | 5 | 2 | 0 | 7 |
 | `superficies-2-2.feature` | RF-01 | 9 | 0 | 0 | 9 |
 | `verificacao-visual.feature` | RF-VV | 3 | 0 | 0 | 3 |
-| **Total (17 arquivos)** | — | **95** | **7** | **0** | **102** |
+| **Total (19 arquivos)** | — | **107** | **7** | **0** | **114** |
 
-## Regras em atenção — gaps, parciais e manuais (5)
+## Regras em atenção — gaps, parciais e manuais (4)
 
 | ID | RF | Status | Regra | Nota |
 | --- | --- | --- | --- | --- |
 | R-111 | RF-12 | manual | Imagens publicadas em GHCR e Docker Hub com tag exata por release; tags major.minor, major e latest só movem quando a release é estável e a mais nova; verificação por digest com cosign verify e verify-attestation (SBOM SPDX) | Verificação pós-publicação de imagens/assinaturas cosign e SBOM no pipeline de release |
 | R-112 | RF-11 | parcial | Memória em container: workspace ativo fica em memória junto com os 2 mais recentemente lidos; workspace ocioso por 5 minutos volta ao banco; workspace de 15.000 nós usa ~75 MiB de heap Go; screenshot segura pixmap de 4 bytes/px; heap Go tem soft limit de 60% do limite de memória com warning acima de 80% no máximo 1x/10 min | Mecanismos de cache aside e soft-limit/warning cobertos em Go; soak de 15k nós dentro de container com cgroup real é manual |
-| R-140 | RF-12 | parcial | Atualizador OTA assinado do app desktop (PAP-A-161): tauri-plugin-updater com comandos IPC origin-checked (desktop_updater_capabilities\|check\|install), verificação minisign, comparação monotônica anti-downgrade, bucketing determinístico por install-id, pending-update.json para fechar loop de rollback e fallback honesto com badge Manual em builds sem chave pública | Lógica Rust, manifesto e contrato CI cobertos; cenários BDD em atualizador-ota.feature ficam @todo por exigirem build assinada com pubkey real |
-| R-147 | RF-12 | parcial | Desktop Tauri — renderizador Vulkan nativo padrão no Linux com fallback DOM/CPU (ADR 0026) e permissão de navegação about:srcdoc em subframes sandboxed para previews de componentes do Design System | Transporte JS coberto por unitários; cenários BDD em superficies-2-0.feature ficam @todo (exigem shell Tauri e GPU Vulkan) |
-| R-148 | RF-12 | gap | Shell desktop Tauri (ADR 0017): chrome de janela unificado, menu nativo de aplicação (File/Edit/View/Help), tela de splash com recuperação de erro e ciclo de vida limpo dos sidecars (paprika, paprika-render, paprika-sync) | Gap G10: sem teste E2E automatizado no WebView Tauri (apenas unitários de chrome/sidecar e runbook manual em qa/DESKTOP-QA.md) |
+| R-140 | RF-12 | parcial | Atualizador OTA assinado do app desktop (PAP-A-161): tauri-plugin-updater com comandos IPC origin-checked (desktop_updater_capabilities\|check\|install), verificação minisign, comparação monotônica anti-downgrade, bucketing determinístico por install-id, pending-update.json para fechar loop de rollback e fallback honesto com badge Manual em builds sem chave pública | Lógica Rust (11 testes em updater.rs + guardas em main.rs na CI Desktop shell), manifesto e contrato CI cobertos; cenários BDD em atualizador-ota.feature ficam @todo por exigirem build assinada com pubkey real |
+| R-147 | RF-12 | parcial | Desktop Tauri — renderizador Vulkan nativo padrão no Linux com fallback DOM/CPU (ADR 0026) e permissão de navegação about:srcdoc em subframes sandboxed para previews de componentes do Design System | Transporte JS e lógica Rust (is_allowed_navigation com about:srcdoc em main.rs + padrão Vulkan/fallback em native_gpu.rs, rodando na CI Desktop shell) cobertos por unitários; cenários BDD em superficies-2-0.feature ficam @todo (exigem janela WebView Tauri e GPU Vulkan reais) |
 
 ## Matriz completa regra → teste
 
@@ -173,17 +174,17 @@
 
 | ID | Status | Regra | BDD | E2E | API | Unit | Fonte |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R-042 | coberta | Conexão MCP recomendada por HTTP em http://127.0.0.1:4777/mcp com header Authorization: Bearer <PAPRIKA_AGENT_TOKEN> (e ponte stdio via paprika mcp) | `agente-mcp-canvas.feature` | `connect-agent.e2e.test.ts` | `api.test.ts` | `connect-agent.test.tsx`, `mcpauth_test.go` | docs/en-US/mcp.md — Conectando um agente |
+| R-042 | coberta | Conexão MCP recomendada por HTTP em http://127.0.0.1:4777/mcp com header Authorization: Bearer <PAPRIKA_AGENT_TOKEN> (e ponte stdio via paprika mcp) | `agente-mcp-canvas.feature`, `distribuicao-cli.feature` | `connect-agent.e2e.test.ts` | `api.test.ts` | `connect-agent.test.tsx`, `mcpauth_test.go` | docs/en-US/mcp.md — Conectando um agente |
 | R-046 | coberta | As 89 ferramentas (v2.2; eram 87 em 1.8) são servidas verbatim de server/contract/mcp.json com os 4 hints (readOnlyHint, destructiveHint, idempotentHint, openWorldHint) e todo parâmetro tem description (testes TestEveryToolCarriesAnnotations e TestEveryToolParamHasDescription) | — | — | `api.test.ts` | `mcp_annotations_test.go`, `mcp_param_docs_test.go` | docs/en-US/mcp.md — Hints |
 | R-047 | coberta | readOnlyHint true nunca modifica documento/workspaces/filesystem; render_screenshot, compare_reference e export_sprite declaram readOnlyHint false porque podem gravar arquivos | — | — | `api.test.ts` | `mcp_annotations_test.go` | docs/en-US/mcp.md — Hints |
 | R-049 | coberta | openWorldHint true cobre filesystem, sidecar paprika-render, fontes fora do SQLite e servidores remotos | — | — | — | `mcp_annotations_test.go` | docs/en-US/mcp.md — Hints |
 | R-050 | coberta | Escada de leitura recomendada para evitar estouro de contexto: get_document_outline → find_nodes → get_nodes → get_bounds | `agente-mcp-canvas.feature` | — | `api.test.ts` | `mcp_guide_loop_test.go` | docs/en-US/mcp.md — Leitura |
 | R-051 | coberta | get_document_outline inicia com linha 'workspace <id> "<name>"', versão, contagens, linha renderer: (wasm/dom/none por aba conectada) e reportam a content box da página e o próximo espaço livre | `agente-mcp-canvas.feature` | `canvas.e2e.test.ts` | `api.test.ts` | `outline_repeat_test.go` | docs/en-US/mcp.md — get_document_outline |
 | R-052 | coberta | find_nodes filtra por tipo, nome (substring; exact: true é case-sensitive) ou texto e retorna {nodes:[{id,type,name,parentId,x,y,width,height}], truncated} | `agente-mcp-canvas.feature` | — | `api.test.ts` | `mcp_ergonomics_test.go` | docs/en-US/mcp.md — find_nodes |
-| R-053 | coberta | get_nodes retorna nós existentes mais a lista missing; só falha se nenhum id existir | `agente-mcp-canvas.feature` | — | `api.test.ts` | `mcp_strict_test.go` | docs/en-US/mcp.md — get_nodes |
+| R-053 | coberta | get_nodes retorna nós existentes mais a lista missing; só falha se nenhum id existir | `agente-mcp-canvas.feature` | — | `api.test.ts` | `mcp_strict_test.go`, `zod_test.go`, `opgen_test.go` | docs/en-US/mcp.md — get_nodes |
 | R-054 | coberta | get_bounds retorna caixas pós-auto-layout com origin e 4 cantos pós-rotação em sentido horário a partir do top-left; painted: true adiciona a caixa de tinta (path usa geometria em vez de viewBox; frame/group é união dos filhos visíveis clipada; exclui sombras); layout.wrap quebra como flex-wrap; nós sem caixa aparecem em unplaced com motivo | `agente-mcp-canvas.feature` | `wrap-bounds.e2e.test.ts` | `api.test.ts` | `mcp_bounds_test.go`, `mcp_painted_test.go`, `layoutWrap.test.ts` | docs/en-US/mcp.md — get_bounds |
 | R-055 | coberta | lint_design verifica WCAG AA de contraste de texto medido contra fills de ancestrais e retângulos/frames/imagens/formas pintados abaixo do texto (não mede sobre imagens ou gradientes); não-texto-contrast para borda/traço abaixo de 3:1 (WCAG 1.4.11); texto pequeno; missing-glyph para codepoints ausentes na fonte configurada | — | — | `api.test.ts` | `mcp_lint_test.go`, `lint_glyphs_test.go`, `designLint.test.ts`, `designlint_test.go` | docs/en-US/mcp.md — lint_design |
-| R-056 | coberta | create_nodes com place: "free" posiciona à direita do conteúdo existente no mesmo topo com gap 80 e quebra após 2400; overlap gera warning com espaço livre sugerido; valores válidos: free, below, right, {near, side}, none | `agente-mcp-canvas.feature`, `mcp-fluxos-avancados.feature` | — | `api.test.ts` | `mcp_place_test.go`, `placement.test.ts` | docs/en-US/mcp.md — create_nodes |
+| R-056 | coberta | create_nodes com place: "free" posiciona à direita do conteúdo existente no mesmo topo com gap 80 e quebra após 2400; overlap gera warning com espaço livre sugerido; valores válidos: free, below, right, {near, side}, none | `agente-mcp-canvas.feature`, `mcp-fluxos-avancados.feature` | — | `api.test.ts` | `mcp_place_test.go`, `placement.test.ts`, `opgen_test.go`, `zod_test.go` | docs/en-US/mcp.md — create_nodes |
 | R-057 | coberta | Conector copiado com x/y/width/height/d gera warning em vez de recusa; path sem width/height/viewBox ganha caixa que abraça a tinta (d deslocado para (0,0)); children em rect/ellipse/path criam frame com contorno reportado em converted | — | `path-box.e2e.test.ts`, `frame-contour.e2e.test.ts` | `api.test.ts` | `mcp_contour_test.go`, `pathbox_test.go` | docs/en-US/mcp.md — create_nodes |
 | R-058 | coberta | upsert: true atualiza nós existentes mesclando campos (tipos devem ser compatíveis) num único passo de undo; prune: true apaga filhos listados que não estão mais na lista e acrescenta updated/deleted ao resultado | — | — | — | `upsert_test.go` | docs/en-US/mcp.md — create_nodes |
 | R-059 | coberta | path_info valida SVG path data e retorna bounds exatos (incluindo extremos de bézier/arco), origin, d normalizado e anchors; edit_path move anchor/handles num único passo de undo e recusa nós travados, cópias em instâncias e índices fora da faixa | — | — | `api.test.ts` | `path_edit_test.go`, `pathEdit.test.ts` | docs/en-US/mcp.md — Paths |
@@ -234,13 +235,13 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-043 | coberta | Autenticação obrigatória (v2.0 ADR 0028: login de owner + tokens de agente ppk_… via PAPRIKA_AGENT_TOKEN) em /mcp, /api/*, /ws e web app; /mcp sem credencial responde 401 com WWW-Authenticate: Bearer | `seguranca-acesso.feature` | `access-token.e2e.test.ts` | `api.test.ts` | `access_test.go`, `mcp_token_test.go` | docs/en-US/mcp.md — Per-agent tokens / ADR 0028 |
 | R-044 | coberta | Login de owner emite cookie HttpOnly SameSite=Strict (Secure em remoto/proxied/TLS; omitido apenas em HTTP loopback), com backoff após 5 falhas, TOTP 6 dígitos/30s (reuso rejeitado) e 6 recovery codes; instância nova inicia bloqueada (423) | `seguranca-acesso.feature` | `access-token.e2e.test.ts` | `api.test.ts` | `access_test.go`, `login_test.go`, `login_totp_test.go`, `totp_test.go`, `auth.test.tsx` | SECURITY.md / docs/en-US/upgrading-v2.md |
-| R-045 | coberta | GET /api/health permanece aberto sem auth e responde apenas {"ok": true}; log de startup nunca imprime credenciais; desbloqueio headless usa --key-file (0600) / PAPRIKA_KEY_FILE sem sobrescrever arquivo existente | `seguranca-acesso.feature` | `access-token.e2e.test.ts` | `api.test.ts` | `keyfile_test.go`, `keyfile_test.go`, `health_test.go` | docs/en-US/mcp.md / docs/en-US/docker.md |
-| R-075 | coberta | Bibliotecas externas importadas trazem readOnly: true e origin, e toda escrita nelas é recusada (PAP-A-168) | — | — | `api.test.ts` | `libraries_origin_test.go`, `libraries_package_test.go`, `libpkg_test.go` | docs/en-US/mcp.md — Bibliotecas |
+| R-045 | coberta | GET /api/health permanece aberto sem auth e responde apenas {"ok": true}; log de startup nunca imprime credenciais; desbloqueio headless usa --key-file (0600) / PAPRIKA_KEY_FILE sem sobrescrever arquivo existente | `seguranca-acesso.feature`, `distribuicao-cli.feature` | `access-token.e2e.test.ts` | `api.test.ts` | `keyfile_test.go`, `keyfile_test.go`, `health_test.go` | docs/en-US/mcp.md / docs/en-US/docker.md |
+| R-075 | coberta | Bibliotecas externas importadas trazem readOnly: true e origin, e toda escrita nelas é recusada (PAP-A-168) | `federation-explore.feature` | — | `api.test.ts` | `libraries_origin_test.go`, `libraries_package_test.go`, `libpkg_test.go` | docs/en-US/mcp.md — Bibliotecas |
 | R-077 | coberta | delete_workspace em duas chamadas: sem confirmToken nada é deletado e é devolvido resumo do que seria perdido mais token de uso único válido ~2 minutos escopado ao workspace; o único workspace restante não pode ser deletado | `overview-workspaces.feature` | — | `api.test.ts` | `workspace_test.go` | docs/en-US/mcp.md — delete_workspace |
 | R-109 | coberta | Setup inicial restrito a um browser na mesma máquina ou via paprika setup-link (link de uso único válido por 10 minutos, cancela o anterior, sem segredos em log; abrir reserva o setup por 30 minutos); CLI com login+2FA pede senha e código TOTP no primeiro comando e reusa a sessão em memória até o servidor travar ou reiniciar | `seguranca-acesso.feature` | — | — | `setuplink_test.go`, `cli_auth_test.go`, `login_setuplink_test.go`, `login_cli_test.go` | docs/en-US/docker.md — Setup com login |
 | R-133 | coberta | Menu de perfil na sidebar da Overview com Sign out e bloqueio do banco cifrado (PAP-A-228): agrupa Connect agent, Import…, Settings e ação destrutiva Sign out que chama POST /api/auth/lock, limpa caches não-auth do cliente e retorna imediatamente à tela de bloqueio | — | `profile-sign-out.e2e.test.ts` | — | `auth-gate.test.tsx` | CHANGELOG.md — 2.1.0 (PAP-A-228) |
 | R-134 | coberta | Tokens de agente com escopo (ppk_…, PAP-A-183 / PAP-A-207): gerados em Settings › Agents (exibidos uma única vez, salvos com hash), limitam chamadas MCP por escopo (viewer só readOnlyHint e export inline sem path/dir; commenter adiciona pins/chat; editor ≤ papel do membro) e assinam o histórico com o mesmo ator em HTTP e stdio | `seguranca-acesso.feature` | — | `api.test.ts` | `mcp_token_test.go`, `mcp_actor_parity_test.go`, `agents_test.go` | SECURITY.md / docs/en-US/mcp.md — Per-agent tokens |
-| R-149 | coberta | Community (Explore & Federation) 100% opt-in pela UI em Settings › Community (sem env vars em v2.0), com consentimento explícito humano, conteúdo externo marcado readOnly + untrusted: true para agentes e pacotes .paprika-lib assinados | — | — | `api.test.ts` | `federation_test.go`, `explore_test.go`, `community_http_test.go`, `federation_test.go`, `explore_test.go`, `community.test.tsx` | SECURITY.md / CHANGELOG.md — 2.0.0 (ADR 0028) |
+| R-149 | coberta | Community (Explore & Federation) 100% opt-in pela UI em Settings › Community (sem env vars em v2.0), com consentimento explícito humano, conteúdo externo marcado readOnly + untrusted: true para agentes e pacotes .paprika-lib assinados | `federation-explore.feature` | — | `api.test.ts` | `federation_test.go`, `explore_test.go`, `community_http_test.go`, `federation_test.go`, `explore_test.go`, `community.test.tsx` | SECURITY.md / CHANGELOG.md — 2.0.0 (ADR 0028) |
 
 ### RF-10 — Acessibilidade (3/3 cobertas)
 
@@ -258,22 +259,22 @@
 | R-137 | coberta | Cache de snapshot (workspace, version) no servidor e árvore de camadas 5k (PAP-A-074, PAP-A-085): snapshotCache limitado por engine cacheia JSON serializado por versão sem alterar contrato; LayersPanel evita rebuilds completos e re-renders de linhas inalteradas em rename/collapse/scroll, com budgets server-snapshot e layers-5k enforçados na suíte perf | — | `perf.test.ts` | — | `snapshot_cache_test.go`, `layers-panel.stable.test.tsx`, `tree-data.test.ts`, `budgets.test.ts` | CHANGELOG.md — 2.1.0 (PAP-A-074, PAP-A-085) / docs/en-US/performance.md |
 | R-146 | coberta | Suíte perf worst-case com budgets 100% enforçados (pan/zoom p95, resize de painel, incoming write, frame de 200 nós por agente, escrita de componente com 1k instâncias, sprite stroke/scrub/onion) | — | `perf.test.ts`, `perf.yml` | — | `budgets.test.ts`, `desktop-perf.test.ts`, `ci-plan.test.mjs` | docs/en-US/performance.md / AGENTS.md regra 7 |
 
-### RF-12 — Instalação & Distribuição (8/12 cobertas)
+### RF-12 — Instalação & Distribuição (9/12 cobertas)
 
 | ID | Status | Regra | BDD | E2E | API | Unit | Fonte |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R-104 | coberta | Proteção contra DNS-rebinding: o servidor só aceita requisições cujo Host ou Origin seja localhost:4777, 127.0.0.1:4777 ou [::1]:4777; publicar -p 8080:4777 resulta em 403 | — | `docker-smoke.sh` | `api.test.ts` | `http_test.go` | docs/en-US/docker.md — Exposição |
-| R-105 | coberta | Dentro do container o bind é 0.0.0.0 para port forwarding (publicar em 127.0.0.1:4777:4777), com login de owner e criptografia SQLite sempre ativos desde v2.0; publicar além de loopback exige TLS na frente | — | `docker-smoke.sh` | — | `login_test.go` | docs/en-US/docker.md — Exposição |
+| R-104 | coberta | Proteção contra DNS-rebinding: o servidor só aceita requisições cujo Host ou Origin seja localhost:4777, 127.0.0.1:4777 ou [::1]:4777; publicar -p 8080:4777 resulta em 403 | `distribuicao-cli.feature` | `docker-smoke.sh` | `api.test.ts` | `http_test.go` | docs/en-US/docker.md — Exposição |
+| R-105 | coberta | Dentro do container o bind é 0.0.0.0 para port forwarding (publicar em 127.0.0.1:4777:4777), com login de owner e criptografia SQLite sempre ativos desde v2.0; publicar além de loopback exige TLS na frente | `distribuicao-cli.feature`, `federation-explore.feature` | `docker-smoke.sh` | — | `login_test.go` | docs/en-US/docker.md — Exposição |
 | R-106 | coberta | Run hardened: --read-only, --cap-drop=ALL, apenas /data e /tmp graváveis, binários com modo 0555, USER 65532:65532; bind mount de /data exige chown 65532:65532 | — | `docker-smoke.sh` | — | — | docs/en-US/docker.md — Hardening |
-| R-107 | coberta | HEALTHCHECK executa /app/paprika health (substituiu /app/healthcheck em PAP-A-091) sondando GET /api/health na porta 4777 (PAPRIKA_HEALTH_PORT ou --port); docker stop com SIGTERM encerra com exit code 0 em menos de 1 s (smoke test exige < 8 s) | — | `docker-smoke.sh` | — | `health_cli_test.go`, `health_test.go`, `shutdown_test.go` | docs/en-US/docker.md — Health/Shutdown |
-| R-108 | coberta | Import por path usa PAPRIKA_IMPORT_DIRS (compose monta ./import como /import read-only); paths fora das pastas permitidas são recusados; data URLs funcionam sem mount até 3.500.000 bytes | — | — | `api.test.ts` | `imageimport_test.go` | docs/en-US/docker.md — Import |
+| R-107 | coberta | HEALTHCHECK executa /app/paprika health (substituiu /app/healthcheck em PAP-A-091) sondando GET /api/health na porta 4777 (PAPRIKA_HEALTH_PORT ou --port); docker stop com SIGTERM encerra com exit code 0 em menos de 1 s (smoke test exige < 8 s) | `distribuicao-cli.feature` | `docker-smoke.sh` | — | `health_cli_test.go`, `health_test.go`, `shutdown_test.go` | docs/en-US/docker.md — Health/Shutdown |
+| R-108 | coberta | Import por path usa PAPRIKA_IMPORT_DIRS (compose monta ./import como /import read-only); paths fora das pastas permitidas são recusados; data URLs funcionam sem mount até 3.500.000 bytes | `distribuicao-cli.feature` | — | `api.test.ts` | `imageimport_test.go` | docs/en-US/docker.md — Import |
 | R-110 | coberta | Backups: paprika backup --to /data/backups cria artefato cifrado com age e manifest SHA-256; restore verifica e nunca sobrescreve banco existente; agendamento via PAPRIKA_BACKUP_TO=s3://... com default 1x/dia e status em GET /api/backup/status | `seguranca-cli.feature` | — | — | `backup_test.go`, `backup_test.go`, `encrypted_test.go`, `schedule_test.go`, `backup_status_test.go` | docs/en-US/docker.md — Backups |
 | R-111 | manual | Imagens publicadas em GHCR e Docker Hub com tag exata por release; tags major.minor, major e latest só movem quando a release é estável e a mais nova; verificação por digest com cosign verify e verify-attestation (SBOM SPDX) | — | — | — | — | docs/en-US/docker.md — Imagens publicadas |
-| R-124 | coberta | A imagem empacota servidor Go, web app, renderer WASM, paprika-render e paprika-sync sem Chrome nem instalação no host; entrypoint é a CLI paprika, então import/export/list e MCP stdio (paprika mcp) rodam sobre o mesmo volume | — | `docker-smoke.sh` | — | `cli_test.go` | docs/en-US/docker.md |
-| R-136 | coberta | Subcomando paprika health [port] (PAP-A-091): sonda loopback em GET /api/health (porta padrão 4777, configurável via posicional, --port/-p ou PAPRIKA_HEALTH_PORT), retornando exit 0 em 200 OK e non-zero em falha; usado no HEALTHCHECK do Docker sem curl nem binário separado | `seguranca-acesso.feature` | `docker-smoke.sh` | — | `health_cli_test.go`, `health_test.go` | docs/en-US/docker.md — Shutdown and health check / CHANGELOG Unreleased (PAP-A-091) |
-| R-140 | parcial | Atualizador OTA assinado do app desktop (PAP-A-161): tauri-plugin-updater com comandos IPC origin-checked (desktop_updater_capabilities\|check\|install), verificação minisign, comparação monotônica anti-downgrade, bucketing determinístico por install-id, pending-update.json para fechar loop de rollback e fallback honesto com badge Manual em builds sem chave pública | `atualizador-ota.feature` | — | — | `updater.rs`, `make-updater-manifest.test.mjs`, `updater-contract.test.mjs`, `desktop-updater.test.ts`, `update-notice.test.tsx` | CHANGELOG.md — 1.8.0 (PAP-A-161) / qa/PLANO-DE-TESTES.md §9 G1 |
-| R-147 | parcial | Desktop Tauri — renderizador Vulkan nativo padrão no Linux com fallback DOM/CPU (ADR 0026) e permissão de navegação about:srcdoc em subframes sandboxed para previews de componentes do Design System | `superficies-2-0.feature` | — | — | `native-gpu.test.ts`, `desktop-gpu-transport.test.ts` | CHANGELOG.md — 2.0.0 / docs/en-US/adr/0026-desktop-native-gpu-canvas-linux.md |
-| R-148 | gap | Shell desktop Tauri (ADR 0017): chrome de janela unificado, menu nativo de aplicação (File/Edit/View/Help), tela de splash com recuperação de erro e ciclo de vida limpo dos sidecars (paprika, paprika-render, paprika-sync) | — | — | — | `desktop-chrome.test.tsx`, `desktop_test.go` | docs/en-US/adr/0017-desktop-app-tauri.md / qa/DESKTOP-QA.md |
+| R-124 | coberta | A imagem empacota servidor Go, web app, renderer WASM, paprika-render e paprika-sync sem Chrome nem instalação no host; entrypoint é a CLI paprika, então import/export/list e MCP stdio (paprika mcp) rodam sobre o mesmo volume | `distribuicao-cli.feature` | `docker-smoke.sh` | — | `cli_test.go` | docs/en-US/docker.md |
+| R-136 | coberta | Subcomando paprika health [port] (PAP-A-091): sonda loopback em GET /api/health (porta padrão 4777, configurável via posicional, --port/-p ou PAPRIKA_HEALTH_PORT), retornando exit 0 em 200 OK e non-zero em falha; usado no HEALTHCHECK do Docker sem curl nem binário separado | `seguranca-acesso.feature`, `distribuicao-cli.feature` | `docker-smoke.sh` | — | `health_cli_test.go`, `health_test.go` | docs/en-US/docker.md — Shutdown and health check / CHANGELOG Unreleased (PAP-A-091) |
+| R-140 | parcial | Atualizador OTA assinado do app desktop (PAP-A-161): tauri-plugin-updater com comandos IPC origin-checked (desktop_updater_capabilities\|check\|install), verificação minisign, comparação monotônica anti-downgrade, bucketing determinístico por install-id, pending-update.json para fechar loop de rollback e fallback honesto com badge Manual em builds sem chave pública | `atualizador-ota.feature` | — | — | `updater.rs`, `main.rs`, `make-updater-manifest.test.mjs`, `updater-contract.test.mjs`, `desktop-updater.test.ts`, `update-notice.test.tsx` | CHANGELOG.md — 1.8.0 (PAP-A-161) / qa/PLANO-DE-TESTES.md §9 G1 |
+| R-147 | parcial | Desktop Tauri — renderizador Vulkan nativo padrão no Linux com fallback DOM/CPU (ADR 0026) e permissão de navegação about:srcdoc em subframes sandboxed para previews de componentes do Design System | `superficies-2-0.feature` | — | — | `native-gpu.test.ts`, `desktop-gpu-transport.test.ts`, `main.rs`, `native_gpu.rs` | CHANGELOG.md — 2.0.0 / docs/en-US/adr/0026-desktop-native-gpu-canvas-linux.md |
+| R-148 | coberta | Shell desktop Tauri (ADR 0017): chrome de janela unificado, menu nativo de aplicação (File/Edit/View/Help), tela de splash com recuperação de erro e ciclo de vida limpo dos sidecars (paprika, paprika-render, paprika-sync) | — | — | — | `main.rs`, `native_gpu.rs`, `updater.rs`, `keychain.rs`, `desktop-chrome.test.tsx`, `desktop_test.go` | docs/en-US/adr/0017-desktop-app-tauri.md / qa/DESKTOP-QA.md |
 
 ### RF-VV — Verificação Visual (2/2 cobertas)
 

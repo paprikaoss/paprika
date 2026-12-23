@@ -893,6 +893,85 @@ mod tests {
         fs::write(dir.join(PENDING_UPDATE_FILE), b"{}").unwrap();
         mark_startup_healthy(&dir);
         assert!(!dir.join(PENDING_UPDATE_FILE).exists());
+        // Idempotent when already cleared.
+        clear_pending_update(&dir);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parse_semver_and_compare_cover_prefixes_metadata_and_invalid_inputs() {
+        assert!(is_monotonic_upgrade("v1.4.0+build.1", "v1.5.0+build.2"));
+        assert!(is_monotonic_upgrade("1.5.0-alpha.2", "1.5.0-alpha.10"));
+        assert!(is_monotonic_upgrade("1.5.0-1", "1.5.0-alpha"));
+        assert!(!is_monotonic_upgrade("1.5.0+build.1", "1.5.0+build.2"));
+
+        for bad in ["", "1.2", "1.2.3.4", "01.2.3", "1.02.3", "1.2.3-"] {
+            assert!(
+                parse_semver(bad).is_none(),
+                "expected invalid semver for '{bad}'"
+            );
+        }
+    }
+
+    #[test]
+    fn endpoints_for_channel_validates_overrides_and_falls_back_to_stable() {
+        let fallback = endpoints_for_channel("unknown-channel", Some("   ")).unwrap();
+        assert_eq!(fallback.len(), STABLE_ENDPOINTS.len());
+        assert_eq!(fallback[0].as_str(), STABLE_ENDPOINTS[0]);
+
+        let invalid = endpoints_for_channel("stable", Some("not a valid url"));
+        assert!(invalid.is_err());
+    }
+
+    #[test]
+    fn record_startup_failure_without_pending_returns_none_and_cleans_wal_on_rollback() {
+        let dir = std::env::temp_dir().join(format!("paprika-updater-wal-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        assert!(record_startup_failure(&dir, "no pending", "2026-12-21T00:00:00Z").is_none());
+
+        let backup_name = "paprika.db.pre-update.bak";
+        fs::write(dir.join("paprika.db"), b"bad-db").unwrap();
+        fs::write(dir.join("paprika.db-wal"), b"stale-wal").unwrap();
+        fs::write(dir.join("paprika.db-shm"), b"stale-shm").unwrap();
+        fs::write(dir.join(backup_name), b"good-db").unwrap();
+        write_pending_update(
+            &dir,
+            &PendingUpdate {
+                from_version: "2.1.0".to_string(),
+                to_version: "2.2.0".to_string(),
+                backup_file: Some(backup_name.to_string()),
+                started_at: "2026-12-21T00:00:00Z".to_string(),
+            },
+        )
+        .unwrap();
+
+        let rec = record_startup_failure(&dir, "crash", "2026-12-21T00:01:00Z")
+            .expect("expected rollback");
+        assert_eq!(rec.failed_version, "2.2.0");
+        assert_eq!(rec.restored_version, "2.1.0");
+        assert_eq!(fs::read(dir.join("paprika.db")).unwrap(), b"good-db");
+        assert!(!dir.join("paprika.db-wal").exists());
+        assert!(!dir.join("paprika.db-shm").exists());
+
+        let rollback_json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.join(ROLLBACK_FILE)).unwrap()).unwrap();
+        assert_eq!(rollback_json["failedVersion"], "2.2.0");
+        assert_eq!(rollback_json["restoredVersion"], "2.1.0");
+        assert_eq!(rollback_json["reason"], "crash");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(dir.join(ROLLBACK_FILE))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

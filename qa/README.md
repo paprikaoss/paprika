@@ -41,8 +41,8 @@ Convenções de e2e que as novas specs devem herdar (ver `packages/e2e/test/harn
 Specs executáveis vivem em `qa/features/` (Gherkin pt-BR); o runner é o
 `@paprika/bdd` (cucumber-js 13 + tsx), reaproveitando o harness de `packages/e2e`
 por import relativo — sem duplicar `startServer`/`openSeededCanvas`.
-Estado atual (v2.2.0 Wave 2, 2026-12-21): **95 cenários executáveis** em **17 features**
-(além de 7 `@todo` e 0 `@todo-ui`), `typecheck` limpo e zero processos/dirs órfãos.
+Estado atual (v2.2.0 Wave 3, 2026-12-21): **107 cenários executáveis** em **19 features**
+(além de 7 `@todo` e 0 `@todo-ui`), **145/149 regras cobertas (97,3%)**, **0 gaps**, `typecheck` limpo e zero processos/dirs órfãos.
 
 ```bash
 pnpm test:bdd                                              # tudo, exceto @todo/@todo-ui
@@ -130,6 +130,6 @@ Runbook completo em **`qa/DESKTOP-QA.md`** (Fase 3, 2026-12-19). Resumo:
 - Matriz de renderizadores (RF-12): WASM (`build.mjs` → `apps/web/src/wasm`)
   vs sidecar nativo `paprika-render` (feature `native-gpu`, via `PAPRIKA_RENDER`)
   vs GPU no browser (`native-gpu.ts`, WIP de outro agente).
-- Segurança de acesso/CLI: backup/restore (`seguranca-cli.feature`, 4 cenários `@cli @seguranca @smoke`) e login/TOTP/setup-link/key-file/escopos `viewer`+`commenter`/401+`paprika health` (`seguranca-acesso.feature`, 7 cenários `@seguranca`) **automatizados** contra o binário real `server/bin/paprika` (procedimento manual complementar em `qa/DESKTOP-QA.md` §4).
+- Segurança de acesso/CLI/distribuição e comunidade: backup/restore (`seguranca-cli.feature`, 4 cenários `@cli @seguranca @smoke`), login/TOTP/setup-link/key-file/escopos `viewer`+`commenter`/401+`paprika health` (`seguranca-acesso.feature`, 7 cenários `@seguranca`), distribuição/hardening/DNS-rebinding/`PAPRIKA_IMPORT_DIRS`/`SIGTERM`/round-trip CLI (`distribuicao-cli.feature`, 6 cenários `@distribuicao @cli`) e Federation/Explore opt-in + `.paprika-lib` assinado (`federation-explore.feature`, 6 cenários `@federation @cli`) **automatizados** contra o binário real `server/bin/paprika`; suíte unitária Rust do shell desktop em `apps/desktop/src-tauri/` (**40/40 testes** rodando no job `Desktop shell` da CI; ver `qa/DESKTOP-QA.md` §3.5).
 - `pnpm desktop:perf` (já existe) + `?perf=1` no canvas web para medição.
 - `PAPRIKA_E2E_SHOTS` / `PAPRIKA_HISTORY_SHOTS` para evidência de falhas gráficas.

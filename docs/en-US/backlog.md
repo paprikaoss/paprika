@@ -283,8 +283,8 @@ Paprika's stance: the connected agent does generation through MCP, so the tool s
 
 | Capability | Paprika today | Status | Pri. |
 |---|---|---|---|
-| Procedural effect layers (mesh gradient, noise, grain, dithering, halftone, warp) | Deterministic `noise`/`grain` fill layers (`PAP-A-103`) and checker/Bayer dithering brushes (`PAP-A-116`); remaining: mesh gradient, halftone, warp | 🟡 | P3 |
-| Image filters (texture, glass, distortion) | — | ⬜ | P3 |
+| Procedural effect layers (mesh gradient, noise, grain, dithering, halftone, warp) | Deterministic `noise`/`grain` fill layers (`PAP-A-103`), checker/Bayer dithering brushes (`PAP-A-116`), plus deterministic 64×64 RGBA PNG `mesh` gradient, `halftone` (`dot`/`line`/`diamond`), and `warp` (`fluid`/`wave`/`swirl`) layers in `fills[]` across TS/Go cores, Canvas, HTML/React/Tailwind/SVG exports, `paprika-render`, MCP, and `FillsFields`. | ✅ | P3 |
+| Image filters (texture, glass, distortion) | `texture`, `glass`, and `distortion` (`0..1`) in `filter` and `backdropFilter` via deterministic in-document SVG `<filter>` primitives (`shaderFilterDefs` across Canvas, Present, HTML/React/Tailwind, and SVG export), DOM fallback parity in `wasmPaintable`, `paprika-render` approximation, and `EffectsSection` controls. | ✅ | P3 |
 
 Decision pending: write our own effects (WebGL/WebGPU, ties into the WASM evaluation) instead of embedding third-party shader packages, to keep the originality rule simple. Only reuse an open-source package after a license check and under its own name.
 

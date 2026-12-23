@@ -13,7 +13,12 @@ import { NumericField } from "../fields/numeric-field";
 import { PanelSection } from "../panel-section";
 import type { SetProps } from "../types";
 
-type Filter = Partial<Record<"blur" | "saturate" | "grayscale" | "brightness" | "sepia" | "invert" | "hueRotate", number | string>>;
+type Filter = Partial<
+  Record<
+    "blur" | "saturate" | "grayscale" | "brightness" | "sepia" | "invert" | "hueRotate" | "texture" | "glass" | "distortion",
+    number | string
+  >
+>;
 type Outline = { color: string; width: number | string; style?: string; offset?: number | string };
 type EffectNode = { shadow?: ShadowSpec | ShadowSpec[] | string; outline?: Outline; filter?: Filter; backdropFilter?: Filter };
 
@@ -31,6 +36,9 @@ const FILTERS = [
   { key: "sepia", min: 0, max: 1 },
   { key: "invert", min: 0, max: 1 },
   { key: "hueRotate", min: -360, max: 360 },
+  { key: "texture", min: 0, max: 1 },
+  { key: "glass", min: 0, max: 1 },
+  { key: "distortion", min: 0, max: 1 },
 ] as const;
 
 const blankShadow = (): ShadowSpec => ({ x: 0, y: 4, blur: 12, spread: 0, color: "rgba(0, 0, 0, 0.25)" });

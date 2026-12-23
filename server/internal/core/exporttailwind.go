@@ -435,7 +435,11 @@ func ExportTailwindOpts(doc *Document, rootID string, opts ExportCodeOptions) (s
 	if r := ResponsiveStylesheet(doc, rootID, opts.CSSVariables); r != "" {
 		resp = "export const responsiveCss = " + jsonv.Quote(r) + ";\n\n"
 	}
-	return fonts + tokens + resp + "export function " + exportName(node) + "() {\n  return (\n" + jsxNode(doc, node, true, "    ", opts.CSSVariables, tailwindClassNameAttr, linkCtx{}) + "\n  );\n}\n", nil
+	fxDefs := ""
+	if fx := ShaderFilterDefs(doc, rootID); fx != "" {
+		fxDefs = "export const svgFilterDefs = " + jsonv.Quote(fx) + ";\n\n"
+	}
+	return fonts + tokens + resp + fxDefs + "export function " + exportName(node) + "() {\n  return (\n" + jsxNode(doc, node, true, "    ", opts.CSSVariables, tailwindClassNameAttr, linkCtx{}) + "\n  );\n}\n", nil
 }
 
 type CSSModuleExport struct {

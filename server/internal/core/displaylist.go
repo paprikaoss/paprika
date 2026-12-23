@@ -101,7 +101,7 @@ func filterEffects(f *jsonv.Object) bool {
 	if f == nil {
 		return false
 	}
-	return slices.ContainsFunc([]string{"blur", "saturate", "grayscale", "brightness", "sepia", "invert", "hueRotate"}, f.Has)
+	return slices.ContainsFunc([]string{"blur", "saturate", "grayscale", "brightness", "sepia", "invert", "hueRotate"}, f.Has) || hasShaderFilter(f)
 }
 
 func colorEffects(f *jsonv.Object) bool {
@@ -133,18 +133,32 @@ func colorFilterTuple(f *jsonv.Object) ([6]float64, bool) {
 
 func layerBlur(doc *Document, n *Node) float64 {
 	f := n.Obj("filter")
-	if f == nil || !f.Has("blur") {
+	if f == nil {
 		return 0
 	}
-	return math.Max(0, lengthOf(doc, f, "blur", ModeOf(doc, n)))
+	b := 0.0
+	if f.Has("blur") {
+		b = math.Max(0, lengthOf(doc, f, "blur", ModeOf(doc, n)))
+	}
+	if f.Has("glass") {
+		b += math.Max(0, f.Num("glass")) * 3.0
+	}
+	return b
 }
 
 func backdropBlur(doc *Document, n *Node) float64 {
 	f := n.Obj("backdropFilter")
-	if f == nil || !f.Has("blur") {
+	if f == nil {
 		return 0
 	}
-	return math.Max(0, lengthOf(doc, f, "blur", ModeOf(doc, n)))
+	b := 0.0
+	if f.Has("blur") {
+		b = math.Max(0, lengthOf(doc, f, "blur", ModeOf(doc, n)))
+	}
+	if f.Has("glass") {
+		b += math.Max(0, f.Num("glass")) * 3.0
+	}
+	return b
 }
 
 func SolidColor(doc *Document, value any, present bool, mode string) (rgba4, bool) {
@@ -379,6 +393,9 @@ var WASMFallbackRules = []WASMRule{
 	{"hand-drawn", "a hand-drawn path is sketched into organic cubic curves on the DOM", func(_ *Document, n *Node) bool {
 		return n.Str("type") == "path" && n.Bool("handDrawn")
 	}},
+	{"shader-filter", "SVG surface filters (texture, glass, distortion) are drawn by the browser DOM", func(_ *Document, n *Node) bool {
+		return hasShaderFilter(n.Obj("filter")) || hasShaderFilter(n.Obj("backdropFilter"))
+	}},
 }
 
 func WASMFallbackRule(doc *Document, n *Node) *WASMRule {
@@ -424,8 +441,8 @@ func fillsStandalonePaintable(doc *Document, n *Node) bool {
 			if ResolveAsset(doc, layer.Str("src")) == "" {
 				return false
 			}
-		case "noise":
-			// Deterministic PNG tile, always standalone paintable.
+		case "noise", "mesh", "halftone", "warp":
+			// Deterministic procedural PNGs, always standalone paintable.
 		default:
 			return false
 		}
@@ -439,7 +456,7 @@ func StandaloneRuleWith(doc *Document, n *Node, fonts FontSet) *WASMRule {
 		if !r.blocks(doc, n) {
 			continue
 		}
-		if r.ID == "blend-mode" {
+		if r.ID == "blend-mode" || r.ID == "shader-filter" {
 			continue
 		}
 		if r.ID == "multi-fill" && fillsStandalonePaintable(doc, n) {
@@ -904,6 +921,14 @@ func BuildDisplayListFrom(rawDoc *Document, boxes map[string]LayoutBox, roots []
 				amount, nScale, mono, seed := layerNoiseParams(layer)
 				uri := NoiseDataURI(amount, mono, seed, layerOp)
 				emitImageLayer(uri, 3.0, noiseTileSize*nScale, opacity)
+			case "mesh", "halftone", "warp":
+				if pr, ok := proceduralLayerRender(doc, layer, mode, layerOp); ok {
+					if pr.tiled {
+						emitImageLayer(pr.uri, 3.0, pr.tileSize, opacity)
+					} else {
+						emitImageLayer(pr.uri, 2.0, 0, opacity)
+					}
+				}
 			default:
 				var f rgba4
 				grad := 0.0

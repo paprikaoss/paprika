@@ -529,6 +529,100 @@ func detachTokenProps(doc *Document, node *Node, fields map[string]bool, opIndex
 				}
 				continue
 			}
+			if l.Str("kind") == "mesh" {
+				pts := l.Arr("points")
+				mChanged := false
+				newPts := make([]any, len(pts))
+				for j, ptItem := range pts {
+					pt, ok := ptItem.(*jsonv.Object)
+					if !ok {
+						newPts[j] = ptItem
+						continue
+					}
+					c, _ := pt.Get("color")
+					got, ch, err := take(fmt.Sprintf("fills.%d.points.%d.color", idx, j), "string", c)
+					if err != nil {
+						return nil, err
+					}
+					if ch {
+						pc := jsonv.Clone(pt).(*jsonv.Object)
+						pc.Set("color", got)
+						newPts[j] = pc
+						mChanged = true
+					} else {
+						newPts[j] = pt
+					}
+				}
+				if mChanged {
+					clone := jsonv.Clone(l).(*jsonv.Object)
+					clone.Set("points", newPts)
+					next[idx] = clone
+					changed = true
+				} else {
+					next[idx] = l
+				}
+				continue
+			}
+			if l.Str("kind") == "halftone" {
+				hChanged := false
+				clone := l
+				c, _ := l.Get("color")
+				gotC, chC, err := take(fmt.Sprintf("fills.%d.color", idx), "string", c)
+				if err != nil {
+					return nil, err
+				}
+				if chC {
+					clone = jsonv.Clone(l).(*jsonv.Object)
+					clone.Set("color", gotC)
+					hChanged = true
+				}
+				if bg, ok := l.Get("background"); ok && bg != nil {
+					gotB, chB, err := take(fmt.Sprintf("fills.%d.background", idx), "string", bg)
+					if err != nil {
+						return nil, err
+					}
+					if chB {
+						if !hChanged {
+							clone = jsonv.Clone(l).(*jsonv.Object)
+						}
+						clone.Set("background", gotB)
+						hChanged = true
+					}
+				}
+				if hChanged {
+					next[idx] = clone
+					changed = true
+				} else {
+					next[idx] = l
+				}
+				continue
+			}
+			if l.Str("kind") == "warp" {
+				cols := l.Arr("colors")
+				wChanged := false
+				newCols := make([]any, len(cols))
+				for j, cv := range cols {
+					got, ch, err := take(fmt.Sprintf("fills.%d.colors.%d", idx, j), "string", cv)
+					if err != nil {
+						return nil, err
+					}
+					if ch {
+						newCols[j] = got
+						wChanged = true
+					} else {
+						newCols[j] = cv
+					}
+				}
+				if wChanged {
+					clone := jsonv.Clone(l).(*jsonv.Object)
+					clone.Set("colors", newCols)
+					next[idx] = clone
+					changed = true
+				} else {
+					next[idx] = l
+				}
+				continue
+			}
 			if g := l.Obj("gradient"); g != nil {
 				stops := g.Arr("stops")
 				gChanged := false

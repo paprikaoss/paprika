@@ -27,6 +27,7 @@ import { prefersReducedMotion } from "@/lib/reduced-motion";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { collectShaderFilters, ShaderFilterDefs } from "../_shared";
 import { IconButton } from "@/components/ui/icon-button";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -695,6 +696,7 @@ export function PresentPlayer({ doc, pageId, initialFrameId, onClose }: PresentP
               ) : null}
 
               {/* Active incoming frame */}
+              <ShaderFilterDefs filters={collectShaderFilters(effectiveDoc)} />
               <div
                 style={(() => {
                   if (!transition) return undefined;

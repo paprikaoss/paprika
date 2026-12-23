@@ -31,10 +31,14 @@ export interface DisplayList {
 
 type RGBA4 = [number, number, number, number];
 
-type FilterObj = { blur?: number | string; saturate?: number; grayscale?: number; brightness?: number; sepia?: number; invert?: number; hueRotate?: number };
+type FilterObj = { blur?: number | string; saturate?: number; grayscale?: number; brightness?: number; sepia?: number; invert?: number; hueRotate?: number; texture?: number; glass?: number; distortion?: number };
+
+function shaderEffects(f: FilterObj | undefined): boolean {
+  return !!f && ((f.texture ?? 0) > 0 || (f.glass ?? 0) > 0 || (f.distortion ?? 0) > 0);
+}
 
 function hasEffects(f: FilterObj | undefined): boolean {
-  return !!f && (f.blur !== undefined || f.saturate !== undefined || f.grayscale !== undefined || f.brightness !== undefined || f.sepia !== undefined || f.invert !== undefined || f.hueRotate !== undefined);
+  return !!f && (f.blur !== undefined || f.saturate !== undefined || f.grayscale !== undefined || f.brightness !== undefined || f.sepia !== undefined || f.invert !== undefined || f.hueRotate !== undefined || shaderEffects(f));
 }
 
 function colorEffects(f: FilterObj | undefined): boolean {
@@ -198,6 +202,12 @@ export const WASM_FALLBACK_RULES: readonly WasmRule[] = [
     id: "hand-drawn",
     reason: "a hand-drawn path is sketched into organic cubic curves on the DOM",
     blocks: (_doc, n) => n.type === "path" && n.handDrawn === true,
+  },
+  {
+    id: "shader-filter",
+    reason: "SVG surface filters (texture, glass, distortion) are drawn by the browser DOM",
+    blocks: (_doc, n) =>
+      ("filter" in n && shaderEffects(n.filter)) || ("backdropFilter" in n && shaderEffects(n.backdropFilter)),
   },
 ];
 

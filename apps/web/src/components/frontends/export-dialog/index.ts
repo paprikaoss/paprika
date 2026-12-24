@@ -1,5 +1,5 @@
 export { ExportDialog } from "./export-dialog";
-export { imageFileName } from "./download";
+export { imageFileName, videoFileName } from "./download";
 export type { ExportSprite, ExportSpriteTag, SpriteFormat } from "./sprite";
 export type {
   ExportCodeFile,
@@ -10,4 +10,6 @@ export type {
   ExportOption,
   ExportRequest,
   ExportSize,
+  ExportVideoFormat,
+  ExportVideoFrame,
 } from "./types";

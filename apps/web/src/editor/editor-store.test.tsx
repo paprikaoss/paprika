@@ -32,6 +32,8 @@ describe("editor store", () => {
       showFlows: true,
       presentStartFrameId: null,
       timelineFrameId: null,
+      exportInitialMode: "image",
+      exportVideoFrameId: null,
       animationTimeMs: 0,
       animationPreview: null,
       focusMode: false,

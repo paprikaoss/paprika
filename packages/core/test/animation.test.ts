@@ -6,7 +6,9 @@ import {
   createDocument,
   easingCssTiming,
   evaluateEasing,
+  frameAnimationDocAt,
   normalizeAnimationTime,
+  planFrameAnimationVideo,
   removeTrackKeyframe,
   sampleFrameAnimation,
   upsertTrackKeyframe,
@@ -114,6 +116,29 @@ describe("animation engine (PAP-A-222)", () => {
       fromOpacity: 1,
       toOpacity: 0.85,
     });
+
+    // Video frame planning and pure document materialization at t=0
+    const planLoop = planFrameAnimationVideo(next.nodes["screen-a"]!.type === "frame" ? next.nodes["screen-a"]!.animation! : { durationMs: 1000, loop: true, tracks: [] }, 10);
+    expect(planLoop.frameCount).toBe(10);
+    expect(planLoop.exceedsCap).toBe(false);
+    expect(planLoop.timestampsMs[0]).toBe(0);
+    expect(planLoop.timestampsMs[9]).toBe(900);
+
+    const planOnce = planFrameAnimationVideo({ durationMs: 1000, loop: false, tracks: [] }, 10);
+    expect(planOnce.timestampsMs[0]).toBe(0);
+    expect(planOnce.timestampsMs[9]).toBe(1000);
+
+    const docAt0 = frameAnimationDocAt(next, "screen-a", 0);
+    const card0 = docAt0.nodes["hero-card"]!;
+    expect(card0.type).toBe("rect");
+    if (card0.type === "rect") {
+      expect(card0.opacity).toBe(0);
+      expect(card0.width).toBeCloseTo(342 * 0.92, 4);
+      expect(card0.height).toBeCloseTo(180 * 0.92, 4);
+      expect(card0.y).toBeCloseTo(120 + (180 - 180 * 0.92) / 2, 4);
+    }
+    // Original doc must remain untouched
+    expect(next.nodes["hero-card"]!.opacity).toBe(1);
   });
 
   it("captures, upserts, and removes track keyframes cleanly", () => {

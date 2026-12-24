@@ -108,6 +108,9 @@ export type EditorState = {
   presentStartFrameId: string | null;
   /** Target root frame id for the canvas Animation Timeline dock. */
   timelineFrameId: string | null;
+  /** Initial tab & target frame when Export Dialog opens (reset on close). */
+  exportInitialMode: "image" | "video" | "code";
+  exportVideoFrameId: string | null;
   /** Current timeline playhead in ms. */
   animationTimeMs: number;
   /** Ephemeral animation preview patches fed into Canvas (null when closed/idle). */
@@ -200,6 +203,7 @@ export type EditorActions = {
   openPresent: (startFrameId?: string | null) => void;
   closePresent: () => void;
   openTimeline: (frameId?: string | null) => void;
+  openExportVideo: (frameId?: string | null) => void;
   closeTimeline: () => void;
   toggleTimeline: () => void;
   setAnimationTime: (ms: number) => void;
@@ -265,6 +269,8 @@ export function initialEditorState(overrides: EditorStateOverrides = {}): Editor
     showFlows: true,
     presentStartFrameId: null,
     timelineFrameId: null,
+    exportInitialMode: "image",
+    exportVideoFrameId: null,
     animationTimeMs: 0,
     animationPreview: null,
     focusMode: false,
@@ -304,7 +310,14 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
   setRightTab: (rightTab) => setState((s) => (s.rightTab === rightTab ? s : { ...s, rightTab })),
   openRightTab: (rightTab) => setState((s) => ({ ...s, rightTab, rightExpandSeq: s.rightExpandSeq + 1 })),
   openDialog: (dialog) => setState((s) => setDialog(s, dialog, true)),
-  closeDialog: (dialog) => setState((s) => setDialog(s, dialog, false)),
+  closeDialog: (dialog) =>
+    setState((s) => {
+      const next = setDialog(s, dialog, false);
+      if (dialog === "export" && (next.exportInitialMode !== "image" || next.exportVideoFrameId !== null)) {
+        return { ...next, exportInitialMode: "image", exportVideoFrameId: null };
+      }
+      return next;
+    }),
   toggleDialog: (dialog) => setState((s) => setDialog(s, dialog, !s.dialogs[dialog])),
   setHovered: (hoveredId) => setState((s) => (s.hoveredId === hoveredId ? s : { ...s, hoveredId })),
   setPin: (pinId) => setState((s) => (s.pinId === pinId ? s : { ...s, pinId })),
@@ -411,6 +424,13 @@ export const EditorRegion = createRegion<EditorState, EditorActions>("Editor", (
       ...s,
       timelineFrameId: frameId ?? s.timelineFrameId,
       dialogs: s.dialogs.timeline ? s.dialogs : { ...s.dialogs, timeline: true },
+    })),
+  openExportVideo: (frameId = null) =>
+    setState((s) => ({
+      ...s,
+      exportInitialMode: "video",
+      exportVideoFrameId: frameId ?? s.timelineFrameId,
+      dialogs: s.dialogs.export ? s.dialogs : { ...s.dialogs, export: true },
     })),
   closeTimeline: () =>
     setState((s) =>

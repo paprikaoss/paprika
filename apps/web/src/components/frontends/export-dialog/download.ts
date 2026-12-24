@@ -33,8 +33,24 @@ export function scaledSize(size: { width: number; height: number }, scale: numbe
 }
 
 
-const mimes: Record<string, string> = { svg: "image/svg+xml", pdf: "application/pdf" };
+const mimes: Record<string, string> = {
+  svg: "image/svg+xml",
+  pdf: "application/pdf",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  gif: "image/gif",
+  "animated-webp": "image/webp",
+};
 
 export function imageMime(format: string): string {
   return mimes[format] ?? `image/${format}`;
+}
+
+export function videoExtension(format: string): string {
+  return format === "animated-webp" ? "webp" : format;
+}
+
+export function videoFileName(base: string, format: string): string {
+  const clean = base.replace(/[\\/:*?"<>|]+/g, "-").trim() || "paprika";
+  return `${clean}.${videoExtension(format)}`;
 }

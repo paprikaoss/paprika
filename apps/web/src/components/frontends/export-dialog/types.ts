@@ -1,6 +1,18 @@
 import type { ExportSprite, SpriteFormat } from "./sprite";
 
-export type ExportMode = "image" | "code";
+export type ExportMode = "image" | "video" | "code";
+
+export type ExportVideoFormat = "mp4" | "webm" | "gif" | "animated-webp";
+
+export type ExportVideoFrame = {
+  readonly id: string;
+  readonly name: string;
+  readonly width: number;
+  readonly height: number;
+  readonly durationMs: number;
+  readonly loop: boolean;
+  readonly trackCount: number;
+};
 
 export type ExportOption = {
   value: string;
@@ -38,6 +50,15 @@ export type ExportRequest =
       transparent: boolean;
       frame: number;
     }
+  | {
+      kind: "video";
+      frameId: string;
+      format: ExportVideoFormat;
+      fps: number;
+      scale: number;
+      loop: boolean;
+      name: string;
+    }
   | { kind: "code"; format: string; tokens: boolean }
   | {
       kind: "sprite";
@@ -58,7 +79,7 @@ export type ExportRequest =
 export type ExportDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Image: the file. Code: the text (named after `fileName` and the format's extension), or the files it writes. */
+  /** Image/Video: the file. Code: the text (named after `fileName` and the format's extension), or the files it writes. */
   onRequestExport: (request: ExportRequest) => Promise<Blob | string | readonly ExportCodeFile[]>;
   fileName: string;
   mode?: ExportMode;
@@ -70,6 +91,8 @@ export type ExportDialogProps = {
   scales?: readonly number[];
   scopes?: readonly ExportOption[];
   frames?: readonly ExportOption[];
+  videoFrames?: readonly ExportVideoFrame[];
+  defaultVideoFrameId?: string;
   sprite?: ExportSprite;
   size?: ExportSize;
   codeFormats?: readonly ExportCodeFormat[];

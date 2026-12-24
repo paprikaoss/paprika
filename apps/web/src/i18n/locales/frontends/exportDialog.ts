@@ -5,6 +5,7 @@ export const exportDialogEn = {
   modeList: "Export type",
   modes: {
     image: "Image",
+    video: "Video",
     code: "Code",
   },
   image: {
@@ -70,6 +71,27 @@ export const exportDialogEn = {
       framesSummary: "{{first}} … {{last}} · {{width}} × {{height}} px",
     },
   },
+  video: {
+    frame: "Animated frame",
+    frameOption: "{{name}} · {{seconds}}s ({{tracks}} tracks)",
+    format: "Format",
+    formats: {
+      mp4: "MP4 (AV1)",
+      webm: "WebM (AV1)",
+      gif: "Animated GIF",
+      "animated-webp": "Animated WebP",
+    },
+    fps: "Frame rate (FPS)",
+    fpsOption: "{{fps}} fps",
+    scale: "Scale",
+    loop: "Loop animation (inherits from frame)",
+    summary: "{{file}} · {{frames}} frames · {{seconds}}s @ {{fps}} fps · {{width}}×{{height}} px",
+    note: "Pure-Go AV1/GIF/WebP encoding (no ffmpeg or Chromium). Limit: {{max}} frames.",
+    capWarning: "{{frames}} frames exceeds the {{max}}-frame limit. Lower FPS or shorten the animation duration.",
+    empty: "No animated frames on this page yet. Add keyframes in the Animation Timeline to export video.",
+    exportAction: "Export video ({{extension}})",
+    exporting: "Encoding video…",
+  },
   code: {
     format: "Format",
     file: "File",
@@ -96,6 +118,7 @@ export const exportDialogPtBR = {
   modeList: "Tipo de exportação",
   modes: {
     image: "Imagem",
+    video: "Vídeo",
     code: "Código",
   },
   image: {
@@ -160,6 +183,27 @@ export const exportDialogPtBR = {
       animationSummary: "{{count}} quadros · {{width}} × {{height}} px · {{seconds}} s",
       framesSummary: "{{first}} … {{last}} · {{width}} × {{height}} px",
     },
+  },
+  video: {
+    frame: "Frame animado",
+    frameOption: "{{name}} · {{seconds}}s ({{tracks}} faixas)",
+    format: "Formato",
+    formats: {
+      mp4: "MP4 (AV1)",
+      webm: "WebM (AV1)",
+      gif: "GIF animado",
+      "animated-webp": "WebP animado",
+    },
+    fps: "Quadros / s (FPS)",
+    fpsOption: "{{fps}} fps",
+    scale: "Escala",
+    loop: "Repetir animação em loop (herda do frame)",
+    summary: "{{file}} · {{frames}} quadros · {{seconds}}s @ {{fps}} fps · {{width}}×{{height}} px",
+    note: "Codificação AV1/GIF/WebP em Go puro (sem ffmpeg/Chromium). Máx: {{max}} quadros.",
+    capWarning: "{{frames}} quadros excedem o limite de {{max}} quadros. Reduza o FPS ou a duração da animação.",
+    empty: "Nenhum frame animado nesta página ainda. Adicione keyframes na timeline para exportar vídeo.",
+    exportAction: "Exportar vídeo ({{extension}})",
+    exporting: "Codificando vídeo…",
   },
   code: {
     format: "Formato",

@@ -511,4 +511,40 @@ describe("ExportDialog requests and downloads", () => {
       vi.useRealTimers();
     }
   });
+
+  it("exports an animated frame on the Video tab in MP4/WebM/GIF/WebP and enforces the 300-frame cap", async () => {
+    const user = userEvent.setup();
+    const { clicked } = stubDownload();
+    const onRequestExport = vi.fn(() => Promise.resolve(new Blob(["vid"], { type: "video/webm" })));
+    setup({
+      modes: ["image", "video", "code"],
+      defaultMode: "video",
+      videoFrames: [
+        { id: "hero", name: "Hero", width: 390, height: 844, durationMs: 1200, loop: true, trackCount: 2 },
+        { id: "long", name: "Long Reel", width: 390, height: 844, durationMs: 15000, loop: false, trackCount: 1 },
+      ],
+      onRequestExport,
+    });
+
+    expect(screen.getByText(/Hero\.mp4 · 29 frames/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "WebM (AV1)" }));
+    expect(screen.getByText(/Hero\.webm · 29 frames/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Export video (.webm)" }));
+    expect(onRequestExport).toHaveBeenCalledWith({
+      kind: "video",
+      frameId: "hero",
+      format: "webm",
+      fps: 24,
+      scale: 1,
+      loop: true,
+      name: "Hero",
+    });
+    await waitFor(() => expect(clicked[0]?.download).toBe("Hero.webm"));
+
+    // Switching to a frame exceeding the 300-frame cap disables export cleanly
+    await user.click(screen.getByRole("combobox", { name: "Animated frame" }));
+    await user.click(screen.getByRole("option", { name: /Long Reel/ }));
+    expect(screen.getByText(/exceeds the 300-frame limit/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Export video (.webm)" })).toBeDisabled();
+  });
 });

@@ -2883,8 +2883,10 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	add("render_screenshot", z.Object(
 		optStr("rootId"),
 		z.Field{Name: "rootIds", Schema: z.Optional(z.Array(z.String().Min(1)).Min(1).Max(50))},
-		z.Field{Name: "format", Schema: z.Optional(z.Enum("png", "jpeg", "webp", "avif", "pdf", "svg"))},
+		z.Field{Name: "format", Schema: z.Optional(z.Enum("png", "jpeg", "webp", "avif", "pdf", "svg", "mp4", "webm", "gif", "animated-webp"))},
 		z.Field{Name: "scale", Schema: z.Default(z.Number().Min(0.1).Max(4), 1.0)},
+		z.Field{Name: "fps", Schema: z.Optional(z.Int().Min(core.VideoMinFPS).Max(core.VideoMaxFPS))},
+		z.Field{Name: "loop", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "layout", Schema: z.Optional(z.Enum("grid"))},
 		z.Field{Name: "columns", Schema: z.Optional(z.Int().Min(1).Max(12))},
 		z.Field{Name: "gap", Schema: z.Optional(z.Number().Min(0).Max(200))},
@@ -2922,6 +2924,80 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 			format = "png"
 		}
 		scale := a.Num("scale")
+		isVideo := export.IsVideoFormat(format)
+		if !isVideo && (a.Has("fps") || a.Has("loop")) {
+			return nil, errors.New(`fps and loop are only supported for video formats ("mp4", "webm", "gif", "animated-webp")`)
+		}
+		if isVideo {
+			if len(rootIDs) > 0 {
+				return nil, errors.New(`video export requires a single animated frame via rootId (not rootIds)`)
+			}
+			if rootID == "" {
+				return nil, errors.New(`video export requires rootId pointing to an animated frame`)
+			}
+			if a.Has("mode") || a.Has("renderer") || a.Has("onion") || a.Has("compare") || a.Has("grid") || a.Has("region") {
+				return nil, errors.New(`mode, renderer, onion, compare, grid, and region are not supported for video export`)
+			}
+			d, err := docOf(a)
+			if err != nil {
+				return nil, err
+			}
+			fps := core.VideoDefaultFPS
+			if a.Has("fps") {
+				fps = int(a.Num("fps"))
+			}
+			var loopOpt *bool
+			if a.Has("loop") {
+				v := a.Bool("loop")
+				loopOpt = &v
+			}
+			out, err := exportVideo(ctx, m.shot, d, rootID, export.VideoOptions{
+				Format: format,
+				FPS:    fps,
+				Scale:  scale,
+				Loop:   loopOpt,
+			})
+			if err != nil {
+				return nil, err
+			}
+			summary := fmt.Sprintf("%d×%d %s (%d frames @ %d fps, %dms)", out.Width, out.Height, out.Format, out.Frames, out.FPS, out.DurationMs)
+			sc := jsonv.NewObject(
+				"width", float64(out.Width),
+				"height", float64(out.Height),
+				"format", out.Format,
+				"mimeType", out.Mime,
+				"frames", float64(out.Frames),
+				"fps", float64(out.FPS),
+				"durationMs", float64(out.DurationMs),
+				"loop", out.Loop,
+				"scale", out.Scale,
+				"bytes", float64(len(out.Data)),
+				"warnings", jsonv.FromGo(append([]string{}, out.Warnings...)),
+			)
+			var content []any
+			if rel := strings.TrimSpace(a.Str("path")); rel != "" {
+				saved, werr := writeScreenshot(m.store.Path(), rel, out.Data)
+				if werr != nil {
+					return nil, werr
+				}
+				sc.Set("path", saved)
+				summary += "\nsaved: " + saved
+			} else if strings.HasPrefix(out.Mime, "image/") {
+				content = append(content, jsonv.NewObject("type", "image", "data", base64.StdEncoding.EncodeToString(out.Data), "mimeType", out.Mime))
+			} else {
+				base := videoBaseName(d, rootID, "")
+				content = append(content, jsonv.NewObject("type", "resource", "resource", jsonv.NewObject(
+					"uri", "paprika://export/"+base+out.Ext,
+					"mimeType", out.Mime,
+					"blob", base64.StdEncoding.EncodeToString(out.Data),
+				)))
+			}
+			if len(out.Warnings) > 0 {
+				summary += "\nwarnings: " + strings.Join(out.Warnings, "; ")
+			}
+			content = append(content, jsonv.NewObject("type", "text", "text", summary))
+			return jsonv.NewObject("content", content, "structuredContent", sc), nil
+		}
 		hasInspectOpts := a.Has("path") || a.Has("mode") || a.Has("renderer") || a.Has("onion") || a.Has("compare") || a.Has("grid") || a.Has("region")
 
 		// Contact sheet (rootIds) or deliverable export path (absorbed from export_image).

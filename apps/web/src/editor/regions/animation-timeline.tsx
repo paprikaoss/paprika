@@ -15,7 +15,7 @@ const AnimationTimelineBody = memo(function AnimationTimelineBody() {
   const requestedFrameId = useEditor((s) => s.timelineFrameId);
   const timeMs = useEditor((s) => s.animationTimeMs);
   const toolbarAtBottom = useEditor((s) => s.toolbarDock === "bottom");
-  const { select, closeTimeline, setAnimationTime, setAnimationPreview } = useEditorActions();
+  const { select, closeTimeline, openExportVideo, setAnimationTime, setAnimationPreview } = useEditorActions();
   const apply = useApplyOps();
 
   const [playing, setPlaying] = useState(false);
@@ -122,6 +122,11 @@ const AnimationTimelineBody = memo(function AnimationTimelineBody() {
 
   const onSelectNode = useCallback((nodeId: string) => select([nodeId]), [select]);
   const onApply = useCallback((ops: Op[], label: string) => void apply(ops, label), [apply]);
+  const onExportVideo = useCallback(() => {
+    if (!targetFrame) return;
+    setPlaying(false);
+    openExportVideo(targetFrame.id);
+  }, [targetFrame, openExportVideo]);
   const onClose = useCallback(() => {
     setPlaying(false);
     setAnimationPreview(null);
@@ -145,6 +150,7 @@ const AnimationTimelineBody = memo(function AnimationTimelineBody() {
       onSpeedChange={setSpeed}
       onSelectNode={onSelectNode}
       onApply={onApply}
+      onExportVideo={onExportVideo}
       onClose={onClose}
     />
   );

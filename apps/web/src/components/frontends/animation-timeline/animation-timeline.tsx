@@ -7,7 +7,7 @@ import {
   type FrameNode,
   type Op,
 } from "@paprika/core";
-import { Clapperboard, Pause, Play, Plus, Repeat, SkipBack, Trash2, X } from "lucide-react";
+import { Clapperboard, Film, Pause, Play, Plus, Repeat, SkipBack, Trash2, X } from "lucide-react";
 import { useCallback, useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ export type AnimationTimelineProps = {
   onSpeedChange: (speed: TimelineSpeed) => void;
   onSelectNode: (nodeId: string) => void;
   onApply: (ops: Op[], label: string) => void;
+  onExportVideo?: () => void;
   onClose: () => void;
   className?: string;
 };
@@ -50,6 +51,7 @@ export function AnimationTimeline({
   onSpeedChange,
   onSelectNode,
   onApply,
+  onExportVideo,
   onClose,
   className,
 }: AnimationTimelineProps) {
@@ -220,6 +222,20 @@ export function AnimationTimeline({
             <Plus aria-hidden="true" className="size-3.5" />
             {t("frontends.animationTimeline.capture")}
           </Button>
+
+          {onExportVideo && animation.tracks.length > 0 ? (
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              data-timeline-export-video=""
+              onClick={onExportVideo}
+              className="h-7 gap-1 px-2.5 text-xs"
+            >
+              <Film aria-hidden="true" className="size-3.5" />
+              {t("frontends.animationTimeline.exportVideo")}
+            </Button>
+          ) : null}
 
           <IconButton
             size="xs"

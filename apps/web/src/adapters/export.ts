@@ -1,5 +1,5 @@
-import { canvasBounds, exportAngular, exportCssModules, exportFontPlan, exportReact, exportSVG, exportSvelte, exportTailwind, renderHTML, renderTailwindHTML, rootBounds, type Document, type ExportFontFile, type ExportFontsMode, type TextWidthMeasurer } from "@paprika/core";
-import type { ExportCodeFile, ExportCodeFormat, ExportImageFormat, ExportSize, ExportSprite } from "@/components/frontends/export-dialog";
+import { canvasBounds, collectPageRootFrames, exportAngular, exportCssModules, exportFontPlan, exportReact, exportSVG, exportSvelte, exportTailwind, findAnimatedFrameForNode, renderHTML, renderTailwindHTML, rootBounds, type Document, type ExportFontFile, type ExportFontsMode, type FrameNode, type TextWidthMeasurer } from "@paprika/core";
+import type { ExportCodeFile, ExportCodeFormat, ExportImageFormat, ExportSize, ExportSprite, ExportVideoFrame } from "@/components/frontends/export-dialog";
 
 export type ExportScope = "selection" | "page";
 
@@ -81,6 +81,38 @@ export function exportSprite(doc: Document, selection: readonly string[]): (Expo
 }
 
 export const hasExportSelection = (doc: Document, selection: readonly string[]) => selectedExportId(doc, selection) !== null;
+
+/** Animated frames on the active page (with the currently selected frame's owning animated frame placed first). */
+export function exportVideoFrames(doc: Document, selection: readonly string[], pageId: string | null): ExportVideoFrame[] {
+  const page = activePageId(doc, pageId);
+  const candidates: FrameNode[] = [];
+  const seen = new Set<string>();
+  const addFrame = (frame: FrameNode | null | undefined) => {
+    if (!frame || frame.type !== "frame" || !frame.animation || frame.animation.tracks.length === 0) return;
+    if (seen.has(frame.id)) return;
+    seen.add(frame.id);
+    candidates.push(frame);
+  };
+  const selectedId = selectedExportId(doc, selection);
+  if (selectedId) {
+    addFrame(findAnimatedFrameForNode(doc, selectedId));
+  }
+  for (const frame of collectPageRootFrames(doc, page)) {
+    addFrame(frame);
+  }
+  return candidates.map((frame) => {
+    const size = exportSize(doc, frame.id, page);
+    return {
+      id: frame.id,
+      name: frame.name || frame.id,
+      width: size.width,
+      height: size.height,
+      durationMs: Math.max(100, Math.round(frame.animation!.durationMs)),
+      loop: Boolean(frame.animation!.loop),
+      trackCount: frame.animation!.tracks.length,
+    };
+  });
+}
 
 export function exportSize(doc: Document, rootId: string | null, pageId: string | null): ExportSize {
   try {

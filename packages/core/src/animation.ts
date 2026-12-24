@@ -14,6 +14,22 @@ export const ANIMATION_EASINGS: readonly AnimationEasing[] = ["linear", "ease-ou
 export const ANIMATION_NUMERIC_PROPS = ["x", "y", "width", "height", "rotation", "opacity", "scale"] as const;
 export type AnimationNumericProp = (typeof ANIMATION_NUMERIC_PROPS)[number];
 
+export const VIDEO_DEFAULT_FPS = 24;
+export const VIDEO_MIN_FPS = 1;
+export const VIDEO_MAX_FPS = 60;
+export const VIDEO_MAX_FRAMES = 300;
+export const VIDEO_MAX_SIDE = 1920;
+
+export type VideoFramePlan = {
+  readonly durationMs: number;
+  readonly fps: number;
+  readonly loop: boolean;
+  readonly frameCount: number;
+  readonly exceedsCap: boolean;
+  readonly timestampsMs: readonly number[];
+  readonly delayMs: number;
+};
+
 export type AnimatedNodeProps = {
   x?: number;
   y?: number;
@@ -144,6 +160,67 @@ export function sampleFrameAnimation(doc: Document, frameId: string, timeMs: num
     }
   }
   return out;
+}
+
+/**
+ * Computes deterministic frame timestamps for exporting an animated frame at `fps`.
+ * Mirrors `core.PlanFrameAnimationVideo` in Go so UI previews and server video encoding stay aligned.
+ */
+export function planFrameAnimationVideo(
+  animation: FrameAnimation,
+  fps = VIDEO_DEFAULT_FPS,
+  loopOverride?: boolean,
+): VideoFramePlan {
+  const durationMs = Math.max(100, Math.round(animation.durationMs));
+  const clampedFps = Math.min(VIDEO_MAX_FPS, Math.max(VIDEO_MIN_FPS, Math.round(Number.isFinite(fps) ? fps : VIDEO_DEFAULT_FPS)));
+  const loop = loopOverride ?? Boolean(animation.loop);
+  const frameCount = Math.max(2, Math.round((durationMs * clampedFps) / 1000));
+  const exceedsCap = frameCount > VIDEO_MAX_FRAMES;
+  const count = exceedsCap ? VIDEO_MAX_FRAMES : frameCount;
+  const timestampsMs: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const t = loop
+      ? Math.round((i * durationMs) / count)
+      : Math.round((i * durationMs) / (count - 1));
+    timestampsMs.push(t);
+  }
+  const delayMs = Math.max(1, Math.round(1000 / clampedFps));
+  return { durationMs, fps: clampedFps, loop, frameCount, exceedsCap, timestampsMs, delayMs };
+}
+
+/**
+ * Returns a shallow-cloned `Document` with `frameId`'s animation sampled at `timeMs` applied to its nodes.
+ * Pure and side-effect free: never mutates the input document.
+ */
+export function frameAnimationDocAt(doc: Document, frameId: string, timeMs: number): Document {
+  const sampled = sampleFrameAnimation(doc, frameId, timeMs);
+  const ids = Object.keys(sampled);
+  if (ids.length === 0) return doc;
+  const nodes: Record<string, Node> = { ...doc.nodes };
+  for (const id of ids) {
+    const cur = nodes[id];
+    const patch = sampled[id];
+    if (!cur || !patch) continue;
+    const next = { ...cur } as Record<string, unknown>;
+    if (patch.x !== undefined) next.x = patch.x;
+    if (patch.y !== undefined) next.y = patch.y;
+    if (patch.opacity !== undefined) next.opacity = patch.opacity;
+    if (patch.width !== undefined && "width" in cur && typeof cur.width === "number") next.width = patch.width;
+    if (patch.height !== undefined && "height" in cur && typeof cur.height === "number") next.height = patch.height;
+    if (patch.rotation !== undefined && "rotation" in cur && typeof cur.rotation === "number") next.rotation = patch.rotation;
+    if (patch.scale !== undefined && patch.scale !== 1 && typeof next.width === "number" && typeof next.height === "number") {
+      const w0 = next.width;
+      const h0 = next.height;
+      const w1 = Math.max(0.01, w0 * patch.scale);
+      const h1 = Math.max(0.01, h0 * patch.scale);
+      if (typeof next.x === "number") next.x = next.x + (w0 - w1) / 2;
+      if (typeof next.y === "number") next.y = next.y + (h0 - h1) / 2;
+      next.width = w1;
+      next.height = h1;
+    }
+    nodes[id] = next as Node;
+  }
+  return { ...doc, nodes };
 }
 
 /** Finds the owning root frame of `nodeId` if it exists (used by the inspector & timeline to attach animations). */

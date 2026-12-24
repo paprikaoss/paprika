@@ -7,9 +7,10 @@ import { ExportCode } from "@/components/ui/export-code";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { copyText } from "@/lib/copy-text";
 import { errorMessageOr } from "@/lib/use-async-action";
-import { asBlob, asText, downloadBlob, imageFileName, imageMime } from "./download";
+import { asBlob, asText, downloadBlob, imageFileName, imageMime, videoFileName } from "./download";
 import { currentSize, frameFileName, ImagePanel, type ImageState } from "./image-panel";
 import { initialSpriteState, spriteFileNames, spriteFormatOf } from "./sprite";
+import { VideoPanel, type VideoState } from "./video-panel";
 import type { ExportCodeFile, ExportCodeFormat, ExportDialogProps, ExportImageFormat, ExportMode } from "./types";
 
 const defaultModes: readonly ExportMode[] = ["image", "code"];
@@ -44,6 +45,8 @@ export function ExportDialog({
   scales = defaultScales,
   scopes = [],
   frames,
+  videoFrames = [],
+  defaultVideoFrameId,
   sprite,
   size,
   codeFormats = defaultCodeFormats,
@@ -62,6 +65,16 @@ export function ExportDialog({
     frame: null,
     sprite: initialSpriteState,
   }));
+  const [video, setVideo] = useState<VideoState>(() => {
+    const initial = videoFrames.find((item) => item.id === defaultVideoFrameId) ?? videoFrames[0];
+    return {
+      frameId: initial?.id ?? "",
+      format: "mp4",
+      fps: 24,
+      scale: 1,
+      loop: initial?.loop ?? true,
+    };
+  });
   const [codeFormat, setCodeFormat] = useState(() => defaultCodeFormat ?? codeFormats[0]?.value ?? "react");
   const [tokens, setTokens] = useState(true);
   const [code, setCode] = useState<Code>({ status: "idle", files: [] });
@@ -166,6 +179,28 @@ export function ExportDialog({
     }
   };
 
+  const exportVideo = async () => {
+    const target = videoFrames.find((item) => item.id === video.frameId) ?? videoFrames[0];
+    if (!target) return;
+    try {
+      const out = await onRequestExport({
+        kind: "video",
+        frameId: target.id,
+        format: video.format,
+        fps: video.fps,
+        scale: video.scale,
+        loop: video.loop,
+        name: target.name || fileName,
+      });
+      if (!openRef.current) return;
+      if (Array.isArray(out)) throw new Error(t("frontends.exportDialog.unknownError"));
+      downloadBlob(asBlob(out as Blob | string, imageMime(video.format)), videoFileName(target.name || fileName, video.format));
+      setFailure(null);
+    } catch (reason) {
+      if (openRef.current) setFailure({ kind: "export", reason: errorMessageOr(reason, t("frontends.exportDialog.unknownError")) });
+    }
+  };
+
   const shownFile = code.files.find((f) => f.name === codeFile) ?? code.files[0];
   const extension = shownFile ? lastExtension(shownFile.name) : withDot(codeFormats.find((option) => option.value === codeFormat)?.extension ?? ".txt");
 
@@ -227,7 +262,17 @@ export function ExportDialog({
     />
   );
 
-  const available = modes.filter((value) => value === "image" || value === "code");
+  const videoPanel = (
+    <VideoPanel
+      frames={videoFrames}
+      state={video}
+      onChange={(patch) => setVideo((current) => ({ ...current, ...patch }))}
+      onExport={exportVideo}
+    />
+  );
+
+  const available = modes.filter((value) => value === "image" || value === "video" || value === "code");
+  const panelFor = (value: ExportMode) => (value === "image" ? imagePanel : value === "video" ? videoPanel : codePanel);
   return (
     <Dialog
       open={open}
@@ -247,14 +292,12 @@ export function ExportDialog({
           </TabsList>
           {available.map((value) => (
             <TabsPanel key={value} value={value} className="mt-3">
-              {value === "image" ? imagePanel : codePanel}
+              {panelFor(value)}
             </TabsPanel>
           ))}
         </Tabs>
-      ) : available[0] === "code" ? (
-        codePanel
       ) : (
-        imagePanel
+        panelFor(available[0] ?? "image")
       )}
       {failure ? (
         <NoticeCard

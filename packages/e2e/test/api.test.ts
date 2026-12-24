@@ -6804,6 +6804,72 @@ describe("API: MCP Hardening (unified tools, batch, cursors, extensions)", () =>
     const doc = await srv.doc();
     expect((doc.nodes.shWarp as { fills: Array<{ colors: string[] }> }).fills[0]!.colors).toEqual(["#ee4a35", "#1fa3b5"]);
   });
+
+  it("exportação de vídeo de frames animados (MP4, WebM, GIF, animated-webp) via HTTP /api/video e MCP render_screenshot", async () => {
+    const created = await call(client, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "vidFrame",
+          name: "VideoHero",
+          x: 0,
+          y: 0,
+          width: 160,
+          height: 120,
+          fill: "#FBF8F3",
+          animation: {
+            durationMs: 400,
+            loop: true,
+            tracks: [
+              {
+                id: "trk_1",
+                nodeId: "vidBox",
+                keyframes: [
+                  { atMs: 0, x: 12, y: 20, opacity: 0.3, scale: 0.9, easing: "ease-out" },
+                  { atMs: 400, x: 88, y: 44, opacity: 1, scale: 1, easing: "spring" },
+                ],
+              },
+            ],
+          },
+          children: [{ type: "rect", id: "vidBox", name: "Card", x: 12, y: 20, width: 48, height: 36, fill: "#D93D26" }],
+        },
+      ],
+    });
+    expect(created.isError, textOf(created)).toBeFalsy();
+
+    // MCP render_screenshot video (mp4 resource + gif image)
+    const mp4 = (await call(client, "render_screenshot", { rootId: "vidFrame", format: "mp4", fps: 10, scale: 1 })) as ToolResult & {
+      structuredContent: Record<string, unknown>;
+    };
+    expect(mp4.isError, textOf(mp4)).toBeFalsy();
+    expect(mp4.structuredContent).toMatchObject({ format: "mp4", mimeType: "video/mp4", frames: 4, fps: 10, durationMs: 400, width: 160, height: 120 });
+    expect(mp4.content.some((c) => c.type === "resource")).toBe(true);
+
+    const gifRes = (await call(client, "render_screenshot", { rootId: "vidFrame", format: "gif", fps: 10, loop: false })) as ToolResult & {
+      structuredContent: Record<string, unknown>;
+    };
+    expect(gifRes.isError, textOf(gifRes)).toBeFalsy();
+    expect(gifRes.structuredContent).toMatchObject({ format: "gif", mimeType: "image/gif", frames: 4, loop: false });
+    expect(gifRes.content.some((c) => c.type === "image")).toBe(true);
+
+    // HTTP /api/video for webm and animated-webp
+    const doc = await srv.doc();
+    const webmHttp = await fetch(`${srv.url}/api/video?workspaceId=${doc.id}&root=vidFrame&format=webm&fps=10&scale=1`);
+    expect(webmHttp.status).toBe(200);
+    expect(webmHttp.headers.get("content-type")).toContain("video/webm");
+    expect(webmHttp.headers.get("x-paprika-video")).toContain("160x120;frames=4;fps=10;durationMs=400");
+    const webmBytes = new Uint8Array(await webmHttp.arrayBuffer());
+    expect(webmBytes[0]).toBe(0x1a);
+    expect(webmBytes[1]).toBe(0x45);
+
+    const webpHttp = await fetch(`${srv.url}/api/video?workspaceId=${doc.id}&root=vidFrame&format=animated-webp&fps=10&scale=1`);
+    expect(webpHttp.status).toBe(200);
+    expect(webpHttp.headers.get("content-type")).toContain("image/webp");
+
+    // Non-animated node returns 400
+    const badHttp = await fetch(`${srv.url}/api/video?workspaceId=${doc.id}&root=vidBox&format=mp4&fps=10`);
+    expect(badHttp.status).toBe(400);
+  });
 });
 
 function status(port: number, headers: Record<string, string>): Promise<number> {

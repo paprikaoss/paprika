@@ -1,6 +1,6 @@
 {
   "name": "@paprika/e2e",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "type": "module",
   "description": "Black-box suites for the Go server (server): MCP, HTTP/WS API and canvas E2E.",

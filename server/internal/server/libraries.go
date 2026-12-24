@@ -32,7 +32,24 @@ var (
 	ErrNothingToPublish  = errors.New("nothing changed since the last published version")
 	ErrNoSharedComponent = errors.New("the library has no shared component")
 	ErrNoComponent       = errors.New("component not found")
+	ErrLibraryOutOfScope = errors.New("library is scoped to another project")
 )
+
+type LibraryScopeError struct {
+	Library     string
+	ProjectID   string
+	ProjectName string
+}
+
+func (e *LibraryScopeError) Error() string {
+	proj := e.ProjectName
+	if proj == "" {
+		proj = e.ProjectID
+	}
+	return fmt.Sprintf(`library "%s" is scoped to project "%s" and can only be used by workspaces in that project`, e.Library, proj)
+}
+
+func (e *LibraryScopeError) Unwrap() error { return ErrLibraryOutOfScope }
 
 type LibraryInUseError struct {
 	Library string
@@ -74,6 +91,8 @@ type LibraryInfo struct {
 	UpdatedAt     int64          `json:"updatedAt"`
 	Active        bool           `json:"active"`
 	Archived      bool           `json:"archived"`
+	Favorited     bool           `json:"favorited"`
+	FolderID      string         `json:"folderId"`
 	Cover         any            `json:"cover"`
 	Preview       []PreviewShape `json:"preview"`
 	Origin        *LibraryOrigin `json:"origin,omitempty"`
@@ -160,10 +179,64 @@ func (s *Store) requireLibrary(id string) error {
 	return nil
 }
 
+func (s *Store) docFolder(id string) (string, error) {
+	var folderID string
+	err := s.db.QueryRow(`SELECT folder_id FROM documents WHERE id = ?`, id).Scan(&folderID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNoWorkspace
+	}
+	return folderID, err
+}
+
+func (s *Store) folderName(id string) string {
+	if id == "" {
+		return ""
+	}
+	var name string
+	_ = s.db.QueryRow(`SELECT name FROM folders WHERE id = ?`, id).Scan(&name)
+	return name
+}
+
+// checkLibraryScope enforces project scoping: a library placed in a project (folder_id != "")
+// can only be loaded or instantiated by workspaces in that same project.
+func (s *Store) checkLibraryScope(wsID, libID string) error {
+	libFolder, err := s.docFolder(libID)
+	if err != nil {
+		return err
+	}
+	if libFolder == "" {
+		return nil
+	}
+	wsFolder, err := s.docFolder(wsID)
+	if err != nil {
+		return err
+	}
+	if wsFolder == libFolder {
+		return nil
+	}
+	name := libID
+	_ = s.db.QueryRow(`SELECT name FROM documents WHERE id = ?`, libID).Scan(&name)
+	return &LibraryScopeError{Library: name, ProjectID: libFolder, ProjectName: s.folderName(libFolder)}
+}
+
 func (s *Store) CreateLibrary(name, description, actor string) (LibraryInfo, error) {
+	return s.CreateLibraryInFolder(name, description, "", actor)
+}
+
+func (s *Store) CreateLibraryInFolder(name, description, folderID, actor string) (LibraryInfo, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		name = "Untitled library"
+	}
+	folderID = strings.TrimSpace(folderID)
+	if folderID != "" {
+		var n int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM folders WHERE id = ?`, folderID).Scan(&n); err != nil {
+			return LibraryInfo{}, err
+		}
+		if n == 0 {
+			return LibraryInfo{}, ErrNoFolder
+		}
 	}
 	doc := core.CreateDocument(name, "")
 	ops, _ := core.AddPageOps(doc, "", "Components", "", "")
@@ -181,13 +254,17 @@ func (s *Store) CreateLibrary(name, description, actor string) (LibraryInfo, err
 	if err := writeDocument(tx, doc, nil, 0, now, nil); err != nil {
 		return LibraryInfo{}, err
 	}
-	if _, err := tx.Exec(`UPDATE documents SET kind = ?, description = ? WHERE id = ?`, KindLibrary, strings.TrimSpace(description), doc.Str("id")); err != nil {
+	if _, err := tx.Exec(`UPDATE documents SET kind = ?, description = ?, folder_id = ? WHERE id = ?`, KindLibrary, strings.TrimSpace(description), folderID, doc.Str("id")); err != nil {
 		return LibraryInfo{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return LibraryInfo{}, err
 	}
-	s.logWorkspaceOp(actor, "create", doc.Str("id"), name, map[string]any{"kind": KindLibrary})
+	extra := map[string]any{"kind": KindLibrary}
+	if folderID != "" {
+		extra["folderId"] = folderID
+	}
+	s.logWorkspaceOp(actor, "create", doc.Str("id"), name, extra)
 	return s.LibraryInfo(doc.Str("id"), "")
 }
 
@@ -203,6 +280,22 @@ func (s *Store) SetLibraryDescription(id, description string) error {
 }
 
 func (s *Store) ListLibraries(workspaceID string, includeArchived bool) ([]LibraryInfo, error) {
+	return s.listLibraries(workspaceID, includeArchived, false)
+}
+
+func (s *Store) ListLibrariesAll(workspaceID string, includeArchived bool) ([]LibraryInfo, error) {
+	return s.listLibraries(workspaceID, includeArchived, true)
+}
+
+func (s *Store) listLibraries(workspaceID string, includeArchived, all bool) ([]LibraryInfo, error) {
+	wsFolder := ""
+	if workspaceID != "" {
+		var err error
+		wsFolder, err = s.docFolder(workspaceID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	docs, err := s.listDocs(includeArchived, false, KindLibrary)
 	if err != nil {
 		return nil, err
@@ -212,6 +305,9 @@ func (s *Store) ListLibraries(workspaceID string, includeArchived bool) ([]Libra
 		info, err := s.libraryInfoFrom(d, workspaceID)
 		if err != nil {
 			return nil, err
+		}
+		if workspaceID != "" && !all && d.FolderID != "" && d.FolderID != wsFolder && !info.Loaded {
+			continue
 		}
 		out = append(out, info)
 	}
@@ -229,10 +325,20 @@ func (s *Store) LibraryInfo(id, workspaceID string) (LibraryInfo, error) {
 	return s.libraryInfoFrom(w, workspaceID)
 }
 
+func (s *Store) SetLibraryFavorited(id string, favorited bool, workspaceID, actor string) (LibraryInfo, error) {
+	if err := s.requireLibrary(id); err != nil {
+		return LibraryInfo{}, err
+	}
+	if _, err := s.SetWorkspaceFavorited(id, favorited, actor); err != nil {
+		return LibraryInfo{}, err
+	}
+	return s.LibraryInfo(id, workspaceID)
+}
+
 func (s *Store) libraryInfoFrom(w WorkspaceInfo, workspaceID string) (LibraryInfo, error) {
 	info := LibraryInfo{
-		ID: w.ID, Name: w.Name, UpdatedAt: w.UpdatedAt, Active: w.Active, Archived: w.Archived,
-		Cover: w.Cover, Preview: w.Preview,
+		ID: w.ID, Name: w.Name, UpdatedAt: w.UpdatedAt, Active: w.Active, Archived: w.Archived, Favorited: w.Favorited,
+		FolderID: w.FolderID, Cover: w.Cover, Preview: w.Preview,
 	}
 	if err := s.db.QueryRow(`SELECT description FROM documents WHERE id = ?`, w.ID).Scan(&info.Description); err != nil {
 		return info, err
@@ -1005,7 +1111,11 @@ func (s *Store) SearchComponents(q ComponentSearch) ([]ComponentHit, error) {
 		q.Limit = 20
 	}
 	hits := []ComponentHit{}
-	libs, err := s.ListLibraries(q.WorkspaceID, false)
+	wsID := q.WorkspaceID
+	if wsID == "" {
+		wsID = s.DocID()
+	}
+	libs, err := s.ListLibraries(wsID, false)
 	if err != nil {
 		return nil, err
 	}

@@ -20,6 +20,8 @@ export type ServerLibrary = {
   updatedAt: number;
   active: boolean;
   archived: boolean;
+  favorited?: boolean;
+  folderId?: string;
   cover: string | null;
   preview: PreviewShape[];
   /** A library from outside: read only, with where it came from. */
@@ -168,17 +170,18 @@ export const useLibraryPublishPreview = (id: string | null) => useQuery({ ...lib
 
 export function createLibraryActions(client: QueryClient) {
   return {
-    create: async (name: string) => {
+    create: async (name: string, folderId?: string | null) => {
       try {
-        return (await api<{ library: ServerLibrary }>("/api/libraries", jsonRequest("POST", { name }))).library;
+        return (await api<{ library: ServerLibrary }>("/api/libraries", jsonRequest("POST", folderId ? { name, folderId } : { name }))).library;
       } finally {
         void refreshWorkspaces(client);
       }
     },
     /** Moves pages of `workspaceId` into a new library, published as v1 and loaded there (one undo step in the workspace). */
-    move: async (name: string, workspaceId: string, pages: string[]) => {
+    move: async (name: string, workspaceId: string, pages: string[], folderId?: string | null) => {
       try {
-        return await api<{ library: ServerLibrary; move: ServerLibraryMove }>("/api/libraries", jsonRequest("POST", { name, fromWorkspace: workspaceId, pages }));
+        const body = folderId === undefined ? { name, fromWorkspace: workspaceId, pages } : { name, fromWorkspace: workspaceId, pages, folderId };
+        return await api<{ library: ServerLibrary; move: ServerLibraryMove }>("/api/libraries", jsonRequest("POST", body));
       } finally {
         void refreshWorkspaces(client);
       }
@@ -209,6 +212,32 @@ export function createLibraryActions(client: QueryClient) {
     publish: async (id: string, notes: string) => {
       try {
         return (await api<{ publish: ServerPublishPreview["publish"] }>(`/api/libraries/${encodeURIComponent(id)}/publish`, jsonRequest("POST", { notes }))).publish;
+      } finally {
+        void refreshWorkspaces(client);
+      }
+    },
+    favorite: async (id: string, favorited: boolean) => {
+      const listMatcher = {
+        predicate: (query: { queryKey: readonly unknown[] }) =>
+          query.queryKey[0] === librariesKey[0] && (query.queryKey.length === 1 || query.queryKey[1] === "for"),
+      };
+      await client.cancelQueries(listMatcher);
+      const before = client.getQueriesData<ServerLibrary[]>(listMatcher);
+      const previous = before
+        .map(([, data]) => (Array.isArray(data) ? data.find((library) => library.id === id)?.favorited : undefined))
+        .find((value) => value !== undefined);
+      client.setQueriesData<ServerLibrary[]>(listMatcher, (data) =>
+        Array.isArray(data) ? data.map((library) => (library.id === id ? { ...library, favorited } : library)) : data,
+      );
+      try {
+        return (await api<{ library: ServerLibrary }>(`/api/libraries/${encodeURIComponent(id)}/favorite`, jsonRequest("POST", { favorited }))).library;
+      } catch (error) {
+        if (previous !== undefined) {
+          client.setQueriesData<ServerLibrary[]>(listMatcher, (data) =>
+            Array.isArray(data) ? data.map((library) => (library.id === id && library.favorited === favorited ? { ...library, favorited: previous } : library)) : data,
+          );
+        }
+        throw error;
       } finally {
         void refreshWorkspaces(client);
       }

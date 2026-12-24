@@ -1,3 +1,4 @@
+import { Star } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -16,14 +17,29 @@ function Row({ library, checked, onCheckedChange }: { library: LoadableLibrary; 
   const { t } = useTranslation();
   const published = library.version > 0;
   const label = published ? t("frontends.libraryLoad.item", { name: library.name, version: library.version }) : library.name;
-  const detail = !published
+  const baseDetail = !published
     ? t("frontends.libraryLoad.unpublished")
     : library.loaded
       ? t("frontends.libraryLoad.loaded")
       : t("frontends.libraryLoad.components", { count: library.components });
+  const detail = library.projectName
+    ? `${t("frontends.libraryLoad.projectScope", { project: library.projectName })} · ${baseDetail}`
+    : baseDetail;
   return (
     <li className="flex flex-col gap-0.5 py-1.5">
-      <Checkbox label={label} checked={checked || library.loaded} disabled={!published || library.loaded} onCheckedChange={(next) => onCheckedChange(next === true)} />
+      <div className="flex items-center justify-between gap-2">
+        <Checkbox label={label} checked={checked || library.loaded} disabled={!published || library.loaded} onCheckedChange={(next) => onCheckedChange(next === true)} />
+        {library.favorited === true ? (
+          <span
+            role="img"
+            aria-label={t("frontends.libraryLoad.favorite")}
+            data-library-favorite=""
+            className="inline-flex shrink-0 items-center text-yellow-ink"
+          >
+            <Star aria-hidden="true" className="size-3.5 fill-current" />
+          </span>
+        ) : null}
+      </div>
       <span className="ps-7 text-xs text-muted">{detail}</span>
     </li>
   );

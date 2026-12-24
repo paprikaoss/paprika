@@ -49,7 +49,7 @@ Opening a workspace from the overview (design `"App · nova interface"`, page `"
 
 Component libraries ([ADR 0007](adr/0007-component-libraries.md)) have their own entry in the overview sidebar. Each card displays the published version, shared component count, and how many workspaces load it. Click **New library** to create one and open it on the canvas.
 
-From a library card's menu you can open, rename (`F2`), set or remove the cover, archive, or delete it. You cannot delete a library while any workspace loads it (**Delete (used in N)** is disabled and the server returns `409`), though you can archive it. Archived libraries appear under **Archived**, counted alongside archived workspaces, and **Restore** brings them back.
+From a library card's menu you can open, rename (`F2`), favorite or remove favorite (also via the star button on the card), set or remove the cover, archive, or delete it. Favorited libraries appear in **Favorites** alongside favorited workspaces (counted in the sidebar badge), can be filtered directly in the **Libraries** view (`All` / `Favorites`), and sort ahead of non-favorited libraries with a star indicator in the **Load library** dialog. You cannot delete a library while any workspace loads it (**Delete (used in N)** is disabled and the server returns `409`), though you can archive it. Archived libraries appear under **Archived**, counted alongside archived workspaces, and **Restore** brings them back.
 
 To turn existing pages into a library, open a page's menu in the **Pages** panel and choose **Move to a new library…**. The dialog defaults to the page name, lets you check additional pages (showing how many components each holds, since a selection with no components cannot move), and moves them. A toast confirms that the library is loaded in the current workspace, with an **Open library** action.
 
@@ -85,6 +85,7 @@ Renaming, cover images, archiving, opening, and deleting libraries use the `/api
 | `POST /api/libraries` | Creates a library (`{ "name", "description"?, "fromWorkspace"?, "pages"? }`). Passing `fromWorkspace` and `pages` moves those pages into the new library like `create_library`, returning `422` if a page cannot move. |
 | `GET /api/libraries/<id>/publish` | Previews changes since the last published version. |
 | `POST /api/libraries/<id>/publish` | Publishes a version (`{ "notes"? }`). Returns `409` if nothing changed or no component is shared. |
+| `POST` / `DELETE /api/libraries/<id>/favorite` | Toggles the local per-user favorite bookmark (`POST` accepts optional `{ "favorited": boolean }`, defaulting to `true`; `DELETE` sets `false`) and returns `{ "library": LibraryInfo }`. Returns `400` for a workspace ID and `404` if missing. |
 | `GET /api/libraries/<id>/load?workspaceId=` | Previews what loading the library would bring, including token conflicts. |
 | `POST /api/libraries/<id>/load` | Loads a library (`{ "workspaceId", "onConflict"? }`). |
 | `GET /api/components?workspaceId=&q=` | Searches local and loaded library components. |

@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { filterLibraries, Overview, type LibraryEntry, type OverviewProps, type WorkspaceEntry } from "./index";
+import { favoriteLibrariesCount, filterLibraries, Overview, type LibraryEntry, type OverviewProps, type WorkspaceEntry } from "./index";
 
 const NOW = Date.UTC(2026, 11, 4, 12, 0, 0);
 const workspaces: WorkspaceEntry[] = [{ id: "w1", name: "App", nodes: 3, updatedAt: NOW }];
@@ -20,6 +20,7 @@ function setup(props: Partial<OverviewProps> = {}) {
     onDelete: vi.fn<OverviewProps["onDelete"]>(),
     onArchive: vi.fn<OverviewProps["onArchive"]>(),
     onRestore: vi.fn<OverviewProps["onRestore"]>(),
+    onToggleFavorite: vi.fn<NonNullable<OverviewProps["onToggleFavorite"]>>(),
     onChangeCover: vi.fn<OverviewProps["onChangeCover"]>(),
     onMoveToProject: vi.fn<OverviewProps["onMoveToProject"]>(),
   };
@@ -139,5 +140,125 @@ describe("Overview libraries", () => {
     await user.click(within(libraryCard("l3")).getByRole("button", { name: "More actions" }));
     await user.click(screen.getByRole("menuitem", { name: "Restore" }));
     await waitFor(() => expect(h.onRestore).toHaveBeenCalledWith("l3"));
+  });
+
+  it("shows project-scoped libraries inside their project and in Libraries with a project badge, and moves them via the card menu", async () => {
+    const user = userEvent.setup();
+    const projects = [
+      { id: "p1", name: "Suflex" },
+      { id: "p2", name: "Paprika" },
+    ];
+    const projWorkspaces: WorkspaceEntry[] = [{ id: "w1", name: "App Mobile", nodes: 12, updatedAt: NOW, projectId: "p1" }];
+    const projLibraries: LibraryEntry[] = [
+      { id: "l1", name: "UI Kit Suflex", components: 10, version: 2, loadedBy: 1, updatedAt: NOW, projectId: "p1" },
+      { id: "l2", name: "Global Icons", components: 5, version: 1, loadedBy: 0, updatedAt: NOW, projectId: null },
+    ];
+    const h = setup({ defaultView: { kind: "libraries" }, projects, workspaces: projWorkspaces, libraries: projLibraries });
+
+    // Libraries view shows project badge on scoped library and omits it on global library.
+    expect(within(libraryCard("l1")).getByText("Suflex")).toBeInTheDocument();
+    expect(within(libraryCard("l2")).queryByText("Suflex")).toBeNull();
+
+    // Move library to another project via card menu.
+    await user.click(within(libraryCard("l2")).getByRole("button", { name: "More actions" }));
+    await user.hover(screen.getByRole("menuitem", { name: "Move to project" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Suflex" }));
+    await waitFor(() => expect(h.onMoveToProject).toHaveBeenCalledWith("l2", "p1"));
+
+    // Navigate to project view: sidebar counts both workspaces and libraries, and main area shows Project libraries section.
+    const projNav = screen.getByRole("navigation", { name: "Projects" });
+    const projBtn = within(projNav).getByRole("button", { name: /Suflex/ });
+    expect(projBtn).toHaveTextContent("2");
+    await user.click(projBtn);
+    expect(screen.getByRole("heading", { level: 2, name: "Project libraries" })).toBeInTheDocument();
+    expect(screen.getByText("Available only to workspaces in Suflex.")).toBeInTheDocument();
+    expect(libraryCard("l1")).toBeInTheDocument();
+    expect(document.querySelector('li[data-library-id="l2"]')).toBeNull();
+
+    // Creating a library from inside the project defaults to that project.
+    await user.click(screen.getByRole("button", { name: "New library" }));
+    await user.type(screen.getByRole("textbox", { name: "Library name" }), "Forms Kit");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(h.onCreateLibrary).toHaveBeenCalledWith("Forms Kit", "p1"));
+  });
+
+  it("favorites and unfavorites a library via its star button and card menu", async () => {
+    const user = userEvent.setup();
+    const mixed: LibraryEntry[] = [
+      { ...libraries[0]!, favorited: true },
+      { ...libraries[1]!, favorited: false },
+    ];
+    const h = setup({ defaultView: { kind: "libraries" }, libraries: mixed });
+
+    const favStar = within(libraryCard("l1")).getByRole("button", { name: "Remove favorite" });
+    expect(favStar).toHaveAttribute("aria-pressed", "true");
+    await user.click(favStar);
+    await waitFor(() => expect(h.onToggleFavorite).toHaveBeenCalledWith("l1", false));
+
+    const unfavStar = within(libraryCard("l2")).getByRole("button", { name: "Favorite" });
+    expect(unfavStar).toHaveAttribute("aria-pressed", "false");
+    await user.click(unfavStar);
+    await waitFor(() => expect(h.onToggleFavorite).toHaveBeenCalledWith("l2", true));
+
+    await user.click(within(libraryCard("l1")).getByRole("button", { name: "More actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove favorite" }));
+    await waitFor(() => expect(h.onToggleFavorite).toHaveBeenLastCalledWith("l1", false));
+  });
+
+  it("filters libraries by All / Favorites and shows a dedicated empty state", async () => {
+    const user = userEvent.setup();
+    const mixed: LibraryEntry[] = [
+      { ...libraries[0]!, favorited: true },
+      { ...libraries[1]!, favorited: false },
+      { ...libraries[2]!, favorited: true },
+    ];
+    expect(favoriteLibrariesCount(mixed)).toBe(1);
+    expect(filterLibraries(mixed, "", "favorites").map((l) => l.id)).toEqual(["l1"]);
+
+    setup({ defaultView: { kind: "libraries" }, libraries: mixed });
+    const filter = screen.getByRole("radiogroup", { name: "Filter libraries" });
+    expect(within(screen.getByRole("list", { name: "Libraries" })).getAllByRole("listitem")).toHaveLength(2);
+
+    await user.click(within(filter).getByRole("radio", { name: "Favorites" }));
+    const favList = screen.getByRole("list", { name: "Libraries" });
+    expect(within(favList).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(favList).getByText("Marca Paprika")).toBeInTheDocument();
+
+    cleanup();
+    setup({ defaultView: { kind: "libraries" }, libraries: [{ ...libraries[1]!, favorited: false }] });
+    await user.click(within(screen.getByRole("radiogroup", { name: "Filter libraries" })).getByRole("radio", { name: "Favorites" }));
+    expect(screen.getByText("No favorite libraries yet.")).toBeInTheDocument();
+  });
+
+  it("includes favorited libraries in the sidebar Favorites count and Favorites view alongside workspaces", async () => {
+    const user = userEvent.setup();
+    const favWorkspaces: WorkspaceEntry[] = [{ id: "w1", name: "App", nodes: 3, updatedAt: NOW, favorited: true }];
+    const mixedLibs: LibraryEntry[] = [
+      { ...libraries[0]!, favorited: true },
+      { ...libraries[1]!, favorited: false },
+      { ...libraries[2]!, favorited: true },
+    ];
+    setup({ workspaces: favWorkspaces, libraries: mixedLibs });
+
+    const favNav = screen.getByRole("button", { name: /Favorites/ });
+    expect(favNav).toHaveTextContent("2");
+
+    await user.click(favNav);
+    expect(screen.getByRole("heading", { level: 1, name: "Favorites" })).toBeInTheDocument();
+    expect(screen.getByText("1 favorite workspace. 1 favorite library.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Workspaces" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Libraries" })).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Workspaces" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(screen.getByRole("list", { name: "Favorite libraries" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(libraryCard("l1")).getByText("Marca Paprika")).toBeInTheDocument();
+  });
+
+  it("shows favorited libraries alone in Favorites view when no workspaces are favorited", () => {
+    const mixedLibs: LibraryEntry[] = [{ ...libraries[0]!, favorited: true }];
+    setup({ defaultView: { kind: "favorites" }, workspaces, libraries: mixedLibs });
+    expect(screen.getByText("1 favorite library.")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Workspaces" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Libraries" })).not.toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Favorite libraries" })).getAllByRole("listitem")).toHaveLength(1);
   });
 });

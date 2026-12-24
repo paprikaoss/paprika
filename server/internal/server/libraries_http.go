@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
@@ -13,6 +14,7 @@ import (
 var newLibraryBody = z.Object(
 	z.Field{Name: "name", Schema: z.Optional(z.String().Max(120))},
 	z.Field{Name: "description", Schema: z.Optional(z.String().Max(2000))},
+	z.Field{Name: "folderId", Schema: z.Optional(z.Nullable(z.String().Max(64)))},
 	z.Field{Name: "fromWorkspace", Schema: z.Optional(z.String().Min(1))},
 	z.Field{Name: "pages", Schema: z.Optional(z.Array(z.String().Min(1)).Min(1).Max(50))},
 )
@@ -49,11 +51,13 @@ func libraryHTTPError(c *gin.Context, id string, err error) {
 	switch {
 	case errors.Is(err, ErrNoWorkspace):
 		send(c.Writer, 404, errBody(`library "`+id+`" does not exist`), "")
+	case errors.Is(err, ErrNoFolder):
+		send(c.Writer, 404, errBody(err.Error()), "")
 	case errors.Is(err, ErrNotLibrary):
 		send(c.Writer, 400, errBody(`"`+id+`" is a workspace, not a library`), "")
 	case errors.Is(err, ErrNoSharedComponent), errors.Is(err, ErrNothingToPublish), errors.Is(err, ErrNeverPublished), errors.Is(err, ErrLoadItself):
 		send(c.Writer, 409, errBody(err.Error()), "")
-	case errors.Is(err, ErrReadOnly):
+	case errors.Is(err, ErrReadOnly), errors.Is(err, ErrLibraryOutOfScope):
 		send(c.Writer, 403, errBody(err.Error()), "")
 	default:
 		send(c.Writer, 500, errBody(err.Error()), "")
@@ -92,12 +96,24 @@ func registerLibraryRoutes(engine *gin.Engine, store *Store) {
 			if !ok {
 				return
 			}
+			var folderPtr *string
+			if parsed.Has("folderId") {
+				f := ""
+				if v, ok := parsed.Get("folderId"); ok && v != nil {
+					if s, ok := v.(string); ok {
+						f = s
+					}
+				}
+				folderPtr = &f
+			}
 			if from := parsed.Str("fromWorkspace"); from != "" {
-				mv, err := store.MoveToNewLibrary(from, parsed.Strings("pages"), parsed.Str("name"), parsed.Str("description"), "user")
+				mv, err := store.MoveToNewLibraryInFolder(from, parsed.Strings("pages"), parsed.Str("name"), parsed.Str("description"), folderPtr, "user")
 				var refused *MoveError
 				switch {
 				case errors.Is(err, ErrNoWorkspace):
 					send(c.Writer, 404, errBody(`workspace "`+from+`" does not exist`), "")
+				case errors.Is(err, ErrNoFolder):
+					send(c.Writer, 404, errBody(`folder "`+strings.TrimSpace(*folderPtr)+`" does not exist`), "")
 				case errors.As(err, &refused), errors.Is(err, ErrMoveNoPages), errors.Is(err, ErrMoveNoComponents), errors.Is(err, ErrMoveFromLibrary):
 					send(c.Writer, 422, errBody(err.Error()), "")
 				case err != nil:
@@ -107,7 +123,15 @@ func registerLibraryRoutes(engine *gin.Engine, store *Store) {
 				}
 				return
 			}
-			info, err := store.CreateLibrary(parsed.Str("name"), parsed.Str("description"), "user")
+			folderID := ""
+			if folderPtr != nil {
+				folderID = *folderPtr
+			}
+			info, err := store.CreateLibraryInFolder(parsed.Str("name"), parsed.Str("description"), folderID, "user")
+			if errors.Is(err, ErrNoFolder) {
+				send(c.Writer, 404, errBody(`folder "`+strings.TrimSpace(folderID)+`" does not exist`), "")
+				return
+			}
 			if err != nil {
 				send(c.Writer, 500, errBody(err.Error()), "")
 				return
@@ -116,6 +140,40 @@ func registerLibraryRoutes(engine *gin.Engine, store *Store) {
 		default:
 			send(c.Writer, 405, errBody("method not allowed"), "")
 		}
+	})
+	engine.POST("/api/libraries/:id/folder", func(c *gin.Context) {
+		id := c.Param("id")
+		if err := store.requireLibrary(id); err != nil {
+			libraryHTTPError(c, id, err)
+			return
+		}
+		parsed, ok := parseJSON(c, moveFolderBody)
+		if !ok {
+			return
+		}
+		folderID := ""
+		if v, ok := parsed.Get("folderId"); ok && v != nil {
+			s, ok := v.(string)
+			if !ok {
+				send(c.Writer, 400, errBody("folderId must be a string or null"), "")
+				return
+			}
+			folderID = s
+		}
+		if _, err := store.MoveWorkspace(id, folderID, "user"); err != nil {
+			if errors.Is(err, ErrNoFolder) {
+				send(c.Writer, 404, errBody(`folder "`+strings.TrimSpace(folderID)+`" does not exist`), "")
+				return
+			}
+			libraryHTTPError(c, id, err)
+			return
+		}
+		info, err := store.LibraryInfo(id, "")
+		if err != nil {
+			libraryHTTPError(c, id, err)
+			return
+		}
+		send(c.Writer, 200, jsonv.NewObject("library", jsonv.FromGo(info)), "")
 	})
 	engine.GET("/api/libraries/:id/publish", func(c *gin.Context) {
 		id := c.Param("id")
@@ -185,7 +243,7 @@ func registerLibraryRoutes(engine *gin.Engine, store *Store) {
 			if lib := parsed.Str("libraryId"); lib != "" {
 				err = libraryMCPError(lib, err)
 			}
-			if errors.Is(err, ErrReadOnly) {
+			if errors.Is(err, ErrReadOnly) || errors.Is(err, ErrLibraryOutOfScope) {
 				send(c.Writer, 403, errBody(err.Error()), "")
 				return
 			}
@@ -258,6 +316,41 @@ func registerLibraryRoutes(engine *gin.Engine, store *Store) {
 			return
 		}
 		send(c.Writer, 200, jsonv.NewObject("publish", jsonv.FromGo(out)), "")
+	})
+	engine.Any("/api/libraries/:id/favorite", func(c *gin.Context) {
+		if c.Request.Method != http.MethodPost && c.Request.Method != http.MethodDelete {
+			send(c.Writer, 405, errBody("method not allowed"), "")
+			return
+		}
+		favorited := c.Request.Method != http.MethodDelete
+		if c.Request.Method == http.MethodPost {
+			parsed, present, ok := readJSON(c)
+			if !ok {
+				return
+			}
+			if present {
+				obj, ok := parsed.(*jsonv.Object)
+				if !ok {
+					send(c.Writer, 400, errBody("body must be a JSON object"), "")
+					return
+				}
+				if v, has := obj.Get("favorited"); has {
+					b, ok := v.(bool)
+					if !ok {
+						send(c.Writer, 400, errBody("favorited must be a boolean"), "")
+						return
+					}
+					favorited = b
+				}
+			}
+		}
+		id := c.Param("id")
+		info, err := store.SetLibraryFavorited(id, favorited, c.Query("workspaceId"), "user")
+		if err != nil {
+			libraryHTTPError(c, id, err)
+			return
+		}
+		send(c.Writer, 200, jsonv.NewObject("library", jsonv.FromGo(info)), "")
 	})
 }
 

@@ -499,3 +499,85 @@ func TestLibraryUpdatesHTTP(t *testing.T) {
 		t.Fatalf("a library that is not loaded: %d %s", status, body)
 	}
 }
+
+func TestFavoriteLibraryHTTPAndMCP(t *testing.T) {
+	s, dbPath := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	lib, _ := newLibrary(t, m, "Marca")
+	ws := structured(t, m, "create_workspace", obj("name", "App", "page", true)).Obj("workspace").Str("id")
+
+	info, err := s.LibraryInfo(lib, "")
+	if err != nil || info.Favorited {
+		t.Fatalf("new library should not be favorited: %+v %v", info, err)
+	}
+
+	srv, err := StartHTTP(s, HTTPOptions{Host: "127.0.0.1", Port: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	// POST /api/libraries/:id/favorite sets favorited=true and is reflected in GET /api/libraries.
+	status, body, _ := httpDo(t, srv, "POST", "/api/libraries/"+lib+"/favorite", map[string]string{"Content-Type": "application/json"}, `{"favorited":true}`)
+	if status != 200 || !strings.Contains(body, `"favorited":true`) {
+		t.Fatalf("POST favorite: %d %s", status, body)
+	}
+	status, body, _ = httpDo(t, srv, "GET", "/api/libraries", nil, "")
+	if status != 200 || !strings.Contains(body, `"id":"`+lib+`"`) || !strings.Contains(body, `"favorited":true`) {
+		t.Fatalf("GET /api/libraries should report favorited=true: %d %s", status, body)
+	}
+
+	// DELETE unfavorites; POST without body favorites again; validation errors return 400/404/405.
+	status, body, _ = httpDo(t, srv, "DELETE", "/api/libraries/"+lib+"/favorite", nil, "")
+	if status != 200 || !strings.Contains(body, `"favorited":false`) {
+		t.Fatalf("DELETE favorite: %d %s", status, body)
+	}
+	status, body, _ = httpDo(t, srv, "POST", "/api/libraries/"+lib+"/favorite", nil, "")
+	if status != 200 || !strings.Contains(body, `"favorited":true`) {
+		t.Fatalf("POST favorite with empty body: %d %s", status, body)
+	}
+	if status, _, _ = httpDo(t, srv, "GET", "/api/libraries/"+lib+"/favorite", nil, ""); status != 405 {
+		t.Fatalf("GET favorite should be 405: %d", status)
+	}
+	if status, _, _ = httpDo(t, srv, "POST", "/api/libraries/"+lib+"/favorite", map[string]string{"Content-Type": "application/json"}, `{"favorited":"yes"}`); status != 400 {
+		t.Fatalf("bad favorited type should be 400: %d", status)
+	}
+	if status, _, _ = httpDo(t, srv, "POST", "/api/libraries/"+ws+"/favorite", nil, ""); status != 400 {
+		t.Fatalf("workspace id on library favorite route should be 400: %d", status)
+	}
+	if status, _, _ = httpDo(t, srv, "POST", "/api/libraries/missing/favorite", nil, ""); status != 404 {
+		t.Fatalf("missing library should be 404: %d", status)
+	}
+
+	// MCP manage_library favorite / unfavorite + list_libraries reports favorited.
+	unfav := structured(t, m, "manage_library", obj("action", "unfavorite", "libraryId", lib))
+	if unfav.Bool("favorited") || unfav.Obj("library").Bool("favorited") {
+		t.Fatalf("MCP unfavorite failed: %v", unfav)
+	}
+	fav := structured(t, m, "manage_library", obj("action", "favorite", "libraryId", lib))
+	if !fav.Bool("favorited") || !fav.Obj("library").Bool("favorited") {
+		t.Fatalf("MCP favorite failed: %v", fav)
+	}
+	listed := structured(t, m, "list_libraries", obj())
+	libs := listed.Arr("libraries")
+	if len(libs) != 1 || !libs[0].(*jsonv.Object).Bool("favorited") {
+		t.Fatalf("list_libraries should report favorited=true: %v", listed)
+	}
+	if txt, isErr := callText(t, m, "manage_library", obj("action", "favorite", "libraryId", ws)); !isErr || !strings.Contains(txt, "not a library") {
+		t.Fatalf("MCP favorite on workspace should fail: %v %s", isErr, txt)
+	}
+	if txt, isErr := callText(t, m, "manage_library", obj("action", "favorite", "libraryId", lib, "version", 1.0)); !isErr || !strings.Contains(txt, "does not take") {
+		t.Fatalf("MCP favorite with version should fail: %v %s", isErr, txt)
+	}
+
+	// Persists across store reopen.
+	s2, err := OpenStore(dbPath, OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	reopened, err := s2.LibraryInfo(lib, "")
+	if err != nil || !reopened.Favorited {
+		t.Fatalf("library favorite did not persist across reopen: %+v %v", reopened, err)
+	}
+}

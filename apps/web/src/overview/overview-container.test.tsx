@@ -248,4 +248,75 @@ describe("/ (overview)", () => {
       (globalThis as { __PAPRIKA_DESKTOP_CHROME__?: unknown }).__PAPRIKA_DESKTOP_CHROME__ = prev;
     }
   });
+
+  it("favorites a library through POST /api/libraries/:id/favorite and updates Favorites count", async () => {
+    const user = userEvent.setup();
+    await i18n.changeLanguage("en");
+    let libFavorited = false;
+    const calls: { url: string; method: string; body?: string }[] = [];
+    mount((url, init) => {
+      if (url.startsWith("/api/workspaces?")) return reply({ active: "a", workspaces: [workspace("a", "Demo Paprika")], folders: [] });
+      if (url.startsWith("/api/libraries?includeArchived=1")) {
+        return reply({
+          libraries: [
+            {
+              id: "lib1",
+              name: "Brand UI",
+              description: "Shared components",
+              components: 4,
+              version: 1,
+              publishedAt: 1,
+              unpublishedChanges: false,
+              loadedBy: 0,
+              loaded: false,
+              loadedVersion: 0,
+              updatedAt: 1,
+              active: false,
+              archived: false,
+              favorited: libFavorited,
+              cover: null,
+              preview: [],
+            },
+          ],
+        });
+      }
+      if (url === "/api/libraries/lib1/favorite") {
+        const body = typeof init?.body === "string" ? init.body : "";
+        calls.push({ url, method: init?.method ?? "GET", body });
+        libFavorited = JSON.parse(body).favorited === true;
+        return reply({
+          library: {
+            id: "lib1",
+            name: "Brand UI",
+            description: "Shared components",
+            components: 4,
+            version: 1,
+            publishedAt: 1,
+            unpublishedChanges: false,
+            loadedBy: 0,
+            loaded: false,
+            loadedVersion: 0,
+            updatedAt: 1,
+            active: false,
+            archived: false,
+            favorited: libFavorited,
+            cover: null,
+            preview: [],
+          },
+        });
+      }
+      return reply({}, 404);
+    });
+
+    await screen.findByText("Demo Paprika");
+    await user.click(screen.getByRole("button", { name: /Libraries/ }));
+    await screen.findByText("Brand UI");
+
+    const card = document.querySelector(`li[data-library-id="lib1"]`) as HTMLElement;
+    await user.click(within(card).getByRole("button", { name: "Favorite" }));
+
+    await waitFor(() => expect(calls).toEqual([{ url: "/api/libraries/lib1/favorite", method: "POST", body: JSON.stringify({ favorited: true }) }]));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Favorites/ })).toHaveTextContent("1"));
+    expect(within(card).getByRole("button", { name: "Remove favorite" })).toHaveAttribute("aria-pressed", "true");
+  });
 });

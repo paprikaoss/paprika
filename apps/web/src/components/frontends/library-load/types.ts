@@ -6,6 +6,10 @@ export type LoadableLibrary = {
   components: number;
   /** Already loaded in this workspace (shown checked and fixed). */
   loaded: boolean;
+  /** Project name when the library is scoped to a project (omitted for global libraries). */
+  projectName?: string | null;
+  /** Bookmarked by the user locally; sorted ahead of non-favorites. */
+  favorited?: boolean;
 };
 
 /** A token the chosen libraries have with another value than this workspace's. */

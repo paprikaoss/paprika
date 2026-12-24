@@ -189,12 +189,21 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
     link.remove();
     URL.revokeObjectURL(url);
   }, []);
-  const onCreateLibrary = useCallback(async (name: string) => onOpen((await libraryActions.create(name)).id), [libraryActions, onOpen]);
+  const onCreateLibrary = useCallback(
+    async (name: string, projectId?: string | null) => onOpen((await libraryActions.create(name, projectId)).id),
+    [libraryActions, onOpen],
+  );
   const onRename = useCallback((id: string, name: string) => actions.rename(id, name), [actions]);
   const onDelete = useCallback((id: string) => actions.remove(id), [actions]);
   const onArchive = useCallback((id: string) => actions.archive(id), [actions]);
   const onRestore = useCallback((id: string) => actions.unarchive(id), [actions]);
-  const onToggleFavorite = useCallback((id: string, favorited: boolean) => actions.favorite(id, favorited), [actions]);
+  const libraryIds = useMemo(() => new Set((librariesQuery.data ?? []).map((library) => library.id)), [librariesQuery.data]);
+  const libraryIdsRef = useRef(libraryIds);
+  libraryIdsRef.current = libraryIds;
+  const onToggleFavorite = useCallback(
+    (id: string, favorited: boolean) => (libraryIdsRef.current.has(id) ? libraryActions.favorite(id, favorited) : actions.favorite(id, favorited)),
+    [actions, libraryActions],
+  );
   const onChangeCover = useCallback(
     async (id: string, file: File | null) => {
       if (!file) return actions.clearCover(id);

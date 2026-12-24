@@ -343,6 +343,9 @@ func (s *Store) LoadLibrary(wsID, libID string, version int64, onConflict string
 			}
 		}
 	case errors.Is(err, ErrNotLoaded):
+		if serr := s.checkLibraryScope(wsID, libID); serr != nil {
+			return LibraryLoad{}, serr
+		}
 		if !dryRun {
 			if _, err := s.db.Exec(`INSERT INTO library_loads(doc_id, library_id, version, loaded_at, on_conflict) VALUES(?,?,?,?,?)`, wsID, libID, v, time.Now().UnixMilli(), onConflict); err != nil {
 				return out, err
@@ -772,6 +775,9 @@ func (s *Store) bringComponents(wsID, libID string, keys []string, onConflict st
 	}
 	version, _, err := s.loadRow(wsID, libID)
 	if errors.Is(err, ErrNotLoaded) {
+		if serr := s.checkLibraryScope(wsID, libID); serr != nil {
+			return BringResult{}, serr
+		}
 		version, err = 0, nil
 		res.Loaded = true
 	}

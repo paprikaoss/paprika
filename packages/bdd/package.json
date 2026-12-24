@@ -1,6 +1,6 @@
 {
   "name": "@paprika/bdd",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "type": "module",
   "description": "BDD layer (Cucumber + Playwright): executable behavior specs in qa/features reusing the e2e harness.",

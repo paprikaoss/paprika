@@ -379,7 +379,7 @@ function preferred(doc: Document, n: Node, hint?: { maxW?: number; maxH?: number
   }
   if (n.type === "group") return { w: fw ?? n.width, h: fh ?? n.height };
   if (n.type === "connector") return { w: fw ?? n.width, h: fh ?? n.height };
-  if (n.type === "shape" || n.type === "rect" || n.type === "ellipse" || n.type === "image" || n.type === "path" || n.type === "sprite") {
+  if (n.type === "shape" || n.type === "rect" || n.type === "ellipse" || n.type === "image" || n.type === "embed" || n.type === "path" || n.type === "sprite") {
     return { w: fw ?? 0, h: fh ?? 0 };
   }
   if (hasGrid(n)) {

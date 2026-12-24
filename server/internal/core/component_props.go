@@ -1175,7 +1175,8 @@ func syncInstances(prev, doc *Document, skipValidation bool, check *slotCheck) e
 			return err
 		}
 	}
-	keys := Nodes(doc).Keys()
+	nodes := Nodes(doc)
+	keys := nodes.Keys()
 	var diff *instanceDiff
 	if prev != nil {
 		diff = newInstanceDiff(prev, doc)
@@ -1186,7 +1187,7 @@ func syncInstances(prev, doc *Document, skipValidation bool, check *slotCheck) e
 		inComp: map[*Node]map[string]bool{},
 	}
 	for _, id := range keys {
-		n := GetNode(doc, id)
+		n := nodes.Obj(id)
 		if IsInstance(n) && !n.Has("sourceId") {
 			if diff != nil && diff.unchanged(n) {
 				continue

@@ -19,6 +19,7 @@ const layerIconNodes: Record<LayerKind, ReactNode> = {
   ellipse: createElement(layerIcons.ellipse),
   text: createElement(layerIcons.text),
   image: createElement(layerIcons.image),
+  embed: createElement(layerIcons.embed),
   path: createElement(layerIcons.path),
   group: createElement(layerIcons.group),
   component: createElement(layerIcons.component),

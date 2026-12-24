@@ -821,6 +821,16 @@ func nodeStyleInternal(doc *Document, rawNode *Node, asRoot, vars, responsiveBas
 		} else {
 			css.Set("display", "none")
 		}
+	case "embed":
+		css.Set("overflow", "hidden")
+		if visible {
+			css.Set("display", "block")
+		} else {
+			css.Set("display", "none")
+		}
+		if node.Str("kind") == "video" {
+			css.Set("objectFit", node.Str("fit"))
+		}
 	case "sprite":
 		css.Set("objectFit", "fill")
 		css.Set("imageRendering", "pixelated")

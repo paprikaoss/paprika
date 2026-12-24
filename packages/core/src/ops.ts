@@ -2365,6 +2365,18 @@ function webSemanticsError(doc: DocumentT): string | null {
       if (!doc.assets || !Object.hasOwn(doc.assets, name))
         return `image "${n.id}" src "${n.src}" does not match an asset (set_assets)`;
     }
+    if (n.type === "embed") {
+      if (n.src.startsWith("$")) {
+        const name = n.src.slice(1);
+        if (!doc.assets || !Object.hasOwn(doc.assets, name))
+          return `embed "${n.id}" src "${n.src}" does not match an asset (set_assets)`;
+      }
+      if (n.poster && n.poster.startsWith("$")) {
+        const name = n.poster.slice(1);
+        if (!doc.assets || !Object.hasOwn(doc.assets, name))
+          return `embed "${n.id}" poster "${n.poster}" does not match an asset (set_assets)`;
+      }
+    }
   }
   return null;
 }

@@ -2680,7 +2680,8 @@ func webSemanticsError(doc *Document) string {
 		if msg := contourError(n); msg != "" {
 			return msg
 		}
-		if n.Str("type") == "frame" {
+		switch n.Str("type") {
+		case "frame":
 			minRaw, hasMin := n.Get("minWidth")
 			maxRaw, hasMax := n.Get("maxWidth")
 			mode := ModeOf(doc, n)
@@ -2704,12 +2705,25 @@ func webSemanticsError(doc *Document) string {
 					return fmt.Sprintf(`responsive[%d]: minWidth cannot be greater than maxWidth on "%s"`, i, id)
 				}
 			}
-		}
-		if n.Str("type") == "image" && strings.HasPrefix(n.Str("src"), "$") {
-			name := n.Str("src")[1:]
+		case "image":
+			if src := n.Str("src"); strings.HasPrefix(src, "$") {
+				name := src[1:]
+				assets := doc.Obj("assets")
+				if assets == nil || !assets.Has(name) {
+					return fmt.Sprintf(`image "%s" src "%s" does not match an asset (set_assets)`, id, src)
+				}
+			}
+		case "embed":
 			assets := doc.Obj("assets")
-			if assets == nil || !assets.Has(name) {
-				return fmt.Sprintf(`image "%s" src "%s" does not match an asset (set_assets)`, id, n.Str("src"))
+			if src := n.Str("src"); strings.HasPrefix(src, "$") {
+				if assets == nil || !assets.Has(src[1:]) {
+					return fmt.Sprintf(`embed "%s" src "%s" does not match an asset (set_assets)`, id, src)
+				}
+			}
+			if poster := n.Str("poster"); strings.HasPrefix(poster, "$") {
+				if assets == nil || !assets.Has(poster[1:]) {
+					return fmt.Sprintf(`embed "%s" poster "%s" does not match an asset (set_assets)`, id, poster)
+				}
 			}
 		}
 	}

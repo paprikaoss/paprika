@@ -474,7 +474,7 @@ func preferred(ctx *layoutCtx, doc *Document, n *Node, hintW, hintH float64, has
 		return wh{w, h}
 	case "group", "connector":
 		return wh{numOr0(n, "width"), numOr0(n, "height")}
-	case "shape", "rect", "ellipse", "image", "path", "sprite":
+	case "shape", "rect", "ellipse", "image", "embed", "path", "sprite":
 		w, h := 0.0, 0.0
 		if hasFW {
 			w = fw

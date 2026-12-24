@@ -287,6 +287,37 @@ function renderNode(doc: Document, node: Node, asRoot: boolean, vars: boolean, e
       const hidden = node.decorative ? ` alt="" aria-hidden="true" data-paprika-decorative="true"` : ` alt="${escapeHtml(alt)}"`;
       return `<img ${attrs} src="${escapeHtml(resolveAsset(doc, node.src))}"${hidden}>`;
     }
+    case "embed": {
+      const src = resolveAsset(doc, node.src);
+      const poster = node.poster ? resolveAsset(doc, node.poster) : "";
+      const titleAttr = node.title ? ` aria-label="${escapeHtml(node.title)}"` : "";
+      if (node.kind === "video") {
+        const flags = [
+          node.autoplay ? " autoplay" : "",
+          node.loop ? " loop" : "",
+          node.muted ? " muted" : "",
+          node.controls ? " controls" : "",
+          " playsinline",
+        ].join("");
+        const posterAttr = poster ? ` poster="${escapeHtml(poster)}"` : "";
+        const speedAttr = node.speed !== 1 ? ` data-speed="${node.speed}"` : "";
+        return `<video ${attrs} data-paprika-embed="video" src="${escapeHtml(src)}"${posterAttr}${flags}${speedAttr}${titleAttr}></video>`;
+      }
+      const dataAttrs = [
+        ` data-paprika-embed="${node.kind}"`,
+        ` data-src="${escapeHtml(src)}"`,
+        ` data-fit="${node.fit}"`,
+        ` data-autoplay="${node.autoplay}"`,
+        ` data-loop="${node.loop}"`,
+        node.speed !== 1 ? ` data-speed="${node.speed}"` : "",
+        node.artboard ? ` data-artboard="${escapeHtml(node.artboard)}"` : "",
+        node.stateMachine ? ` data-state-machine="${escapeHtml(node.stateMachine)}"` : "",
+      ].join("");
+      const inner = poster
+        ? `<img src="${escapeHtml(poster)}" alt="${escapeHtml(node.title || node.name)}" style="width:100%;height:100%;object-fit:${node.fit};display:block">`
+        : `<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;font:600 12px/1.2 system-ui,sans-serif;opacity:0.75">${escapeHtml(node.kind.toUpperCase())}${node.title ? ` · ${escapeHtml(node.title)}` : ""}</span>`;
+      return `<figure ${attrs}${dataAttrs}${titleAttr}>${inner}</figure>`;
+    }
     case "sprite":
       return `<img ${attrs} src="${spriteDataURL(doc, node.id)}" alt="${escapeHtml(node.name ?? "")}">`;
     case "path": {
@@ -498,6 +529,37 @@ export function jsxNode(doc: Document, node: Node, asRoot: boolean, indent: stri
       const alt = node.decorative ? "" : node.alt;
       const hidden = node.decorative ? ` alt="" aria-hidden data-paprika-decorative="true"` : ` alt=${jsxAttrValue(alt)}`;
       return `${indent}<img${name}${style} src=${jsxAttrValue(resolveAsset(doc, node.src))}${hidden} />`;
+    }
+    case "embed": {
+      const src = resolveAsset(doc, node.src);
+      const poster = node.poster ? resolveAsset(doc, node.poster) : "";
+      const titleAttr = node.title ? ` aria-label=${jsxAttrValue(node.title)}` : "";
+      if (node.kind === "video") {
+        const flags = [
+          node.autoplay ? " autoPlay" : "",
+          node.loop ? " loop" : "",
+          node.muted ? " muted" : "",
+          node.controls ? " controls" : "",
+          " playsInline",
+        ].join("");
+        const posterAttr = poster ? ` poster=${jsxAttrValue(poster)}` : "";
+        const speedAttr = node.speed !== 1 ? ` data-speed=${jsxAttrValue(String(node.speed))}` : "";
+        return `${indent}<video${name}${style} data-paprika-embed="video" src=${jsxAttrValue(src)}${posterAttr}${flags}${speedAttr}${titleAttr} />`;
+      }
+      const dataAttrs = [
+        ` data-paprika-embed=${jsxAttrValue(node.kind)}`,
+        ` data-src=${jsxAttrValue(src)}`,
+        ` data-fit=${jsxAttrValue(node.fit)}`,
+        ` data-autoplay=${jsxAttrValue(String(node.autoplay))}`,
+        ` data-loop=${jsxAttrValue(String(node.loop))}`,
+        node.speed !== 1 ? ` data-speed=${jsxAttrValue(String(node.speed))}` : "",
+        node.artboard ? ` data-artboard=${jsxAttrValue(node.artboard)}` : "",
+        node.stateMachine ? ` data-state-machine=${jsxAttrValue(node.stateMachine)}` : "",
+      ].join("");
+      if (poster) {
+        return `${indent}<figure${name}${style}${dataAttrs}${titleAttr}>\n${indent}  <img src=${jsxAttrValue(poster)} alt=${jsxAttrValue(node.title || node.name)} style={{ width: "100%", height: "100%", objectFit: ${JSON.stringify(node.fit)}, display: "block" }} />\n${indent}</figure>`;
+      }
+      return `${indent}<figure${name}${style}${dataAttrs}${titleAttr} />`;
     }
     case "sprite":
       return `${indent}<img${name}${style} src=${jsxAttrValue(spriteDataURL(doc, node.id))} alt=${jsxAttrValue(node.name ?? "")} />`;

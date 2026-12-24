@@ -68,7 +68,7 @@ export function solidColor(doc: Document, value: string | undefined, mode?: stri
   return c ? [c.r / 255, c.g / 255, c.b / 255, c.a] : null;
 }
 
-type Shape = Exclude<SceneNode, { type: "group" | "text" | "shape" | "connector" }>;
+type Shape = Exclude<SceneNode, { type: "group" | "text" | "shape" | "connector" | "embed" }>;
 const SHAPES = new Set<Node["type"]>(["frame", "rect", "ellipse", "path", "image", "sprite"]);
 const RASTER_SRC = /^data:image\/(png|jpeg|webp|avif)[;,]/i;
 const isShape = (n: Node): n is Shape => SHAPES.has(n.type);

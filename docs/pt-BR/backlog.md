@@ -277,7 +277,7 @@ Posição do Paprika: quem gera é o agente conectado, pelo MCP. Assim a ferrame
 | Gerar SVG/vetor a partir de um prompt | O agente escreve nós `path` | 🟡 | P3 |
 | Gerar ou editar imagens a partir de um prompt | — | ⬜ | P3 |
 | "Remix" de uma seleção (variações, paletas, pares de fontes) | — | ⬜ | P3 |
-| Embeds (Lottie, Rive, vídeo) | — | ⬜ | P3 |
+| Embeds (Lottie, Rive, vídeo) | Nó nativo `embed` (`kind: "video" | "lottie" | "rive"`, allowlist estrita `EmbedSrc` + `$asset`, `poster`, `fit`, `autoplay`, `loop`, `muted`, `controls`, `speed`, `artboard`, `stateMachine`, `title`, `radius`) nos cores TS/Go, MCP (`create_nodes`/`update_nodes`/`find_nodes`/`apply_ops`), exports HTML/React/Tailwind/SVG, screenshots do `paprika-render`, reprodução sem dependências no Canvas e modo Apresentar (`<video>`, player vetorial SVG de Lottie JSON inline, card com validação binária Rive e `prefers-reduced-motion`), Camadas/busca e inspetor `EmbedSection`. | ✅ | P3 |
 
 ## L. Efeitos e shaders
 

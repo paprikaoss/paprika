@@ -942,7 +942,7 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 			if explicitFills || (hasFill && fill != "") || sw != 0 || shadowAttr != "" {
 				ovalBody()
 			}
-		case typ == "frame" || typ == "rect" || typ == "text" || typ == "image" || typ == "sprite":
+		case typ == "frame" || typ == "rect" || typ == "text" || typ == "image" || typ == "embed" || typ == "sprite":
 			if explicitFills {
 				kind := "rect"
 				if !even {
@@ -1265,6 +1265,34 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 				fmt.Fprintf(&body, `<image href="%s" width="%s" height="%s" preserveAspectRatio="%s"%s clip-path="url(#clip-%s)"/>`, src, f(w), f(h), fit, pix, id)
 			} else {
 				fmt.Fprintf(&body, `<image href="%s" width="%s" height="%s" preserveAspectRatio="%s"%s/>`, src, f(w), f(h), fit, pix)
+			}
+		}
+		if typ == "embed" {
+			poster := ""
+			if p := n.Str("poster"); p != "" {
+				poster = ResolveAsset(doc, p)
+			}
+			if poster != "" {
+				fit := "none"
+				switch n.Str("fit") {
+				case "cover":
+					fit = "xMidYMid slice"
+				case "contain":
+					fit = "xMidYMid meet"
+				}
+				src := EscapeHTML(poster)
+				if boxRadius[0] > 0 || boxRadius[1] > 0 || boxRadius[2] > 0 || boxRadius[3] > 0 {
+					defs += clipDef("clip-" + id)
+					fmt.Fprintf(&body, `<image href="%s" width="%s" height="%s" preserveAspectRatio="%s" clip-path="url(#clip-%s)"/>`, src, f(w), f(h), fit, id)
+				} else {
+					fmt.Fprintf(&body, `<image href="%s" width="%s" height="%s" preserveAspectRatio="%s"/>`, src, f(w), f(h), fit)
+				}
+			} else {
+				lbl := strings.ToUpper(n.Str("kind"))
+				if t := n.Str("title"); t != "" {
+					lbl += " · " + t
+				}
+				fmt.Fprintf(&body, `<text x="%s" y="%s" text-anchor="middle" dominant-baseline="central" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" fill="#64748b">%s</text>`, f(w/2), f(h/2), EscapeHTML(lbl))
 			}
 		}
 		if typ == "frame" {

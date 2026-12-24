@@ -339,7 +339,7 @@ function ringsToMulti(rings: Ring[], fillRule: "nonzero" | "evenodd"): Multi {
 }
 
 export function nodeGeometry(doc: Document, n: NodeT): Multi {
-  if (n.type === "page" || n.type === "sprite_layer" || n.type === "group" || n.type === "connector" || n.type === "frame" || n.type === "text" || n.type === "image") return [];
+  if (n.type === "page" || n.type === "sprite_layer" || n.type === "group" || n.type === "connector" || n.type === "frame" || n.type === "text" || n.type === "image" || n.type === "embed") return [];
   const w = typeof n.width === "number" ? n.width : 0;
   const h = typeof n.height === "number" ? n.height : 0;
   const rot = n.rotation;

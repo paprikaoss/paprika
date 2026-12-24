@@ -39,13 +39,15 @@ func IsInstance(n *Node) bool {
 	if n == nil {
 		return false
 	}
-	t := n.Str("type")
-	if t != "frame" && t != "sprite" {
+	v, ok := n.Get("instanceOf")
+	if !ok {
 		return false
 	}
-	v, ok := n.Get("instanceOf")
-	_, isStr := v.(string)
-	return ok && isStr
+	if _, isStr := v.(string); !isStr {
+		return false
+	}
+	t := n.Str("type")
+	return t == "frame" || t == "sprite"
 }
 
 func InstanceOwner(doc *Document, id any) *Node {

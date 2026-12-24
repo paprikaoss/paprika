@@ -18,7 +18,7 @@ import {
 import { createContext, memo, useCallback, useContext, useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { hasContentPatch, routedConnector, withPatch } from "./preview-node";
 import { createNodeSlices, EDITING, HOVERED, PAINTED, SELECTED, useCanvasStore } from "./region";
-import { ShaderFilterDefs } from "../_shared";
+import { EmbedView, ShaderFilterDefs } from "../_shared";
 import type { RenderStore } from "./render-index";
 
 export const RenderStoreContext = createContext<RenderStore | null>(null);
@@ -185,6 +185,12 @@ export const NodeView = memo(function NodeViewOf({ id }: { id: string }) {
       return <div {...props}>{node.runs?.length ? <TextRuns doc={doc} node={node} /> : node.text}</div>;
     case "image":
       return <img {...props} src={resolveAsset(doc, node.src)} alt={node.decorative ? "" : node.alt} aria-hidden={node.decorative || undefined} draggable={false} />;
+    case "embed":
+      return (
+        <div {...props}>
+          <EmbedView doc={doc} node={node} />
+        </div>
+      );
     case "sprite":
       return (
         <div {...props}>

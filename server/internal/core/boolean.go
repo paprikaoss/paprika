@@ -483,7 +483,7 @@ func nodeSize(n *Node) (w, h float64) {
 func nodeGeometry(doc *Document, n *Node) boolMulti {
 	typ := n.Str("type")
 	switch typ {
-	case "page", "group", "connector", "frame", "text", "image":
+	case "page", "group", "connector", "frame", "text", "image", "embed":
 		return nil
 	}
 	w, h := nodeSize(n)

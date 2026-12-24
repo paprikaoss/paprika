@@ -155,7 +155,7 @@ func paintedBehind(doc *Document, node *Node, boxes map[string]lintBox) (RGBA, b
 				if !paintsUnder(doc, sib, box, boxes) {
 					continue
 				}
-				if sib.Str("type") == "image" || nodeGradient(sib) != nil || hasExplicitFills(sib) || nodeBlendMode(sib) != "" {
+				if sib.Str("type") == "image" || sib.Str("type") == "embed" || nodeGradient(sib) != nil || hasExplicitFills(sib) || nodeBlendMode(sib) != "" {
 					return RGBA{}, false
 				}
 				alpha := 1.0
@@ -588,7 +588,7 @@ func paintsUnder(doc *Document, sib *Node, box lintBox, boxes map[string]lintBox
 		return false
 	}
 	switch sib.Str("type") {
-	case "frame", "rect", "image":
+	case "frame", "rect", "image", "embed":
 	case "shape":
 		if k := sib.Str("shape"); k != "" && k != "rect" && k != "note" {
 			return false
@@ -822,7 +822,7 @@ func isCopy(n *Node) bool {
 
 func geomType(typ string) bool {
 	switch typ {
-	case "rect", "ellipse", "path", "shape", "image":
+	case "rect", "ellipse", "path", "shape", "image", "embed":
 		return true
 	default:
 		return false
@@ -835,7 +835,7 @@ func opaqueNode(doc *Document, n *Node) bool {
 	}
 	typ := n.Str("type")
 	switch typ {
-	case "frame", "rect", "image":
+	case "frame", "rect", "image", "embed":
 	case "shape":
 		if k := n.Str("shape"); k != "" && k != "rect" && k != "note" {
 			return false

@@ -17,6 +17,8 @@ var (
 	reColorForbidden = regexp.MustCompile(`[;{}<>]`)
 	reFontForbidden  = regexp.MustCompile(`[;{}<>()]`)
 	reImageSrc       = regexp.MustCompile(`^(https?:|data:image/)`)
+	reEmbedSrc       = regexp.MustCompile(`^(https?:|data:video/|data:application/json\b|data:application/octet-stream\b|data:application/x-rive\b)`)
+	reAssetSrc       = regexp.MustCompile(`^(https?:|data:image/|data:video/|data:application/json\b|data:application/octet-stream\b|data:application/x-rive\b)`)
 	reAssetRef       = regexp.MustCompile(`^\$[A-Za-z0-9_.-]+$`)
 	reHrefSpace      = regexp.MustCompile("[\x00-\x1f\x7f\\s<>\"']")
 	reHrefScheme     = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*:`)
@@ -148,6 +150,12 @@ var (
 	imageSrcSchema = z.String().Max(5_000_000).Refine(func(v string) string {
 		if !reImageSrc.MatchString(v) && !reAssetRef.MatchString(v) {
 			return "src must be http(s), data:image/ or $asset"
+		}
+		return ""
+	})
+	embedSrcSchema = z.String().Max(5_000_000).Refine(func(v string) string {
+		if !reEmbedSrc.MatchString(v) && !reAssetRef.MatchString(v) {
+			return "src must be http(s), data:video/, data:application/json, data:application/octet-stream, data:application/x-rive, or $asset"
 		}
 		return ""
 	})
@@ -504,7 +512,7 @@ func nodeSchema(typ string, extra ...z.Field) *z.ObjectSchema {
 	return z.Object(append(fields, extra...)...)
 }
 
-var NodeTypes = []string{"frame", "rect", "ellipse", "text", "image", "path", "group", "page", "shape", "connector", "sprite", "sprite_layer"}
+var NodeTypes = []string{"frame", "rect", "ellipse", "text", "image", "embed", "path", "group", "page", "shape", "connector", "sprite", "sprite_layer"}
 
 func baseField(name string) z.Field {
 	for _, f := range baseFields() {
@@ -972,6 +980,20 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "decorative", Schema: z.Optional(z.Bool())},
 		z.Field{Name: "rendering", Schema: z.Optional(z.Enum("smooth", "pixelated"))},
 	).Extend(z.Field{Name: "radius", Schema: cornerRadiusSchema()}),
+	"embed": nodeSchema("embed",
+		z.Field{Name: "kind", Schema: z.Enum("video", "lottie", "rive")},
+		z.Field{Name: "src", Schema: embedSrcSchema},
+		z.Field{Name: "poster", Schema: z.Optional(imageSrcSchema)},
+		z.Field{Name: "fit", Schema: z.Default(z.Enum("cover", "contain", "fill"), "cover")},
+		z.Field{Name: "autoplay", Schema: z.Default(z.Bool(), true)},
+		z.Field{Name: "loop", Schema: z.Default(z.Bool(), true)},
+		z.Field{Name: "muted", Schema: z.Default(z.Bool(), true)},
+		z.Field{Name: "controls", Schema: z.Default(z.Bool(), false)},
+		z.Field{Name: "speed", Schema: z.Default(z.Number().Min(0.1).Max(4), 1.0)},
+		z.Field{Name: "artboard", Schema: z.Optional(z.String().Max(120))},
+		z.Field{Name: "stateMachine", Schema: z.Optional(z.String().Max(120))},
+		z.Field{Name: "title", Schema: z.Default(z.String().Max(240), "")},
+	).Extend(z.Field{Name: "radius", Schema: cornerRadiusSchema()}),
 	"path": nodeSchema("path",
 		z.Field{Name: "d", Schema: pathDataSchema()},
 		z.Field{Name: "fillRule", Schema: z.Default(z.Enum("nonzero", "evenodd"), "nonzero")},
@@ -1011,8 +1033,8 @@ var (
 	AssetNameSchema = z.String().Regex(`^[A-Za-z0-9_.-]{1,100}$`, `/^[\w.-]{1,100}$/`, `asset name must be [\w.-]{1,100}`).
 			Refine(func(v string) string { return notProto(v, "asset name cannot be __proto__") })
 	AssetSrcSchema = z.String().Max(5_000_000).Refine(func(v string) string {
-		if !reImageSrc.MatchString(v) {
-			return "asset must be http(s) or data:image/"
+		if !reAssetSrc.MatchString(v) {
+			return "asset must be http(s), data:image/, data:video/, data:application/json, data:application/octet-stream, or data:application/x-rive"
 		}
 		return ""
 	})

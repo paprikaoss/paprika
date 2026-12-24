@@ -12,7 +12,7 @@ var scopedProps = map[string]bool{
 }
 
 var scopedTypes = map[string]bool{
-	"frame": true, "rect": true, "ellipse": true, "text": true, "path": true, "image": true, "shape": true,
+	"frame": true, "rect": true, "ellipse": true, "text": true, "path": true, "image": true, "embed": true, "shape": true,
 }
 
 type ScopeIndex struct {

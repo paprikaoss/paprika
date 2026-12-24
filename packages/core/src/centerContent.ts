@@ -72,7 +72,7 @@ const NO_OFFSET = { x: 0, y: 0 } as const;
 function kindOf(node: Node): ContentKind {
   if (node.type === "text") return "text";
   if (node.type === "path") return "icon";
-  if (node.type === "image") return "image";
+  if (node.type === "image" || node.type === "embed") return "image";
   return "other";
 }
 

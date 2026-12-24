@@ -54,6 +54,19 @@ const ImageSrc = z
   .max(5_000_000)
   .refine((v) => /^(https?:|data:image\/)/.test(v) || /^\$[\w.-]+$/.test(v), "src must be http(s), data:image/ or $asset");
 
+const EmbedSrc = z
+  .string()
+  .max(5_000_000)
+  .refine(
+    (v) =>
+      /^(https?:|data:video\/|data:application\/json\b|data:application\/octet-stream\b|data:application\/x-rive\b)/.test(v) ||
+      /^\$[\w.-]+$/.test(v),
+    "src must be http(s), data:video/, data:application/json, data:application/octet-stream, data:application/x-rive, or $asset",
+  );
+
+export const EmbedKind = z.enum(["video", "lottie", "rive"]);
+export type EmbedKind = z.infer<typeof EmbedKind>;
+
 export const ImageFillFit = z.enum(["cover", "contain", "tile"]);
 export type ImageFillFit = z.infer<typeof ImageFillFit>;
 
@@ -771,6 +784,24 @@ export const ImageNode = z.object({
   rendering: z.enum(["smooth", "pixelated"]).optional(),
 });
 
+export const EmbedNode = z.object({
+  ...Base,
+  radius: cornerRadius,
+  type: z.literal("embed"),
+  kind: EmbedKind,
+  src: EmbedSrc,
+  poster: ImageSrc.optional(),
+  fit: z.enum(["cover", "contain", "fill"]).default("cover"),
+  autoplay: z.boolean().default(true),
+  loop: z.boolean().default(true),
+  muted: z.boolean().default(true),
+  controls: z.boolean().default(false),
+  speed: z.number().min(0.1).max(4).default(1),
+  artboard: z.string().max(120).optional(),
+  stateMachine: z.string().max(120).optional(),
+  title: z.string().max(240).default(""),
+});
+
 export const VectorTangentSchema = z.object({
   x: z.number(),
   y: z.number(),
@@ -1199,9 +1230,9 @@ export const SpriteLayerNode = z.object({
   cels: z.record(SpriteFrameKey, SpriteCel).default({}),
 });
 
-export const Node = z.discriminatedUnion("type", [FrameNode, RectNode, EllipseNode, TextNode, ImageNode, PathNode, GroupNode, PageNode, ShapeNode, ConnectorNode, SpriteNode, SpriteLayerNode]);
+export const Node = z.discriminatedUnion("type", [FrameNode, RectNode, EllipseNode, TextNode, ImageNode, EmbedNode, PathNode, GroupNode, PageNode, ShapeNode, ConnectorNode, SpriteNode, SpriteLayerNode]);
 
-export const NodeType = z.enum(["frame", "rect", "ellipse", "text", "image", "path", "group", "page", "shape", "connector", "sprite", "sprite_layer"]);
+export const NodeType = z.enum(["frame", "rect", "ellipse", "text", "image", "embed", "path", "group", "page", "shape", "connector", "sprite", "sprite_layer"]);
 
 export const TokenValue = z.union([z.string().max(500), z.number()]);
 export const TokenName = z
@@ -1217,7 +1248,10 @@ export const AssetName = z
 export const AssetSrc = z
   .string()
   .max(5_000_000)
-  .refine((v) => /^(https?:|data:image\/)/.test(v), "asset must be http(s) or data:image/");
+  .refine(
+    (v) => /^(https?:|data:image\/|data:video\/|data:application\/json\b|data:application\/octet-stream\b|data:application\/x-rive\b)/.test(v),
+    "asset must be http(s), data:image/, data:video/, data:application/json, data:application/octet-stream, or data:application/x-rive",
+  );
 
 export const FontAssetName = z
   .string()
@@ -1347,6 +1381,7 @@ export type EllipseNode = z.infer<typeof EllipseNode>;
 export type TextRun = z.infer<typeof TextRun>;
 export type TextNode = z.infer<typeof TextNode>;
 export type ImageNode = z.infer<typeof ImageNode>;
+export type EmbedNode = z.infer<typeof EmbedNode>;
 export type PathNode = z.infer<typeof PathNode>;
 export type GroupNode = z.infer<typeof GroupNode>;
 export type PageNode = z.infer<typeof PageNode>;
@@ -1384,6 +1419,7 @@ export const NODE_SCHEMAS = {
   ellipse: EllipseNode,
   text: TextNode,
   image: ImageNode,
+  embed: EmbedNode,
   path: PathNode,
   group: GroupNode,
   page: PageNode,

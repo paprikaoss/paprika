@@ -401,7 +401,8 @@ func (d *derivedScope) webSemanticsError() string {
 		if contourError(n) != "" {
 			return webSemanticsError(draft)
 		}
-		if n.Str("type") == "frame" {
+		switch n.Str("type") {
+		case "frame":
 			_, hasMin := n.Get("minWidth")
 			_, hasMax := n.Get("maxWidth")
 			if hasMin || hasMax {
@@ -409,9 +410,18 @@ func (d *derivedScope) webSemanticsError() string {
 					return webSemanticsError(draft)
 				}
 			}
-		}
-		if n.Str("type") == "image" && strings.HasPrefix(n.Str("src"), "$") {
-			if assets := draft.Obj("assets"); assets == nil || !assets.Has(n.Str("src")[1:]) {
+		case "image":
+			if src := n.Str("src"); strings.HasPrefix(src, "$") {
+				if assets := draft.Obj("assets"); assets == nil || !assets.Has(src[1:]) {
+					return webSemanticsError(draft)
+				}
+			}
+		case "embed":
+			assets := draft.Obj("assets")
+			if src := n.Str("src"); strings.HasPrefix(src, "$") && (assets == nil || !assets.Has(src[1:])) {
+				return webSemanticsError(draft)
+			}
+			if poster := n.Str("poster"); strings.HasPrefix(poster, "$") && (assets == nil || !assets.Has(poster[1:])) {
 				return webSemanticsError(draft)
 			}
 		}

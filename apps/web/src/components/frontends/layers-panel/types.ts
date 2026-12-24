@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { AgentColor } from "@/components/ui/agent-tone";
 
-export type LayerKind = "frame" | "rect" | "ellipse" | "text" | "image" | "path" | "group" | "component" | "instance" | "shape" | "connector";
+export type LayerKind = "frame" | "rect" | "ellipse" | "text" | "image" | "embed" | "path" | "group" | "component" | "instance" | "shape" | "connector";
 
 export type LayerAgent = {
   name: string;

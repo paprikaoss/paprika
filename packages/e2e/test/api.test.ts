@@ -6870,6 +6870,126 @@ describe("API: MCP Hardening (unified tools, batch, cursors, extensions)", () =>
     const badHttp = await fetch(`${srv.url}/api/video?workspaceId=${doc.id}&root=vidBox&format=mp4&fps=10`);
     expect(badHttp.status).toBe(400);
   });
+
+  it("embeds (video, lottie, rive): create_nodes, $asset poster, export_code, render_screenshot and unsafe scheme rejection", async () => {
+    const posterPng =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+    const lottieJson = JSON.stringify({
+      v: "5.7.4",
+      fr: 30,
+      ip: 0,
+      op: 30,
+      w: 100,
+      h: 100,
+      layers: [{ ty: 1, nm: "bg", sw: 100, sh: 100, sc: "#D93D26", ip: 0, op: 30 }],
+    });
+    const lottieUri = `data:application/json;base64,${Buffer.from(lottieJson, "utf8").toString("base64")}`;
+    const riveUri = `data:application/octet-stream;base64,${Buffer.from([0x52, 0x49, 0x56, 0x45, 7, 0, 1, 2]).toString("base64")}`;
+
+    const setAssets = await call(client, "apply_ops", {
+      ops: [{ op: "set_assets", assets: { poster_emb: posterPng, lottie_emb: lottieUri } }],
+    });
+    expect(setAssets.isError, textOf(setAssets)).toBeFalsy();
+
+    const created = await call(client, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "embFrame",
+          name: "Embeds Frame",
+          x: 0,
+          y: 0,
+          width: 480,
+          height: 200,
+          fill: "#FBF8F3",
+          children: [
+            {
+              type: "embed",
+              id: "embVideo",
+              name: "Demo Video",
+              kind: "video",
+              src: "https://example.com/demo.mp4",
+              poster: "$poster_emb",
+              fit: "cover",
+              autoplay: true,
+              loop: true,
+              muted: true,
+              controls: true,
+              speed: 1.5,
+              title: "Demo clip",
+              x: 16,
+              y: 16,
+              width: 140,
+              height: 100,
+              radius: 8,
+            },
+            {
+              type: "embed",
+              id: "embLottie",
+              name: "Badge Lottie",
+              kind: "lottie",
+              src: "$lottie_emb",
+              title: "Success badge",
+              x: 170,
+              y: 16,
+              width: 140,
+              height: 100,
+            },
+            {
+              type: "embed",
+              id: "embRive",
+              name: "Hero Rive",
+              kind: "rive",
+              src: riveUri,
+              artboard: "Hero",
+              stateMachine: "Main",
+              title: "Interactive mascot",
+              x: 324,
+              y: 16,
+              width: 140,
+              height: 100,
+            },
+          ],
+        },
+      ],
+    });
+    expect(created.isError, textOf(created)).toBeFalsy();
+
+    // Unsafe URL schemes must be rejected
+    for (const badSrc of ["javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "file:///etc/passwd"]) {
+      const bad = await call(client, "create_nodes", {
+        nodes: [{ type: "embed", id: "embBad", kind: "video", src: badSrc, x: 0, y: 0, width: 100, height: 100 }],
+      });
+      expect(bad.isError).toBe(true);
+    }
+
+    // HTML, React, and Tailwind code exports
+    const htmlExp = await call(client, "export_code", { rootId: "embFrame", format: "html" });
+    expect(htmlExp.isError, textOf(htmlExp)).toBeFalsy();
+    const htmlText = textOf(htmlExp);
+    expect(htmlText).toContain("<video");
+    expect(htmlText).toContain('src="https://example.com/demo.mp4"');
+    expect(htmlText).toContain('data-paprika-embed="lottie"');
+    expect(htmlText).toContain('data-paprika-embed="rive"');
+    expect(htmlText).toContain('data-artboard="Hero"');
+
+    const reactExp = await call(client, "export_code", { rootId: "embFrame", format: "react" });
+    expect(reactExp.isError, textOf(reactExp)).toBeFalsy();
+    expect(textOf(reactExp)).toContain("<video");
+    expect(textOf(reactExp)).toContain("playsInline");
+
+    // SVG and PNG screenshots via paprika-render
+    const svgShot = (await call(client, "render_screenshot", { rootId: "embFrame", format: "svg" })) as ToolResult & {
+      structuredContent: Record<string, unknown>;
+    };
+    expect(svgShot.isError, textOf(svgShot)).toBeFalsy();
+    expect(String(svgShot.structuredContent.svg)).toContain("LOTTIE");
+    expect(String(svgShot.structuredContent.svg)).toContain("RIVE");
+
+    const pngShot = await call(client, "render_screenshot", { rootId: "embFrame", format: "png", scale: 1 });
+    expect(pngShot.isError, textOf(pngShot)).toBeFalsy();
+    expect(pngShot.content.some((c) => c.type === "image")).toBe(true);
+  });
 });
 
 function status(port: number, headers: Record<string, string>): Promise<number> {

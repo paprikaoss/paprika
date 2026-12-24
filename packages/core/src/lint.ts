@@ -107,7 +107,7 @@ function paintedBehind(doc: Document, node: Node, boxes: Record<string, Box>): R
       for (let i = kids.indexOf(cur.id) - 1; i >= 0 && !opaque; i--) {
         const sib = doc.nodes[kids[i]!];
         if (!sib || !paintsUnder(doc, sib, box, boxes)) continue;
-        if (sib.type === "image" || ("gradient" in sib && sib.gradient) || hasExplicitFills(sib) || !!nodeBlendMode(sib)) return undefined;
+        if (sib.type === "image" || sib.type === "embed" || ("gradient" in sib && sib.gradient) || hasExplicitFills(sib) || !!nodeBlendMode(sib)) return undefined;
         if (!push(sib, "opacity" in sib ? sib.opacity : 1)) return undefined;
       }
     }
@@ -444,7 +444,7 @@ type Box = { x: number; y: number; w: number; h: number };
 
 const TOUCH = 0.5;
 const NEAR = 4;
-const GEOM_TYPES = new Set(["rect", "ellipse", "path", "shape", "image"]);
+const GEOM_TYPES = new Set(["rect", "ellipse", "path", "shape", "image", "embed"]);
 
 export function hexColor(c: RGBA): string {
   const ch = (v: number) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0");
@@ -455,7 +455,7 @@ function paintsUnder(doc: Document, sib: Node, box: Box, boxes: Record<string, B
   if (!shown(doc, sib)) return false;
   if (sib.type === "shape") {
     if (sib.shape !== "rect" && sib.shape !== "note") return false;
-  } else if (sib.type !== "frame" && sib.type !== "rect" && sib.type !== "image") return false;
+  } else if (sib.type !== "frame" && sib.type !== "rect" && sib.type !== "image" && sib.type !== "embed") return false;
   const sb = boxes[sib.id];
   return !!sb && containsBox(sb, box);
 }
@@ -532,7 +532,7 @@ function opaqueNode(doc: Document, n: Node): boolean {
   if (!shown(doc, n) || n.type === "text" || n.type === "group" || n.type === "connector" || n.type === "page") return false;
   if (n.type === "shape") {
     if (n.shape !== "rect" && n.shape !== "note") return false;
-  } else if (n.type !== "frame" && n.type !== "rect" && n.type !== "image") return false;
+  } else if (n.type !== "frame" && n.type !== "rect" && n.type !== "image" && n.type !== "embed") return false;
   if (("gradient" in n && n.gradient) || hasExplicitFills(n) || !!nodeBlendMode(n)) return false;
   if (n.opacity < 0.99 || !n.fill) return false;
   const color = parseColor(String(resolveValue(doc, n.fill, modeOf(doc, n))));

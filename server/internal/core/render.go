@@ -311,6 +311,77 @@ func renderNode(doc *Document, node *Node, asRoot, vars bool, emit styleEmitter,
 			return "<img " + attrs + ` src="` + src + `" alt="" aria-hidden="true" data-paprika-decorative="true">`
 		}
 		return "<img " + attrs + ` src="` + src + `" alt="` + EscapeHTML(node.Str("alt")) + `">`
+	case "embed":
+		kind := node.Str("kind")
+		src := ResolveAsset(doc, node.Str("src"))
+		poster := ""
+		if p := node.Str("poster"); p != "" {
+			poster = ResolveAsset(doc, p)
+		}
+		title := node.Str("title")
+		titleAttr := ""
+		if title != "" {
+			titleAttr = ` aria-label="` + EscapeHTML(title) + `"`
+		}
+		speed := node.Num("speed")
+		if speed == 0 {
+			speed = 1
+		}
+		if kind == "video" {
+			var flags strings.Builder
+			if node.Bool("autoplay") {
+				flags.WriteString(" autoplay")
+			}
+			if node.Bool("loop") {
+				flags.WriteString(" loop")
+			}
+			if node.Bool("muted") {
+				flags.WriteString(" muted")
+			}
+			if node.Bool("controls") {
+				flags.WriteString(" controls")
+			}
+			flags.WriteString(" playsinline")
+			posterAttr := ""
+			if poster != "" {
+				posterAttr = ` poster="` + EscapeHTML(poster) + `"`
+			}
+			speedAttr := ""
+			if speed != 1 {
+				speedAttr = ` data-speed="` + jsonv.FormatNumber(speed) + `"`
+			}
+			return "<video " + attrs + ` data-paprika-embed="video" src="` + EscapeHTML(src) + `"` + posterAttr + flags.String() + speedAttr + titleAttr + "></video>"
+		}
+		var dataAttrs strings.Builder
+		dataAttrs.WriteString(` data-paprika-embed="` + EscapeHTML(kind) + `"`)
+		dataAttrs.WriteString(` data-src="` + EscapeHTML(src) + `"`)
+		dataAttrs.WriteString(` data-fit="` + EscapeHTML(node.Str("fit")) + `"`)
+		dataAttrs.WriteString(` data-autoplay="` + strconv.FormatBool(node.Bool("autoplay")) + `"`)
+		dataAttrs.WriteString(` data-loop="` + strconv.FormatBool(node.Bool("loop")) + `"`)
+		if speed != 1 {
+			dataAttrs.WriteString(` data-speed="` + jsonv.FormatNumber(speed) + `"`)
+		}
+		if ab := node.Str("artboard"); ab != "" {
+			dataAttrs.WriteString(` data-artboard="` + EscapeHTML(ab) + `"`)
+		}
+		if sm := node.Str("stateMachine"); sm != "" {
+			dataAttrs.WriteString(` data-state-machine="` + EscapeHTML(sm) + `"`)
+		}
+		inner := ""
+		if poster != "" {
+			altText := title
+			if altText == "" {
+				altText = node.Str("name")
+			}
+			inner = `<img src="` + EscapeHTML(poster) + `" alt="` + EscapeHTML(altText) + `" style="width:100%;height:100%;object-fit:` + EscapeHTML(node.Str("fit")) + `;display:block">`
+		} else {
+			lbl := strings.ToUpper(kind)
+			if title != "" {
+				lbl += " · " + title
+			}
+			inner = `<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;font:600 12px/1.2 system-ui,sans-serif;opacity:0.75">` + EscapeHTML(lbl) + `</span>`
+		}
+		return "<figure " + attrs + dataAttrs.String() + titleAttr + ">" + inner + "</figure>"
 	case "sprite":
 		return "<img " + attrs + ` src="` + SpriteDataURL(doc, node.Str("id"), 0) + `" alt="` + EscapeHTML(node.Str("name")) + `">`
 	case "path":
@@ -793,6 +864,72 @@ func jsxNode(doc *Document, node *Node, asRoot bool, indent string, vars bool, e
 			hidden = ` alt="" aria-hidden data-paprika-decorative="true"`
 		}
 		return indent + "<img" + name + style + " src=" + jsxAttrValue(ResolveAsset(doc, node.Str("src"))) + hidden + " />"
+	case "embed":
+		kind := node.Str("kind")
+		src := ResolveAsset(doc, node.Str("src"))
+		poster := ""
+		if p := node.Str("poster"); p != "" {
+			poster = ResolveAsset(doc, p)
+		}
+		title := node.Str("title")
+		titleAttr := ""
+		if title != "" {
+			titleAttr = " aria-label=" + jsxAttrValue(title)
+		}
+		speed := node.Num("speed")
+		if speed == 0 {
+			speed = 1
+		}
+		if kind == "video" {
+			var flags strings.Builder
+			if node.Bool("autoplay") {
+				flags.WriteString(" autoPlay")
+			}
+			if node.Bool("loop") {
+				flags.WriteString(" loop")
+			}
+			if node.Bool("muted") {
+				flags.WriteString(" muted")
+			}
+			if node.Bool("controls") {
+				flags.WriteString(" controls")
+			}
+			flags.WriteString(" playsInline")
+			posterAttr := ""
+			if poster != "" {
+				posterAttr = " poster=" + jsxAttrValue(poster)
+			}
+			speedAttr := ""
+			if speed != 1 {
+				speedAttr = " data-speed=" + jsxAttrValue(jsonv.FormatNumber(speed))
+			}
+			return indent + "<video" + name + style + ` data-paprika-embed="video" src=` + jsxAttrValue(src) + posterAttr + flags.String() + speedAttr + titleAttr + " />"
+		}
+		var dataAttrs strings.Builder
+		dataAttrs.WriteString(" data-paprika-embed=" + jsxAttrValue(kind))
+		dataAttrs.WriteString(" data-src=" + jsxAttrValue(src))
+		dataAttrs.WriteString(" data-fit=" + jsxAttrValue(node.Str("fit")))
+		dataAttrs.WriteString(" data-autoplay=" + jsxAttrValue(strconv.FormatBool(node.Bool("autoplay"))))
+		dataAttrs.WriteString(" data-loop=" + jsxAttrValue(strconv.FormatBool(node.Bool("loop"))))
+		if speed != 1 {
+			dataAttrs.WriteString(" data-speed=" + jsxAttrValue(jsonv.FormatNumber(speed)))
+		}
+		if ab := node.Str("artboard"); ab != "" {
+			dataAttrs.WriteString(" data-artboard=" + jsxAttrValue(ab))
+		}
+		if sm := node.Str("stateMachine"); sm != "" {
+			dataAttrs.WriteString(" data-state-machine=" + jsxAttrValue(sm))
+		}
+		if poster != "" {
+			altText := title
+			if altText == "" {
+				altText = node.Str("name")
+			}
+			return indent + "<figure" + name + style + dataAttrs.String() + titleAttr + ">\n" +
+				indent + "  <img src=" + jsxAttrValue(poster) + " alt=" + jsxAttrValue(altText) + ` style={{ width: "100%", height: "100%", objectFit: ` + jsonv.Quote(node.Str("fit")) + `, display: "block" }} />` + "\n" +
+				indent + "</figure>"
+		}
+		return indent + "<figure" + name + style + dataAttrs.String() + titleAttr + " />"
 	case "sprite":
 		return indent + "<img" + name + style + " src=" + jsxAttrValue(SpriteDataURL(doc, node.Str("id"), 0)) + " alt=" + jsxAttrValue(node.Str("name")) + " />"
 	case "path":

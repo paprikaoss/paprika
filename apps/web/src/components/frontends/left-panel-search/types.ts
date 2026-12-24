@@ -6,6 +6,7 @@ export type CrossPageMatchKind =
   | "ellipse"
   | "text"
   | "image"
+  | "embed"
   | "path"
   | "group"
   | "component"

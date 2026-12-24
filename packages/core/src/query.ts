@@ -62,6 +62,7 @@ export function describeNode(n: Node): string {
     if (n.label) parts.push(`label=${JSON.stringify(n.label)}`);
   }
   if (n.type === "image") parts.push(`src=${n.src.startsWith("data:") ? "data:…" : n.src}`);
+  if (n.type === "embed") parts.push(`embed=${n.kind} src=${n.src.startsWith("data:") ? "data:…" : n.src}`);
   if (!n.visible) parts.push("hidden");
   if (n.locked) parts.push("locked");
   return parts.join(" ");

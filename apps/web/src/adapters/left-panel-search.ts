@@ -19,6 +19,7 @@ const KIND_TERMS: Record<LayerKind, string> = {
   ellipse: "ellipse elipse circle circulo oval",
   text: "text texto",
   image: "image imagem foto sprite pixel",
+  embed: "embed video lottie rive media midia animacao",
   path: "path caminho vector vetor",
   group: "group grupo",
   component: "component componente",

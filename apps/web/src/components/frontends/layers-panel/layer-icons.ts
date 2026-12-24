@@ -1,4 +1,4 @@
-import { Circle, Component, Diamond, Frame, Group, Image, MoveUpRight, PenTool, RectangleHorizontal, Square, Type, type LucideIcon } from "lucide-react";
+import { Circle, Component, Diamond, Film, Frame, Group, Image, MoveUpRight, PenTool, RectangleHorizontal, Square, Type, type LucideIcon } from "lucide-react";
 import type { LayerKind } from "./types";
 
 export const layerIcons: Record<LayerKind, LucideIcon> = {
@@ -7,6 +7,7 @@ export const layerIcons: Record<LayerKind, LucideIcon> = {
   ellipse: Circle,
   text: Type,
   image: Image,
+  embed: Film,
   path: PenTool,
   group: Group,
   component: Component,

@@ -459,6 +459,9 @@ func StandaloneRuleWith(doc *Document, n *Node, fonts FontSet) *WASMRule {
 		if r.ID == "blend-mode" || r.ID == "shader-filter" {
 			continue
 		}
+		if r.ID == "non-shape" && n.Str("type") == "embed" {
+			continue
+		}
 		if r.ID == "multi-fill" && fillsStandalonePaintable(doc, n) {
 			continue
 		}
@@ -1059,6 +1062,8 @@ func BuildDisplayListFrom(rawDoc *Document, boxes map[string]LayoutBox, roots []
 		src := ResolveAsset(doc, n.Str("src"))
 		if n.Str("type") == "sprite" {
 			src = SpriteImageSrc(n.Str("id"), 0)
+		} else if n.Str("type") == "embed" {
+			src = ResolveAsset(doc, n.Str("poster"))
 		}
 		index, seen := imageIndex[src]
 		if !seen {
@@ -1357,6 +1362,15 @@ func BuildDisplayListFrom(rawDoc *Document, boxes map[string]LayoutBox, roots []
 		case "image", "sprite":
 			if onWASM {
 				paintImage(n, pb, o)
+			}
+		case "embed":
+			if onWASM {
+				if poster := ResolveAsset(doc, n.Str("poster")); poster != "" && rasterSrcRe.MatchString(poster) {
+					paintImage(n, pb, o)
+				} else {
+					paintShape(kindRect, n, pb, o)
+					outlineItem(n, pb, o)
+				}
 			}
 		case "text":
 			if onWASM {

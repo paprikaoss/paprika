@@ -20,7 +20,7 @@ type Bag = Record<string, unknown>;
 
 const COLOR_PROPS = new Set(["fill", "stroke", "color", "shadow"]);
 const SKIP_TYPES = new Set(["page", "group", "sprite_layer"]);
-const RADIUS_TYPES = new Set(["frame", "rect", "image", "sprite"]);
+const RADIUS_TYPES = new Set(["frame", "rect", "image", "embed", "sprite"]);
 /** The token types that can stand for a prop; a token without a type fits any. */
 const PROP_TYPES: Record<string, readonly string[]> = {
   fill: ["color"],

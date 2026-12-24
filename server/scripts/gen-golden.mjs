@@ -896,6 +896,79 @@ function handDrawn() {
   );
 }
 
+function embedsDoc() {
+  const poster = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  const lottie = "data:application/json;base64," + Buffer.from(JSON.stringify({ v: "5.7.4", fr: 30, ip: 0, op: 60, w: 100, h: 100, layers: [] })).toString("base64");
+  const rive = "data:application/octet-stream;base64," + Buffer.from([0x52, 0x49, 0x56, 0x45, 7, 0]).toString("base64");
+  return applyOps(createDocument("Embeds", "emb"), [
+      { op: "set_assets", assets: { p1: poster, l1: lottie } },
+      {
+        op: "create",
+        node: {
+          type: "frame",
+          id: "board",
+          name: "Embeds Board",
+          x: 0,
+          y: 0,
+          width: 420,
+          height: 280,
+          fill: "#fbf8f3",
+          children: [
+            {
+              type: "embed",
+              id: "eVid",
+              name: "Demo Video",
+              kind: "video",
+              src: "https://cdn.example.com/demo.mp4",
+              poster: "$p1",
+              x: 16,
+              y: 16,
+              width: 180,
+              height: 110,
+              radius: 10,
+              autoplay: true,
+              loop: true,
+              muted: true,
+              controls: true,
+              speed: 1.5,
+              title: "Product demo",
+            },
+            {
+              type: "embed",
+              id: "eLot",
+              name: "Confetti",
+              kind: "lottie",
+              src: "$l1",
+              x: 212,
+              y: 16,
+              width: 120,
+              height: 110,
+              radius: 8,
+              fill: "#ffffff",
+              title: "Celebration",
+            },
+            {
+              type: "embed",
+              id: "eRiv",
+              name: "Mascot",
+              kind: "rive",
+              src: rive,
+              x: 16,
+              y: 142,
+              width: 180,
+              height: 110,
+              radius: 8,
+              fill: "#ffffff",
+              artboard: "Hero",
+              stateMachine: "Hover",
+              title: "Mascot",
+            },
+          ],
+        },
+      },
+    ]).doc;
+}
+
 function proceduralShaders() {
   return parseDocument(
     applyOps(createDocument("Procedural Shaders", "ps"), [
@@ -1018,6 +1091,7 @@ const docs = {
   vectorNetwork: vectorNetwork(),
   handDrawn: handDrawn(),
   proceduralShaders: proceduralShaders(),
+  embeds: embedsDoc(),
 };
 
 const chain = (n, p) => {

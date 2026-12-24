@@ -149,6 +149,13 @@ func DescribeNode(n *Node) string {
 		}
 		parts = append(parts, "src="+src)
 	}
+	if typ == "embed" {
+		src := n.Str("src")
+		if strings.HasPrefix(src, "data:") {
+			src = "data:…"
+		}
+		parts = append(parts, "embed="+n.Str("kind")+" src="+src)
+	}
 	if typ == "path" {
 		parts = append(parts, "d="+jsonv.Quote(truncate(n.Str("d"), 48, 45)))
 		if st := n.Obj("stroke"); st != nil {

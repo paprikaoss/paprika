@@ -474,6 +474,7 @@ export function exportSVG(
       case "rect":
       case "text":
       case "image":
+      case "embed":
       case "sprite":
         boxBody();
         break;
@@ -555,6 +556,20 @@ export function exportSVG(
         defs += clipDef(`clip-${id}`);
         body += `<image href="${href}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="${fit}"${pix} clip-path="url(#clip-${id})"/>`;
       } else body += `<image href="${href}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="${fit}"${pix}/>`;
+    }
+    if (n.type === "embed") {
+      const poster = n.poster ? resolveAsset(doc, n.poster) : "";
+      if (poster) {
+        const fit = n.fit === "cover" ? "xMidYMid slice" : n.fit === "contain" ? "xMidYMid meet" : "none";
+        const href = escapeHtml(poster);
+        if (boxRadius && boxRadius.some((c) => c > 0)) {
+          defs += clipDef(`clip-${id}`);
+          body += `<image href="${href}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="${fit}" clip-path="url(#clip-${id})"/>`;
+        } else body += `<image href="${href}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="${fit}"/>`;
+      } else {
+        const label = escapeHtml(`${n.kind.toUpperCase()}${n.title ? ` · ${n.title}` : ""}`);
+        body += `<text x="${f(w / 2)}" y="${f(h / 2)}" text-anchor="middle" dominant-baseline="central" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" fill="#64748b">${label}</text>`;
+      }
     }
     if (n.type === "frame") {
       const inner = kids();

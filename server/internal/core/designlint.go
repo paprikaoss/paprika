@@ -11,7 +11,7 @@ import (
 var (
 	dlColorProps  = map[string]bool{"fill": true, "stroke": true, "color": true, "shadow": true}
 	dlSkipTypes   = map[string]bool{"page": true, "group": true, "sprite_layer": true}
-	dlRadiusTypes = map[string]bool{"frame": true, "rect": true, "image": true, "sprite": true}
+	dlRadiusTypes = map[string]bool{"frame": true, "rect": true, "image": true, "embed": true, "sprite": true}
 	dlPropTypes   = map[string][]string{
 		"fill": {"color"}, "stroke": {"color"}, "color": {"color"}, "shadow": {"color"},
 		"fontFamily": {"fontFamily"}, "fontSize": {"fontSize", "length"}, "fontWeight": {"fontWeight"},

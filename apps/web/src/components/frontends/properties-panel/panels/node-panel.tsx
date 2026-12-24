@@ -10,6 +10,7 @@ import { ConstraintsSection } from "../sections/constraints-section";
 import { ContentSection } from "../sections/content-section";
 import { DeviceSection } from "../sections/device-section";
 import { EffectsSection } from "../sections/effects-section";
+import { EmbedSection } from "../sections/embed-section";
 import { InteractionsSection } from "../sections/interactions-section";
 import { LayoutSection } from "../sections/layout-section";
 import { NotesSection } from "../sections/notes-section";
@@ -41,6 +42,7 @@ export function NodePanel({ doc, node, set, onApply, onSelect, onError, renderFo
       {node.type === "text" || node.type === "shape" ? <TypographySection doc={doc} node={node} set={set} renderFontPicker={renderFontPicker} /> : null}
       {node.type === "shape" ? <ShapeSection node={node} set={set} /> : null}
       {node.type === "image" ? <ImageSection node={node} set={set} /> : null}
+      {node.type === "embed" ? <EmbedSection node={node} set={set} /> : null}
       {node.type === "path" ? <VectorSection node={node} set={set} /> : null}
       {node.type === "frame" ? <LayoutSection doc={doc} node={node} set={set} /> : null}
       {node.type === "frame" ? <ResponsiveSection doc={doc} node={node} set={set} /> : null}

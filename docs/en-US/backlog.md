@@ -277,7 +277,7 @@ Paprika's stance: the connected agent does generation through MCP, so the tool s
 | Generate SVG/vector from a prompt | Agent writes `path` nodes | 🟡 | P3 |
 | Generate or edit images from a prompt | — | ⬜ | P3 |
 | "Remix" a selection (variations, palettes, font pairs) | — | ⬜ | P3 |
-| Embeds (Lottie, Rive, video) | — | ⬜ | P3 |
+| Embeds (Lottie, Rive, video) | Native `embed` node (`kind: "video" | "lottie" | "rive"`, strict `EmbedSrc` allowlist + `$asset`, `poster`, `fit`, `autoplay`, `loop`, `muted`, `controls`, `speed`, `artboard`, `stateMachine`, `title`, `radius`) across TS/Go cores, MCP (`create_nodes`/`update_nodes`/`find_nodes`/`apply_ops`), HTML/React/Tailwind/SVG exports, `paprika-render` screenshots, zero-dependency Canvas & Present playback (`<video>`, inline Lottie JSON SVG vector player, Rive binary header card, `prefers-reduced-motion`), Layers/search, and the `EmbedSection` inspector. | ✅ | P3 |
 
 ## L. Effects and shaders
 

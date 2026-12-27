@@ -11,14 +11,14 @@ Task: an agent drew 5 flat paprika icons with increasing complexity (3 → ~20 s
 
 | # | Needed | What happened | Proposal | Pri. |
 |---|--------|---------------|----------|------|
-| 1 | Organic shapes (a pepper silhouette) | Only `rect`/`ellipse` exist; the pepper had to be built from overlapping, rotated ellipses | Add a `path` node (SVG `d`, fill/stroke) and boolean union of children (`path` with bezier curves done on 2026-11-21; MCP `combine_paths` / core boolean ops done in PAP-A-003 — canvas command still open) | P1 |
+| 1 | Organic shapes (a pepper silhouette) | Only `rect`/`ellipse` exist; the pepper had to be built from overlapping, rotated ellipses | Done (`path` with bezier curves 2026-11-21; MCP `combine_paths` / core boolean ops in PAP-A-003; canvas **Combine** UI in PAP-A-094, `v2.0.0`) | — |
 | 2 | Put a stem on the tip of a rotated pod | Rotation pivots on the box center, so the agent had to do trigonometry; the calyx was misplaced twice and only caught by screenshot | Done (2026-11-22, PAP-A-001): `get_bounds` returns origin + rotated corners; `path_info` adds origin / transformOrigin | — |
-| 3 | Same icon at 4 sizes | No components/instances or scale: the script regenerated every shape with a scale factor (4× the nodes, edits don't propagate) | Components + instances with `scale`; `duplicate_nodes` with scale | P1 |
+| 3 | Same icon at 4 sizes | No components/instances or scale: the script regenerated every shape with a scale factor (4× the nodes, edits don't propagate) | Done (2026-11-22, PAP-B-017): components + instances with `scale` and `duplicate_nodes` with `scale` | — |
 | 4 | 5 themes side by side | Tokens are global, so they had to be namespaced by hand (`p1.brand` … `p5.brand`) and rewritten in every node | Done (2026-11-21, see #45): theme modes (`set_tokens` with `mode`) and `mode` on a frame or page; named collections are still open | — |
 | 5 | Check the result visually on the user's machine | `render_screenshot` failed: Playwright 1.63 needs Chromium build 1243, only 1228 was installed | Done (2026-11-22, PAP-B-062): a missing or mismatched browser is reported at startup and when a screenshot fails, with `pnpm --filter @paprika/e2e exec playwright install chromium` | — |
 | 6 | Catch visual mistakes without a screenshot | `lint_design` passed while the calyx floated off the pod | Done (2026-11-22, PAP-B-066): `detached-sibling`, `near-gap` (under 4px) and `fully-hidden` | — |
 | 7 | Read structured results | Tools return JSON as text; the agent has to parse strings | Done (2026-11-21, see #48): `outputSchema` + `structuredContent` on every JSON tool | — |
-| 8 | Layout wrappers that don't clip | Every wrapper frame needed `clip: false` and `fill: "transparent"` | A `group` node, or `clip: false` by default when a frame has auto layout | P3 |
+| 8 | Layout wrappers that don't clip | Every wrapper frame needed `clip: false` and `fill: "transparent"` | Done (2026-11-21): `group` node | — |
 | 9 | Quiet lint | 21 `raw-color` infos for intentional literals (white handles, black text on buttons) | Done (2026-11-22, PAP-B-066): per-node `lintIgnore` and `minSeverity` on `lint_design` | — |
 | 10 | See who did what | The actor name comes from the HTTP User-Agent (`node`, `brand-agent`), not from the MCP client | Done (2026-11-21, see #48): `agent:<clientInfo.name>`, also over HTTP | — |
 | 11 | One undo step for "draw proposal 3" | 7 history entries for one script run (rename, tokens, 5 creates) | Done (2026-11-21, see #48): `batch` on every write tool | — |
@@ -33,7 +33,7 @@ Task: add bezier curves so agents and humans can draw organic shapes, then redra
 | # | Needed | What happened | Proposal | Pri. |
 |---|--------|---------------|----------|------|
 | 15 | A node box that matches the drawing | Without `width`/`height` the box runs from the node origin to the far edge of the curve, so a `d` that starts at (40,30) leaves empty space at the top left, and overflow lint measures that box | Done (2026-11-22, PAP-A-001): `normalize: true` on create_nodes / create; `path_info.origin` reports the gap | — |
-| 16 | Layer several paths as one shape (body, shadow, highlight, calyx) | Each part repeats the same `x`/`y`; moving the pepper means moving 5 nodes | `group` node (see #8) or a `paths: []` list on one node | P2 |
+| 16 | Layer several paths as one shape (body, shadow, highlight, calyx) | Each part repeats the same `x`/`y`; moving the pepper means moving 5 nodes | Done (2026-11-21): `group` node (see #8) | — |
 | 17 | Edit one control point | Changing a curve means rewriting the whole `d` string | Done (2026-11-24, PAP-B-076, https://github.com/paprikaoss/paprika/pull/170): `edit_path` moves one anchor or its handles; `path_info.anchors` lists the same points | — |
 | 18 | Know the drawn size before placing a part | `path_info` with `canvasBounds` answered it in one call; it also caught a typo (`d inválido: número esperado na posição 12`) | Keep: return position-accurate parse errors for every string field | — |
 
@@ -45,7 +45,7 @@ Task: reimplement the server in Go with the same contract, storing data in SQLit
 |---|--------|---------------|----------|------|
 | 19 | Know what the server promises to agents | The tool list and instructions only existed as TypeScript code; a second implementation would drift | Done: `server/scripts/gen-contract.mjs` dumps `tools/list` and the instructions into `server/contract/mcp.json`, and the parity suite checks both servers return the same contract. Since the TypeScript server was removed, `mcp.json` is the contract itself, edited by hand and checked by `packages/e2e` | — |
 | 20 | Undo after a restart | With the file server, the history lived in memory and was lost on restart | Done in the Go server: both stacks are committed to SQLite with each change | — |
-| 21 | Query the design without loading it all | Agents had to call `get_document`/`query_nodes` | The Go server's `nodes` table can be read with plain SQL (`type`, `name`, `parent_id`); an MCP `sql_query` tool (read-only) could expose it | P3 |
+| 21 | Query the design without loading it all | Agents had to call `get_document`/`query_nodes` | Done (2026-12-22, #725): read-only isolated `sql_query` MCP tool over an ephemeral `:memory:` SQLite snapshot (`nodes`, `pages`, `tokens`) | — |
 | 22 | Same actor name everywhere | Still taken from the HTTP User-Agent (see #10); kept identical in Go for parity | Done (2026-12-10, PAP-A-207): one server now; `clientInfo.name` names the actor over stdio and HTTP alike, held by a parity test | — |
 
 ## 2026-11-21: canvas renderer in Rust/WASM (ADR 0002)
@@ -88,7 +88,7 @@ Task: add `group` and `page` nodes to the core (TS and Go), the MCP tools `group
 |---|--------|---------------|----------|------|
 | 34 | Group or ungroup from a client that may be behind | The canvas first expanded `group`/`ungroup` into primitive ops on its own copy of the document; when an agent wrote in between, ungroup used a stale group position and children jumped | Done: `group`, `ungroup` and `add_page` are real ops, expanded inside `applyOps` against the current document, so every client and agent sends intent, not coordinates | — |
 | 35 | Know the size of a group | A group's box is derived from its children at the end of each transaction, so writing `width`/`height` on it is rejected with a message that says why | Keep the rule; `describe_node` already shows the fitted box | — |
-| 36 | Put content on a page in one call | Once a document has pages, every top-level node must be a page; the check runs at the end of the transaction, so `create_page` + `create_nodes` with `parentId` works, but a loose top-level node fails with a message naming it | A `pageId` default on `create_nodes` (the page the human is looking at) would save agents a lookup | P3 |
+| 36 | Put content on a page in one call | Once a document has pages, every top-level node must be a page; the check runs at the end of the transaction, so `create_page` + `create_nodes` with `parentId` works, but a loose top-level node fails with a message naming it | Done (2026-12-22, #725): `pageId` option and first-page default on `create_nodes` for paged documents | — |
 
 ## 2026-11-21: components and instances (backlog slice 1, item 2)
 
@@ -97,7 +97,7 @@ Task: components (`component: true`) and instances (`instanceOf`, `scale`, `over
 | # | Needed | What happened | Proposal | Pri. |
 |---|--------|---------------|----------|------|
 | 37 | Override a copy without knowing its generated id | Copy ids are derived (instance + source id), so an agent can't guess them | Done: `create_instance` returns `copies` (source id → copy id), and `overrides` can be written on the instance by source id | — |
-| 38 | Scale an icon set | The same icon at 4 sizes is now 1 component + 4 instances with `scale`; a token `fontSize` is not scaled | Typed tokens (backlog E) would let `scale` multiply size tokens too | P3 |
+| 38 | Scale an icon set | The same icon at 4 sizes is now 1 component + 4 instances with `scale`; a token `fontSize` is not scaled | Done (2026-12-22, #725): numeric `$token` sizes are scaled mode-aware in `scaleGeometry` across TS and Go cores | — |
 | 39 | Put a button instance inside a card component | Instances inside components were rejected, so nested design systems needed detach or flat components | Done (2026-11-23, PAP-B-086): nested instances, overrides addressed by path (`instance/copy`), plus component props and slots | — |
 
 ## 2026-11-21: paste SVG/HTML and export SVG (backlog slice 1, item 3)
@@ -117,7 +117,7 @@ Task: core helpers that turn `d` into anchors with handles and back (`pathToSubp
 | # | Needed | What happened | Proposal | Pri. |
 |---|--------|---------------|----------|------|
 | 43 | Nudge one point of a path an agent drew | The human can now drag it on the canvas; an agent still rewrites `d`, and after a human edit the `d` it reads back has new numbers (quadratics and arcs become cubics, the box is renormalized) | Done (2026-11-24, PAP-B-076, https://github.com/paprikaoss/paprika/pull/170): `edit_path` uses the canvas helpers, and `path_info.anchors` lists the same points | — |
-| 44 | Edit a path inside an auto-layout frame | The node's position comes from the layout, so when an edit moves the top-left of the drawing the box grows in place and the shape shifts by that amount | Keep, or adopt "ignore layout" children (backlog A) and place edited paths absolutely | P3 |
+| 44 | Edit a path inside an auto-layout frame | The node's position comes from the layout, so when an edit moves the top-left of the drawing the box grows in place and the shape shifts by that amount | Done (2026-12-22, #725): auto-layout child paths promote to `layoutPositioning: "absolute"` with shifted coordinates when path point edits move the top-left origin | — |
 
 ## 2026-11-21: theme modes and tokens as CSS variables (backlog slice 1, item 5)
 
@@ -126,7 +126,7 @@ Task: `document.modes` and `mode` on frames and pages in the core (TS and Go), `
 | # | Needed | What happened | Proposal | Pri. |
 |---|--------|---------------|----------|------|
 | 45 | Show the same screen light and dark | Before, an agent duplicated the frame and rewrote every color; now it writes the dark values once (`set_tokens` with `mode`) and sets `mode` on a copy | A `duplicate_nodes` tool that takes overrides (`mode` here) would make the side-by-side one call | P2 |
-| 46 | Know which value a node really gets | `get_nodes` shows `$fg`; the value depends on the nearest `mode` above. The outline prints `mode=` on frames and the modes with their tokens | A `resolve` flag on `get_nodes` that adds the resolved paint per node | P3 |
+| 46 | Know which value a node really gets | `get_nodes` shows `$fg`; the value depends on the nearest `mode` above. The outline prints `mode=` on frames and the modes with their tokens | Done (2026-12-22, #725): `get_nodes {resolve: true}` returns per-node resolved mode, paints, and tokens | — |
 | 47 | Use a token only one mode defines | It resolves inside that mode and is an `unknown-token` error elsewhere; in a CSS-variables export it becomes `var(--x)` with no base value | Keep the error; agents should set a base value too | — |
 
 ## 2026-11-21: agent layer (backlog slice 1, item 6)
@@ -136,7 +136,7 @@ Task: `outputSchema` + `structuredContent` on the JSON tools, `batch` on every w
 | # | Needed | What happened | Proposal | Pri. |
 |---|--------|---------------|----------|------|
 | 48 | Read results without parsing text | `structuredContent` now matches each tool's `outputSchema`; `get_nodes` and `get_history` keep the plain array as text and wrap it (`{ nodes }`, `{ entries }`) in `structuredContent`, because MCP requires an object there | Done (2026-12-10, PAP-A-204): the text is the same object as `structuredContent`, also on `list_workspace_ops` | — |
-| 49 | One undo step for a long script | `batch` merges consecutive writes of the same agent; any human edit or undo in between closes it, and the next call starts a second entry | Show an open batch in the canvas activity list, so the human knows an edit will split it | P3 |
+| 49 | One undo step for a long script | `batch` merges consecutive writes of the same agent; any human edit or undo in between closes it, and the next call starts a second entry | Done (2026-12-22, #725): `openBatch` exposed in `get_history` and shown in `HistoryPanel` | — |
 | 50 | Same actor name after a server restart | Over HTTP the name lives in an in-memory map keyed by `Mcp-Session-Id`; after a restart the client keeps its old session id and the actor falls back to the User-Agent until it initializes again | Done (2026-12-10, PAP-A-206): an unknown session id answers 404 (`-32001`) and the stdio proxy re-initializes by itself | — |
 | 51 | One language in the activity list | Default history labels from the tools are now English (`create 1 node(s)`) while the canvas's own labels and UI stay in pt-BR | Translate the canvas UI or localize both by a setting | P3 |
 
@@ -178,8 +178,8 @@ Task: a cover image on the overview cards (upload, drop, remove; no cover = firs
 | # | Needed | What happened | Proposal | Pri. |
 |---|--------|---------------|----------|------|
 | 62 | Give a workspace a cover without leaving it | `set_workspace_cover` with `rootId` screenshots a frame of any workspace, active or not, so an agent can dress up the overview after drawing | — | — |
-| 63 | Keep the cover in sync with the design | The cover is a snapshot: later edits to the frame do not update it | An optional `live` cover that re-renders the chosen frame when the workspace changes (debounced) | P3 |
-| 64 | Take the cover along in an export | Covers live in SQLite next to the document, not in `.paprika.json`, so `paprika export` drops them | Export/import the cover as a data URL in an optional top-level field | P3 |
+| 63 | Keep the cover in sync with the design | The cover is a snapshot: later edits to the frame do not update it | Done (2026-12-22, #725): `set_workspace_cover {live: true}` debounced auto-refresh covers | — |
+| 64 | Take the cover along in an export | Covers live in SQLite next to the document, not in `.paprika.json`, so `paprika export` drops them | Done (2026-12-22, #725): optional top-level `"cover"` data URL round-tripped in `.paprika.json` export and import | — |
 
 ## 2026-11-21: P2P team screens (Iroh + CRDT)
 

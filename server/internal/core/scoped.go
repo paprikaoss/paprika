@@ -16,10 +16,13 @@ var scopedTypes = map[string]bool{
 }
 
 type ScopeIndex struct {
-	slotRefs   map[string]bool
-	pinned     map[string]bool
-	connectors map[string]bool
-	lagging    bool
+	slotRefs          map[string]bool
+	pinned            map[string]bool
+	connectors        map[string]bool
+	instances         []string
+	hasGroups         bool
+	hasNestedInstance bool
+	lagging           bool
 }
 
 func BuildScopeIndex(doc *Document) *ScopeIndex {
@@ -33,11 +36,18 @@ func BuildScopeIndex(doc *Document) *ScopeIndex {
 		if n == nil {
 			continue
 		}
-		if n.Str("type") == "connector" {
+		switch n.Str("type") {
+		case "connector":
 			idx.connectors[id] = true
+		case "group":
+			idx.hasGroups = true
+		case "frame":
+			if hasPinned(doc, n) {
+				idx.pinned[id] = true
+			}
 		}
-		if n.Str("type") == "frame" && hasPinned(doc, n) {
-			idx.pinned[id] = true
+		if IsInstance(n) && !n.Has("sourceId") {
+			idx.instances = append(idx.instances, id)
 		}
 		slots := n.Obj("slots")
 		if slots == nil {
@@ -46,6 +56,36 @@ func BuildScopeIndex(doc *Document) *ScopeIndex {
 		for _, name := range slots.Keys() {
 			for _, ref := range slots.Strings(name) {
 				idx.slotRefs[ref] = true
+			}
+		}
+	}
+	if len(idx.instances) > 0 {
+		inComp := make(map[string]bool, 64)
+		var underComp func(id string) bool
+		underComp = func(id string) bool {
+			if id == "" {
+				return false
+			}
+			if v, ok := inComp[id]; ok {
+				return v
+			}
+			n := nodes.Obj(id)
+			if n == nil {
+				inComp[id] = false
+				return false
+			}
+			if IsComponent(n) {
+				inComp[id] = true
+				return true
+			}
+			v := underComp(n.Str("parentId"))
+			inComp[id] = v
+			return v
+		}
+		for _, id := range idx.instances {
+			if n := nodes.Obj(id); n != nil && underComp(n.Str("parentId")) {
+				idx.hasNestedInstance = true
+				break
 			}
 		}
 	}

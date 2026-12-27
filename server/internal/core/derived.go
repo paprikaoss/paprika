@@ -103,16 +103,27 @@ func planDerived(prev, draft *Document, idx *ScopeIndex) *derivedScope {
 		return nil
 	}
 	d.next = &ScopeIndex{
-		slotRefs:   idx.slotRefs,
-		connectors: maps.Clone(idx.connectors),
-		lagging:    idx.lagging,
-		pinned:     maps.Clone(idx.pinned),
+		slotRefs:          idx.slotRefs,
+		connectors:        maps.Clone(idx.connectors),
+		instances:         idx.instances,
+		hasGroups:         idx.hasGroups,
+		hasNestedInstance: idx.hasNestedInstance,
+		lagging:           idx.lagging,
+		pinned:            maps.Clone(idx.pinned),
 	}
 	affected := map[string]bool{}
 	for _, id := range d.ids {
 		affected[id] = true
-		if cur := nodes.Obj(id); cur != nil && cur.Str("type") == "connector" {
-			d.next.connectors[id] = true
+		if cur := nodes.Obj(id); cur != nil {
+			switch cur.Str("type") {
+			case "connector":
+				d.next.connectors[id] = true
+			case "group":
+				d.next.hasGroups = true
+				delete(d.next.connectors, id)
+			default:
+				delete(d.next.connectors, id)
+			}
 		} else {
 			delete(d.next.connectors, id)
 		}
@@ -330,6 +341,9 @@ func postOrderLess(a, b []int) int {
 }
 
 func (d *derivedScope) fitGroups() []any {
+	if d.next != nil && !d.next.hasGroups {
+		return nil
+	}
 	draft := d.draft
 	cand := map[string]bool{}
 	for _, id := range d.present {
@@ -445,6 +459,11 @@ func (d *derivedScope) nestingError() string {
 	}
 	for _, id := range d.present {
 		n := GetNode(draft, id)
+		old := GetNode(prev, id)
+		sameParent := old != nil && mustGet(old, "parentId") == mustGet(n, "parentId")
+		if sameParent {
+			continue
+		}
 		level := 1
 		for cur := n; ; level++ {
 			pid, ok := ParentID(cur)
@@ -455,10 +474,7 @@ func (d *derivedScope) nestingError() string {
 				break
 			}
 		}
-		old := GetNode(prev, id)
-		if old == nil || mustGet(old, "parentId") != mustGet(n, "parentId") {
-			level += height(n) - 1
-		}
+		level += height(n) - 1
 		if level > MaxNesting {
 			return NestingError(prev, draft)
 		}
@@ -503,8 +519,16 @@ func paintOnlyDelta(prev, draft *Document, ids []string) bool {
 func (d *derivedScope) afterSync(last int, first []any, lastOpByNode map[string]int) ([]any, error) {
 	d.refresh()
 	for _, id := range d.ids {
-		if n := GetNode(d.draft, id); n != nil && n.Str("type") == "connector" {
-			d.next.connectors[id] = true
+		if n := GetNode(d.draft, id); n != nil {
+			switch n.Str("type") {
+			case "connector":
+				d.next.connectors[id] = true
+			case "group":
+				d.next.hasGroups = true
+				delete(d.next.connectors, id)
+			default:
+				delete(d.next.connectors, id)
+			}
 		} else {
 			delete(d.next.connectors, id)
 		}

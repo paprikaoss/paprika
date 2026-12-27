@@ -317,7 +317,7 @@ func NewMCP(store *Store, actor string, shot Screenshotter) *MCP {
 	stamp := func(out *jsonv.Object, head WorkspaceHead) {
 		out.Set("workspaceId", head.ID)
 		out.Set("workspaceName", head.Name)
-		out.Set("changes", docChanges.of(head.ID, head.Doc).object())
+		out.Set("changes", docChanges.ofHead(head).object())
 	}
 	applyHere := func(a *jsonv.Object, ops []any, lbl string) (*core.ApplyResult, WorkspaceHead, error) {
 		r, head, err := store.ApplyInWithOptions(a.Str("workspaceId"), ops, m.actorName(), lbl, a.Str("batch"), core.ApplyOpsOptions{EnforceLimits: true})

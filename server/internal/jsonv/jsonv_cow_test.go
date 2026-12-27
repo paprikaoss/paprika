@@ -1,6 +1,9 @@
 package jsonv
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func mustPanicFrozen(t *testing.T, name string, f func()) {
 	t.Helper()
@@ -87,5 +90,46 @@ func TestDeleteAllKeepsOrderAcrossReinsertion(t *testing.T) {
 	o.Delete("a")
 	if got := Stringify(o, ""); got != `{"b":9,"e":5}` {
 		t.Fatalf("got %s", got)
+	}
+}
+
+func TestSpreadKeysDoNotAliasOnMutation(t *testing.T) {
+	o := NewObject("a", 1.0, "b", 2.0)
+	sp := o.Spread()
+	// Mutate original and spread with non-index keys, array-index keys, and deletes.
+	o.Set("c", 3.0)
+	sp.Set("d", 4.0)
+	o.Set("0", 10.0)
+	sp.Set("1", 20.0)
+	o.Delete("a")
+	sp.Delete("b")
+	if got := Stringify(o, ""); got != `{"0":10,"b":2,"c":3}` {
+		t.Fatalf("original mutated unexpectedly: %s", got)
+	}
+	if got := Stringify(sp, ""); got != `{"1":20,"a":1,"d":4}` {
+		t.Fatalf("spread mutated unexpectedly: %s", got)
+	}
+}
+
+func TestStringifyEscapesAndNumbers(t *testing.T) {
+	o := NewObject(
+		"ctrl", "a\x00\x07\b\f\n\r\t\x1f\"\\z",
+		"uni", "café 🚀",
+		"strs", []string{"x", "y\"z"},
+		"emptyStrs", []string{},
+		"intVal", 42,
+		"zero", 0.0,
+		"negZero", math.Copysign(0, -1),
+		"big", 1e22,
+		"small", 1e-7,
+		"frac", 0.25,
+	)
+	got := Stringify(o, "")
+	want := `{"ctrl":"a\u0000\u0007\b\f\n\r\t\u001f\"\\z","uni":"café 🚀","strs":["x","y\"z"],"emptyStrs":[],"intVal":42,"zero":0,"negZero":0,"big":1e+22,"small":1e-7,"frac":0.25}`
+	if got != want {
+		t.Fatalf("stringify mismatch:\nwant=%s\ngot =%s", want, got)
+	}
+	if q := Quote("a\n\x01\"\\"); q != `"a\n\u0001\"\\"` {
+		t.Fatalf("quote mismatch: %s", q)
 	}
 }

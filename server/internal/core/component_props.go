@@ -420,9 +420,13 @@ func validateInstanceValues(doc *Document, inst, comp *Node, check *slotCheck) e
 }
 
 func resolvedProps(comp, inst *Node) map[string]any {
+	decls := comp.Arr("componentProps")
+	if len(decls) == 0 {
+		return nil
+	}
 	given := inst.Obj("propValues")
-	out := map[string]any{}
-	for _, raw := range comp.Arr("componentProps") {
+	out := make(map[string]any, len(decls))
+	for _, raw := range decls {
 		p := asObj(raw)
 		if p == nil {
 			continue
@@ -617,9 +621,10 @@ type builtTree struct {
 }
 
 type syncCache struct {
-	diff   *instanceDiff
-	tpls   map[*Node]*jsonv.Object
-	inComp map[*Node]map[string]bool
+	diff      *instanceDiff
+	tpls      map[*Node]*jsonv.Object
+	inComp    map[*Node]map[string]bool
+	inOwnComp map[string]bool
 }
 
 func materialize(doc *Document, inst *Node) (*builtTree, error) {
@@ -635,14 +640,9 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 		}
 	}
 	overrides := inst.Obj("overrides")
-	if overrides == nil {
-		overrides = jsonv.NewObject()
-	}
 	var values map[string]any
 	if comp.Str("type") == "frame" && inst.Str("type") == "frame" {
 		values = resolvedProps(comp, inst)
-	} else {
-		values = map[string]any{}
 	}
 	for _, srcID := range overrides.Keys() {
 		ov := overrides.Obj(srcID)
@@ -659,15 +659,19 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 	if cache != nil {
 		diff = cache.diff
 	}
-	instMode := ModeOf(doc, inst)
-	tokensOrModeChanged := s != 1 && diff != nil && (!jsonv.Equal(diff.prev.Obj("tokens"), diff.cur.Obj("tokens")) ||
-		!jsonv.Equal(diff.prev.Obj("modes"), diff.cur.Obj("modes")) ||
-		ModeOf(diff.prev, GetNode(diff.prev, inst.Str("id"))) != instMode)
+	instMode := ""
+	tokensOrModeChanged := false
+	if s != 1 {
+		instMode = ModeOf(doc, inst)
+		if diff != nil {
+			tokensOrModeChanged = !jsonv.Equal(diff.prev.Obj("tokens"), diff.cur.Obj("tokens")) ||
+				!jsonv.Equal(diff.prev.Obj("modes"), diff.cur.Obj("modes")) ||
+				ModeOf(diff.prev, GetNode(diff.prev, inst.Str("id"))) != instMode
+		}
+	}
 	instUnchanged := diff != nil && !tokensOrModeChanged && diff.same(inst.Str("id")) && diff.same(comp.Str("id"))
 	var parsedRoot *jsonv.Object
-	if instUnchanged {
-		parsedRoot = inst.Spread()
-	} else {
+	if !instUnchanged {
 		root := inst.Spread()
 		derivedKeys := RootDerived
 		if inst.Str("type") == "sprite" {
@@ -708,34 +712,37 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 		}
 		return inComp
 	}
+	nodes := Nodes(doc)
+	instID := inst.Str("id")
 	var want []*jsonv.Object
-	claim := func(id, srcID string) error {
-		ex := GetNode(doc, id)
+	claim := func(id, srcID string) (*Node, error) {
+		ex := nodes.Obj(id)
 		if ex == nil {
-			return nil
+			return nil, nil
 		}
 		p, _ := ex.Get("parentId")
 		ps, _ := p.(string)
 		src, _ := ex.Get("sourceId")
 		ss, _ := src.(string)
-		if ex.Str("type") == "page" || ss != srcID || !ownedBy(doc, ps, inst.Str("id")) {
-			return instErr(`instance "%s": the generated id "%s" is already used by another node`, inst.Str("id"), id)
+		if ex.Str("type") == "page" || ss != srcID || (ps != instID && !ownedBy(doc, ps, instID)) {
+			return nil, instErr(`instance "%s": the generated id "%s" is already used by another node`, instID, id)
 		}
-		return nil
+		return ex, nil
 	}
 	var copyFn func(srcID, parentID, mode string) (string, bool, error)
 	var nest func(src *Node, srcID, id, parentID string) (string, error)
 	var cloneSlot func(slotFrameID, parentID string, ids []string, mode string) ([]any, error)
 	copyFn = func(srcID, parentID, mode string) (string, bool, error) {
-		src := GetNode(doc, srcID)
+		src := nodes.Obj(srcID)
 		if src == nil || src.Has("sourceId") {
 			return "", false, nil
 		}
 		if !variantShows(src.Obj("bind"), values) {
 			return "", false, nil
 		}
-		id := CopyID(inst.Str("id"), srcID)
-		if err := claim(id, srcID); err != nil {
+		id := CopyID(instID, srcID)
+		ex, err := claim(id, srcID)
+		if err != nil {
 			return "", false, err
 		}
 		if IsInstance(src) {
@@ -749,7 +756,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 		srcType := src.Str("type")
 		isPlainLeaf := !IsContainer(srcType) && srcType != "sprite" && srcType != "connector" && src.Str("slot") == ""
 		if instUnchanged && isPlainLeaf && diff.same(srcID) && diff.same(id) {
-			if ex := GetNode(doc, id); ex != nil && ex.Str("sourceId") == srcID && ex.Str("parentId") == parentID {
+			if ex != nil && ex.Str("sourceId") == srcID && ex.Str("parentId") == parentID {
 				want = append(want, ex)
 				return id, true, nil
 			}
@@ -939,7 +946,7 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 			}
 			path := slotFrameID + "/" + nid
 			id := mapped[nid]
-			if err := claim(id, path); err != nil {
+			if _, err := claim(id, path); err != nil {
 				return "", err
 			}
 			if IsInstance(src) {
@@ -1030,8 +1037,10 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 		}
 		return out, nil
 	}
-	children := []any{}
-	for _, c := range comp.Strings("children") {
+	compChildren := comp.Arr("children")
+	children := make([]any, 0, len(compChildren))
+	for _, rawC := range compChildren {
+		c, _ := rawC.(string)
 		cid, ok, err := copyFn(c, inst.Str("id"), instMode)
 		if err != nil {
 			return nil, err
@@ -1040,21 +1049,63 @@ func materializeWith(doc *Document, inst *Node, cache *syncCache) (*builtTree, e
 			children = append(children, cid)
 		}
 	}
-	next := parsedRoot
-	next.Set("children", children)
+	var next *jsonv.Object
+	if instUnchanged {
+		oldChildren := inst.Arr("children")
+		sameKids := len(oldChildren) == len(children)
+		if sameKids {
+			for i := range children {
+				if oldChildren[i] != children[i] {
+					sameKids = false
+					break
+				}
+			}
+		}
+		if sameKids {
+			next = inst
+		} else {
+			next = inst.Spread()
+			next.Set("children", children)
+		}
+	} else {
+		next = parsedRoot
+		next.Set("children", children)
+	}
 	return &builtTree{root: next, nodes: want}, nil
 }
 
-func SyncInstances(doc *Document) error { return syncInstances(nil, doc, false, nil) }
+func SyncInstances(doc *Document) error { return syncInstances(nil, doc, false, nil, nil) }
 
 type instanceDiff struct {
 	prev, cur *Document
 	eq        map[string]bool
 	closures  map[string][]string
+	compDirty map[string]bool
 }
 
 func newInstanceDiff(prev, cur *Document) *instanceDiff {
-	return &instanceDiff{prev: prev, cur: cur, eq: map[string]bool{}, closures: map[string][]string{}}
+	return &instanceDiff{
+		prev:      prev,
+		cur:       cur,
+		eq:        map[string]bool{},
+		closures:  map[string][]string{},
+		compDirty: map[string]bool{},
+	}
+}
+
+func (d *instanceDiff) closureDirty(compID string) bool {
+	if dirty, ok := d.compDirty[compID]; ok {
+		return dirty
+	}
+	dirty := false
+	for _, x := range d.closure(compID, map[string]bool{}) {
+		if !d.same(x) || lagsOnePass(GetNode(d.cur, x)) {
+			dirty = true
+			break
+		}
+	}
+	d.compDirty[compID] = dirty
+	return dirty
 }
 
 func (d *instanceDiff) same(id string) bool {
@@ -1132,6 +1183,9 @@ func (d *instanceDiff) unchanged(inst *Node) bool {
 	if !d.same(id) {
 		return false
 	}
+	if d.closureDirty(inst.Str("instanceOf")) {
+		return false
+	}
 	if s, ok := num64(mustGet(inst, "scale")); ok && s != 1 {
 		if !jsonv.Equal(d.prev.Obj("tokens"), d.cur.Obj("tokens")) ||
 			!jsonv.Equal(d.prev.Obj("modes"), d.cur.Obj("modes")) ||
@@ -1148,43 +1202,62 @@ func (d *instanceDiff) unchanged(inst *Node) bool {
 			return false
 		}
 	}
-	for _, x := range d.closure(inst.Str("instanceOf"), map[string]bool{}) {
-		if !d.same(x) || lagsOnePass(GetNode(d.cur, x)) {
-			return false
-		}
-	}
 	for _, x := range slotRefIDs(d.cur, inst) {
 		xn := GetNode(d.cur, x)
 		if !d.same(x) || (xn != nil && lagsOnePass(xn)) {
 			return false
 		}
-		if xn != nil && IsInstance(xn) {
-			for _, y := range d.closure(xn.Str("instanceOf"), map[string]bool{}) {
-				if !d.same(y) || lagsOnePass(GetNode(d.cur, y)) {
-					return false
-				}
-			}
+		if xn != nil && IsInstance(xn) && d.closureDirty(xn.Str("instanceOf")) {
+			return false
 		}
 	}
 	return true
 }
 
-func syncInstances(prev, doc *Document, skipValidation bool, check *slotCheck) error {
+func syncInstances(prev, doc *Document, skipValidation bool, check *slotCheck, idx *ScopeIndex) error {
 	if !skipValidation {
 		if err := validateInstances(doc, check); err != nil {
 			return err
 		}
 	}
 	nodes := Nodes(doc)
-	keys := nodes.Keys()
+	var keys []string
+	if idx != nil && skipValidation {
+		keys = idx.instances
+	} else {
+		keys = nodes.Keys()
+	}
 	var diff *instanceDiff
 	if prev != nil {
 		diff = newInstanceDiff(prev, doc)
 	}
 	cache := &syncCache{
-		diff:   diff,
-		tpls:   map[*Node]*jsonv.Object{},
-		inComp: map[*Node]map[string]bool{},
+		diff:      diff,
+		tpls:      map[*Node]*jsonv.Object{},
+		inComp:    map[*Node]map[string]bool{},
+		inOwnComp: map[string]bool{},
+	}
+	noNestedInst := idx != nil && skipValidation && !idx.hasNestedInstance
+	var isInOwnComp func(id string, n *Node) bool
+	isInOwnComp = func(id string, n *Node) bool {
+		if noNestedInst {
+			return false
+		}
+		pid := n.Str("parentId")
+		if pid == "" {
+			return false
+		}
+		if v, ok := cache.inOwnComp[pid]; ok {
+			return v
+		}
+		parent := nodes.Obj(pid)
+		if parent == nil {
+			cache.inOwnComp[pid] = false
+			return false
+		}
+		v := IsComponent(parent) || isInOwnComp(pid, parent)
+		cache.inOwnComp[pid] = v
+		return v
 	}
 	for _, id := range keys {
 		n := nodes.Obj(id)
@@ -1200,8 +1273,9 @@ func syncInstances(prev, doc *Document, skipValidation bool, check *slotCheck) e
 				for _, tid := range touchedIDs {
 					delete(diff.eq, tid)
 				}
-				if owningComponent(doc, id) != nil {
+				if isInOwnComp(id, n) {
 					diff.closures = map[string][]string{}
+					diff.compDirty = map[string]bool{}
 					cache.inComp = map[*Node]map[string]bool{}
 				}
 			}
@@ -1271,25 +1345,62 @@ func validateInstances(doc *Document, check *slotCheck) error {
 	return checkCycles(doc)
 }
 
+func sameFlatDescendants(nodes *jsonv.Object, inst *Node, want []*jsonv.Object) bool {
+	kids := inst.Arr("children")
+	if len(kids) != len(want) {
+		return false
+	}
+	for i, raw := range kids {
+		id, ok := raw.(string)
+		if !ok || id != want[i].Str("id") {
+			return false
+		}
+		if cur := nodes.Obj(id); cur != nil && len(cur.Arr("children")) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
 func buildInstanceWith(doc *Document, inst *Node, cache *syncCache) ([]string, error) {
 	tree, err := materializeWith(doc, inst, cache)
 	if err != nil {
 		return nil, err
 	}
 	instID := inst.Str("id")
+	nodes := Nodes(doc)
+	rootSame := tree.root == inst || jsonEqual(tree.root, inst)
+	if rootSame && sameFlatDescendants(nodes, inst, tree.nodes) {
+		var touched []string
+		for _, n := range tree.nodes {
+			nid := n.Str("id")
+			if cur := nodes.Obj(nid); cur != n && !jsonEqual(cur, n) {
+				nodes.Set(nid, n)
+				touched = append(touched, nid)
+			}
+		}
+		return touched, nil
+	}
 	old := descendants(doc, instID)
-	same := jsonEqual(tree.root, inst) && len(old) == len(tree.nodes)
-	if same {
+	sameOrder := len(old) == len(tree.nodes)
+	if sameOrder {
 		for k, n := range tree.nodes {
-			cur := GetNode(doc, old[k])
-			if old[k] != n.Str("id") || (cur != n && !jsonEqual(cur, n)) {
-				same = false
+			if old[k] != n.Str("id") {
+				sameOrder = false
 				break
 			}
 		}
 	}
-	if same {
-		return nil, nil
+	if rootSame && sameOrder {
+		var touched []string
+		for _, n := range tree.nodes {
+			nid := n.Str("id")
+			if cur := nodes.Obj(nid); cur != n && !jsonEqual(cur, n) {
+				nodes.Set(nid, n)
+				touched = append(touched, nid)
+			}
+		}
+		return touched, nil
 	}
 	keep := make(map[string]bool, len(tree.nodes))
 	for _, n := range tree.nodes {
@@ -1303,17 +1414,17 @@ func buildInstanceWith(doc *Document, inst *Node, cache *syncCache) ([]string, e
 	}
 	var touched []string
 	if len(gone) > 0 {
-		Nodes(doc).DeleteAll(gone)
+		nodes.DeleteAll(gone)
 		touched = append(touched, gone...)
 	}
-	if !jsonEqual(inst, tree.root) {
-		Nodes(doc).Set(instID, tree.root)
+	if !rootSame {
+		nodes.Set(instID, tree.root)
 		touched = append(touched, instID)
 	}
 	for _, n := range tree.nodes {
 		nid := n.Str("id")
-		if cur := GetNode(doc, nid); cur != n && !jsonEqual(cur, n) {
-			Nodes(doc).Set(nid, n)
+		if cur := nodes.Obj(nid); cur != n && !jsonEqual(cur, n) {
+			nodes.Set(nid, n)
 			touched = append(touched, nid)
 		}
 	}

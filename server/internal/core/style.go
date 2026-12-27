@@ -1741,12 +1741,18 @@ func fontWeightProblem(doc *Document, id string, value any, mode string) string 
 }
 
 func lengthOwnProblem(doc *Document, n *Node) string {
+	if Tokens(doc).Len() == 0 && Modes(doc).Len() == 0 && TokenMeta(doc).Len() == 0 {
+		return ""
+	}
 	typ := n.Str("type")
 	switch typ {
 	case "group":
 		return ""
 	case "page":
-		pMode := ModeOf(doc, n)
+		pMode := ""
+		if Modes(doc).Len() > 0 {
+			pMode = ModeOf(doc, n)
+		}
 		if fill, ok := n.Get("fill"); ok {
 			if m := colorTokenProblem(doc, n.Str("id"), "fill", fill, pMode); m != "" {
 				return m
@@ -1767,7 +1773,10 @@ func lengthOwnProblem(doc *Document, n *Node) string {
 		}
 		return ""
 	}
-	mode := ModeOf(doc, n)
+	mode := ""
+	if Modes(doc).Len() > 0 {
+		mode = ModeOf(doc, n)
+	}
 	check := func(field string, value any, min, max *float64, expected string) string {
 		return lengthProblem(doc, n.Str("id"), field, value, min, max, mode, expected)
 	}

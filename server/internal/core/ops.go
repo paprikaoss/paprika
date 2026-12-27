@@ -2326,7 +2326,7 @@ func applyOpsBestEffort(doc *Document, ops []any, settled, cow bool, idx *ScopeI
 		if settled {
 			base = doc
 		}
-		if err := syncInstances(base, finalDoc, false, check); err != nil {
+		if err := syncInstances(base, finalDoc, false, check, nil); err != nil {
 			return nil, opErrMeta(blameOpIndex(err.Error(), lastOpByNode, lastSucceededIdx), "", "", "", "instance_error", "", "%s", err.Error())
 		}
 		inverse = append(fitGroups(finalDoc), inverse...)
@@ -2460,7 +2460,7 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 		if d != nil {
 			first := d.beforeSync()
 			if !d.plain {
-				if err := syncInstances(doc, draft, !d.structural, check); err != nil {
+				if err := syncInstances(doc, draft, !d.structural, check, idx); err != nil {
 					return nil, opErrMeta(blameOpIndex(err.Error(), lastOpByNode, last), "", "", "", "instance_error", "", "%s", err.Error())
 				}
 			}
@@ -2484,7 +2484,7 @@ func applyOpsOn(doc, draft *Document, ops []any, settled, cow bool, idx *ScopeIn
 			if settled {
 				base = doc
 			}
-			if err := syncInstances(base, draft, false, check); err != nil {
+			if err := syncInstances(base, draft, false, check, nil); err != nil {
 				return nil, opErrMeta(blameOpIndex(err.Error(), lastOpByNode, last), "", "", "", "instance_error", "", "%s", err.Error())
 			}
 			inverse = append(fitGroups(draft), inverse...)

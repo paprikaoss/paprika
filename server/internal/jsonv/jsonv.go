@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -234,13 +235,15 @@ func Clone(v any) any {
 }
 
 func (o *Object) Spread() *Object {
-	c := &Object{keys: append([]string(nil), o.Keys()...)}
 	if o == nil || o.m == nil {
-		c.m = map[string]any{}
-		return c
+		return &Object{m: map[string]any{}}
 	}
-	c.m = maps.Clone(o.m)
-	return c
+	keys := o.Keys()
+	shared := slices.Clip(keys)
+	if !o.frozen {
+		o.keys = shared
+	}
+	return &Object{keys: shared, m: maps.Clone(o.m)}
 }
 
 func (o *Object) Str(k string) string {
@@ -324,6 +327,13 @@ func FromGo(v any) any {
 
 func Stringify(v any, indent string) string {
 	var b strings.Builder
+	if indent == "" {
+		if o, ok := v.(*Object); ok && o != nil {
+			if n := o.Len(); n > 0 && n <= 64 {
+				b.Grow(n * 24)
+			}
+		}
+	}
 	writeValue(&b, v, indent, "")
 	return b.String()
 }
@@ -342,18 +352,35 @@ func writeValue(b *strings.Builder, v any, indent, cur string) {
 		if math.IsNaN(t) || math.IsInf(t, 0) {
 			b.WriteString("null")
 		} else {
-			b.WriteString(FormatNumber(t))
+			writeNumber(b, t)
 		}
 	case int:
-		b.WriteString(strconv.Itoa(t))
+		var buf [24]byte
+		b.Write(strconv.AppendInt(buf[:0], int64(t), 10))
 	case string:
-		b.WriteString(Quote(t))
+		writeQuoted(b, t)
 	case []string:
-		arr := make([]any, len(t))
-		for i, s := range t {
-			arr[i] = s
+		if len(t) == 0 {
+			b.WriteString("[]")
+			return
 		}
-		writeValue(b, arr, indent, cur)
+		next := cur + indent
+		b.WriteByte('[')
+		for i, s := range t {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			if indent != "" {
+				b.WriteByte('\n')
+				b.WriteString(next)
+			}
+			writeQuoted(b, s)
+		}
+		if indent != "" {
+			b.WriteByte('\n')
+			b.WriteString(cur)
+		}
+		b.WriteByte(']')
 	case []any:
 		if len(t) == 0 {
 			b.WriteString("[]")
@@ -392,7 +419,7 @@ func writeValue(b *strings.Builder, v any, indent, cur string) {
 				b.WriteByte('\n')
 				b.WriteString(next)
 			}
-			b.WriteString(Quote(k))
+			writeQuoted(b, k)
 			b.WriteByte(':')
 			if indent != "" {
 				b.WriteByte(' ')
@@ -409,11 +436,20 @@ func writeValue(b *strings.Builder, v any, indent, cur string) {
 	}
 }
 
-func Quote(s string) string {
-	var b strings.Builder
+const hexDigits = "0123456789abcdef"
+
+func writeQuoted(b *strings.Builder, s string) {
 	b.WriteByte('"')
-	for _, r := range s {
-		switch r {
+	start := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 0x20 && c != '"' && c != '\\' {
+			continue
+		}
+		if start < i {
+			b.WriteString(s[start:i])
+		}
+		switch c {
 		case '"':
 			b.WriteString(`\"`)
 		case '\\':
@@ -429,15 +465,55 @@ func Quote(s string) string {
 		case '\t':
 			b.WriteString(`\t`)
 		default:
-			if r < 0x20 {
-				fmt.Fprintf(&b, `\u%04x`, r)
-			} else {
-				b.WriteRune(r)
-			}
+			var esc [6]byte
+			esc[0] = '\\'
+			esc[1] = 'u'
+			esc[2] = '0'
+			esc[3] = '0'
+			esc[4] = hexDigits[c>>4]
+			esc[5] = hexDigits[c&0x0f]
+			b.Write(esc[:])
 		}
+		start = i + 1
+	}
+	if start < len(s) {
+		b.WriteString(s[start:])
 	}
 	b.WriteByte('"')
+}
+
+func Quote(s string) string {
+	var b strings.Builder
+	b.Grow(len(s) + 2)
+	writeQuoted(&b, s)
 	return b.String()
+}
+
+func writeNumber(b *strings.Builder, f float64) {
+	if f == 0 {
+		b.WriteByte('0')
+		return
+	}
+	abs := math.Abs(f)
+	var buf [64]byte
+	if abs >= 1e21 || abs < 1e-6 {
+		out := strconv.AppendFloat(buf[:0], f, 'e', -1, 64)
+		eIdx := -1
+		for i, c := range out {
+			if c == 'e' {
+				eIdx = i
+				break
+			}
+		}
+		b.Write(out[:eIdx+2])
+		digits := out[eIdx+2:]
+		for len(digits) > 1 && digits[0] == '0' {
+			digits = digits[1:]
+		}
+		b.Write(digits)
+		return
+	}
+	b.Write(strconv.AppendFloat(buf[:0], f, 'f', -1, 64))
 }
 
 func FormatNumber(f float64) string {

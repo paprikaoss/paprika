@@ -17,6 +17,7 @@ func (m *mapDelta) empty() bool { return len(m.Set) == 0 && len(m.Del) == 0 }
 
 type docDelta struct {
 	patches   map[string][]string
+	nodeJSON  map[*core.Node]string
 	valid     bool
 	name      bool
 	design    bool

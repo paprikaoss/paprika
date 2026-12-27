@@ -70,3 +70,35 @@ func TestWriteResultsCarryChangeTokens(t *testing.T) {
 		t.Fatalf("outline lacks %q:\n%s", line, out)
 	}
 }
+
+func TestIncrementalChangeTokensMatchFullScan(t *testing.T) {
+	s, _ := openTemp(t)
+	m := NewMCP(s, "agent:test", nil)
+	assertMatchesCold := func(step string, got *jsonv.Object) {
+		t.Helper()
+		cold := (&changeCache{byWS: map[string]*wsChangeCache{}}).of(s.DocID(), s.Doc())
+		want := cold.object()
+		if jsonv.Stringify(got, "") != jsonv.Stringify(want, "") {
+			t.Fatalf("%s: incremental changes=%s != cold=%s", step, jsonv.Stringify(got, ""), jsonv.Stringify(want, ""))
+		}
+	}
+	call := func(step, tool string, args *jsonv.Object) {
+		t.Helper()
+		res := m.CallTool(t.Context(), tool, args, true)
+		if res.Bool("isError") {
+			t.Fatalf("%s (%s): %s", step, tool, jsonv.Stringify(res, ""))
+		}
+		assertMatchesCold(step, res.Obj("structuredContent").Obj("changes"))
+	}
+	call("create component", "create_nodes", obj("nodes", []any{
+		obj("type", "frame", "id", "chip", "name", "Chip", "component", true, "width", 80.0, "height", 24.0, "children", []any{
+			obj("type", "text", "id", "chip_t", "name", "Label", "text", "Chip", "fontSize", 12.0),
+		}),
+		obj("type", "frame", "id", "i1", "name", "Chip 1", "instanceOf", "chip", "width", 80.0, "height", 24.0),
+		obj("type", "frame", "id", "i2", "name", "Chip 2", "instanceOf", "chip", "width", 80.0, "height", 24.0),
+	}))
+	call("update master", "update_nodes", obj("updates", []any{obj("id", "chip_t", "props", obj("opacity", 0.5))}))
+	call("update master again", "update_nodes", obj("updates", []any{obj("id", "chip_t", "props", obj("opacity", 0.8))}))
+	call("delete instance", "delete_nodes", obj("ids", []any{"i2"}))
+	call("undo", "undo", obj())
+}

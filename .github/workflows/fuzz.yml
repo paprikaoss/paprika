@@ -79,7 +79,7 @@ jobs:
           fi
           mkdir -p "$RUNNER_TEMP/fuzz-corpus"
           go test -tags nodynamic -run=^$ -fuzz="^${TARGET}$" -fuzztime="$FUZZTIME" \
-            -test.fuzzcachedir="$RUNNER_TEMP/fuzz-corpus" "$PKG"
+            "$PKG" -test.fuzzcachedir="$RUNNER_TEMP/fuzz-corpus"
 
       - name: Upload failing fuzz corpus
         if: failure()

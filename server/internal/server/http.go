@@ -733,7 +733,14 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 			return
 		}
 		doc, version, _, _ := store.Snapshot()
-		send(c.Writer, 200, snaps.apiDocument(doc, version), "")
+		body := snaps.apiDocumentBytes(doc, version)
+		h := c.Writer.Header()
+		h.Set("content-type", "application/json")
+		h.Set("cache-control", "no-store")
+		h.Set("x-content-type-options", "nosniff")
+		h.Set("content-length", strconv.Itoa(len(body)))
+		c.Writer.WriteHeader(200)
+		_, _ = c.Writer.Write(body)
 	})
 	engine.Any("/api/ops", func(c *gin.Context) {
 		if c.Request.Method != http.MethodPost {

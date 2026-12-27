@@ -16,10 +16,11 @@ const (
 )
 
 type fullSnapEntry struct {
-	docID   string
-	version int64
-	doc     *core.Document
-	docJSON string
+	docID       string
+	version     int64
+	doc         *core.Document
+	docJSON     string
+	apiDocBytes []byte
 }
 
 type partialSnapEntry struct {
@@ -92,17 +93,49 @@ func (c *snapshotCache) docJSON(doc *core.Document, version int64) string {
 	return raw
 }
 
-func (c *snapshotCache) apiDocument(doc *core.Document, version int64) string {
+func (c *snapshotCache) apiDocumentBytes(doc *core.Document, version int64) []byte {
+	docID := doc.Str("id")
+	c.mu.Lock()
+	for i := range c.full {
+		if c.full[i].docID == docID && c.full[i].version == version && c.full[i].doc == doc {
+			if c.full[i].apiDocBytes != nil {
+				out := c.full[i].apiDocBytes
+				if i > 0 {
+					hit := c.full[i]
+					copy(c.full[1:i+1], c.full[0:i])
+					c.full[0] = hit
+				}
+				c.mu.Unlock()
+				c.fullHits.Add(1)
+				return out
+			}
+			break
+		}
+	}
+	c.mu.Unlock()
+
 	raw := c.docJSON(doc, version)
 	ver := strconv.FormatInt(version, 10)
-	var b strings.Builder
-	b.Grow(len(`{"doc":,"version":}`) + len(raw) + len(ver))
-	b.WriteString(`{"doc":`)
-	b.WriteString(raw)
-	b.WriteString(`,"version":`)
-	b.WriteString(ver)
-	b.WriteByte('}')
-	return b.String()
+	out := make([]byte, 0, len(`{"doc":,"version":}`)+len(raw)+len(ver))
+	out = append(out, `{"doc":`...)
+	out = append(out, raw...)
+	out = append(out, `,"version":`...)
+	out = append(out, ver...)
+	out = append(out, '}')
+
+	c.mu.Lock()
+	for i := range c.full {
+		if c.full[i].docID == docID && c.full[i].version == version && c.full[i].doc == doc {
+			c.full[i].apiDocBytes = out
+			break
+		}
+	}
+	c.mu.Unlock()
+	return out
+}
+
+func (c *snapshotCache) apiDocument(doc *core.Document, version int64) string {
+	return string(c.apiDocumentBytes(doc, version))
 }
 
 func (c *snapshotCache) docMessage(doc *core.Document, version int64, actor, label, kind string, canUndo, canRedo bool) string {

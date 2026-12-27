@@ -646,6 +646,10 @@ func writeJournaled(tx querier, doc, prev *core.Document, version int64, now int
 			}
 			pid, _ := n.Get("parentId")
 			data := jsonv.Stringify(n, "")
+			if dd.nodeJSON == nil {
+				dd.nodeJSON = make(map[*core.Node]string, len(sets))
+			}
+			dd.nodeJSON[n] = data
 			if len(data) > nodePatchMin {
 				if paths := nodePatchPaths(prevNode, n); paths != nil {
 					if dd.patches == nil {
@@ -1603,12 +1607,15 @@ func (s *Store) dropIdleAside(now time.Time) int {
 }
 
 type WorkspaceHead struct {
-	ID      string
-	Name    string
-	Version int64
-	Doc     *core.Document
-	CanUndo bool
-	CanRedo bool
+	ID       string
+	Name     string
+	Version  int64
+	Doc      *core.Document
+	CanUndo  bool
+	CanRedo  bool
+	prevDoc  *core.Document
+	journal  *core.Journal
+	nodeJSON map[*core.Node]string
 }
 
 var journaledWrites atomic.Int64
@@ -1825,11 +1832,12 @@ func (s *Store) DryRunIn(id string, ops []any, opts core.ApplyOpsOptions) (*core
 		target = id
 	}
 	prevDoc := live.history.Doc()
+	scope := live.history.ScopeIndex()
 	head := headOf(target, live)
 	s.mu.Unlock()
 
 	opts.DryRun = true
-	r, err := core.ApplyOpsCOWWithOptions(prevDoc, ops, nil, opts)
+	r, err := core.ApplyOpsCOWWithOptions(prevDoc, ops, scope, opts)
 	if err != nil {
 		return nil, WorkspaceHead{}, err
 	}
@@ -1895,6 +1903,11 @@ func (s *Store) applyInWithOptions(id string, ops []any, actor, label, batch str
 	}
 	removedIDs(prevDoc, r)
 	head := headOf(target, live)
+	head.prevDoc = prevDoc
+	head.journal = r.Journal
+	if dd != nil {
+		head.nodeJSON = dd.nodeJSON
+	}
 	var ls []func(ChangeEvent)
 	var als []func(AsideEvent)
 	var ev ChangeEvent

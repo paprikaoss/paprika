@@ -25,12 +25,15 @@ func TestSnapshotCacheMatchesStringifyAndReusesPerVersion(t *testing.T) {
 	doc, version, cu, cr := s.Snapshot()
 	cache := newSnapshotCache()
 
-	// 1. GET /api/document exact byte-for-byte parity + cache hit on repeat.
+	// 1. GET /api/document exact byte-for-byte parity + cache hit on repeat + zero-copy byte slice reuse.
 	wantAPI := jsonv.Stringify(jsonv.NewObject("doc", doc, "version", float64(version)), "")
-	gotAPI1 := cache.apiDocument(doc, version)
-	gotAPI2 := cache.apiDocument(doc, version)
-	if gotAPI1 != wantAPI || gotAPI2 != wantAPI {
-		t.Fatalf("apiDocument mismatch:\nwant=%s\ngot1=%s\ngot2=%s", wantAPI, gotAPI1, gotAPI2)
+	gotBytes1 := cache.apiDocumentBytes(doc, version)
+	gotBytes2 := cache.apiDocumentBytes(doc, version)
+	if string(gotBytes1) != wantAPI || string(gotBytes2) != wantAPI {
+		t.Fatalf("apiDocumentBytes mismatch:\nwant=%s\ngot1=%s\ngot2=%s", wantAPI, gotBytes1, gotBytes2)
+	}
+	if len(gotBytes1) > 0 && &gotBytes1[0] != &gotBytes2[0] {
+		t.Fatalf("apiDocumentBytes did not reuse cached backing slice on hit")
 	}
 	if cache.fullMisses.Load() != 1 || cache.fullHits.Load() != 1 {
 		t.Fatalf("expected 1 miss / 1 hit, got misses=%d hits=%d", cache.fullMisses.Load(), cache.fullHits.Load())
@@ -129,6 +132,15 @@ func BenchmarkSnapshotSerializeWorstCase(b *testing.B) {
 		for b.Loop() {
 			_ = jsonv.Stringify(jsonv.NewObject("type", "doc", "doc", doc, "version", float64(version),
 				"actor", "server", "label", "", "kind", "reload", "canUndo", cu, "canRedo", cr), "")
+		}
+	})
+	b.Run("cached_apiDocumentBytes", func(b *testing.B) {
+		cache := newSnapshotCache()
+		_ = cache.apiDocumentBytes(doc, version) // warm
+		b.ReportAllocs()
+		b.ResetTimer()
+		for b.Loop() {
+			_ = cache.apiDocumentBytes(doc, version)
 		}
 	})
 	b.Run("cached_docMessage", func(b *testing.B) {

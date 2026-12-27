@@ -11,14 +11,14 @@ Tarefa: um agente desenhou 5 ícones flat de páprica com complexidade crescente
 
 | # | Precisava | O que aconteceu | Proposta | Pri. |
 |---|-----------|-----------------|----------|------|
-| 1 | Formas orgânicas (silhueta de pimentão) | Só existem `rect`/`ellipse`; o pimentão foi montado com elipses sobrepostas e rotacionadas | Nó `path` (SVG `d`, fill/stroke) e união booleana de filhos (`path` com curvas bezier feito em 2026-11-21; MCP `combine_paths` / ops booleanas no core feitos em PAP-A-003 — comando no canvas ainda aberto) | P1 |
+| 1 | Formas orgânicas (silhueta de pimentão) | Só existem `rect`/`ellipse`; o pimentão foi montado com elipses sobrepostas e rotacionadas | Feito (`path` com curvas bezier em 2026-11-21; MCP `combine_paths` / ops booleanas no core em PAP-A-003; UI **Combinar** no canvas em PAP-A-094, `v2.0.0`) | — |
 | 2 | Pôr o cabo na ponta de uma vagem rotacionada | A rotação gira em torno do centro da caixa e o agente teve de fazer trigonometria; o cálice ficou fora do lugar duas vezes e só o screenshot mostrou | Feito (2026-11-22, PAP-A-001): `get_bounds` devolve origin + cantos; `path_info` ganha origin / transformOrigin | — |
-| 3 | O mesmo ícone em 4 tamanhos | Sem componentes/instâncias nem escala: o script regerou todas as formas com um fator (4× os nós, edição não propaga) | Componentes + instâncias com `scale`; `duplicate_nodes` com escala | P1 |
+| 3 | O mesmo ícone em 4 tamanhos | Sem componentes/instâncias nem escala: o script regerou todas as formas com um fator (4× os nós, edição não propaga) | Feito (2026-11-22, PAP-B-017): componentes + instâncias com `scale` e `duplicate_nodes` com `scale` | — |
 | 4 | 5 temas lado a lado | Tokens são globais; foi preciso prefixar à mão (`p1.brand` … `p5.brand`) e reescrever em cada nó | Feito (2026-11-21, ver #45): modos de tema (`set_tokens` com `mode`) e `mode` num frame ou página; coleções nomeadas continuam em aberto | — |
 | 5 | Conferir o resultado na máquina do usuário | `render_screenshot` falhou: o Playwright 1.63 exige o Chromium 1243 e só havia o 1228 | Feito (2026-11-22, PAP-B-062): browser ausente ou incompatível é informado na inicialização e quando o screenshot falha, com `pnpm --filter @paprika/e2e exec playwright install chromium` | — |
 | 6 | Pegar erro visual sem screenshot | `lint_design` passou com o cálice solto da vagem | Feito (2026-11-22, PAP-B-066): `detached-sibling`, `near-gap` (abaixo de 4px) e `fully-hidden` | — |
 | 7 | Ler resultados estruturados | As ferramentas devolvem JSON como texto; o agente precisa parsear string | Feito (2026-11-21, ver #48): `outputSchema` + `structuredContent` em toda ferramenta que responde JSON | — |
-| 8 | Wrappers de layout sem recorte | Todo frame wrapper precisou de `clip: false` e `fill: "transparent"` | Nó `group`, ou `clip: false` por padrão em frame com layout automático | P3 |
+| 8 | Wrappers de layout sem recorte | Todo frame wrapper precisou de `clip: false` e `fill: "transparent"` | Feito (2026-11-21): nó `group` | — |
 | 9 | Lint menos ruidoso | 21 infos de `raw-color` para literais intencionais (alças brancas, texto preto em botões) | Feito (2026-11-22, PAP-B-066): `lintIgnore` por nó e `minSeverity` no `lint_design` | — |
 | 10 | Saber quem fez o quê | O nome do ator vem do User-Agent HTTP (`node`, `brand-agent`), não do cliente MCP | Feito (2026-11-21, ver #48): `agent:<clientInfo.name>`, também no HTTP | — |
 | 11 | Um desfazer para "desenhar proposta 3" | 7 entradas no histórico para uma execução do script (nome, tokens, 5 criações) | Feito (2026-11-21, ver #48): `batch` em toda ferramenta de escrita | — |
@@ -33,7 +33,7 @@ Tarefa: adicionar curvas bezier para agentes e humanos desenharem formas orgâni
 | # | Precisava | O que aconteceu | Proposta | Pri. |
 |---|-----------|-----------------|----------|------|
 | 15 | Caixa do nó igual ao desenho | Sem `width`/`height`, a caixa vai da origem do nó até a borda da curva; um `d` que começa em (40,30) deixa espaço vazio no canto e o lint de overflow mede essa caixa | Feito (2026-11-22, PAP-A-001): `normalize: true` no create; `path_info.origin` informa a folga | — |
-| 16 | Camadas de vários paths como uma forma (corpo, sombra, brilho, cálice) | Cada parte repete o mesmo `x`/`y`; mover a pimenta é mover 5 nós | Nó `group` (ver #8) ou lista `paths: []` num nó só | P2 |
+| 16 | Camadas de vários paths como uma forma (corpo, sombra, brilho, cálice) | Cada parte repete o mesmo `x`/`y`; mover a pimenta é mover 5 nós | Feito (2026-11-21): nó `group` (ver #8) | — |
 | 17 | Editar um ponto de controle | Mudar uma curva exige reescrever a string `d` inteira | Feito (2026-11-24, PAP-B-076, https://github.com/paprikaoss/paprika/pull/170): `edit_path` move uma âncora ou as alças; `path_info.anchors` lista os mesmos pontos | — |
 | 18 | Saber o tamanho desenhado antes de posicionar uma parte | `path_info` com `canvasBounds` respondeu numa chamada só; também pegou um erro de digitação (`d inválido: número esperado na posição 12`) | Manter: erros de parse com posição em todo campo string | — |
 
@@ -45,7 +45,7 @@ Tarefa: reimplementar o servidor em Go com o mesmo contrato, guardando os dados 
 |---|-----------|-----------------|----------|------|
 | 19 | Saber o que o servidor promete aos agentes | A lista de ferramentas e as instruções só existiam como código TypeScript; uma segunda implementação divergiria | Feito: `server/scripts/gen-contract.mjs` extrai `tools/list` e as instruções para `server/contract/mcp.json`, e a suíte de paridade confere que os dois servidores devolvem o mesmo contrato. Com a remoção do servidor TypeScript, o `mcp.json` passou a ser o próprio contrato, editado à mão e conferido pelo `packages/e2e` | — |
 | 20 | Desfazer depois de reiniciar | No servidor com arquivo, o histórico ficava em memória e se perdia ao reiniciar | Feito no servidor Go: as duas pilhas são gravadas no SQLite junto com cada mudança | — |
-| 21 | Consultar o design sem carregar tudo | O agente precisava chamar `get_document`/`query_nodes` | A tabela `nodes` do servidor Go pode ser lida com SQL simples (`type`, `name`, `parent_id`); uma ferramenta MCP `sql_query` (só leitura) poderia expor isso | P3 |
+| 21 | Consultar o design sem carregar tudo | O agente precisava chamar `get_document`/`query_nodes` | Feito (2026-12-22, #725): ferramenta MCP `sql_query` só leitura sobre snapshot SQLite `:memory:` efêmero (`nodes`, `pages`, `tokens`) | — |
 | 22 | Mesmo nome de autor em todo lugar | Continua vindo do User-Agent HTTP (ver #10); mantido igual no Go por paridade | Feito (2026-12-10, PAP-A-207): agora é um servidor só; o `clientInfo.name` dá nome ao ator no stdio e no HTTP, preso por um teste de paridade | — |
 
 ## 2026-11-21: renderizador do canvas em Rust/WASM (ADR 0002)
@@ -88,7 +88,7 @@ Tarefa: adicionar nós `group` e `page` ao core (TS e Go), as ferramentas MCP `g
 |---|-----------|-----------------|----------|------|
 | 34 | Agrupar ou desagrupar a partir de um cliente que pode estar atrasado | O canvas expandia `group`/`ungroup` em ops primitivas na própria cópia do documento; quando um agente escrevia no meio, o desagrupar usava a posição antiga do grupo e os filhos pulavam | Feito: `group`, `ungroup` e `add_page` são ops de verdade, expandidas dentro de `applyOps` sobre o documento atual, então clientes e agentes mandam a intenção, não coordenadas | — |
 | 35 | Saber o tamanho de um grupo | A caixa do grupo vem dos filhos ao fim de cada transação, então escrever `width`/`height` nele é rejeitado com uma mensagem que explica o motivo | Manter a regra; `describe_node` já mostra a caixa ajustada | — |
-| 36 | Pôr conteúdo numa página numa chamada | Com páginas, todo nó de topo precisa ser página; a checagem roda no fim da transação, então `create_page` + `create_nodes` com `parentId` funciona, mas um nó solto no topo falha com uma mensagem que o nomeia | Um `pageId` padrão em `create_nodes` (a página que a pessoa está vendo) pouparia uma consulta aos agentes | P3 |
+| 36 | Pôr conteúdo numa página numa chamada | Com páginas, todo nó de topo precisa ser página; a checagem roda no fim da transação, então `create_page` + `create_nodes` com `parentId` funciona, mas um nó solto no topo falha com uma mensagem que o nomeia | Feito (2026-12-22, #725): opção `pageId` e padrão na primeira página em `create_nodes` para documentos com páginas | — |
 
 ## 2026-11-21: componentes e instâncias (leva 1 do backlog, item 2)
 
@@ -97,7 +97,7 @@ Tarefa: componentes (`component: true`) e instâncias (`instanceOf`, `scale`, `o
 | # | Precisava | O que aconteceu | Proposta | Pri. |
 |---|-----------|-----------------|----------|------|
 | 37 | Trocar algo numa cópia sem saber o id gerado | Os ids das cópias são derivados (instância + id de origem), então o agente não os adivinha | Feito: `create_instance` devolve `copies` (id de origem → id da cópia), e `overrides` pode ser escrito na instância pelo id de origem | — |
-| 38 | Escalar um conjunto de ícones | O mesmo ícone em 4 tamanhos agora é 1 componente + 4 instâncias com `scale`; um `fontSize` que é token não escala | Tokens tipados (backlog E) deixariam `scale` multiplicar tokens de tamanho também | P3 |
+| 38 | Escalar um conjunto de ícones | O mesmo ícone em 4 tamanhos agora é 1 componente + 4 instâncias com `scale`; um `fontSize` que é token não escala | Feito (2026-12-22, #725): tokens `$token` numéricos de tamanho escalados com suporte a modos em `scaleGeometry` nos cores TS e Go | — |
 | 39 | Pôr uma instância de botão dentro de um componente de card | Instâncias dentro de componentes eram recusadas, então design systems aninhados pediam detach ou componentes planos | Feito (2026-11-23, PAP-B-086): instâncias aninhadas, overrides endereçados por caminho (`instância/cópia`), mais props e slots de componente | — |
 
 ## 2026-11-21: colar SVG/HTML e exportar SVG (leva 1 do backlog, item 3)
@@ -117,7 +117,7 @@ Tarefa: funções no core que transformam `d` em âncoras com alças e de volta 
 | # | Necessidade | O que aconteceu | Proposta | Pri. |
 |---|-------------|-----------------|----------|------|
 | 43 | Ajustar um ponto de um vetor que o agente desenhou | O humano agora arrasta no canvas; o agente ainda reescreve `d`, e depois de uma edição humana o `d` que ele lê vem com outros números (quadráticas e arcos viram cúbicas, a caixa é renormalizada) | Feito (2026-11-24, PAP-B-076, https://github.com/paprikaoss/paprika/pull/170): `edit_path` usa os helpers do canvas, e `path_info.anchors` lista os mesmos pontos | — |
-| 44 | Editar um vetor dentro de um frame com layout automático | A posição do nó vem do layout, então quando a edição move o canto superior esquerdo do desenho a caixa cresce no lugar e a forma se desloca nessa medida | Manter, ou adotar filhos que "ignoram o layout" (backlog A) e posicionar vetores editados em absoluto | P3 |
+| 44 | Editar um vetor dentro de um frame com layout automático | A posição do nó vem do layout, então quando a edição move o canto superior esquerdo do desenho a caixa cresce no lugar e a forma se desloca nessa medida | Feito (2026-12-22, #725): paths filhos de auto-layout são promovidos a `layoutPositioning: "absolute"` com coordenadas deslocadas quando a edição de pontos move a origem superior esquerda | — |
 
 ## 2026-11-21: modos de tema e tokens como variáveis CSS (leva 1 do backlog, item 5)
 
@@ -126,7 +126,7 @@ Tarefa: `document.modes` e `mode` em frames e páginas no core (TS e Go), `set_t
 | # | Necessidade | O que aconteceu | Proposta | Pri. |
 |---|-------------|-----------------|----------|------|
 | 45 | Mostrar a mesma tela clara e escura | Antes o agente duplicava o frame e reescrevia todas as cores; agora grava os valores escuros uma vez (`set_tokens` com `mode`) e põe `mode` numa cópia | Uma ferramenta `duplicate_nodes` que aceite overrides (`mode`, aqui) deixaria o lado a lado em uma chamada | P2 |
-| 46 | Saber o valor que um nó recebe de fato | O `get_nodes` mostra `$fg`; o valor depende do `mode` mais próximo acima. O outline mostra `mode=` nos frames e os modos com os tokens | Uma opção `resolve` no `get_nodes` que acrescente a pintura resolvida de cada nó | P3 |
+| 46 | Saber o valor que um nó recebe de fato | O `get_nodes` mostra `$fg`; o valor depende do `mode` mais próximo acima. O outline mostra `mode=` nos frames e os modos com os tokens | Feito (2026-12-22, #725): `get_nodes {resolve: true}` devolve modo, pinturas e tokens resolvidos por nó | — |
 | 47 | Usar um token que só um modo define | Ele resolve dentro desse modo e é erro `unknown-token` fora; no export com variáveis CSS vira `var(--x)` sem valor base | Manter o erro; o agente deve definir também um valor base | — |
 
 ## 2026-11-21: camada de agentes (leva 1 do backlog, item 6)
@@ -136,7 +136,7 @@ Tarefa: `outputSchema` + `structuredContent` nas ferramentas que respondem JSON,
 | # | Necessidade | O que aconteceu | Proposta | Pri. |
 |---|-------------|-----------------|----------|------|
 | 48 | Ler resultados sem parsear texto | O `structuredContent` segue o `outputSchema` de cada ferramenta; `get_nodes` e `get_history` mantêm o array puro no texto e o embrulham (`{ nodes }`, `{ entries }`) no `structuredContent`, porque o MCP exige um objeto ali | Feito (2026-12-10, PAP-A-204): o texto é o mesmo objeto do `structuredContent`, também no `list_workspace_ops` | — |
-| 49 | Um passo de undo para um script longo | O `batch` junta escritas seguidas do mesmo agente; qualquer edição ou undo do humano no meio fecha o batch, e a chamada seguinte abre uma segunda entrada | Mostrar o batch aberto na lista de atividade do canvas, para o humano saber que uma edição vai dividi-lo | P3 |
+| 49 | Um passo de undo para um script longo | O `batch` junta escritas seguidas do mesmo agente; qualquer edição ou undo do humano no meio fecha o batch, e a chamada seguinte abre uma segunda entrada | Feito (2026-12-22, #725): `openBatch` exposto no `get_history` e exibido no `HistoryPanel` | — |
 | 50 | Mesmo nome de ator depois de reiniciar o servidor | No HTTP o nome fica num mapa em memória pelo `Mcp-Session-Id`; depois de reiniciar, o cliente continua com o id antigo e o ator volta ao User-Agent até um novo initialize | Feito (2026-12-10, PAP-A-206): id de sessão desconhecido responde 404 (`-32001`) e o proxy stdio reinicializa sozinho | — |
 | 51 | Um idioma só na lista de atividade | Os rótulos padrão das ferramentas agora são em inglês (`create 1 node(s)`), enquanto os rótulos e a interface do próprio canvas seguem em pt-BR | Traduzir a interface do canvas ou localizar as duas por configuração | P3 |
 
@@ -178,8 +178,8 @@ Tarefa: imagem de capa nos cards da página inicial (enviar, soltar, remover; se
 | # | Precisava | O que aconteceu | Proposta | Pri. |
 |---|-----------|-----------------|----------|------|
 | 62 | Dar uma capa a um workspace sem sair dele | `set_workspace_cover` com `rootId` tira o screenshot de um frame de qualquer workspace, ativo ou não, então o agente arruma a página inicial depois de desenhar | — | — |
-| 63 | Manter a capa em dia com o design | A capa é uma foto: edições depois no frame não a atualizam | Uma capa "viva" opcional que renderiza de novo o frame escolhido quando o workspace muda (com debounce) | P3 |
-| 64 | Levar a capa num export | As capas ficam no SQLite ao lado do documento, não no `.paprika.json`, então o `paprika export` as deixa de fora | Exportar/importar a capa como data URL num campo opcional de topo | P3 |
+| 63 | Manter a capa em dia com o design | A capa é uma foto: edições depois no frame não a atualizam | Feito (2026-12-22, #725): capas vivas com atualização automática com debounce em `set_workspace_cover {live: true}` | — |
+| 64 | Levar a capa num export | As capas ficam no SQLite ao lado do documento, não no `.paprika.json`, então o `paprika export` as deixa de fora | Feito (2026-12-22, #725): campo opcional de topo `"cover"` (data URL) preservado em export e import de `.paprika.json` | — |
 
 ## 2026-11-21: telas do time P2P (Iroh + CRDT)
 

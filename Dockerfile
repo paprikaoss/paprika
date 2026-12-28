@@ -45,7 +45,7 @@ ADD --checksum=sha256:43abf6e720fb7bc53c591b0862605c7d323d0a9d2dd33bcac07b062e13
     https://registry.npmjs.org/pnpm/-/pnpm-${PNPM_VERSION}.tgz /pnpm.tgz
 
 # ------------------------------------------------------------------ WASM renderer (crates/render)
-FROM --platform=$BUILDPLATFORM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS wasm
+FROM --platform=$BUILDPLATFORM rust:1.100-slim-trixie@sha256:ad7ede69a91f2774ba938f9beeb7971568f056854f269b7be7b27cfb4d72062e AS wasm
 ARG BUILDARCH
 ARG WASM_BINDGEN_VERSION=0.2.130
 ARG SOURCE_DATE_EPOCH=0
@@ -81,7 +81,7 @@ RUN touch src/lib.rs \
 # pinned to Debian Trixie's frozen upstream versions (so hadolint needs no DL3008 ignore while
 # Debian security point revisions stay installable from deb.debian.org without snapshot.debian.org
 # rate limits). None of these packages ship in the final distroless image.
-FROM --platform=$BUILDPLATFORM rust:1.100-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS rust-musl
+FROM --platform=$BUILDPLATFORM rust:1.100-slim-trixie@sha256:ad7ede69a91f2774ba938f9beeb7971568f056854f269b7be7b27cfb4d72062e AS rust-musl
 ARG SOURCE_DATE_EPOCH=0
 ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH} \
     CARGO_PROFILE_RELEASE_STRIP=symbols \

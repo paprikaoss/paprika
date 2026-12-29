@@ -17,7 +17,7 @@
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^6.0.0",
-    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^6.0.0",
     "astro": "7.5.3",
     "marked": "^18.4.2",
     "pagefind": "1.6.0",

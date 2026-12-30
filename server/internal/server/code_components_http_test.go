@@ -74,25 +74,31 @@ export function Button({ label, disabled }: ButtonProps) {
 		t.Fatalf("expected 400 for path outside PAPRIKA_IMPORT_DIRS, got %d", code)
 	}
 
-	// 3. Preview HTML component with props
+	// 3. Preview HTML component with props (props parsed client-side; zero server-side XSS reflection)
 	q := url.Values{}
 	q.Set("module", "src/components/badge-pill.html")
-	q.Set("props", `{"label":"Pro"}`)
+	q.Set("props", `{"label":"<script>alert(1)</script>"}`)
 	code, body, hdr := httpDo(t, srv, http.MethodGet, "/api/code-components/preview?"+q.Encode(), nil, "")
 	if code != 200 {
 		t.Fatalf("expected 200 from HTML preview, got %d (%s)", code, body)
 	}
-	if !strings.Contains(hdr.Get("Content-Type"), "text/html") || !strings.Contains(body, `data-prop="label"`) || !strings.Contains(body, `"Pro"`) {
+	if !strings.Contains(hdr.Get("Content-Type"), "text/html") || !strings.Contains(body, `data-prop="label"`) || !strings.Contains(body, "URLSearchParams") {
 		t.Fatalf("unexpected HTML preview output: %s", body)
 	}
+	if strings.Contains(body, "<script>alert(1)</script>") {
+		t.Fatalf("expected query props not to be reflected in HTML response")
+	}
+	if !strings.Contains(hdr.Get("Content-Security-Policy"), "sandbox allow-scripts") {
+		t.Fatalf("expected CSP sandbox header, got %q", hdr.Get("Content-Security-Policy"))
+	}
 
-	// 4. Preview TSX component
+	// 4. Preview TSX component (component name resolved strictly from file exports, never reflected from query)
 	q2 := url.Values{}
 	q2.Set("module", "src/components/Button.tsx")
-	q2.Set("component", "Button")
+	q2.Set("component", "<img src=x onerror=alert(1)>")
 	q2.Set("props", `{"label":"Buy now"}`)
 	code, body, _ = httpDo(t, srv, http.MethodGet, "/api/code-components/preview?"+q2.Encode(), nil, "")
-	if code != 200 || !strings.Contains(body, "&lt;Button /&gt;") {
+	if code != 200 || !strings.Contains(body, "&lt;Button /&gt;") || strings.Contains(body, "onerror=alert") {
 		t.Fatalf("unexpected TSX preview (%d): %s", code, body)
 	}
 

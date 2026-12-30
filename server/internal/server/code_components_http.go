@@ -2,21 +2,16 @@ package server
 
 import (
 	"bytes"
-	"context"
-	"encoding/json"
 	"fmt"
-	"html"
+	"html/template"
 	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
-	"time"
 	"unicode"
 
 	"github.com/gin-gonic/gin"
@@ -25,11 +20,10 @@ import (
 )
 
 const (
-	codeCompMaxScanFiles   = 500
-	codeCompMaxComponents  = 200
-	codeCompMaxFileBytes   = 512 << 10 // 512 KiB
-	codeCompBundleTimeout  = 3 * time.Second
-	codeCompMaxBundleCache = 64
+	codeCompMaxScanFiles  = 500
+	codeCompMaxComponents = 200
+	codeCompMaxFileBytes  = 512 << 10 // 512 KiB
+	codeCompMaxScanDirs   = 500
 )
 
 var (
@@ -42,16 +36,114 @@ var (
 		"coverage": true, ".toolbelt": true, "target": true, "vendor": true,
 		"__pycache__": true, ".cache": true,
 	}
-	codeCompBundleCacheMu sync.Mutex
-	codeCompBundleCache   = map[string]codeCompBundleEntry{}
-)
+	codeCardPreviewTmpl = template.Must(template.New("code-card").Parse(`<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: {{.Bg}}; color: {{.Fg}}; font: 13px/1.4 Inter, system-ui, sans-serif; display: flex; align-items: stretch; }
+  .card { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: {{.CardBg}}; border: 1px solid {{.Border}}; border-radius: 8px; overflow: hidden; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .name { font-weight: 700; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 13px; }
+  .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: {{.BadgeBg}}; color: {{.BadgeFg}}; }
+  .path { font-size: 11px; color: {{.Muted}}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .props { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .chip { font-size: 11px; font-family: ui-monospace, monospace; padding: 2px 6px; border-radius: 4px; border: 1px solid {{.Border}}; }
+  .note { margin-top: auto; font-size: 11px; color: {{.Muted}}; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="head">
+    <span class="name">&lt;{{.CompName}} /&gt;</span>
+    <span class="badge">CODE</span>
+  </div>
+  <div class="path">{{.ModulePath}}</div>
+  <div id="props" class="props"></div>
+  <div class="note">Live props synced from Paprika Inspector. Connect a Storybook or Vite preview URL for full runtime styling.</div>
+</div>
+<script>
+(function() {
+  var box = document.getElementById("props");
+  function renderProps(p) {
+    box.textContent = "";
+    if (!p || typeof p !== "object") return;
+    Object.keys(p).sort().forEach(function(k) {
+      var el = document.createElement("span");
+      el.className = "chip";
+      el.textContent = k + "=" + JSON.stringify(p[k]);
+      box.appendChild(el);
+    });
+  }
+  function parseQueryProps() {
+    try {
+      var raw = new URLSearchParams(window.location.search).get("props");
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  renderProps(parseQueryProps());
+  window.addEventListener("message", function(ev) {
+    if (ev.data && ev.data.type === "paprika:props") renderProps(ev.data.props);
+  });
+})();
+</script>
+</body>
+</html>`))
 
-type codeCompBundleEntry struct {
-	modTime int64
-	size    int64
-	code    string
-	errMsg  string
-}
+	codeHTMLPreviewTmpl = template.Must(template.New("code-html").Parse(`<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: {{.Bg}}; color: {{.Fg}}; font-family: Inter, system-ui, sans-serif; box-sizing: border-box; }
+  #paprika-root { width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="paprika-root">{{.Body}}</div>
+<script>
+(function() {
+  var root = document.getElementById("paprika-root");
+  var template = root.innerHTML;
+  function applyProps(props) {
+    window.__PAPRIKA_PROPS__ = props && typeof props === "object" ? props : {};
+    var html = template;
+    Object.keys(window.__PAPRIKA_PROPS__).forEach(function(k) {
+      var v = window.__PAPRIKA_PROPS__[k];
+      var str = v === null || v === undefined ? "" : String(v);
+      var escaped = str.replace(/[&<>"]/g, function(c) {
+        return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];
+      });
+      html = html.split("{{" + k + "}}").join(escaped);
+    });
+    root.innerHTML = html;
+    root.querySelectorAll("[data-prop]").forEach(function(el) {
+      var key = el.getAttribute("data-prop");
+      if (key && Object.prototype.hasOwnProperty.call(window.__PAPRIKA_PROPS__, key)) {
+        el.textContent = String(window.__PAPRIKA_PROPS__[key] ?? "");
+      }
+    });
+  }
+  function parseQueryProps() {
+    try {
+      var raw = new URLSearchParams(window.location.search).get("props");
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  applyProps(parseQueryProps());
+  window.addEventListener("message", function(ev) {
+    if (ev.data && ev.data.type === "paprika:props") applyProps(ev.data.props);
+  });
+})();
+</script>
+</body>
+</html>`))
+)
 
 type CodeComponentPropInfo struct {
 	Name         string `json:"name"`
@@ -68,47 +160,69 @@ type CodeComponentInfo struct {
 	PreviewURL string                  `json:"previewUrl"`
 }
 
-func resolveAllowedCodeRoot(rawDir string) (string, []string, error) {
+// openAllowedCodeRoot opens a kernel-confined os.Root inside PAPRIKA_IMPORT_DIRS.
+// Any requested subdirectory is matched against directories discovered by walking
+// the trusted os.Root so no user-supplied string ever flows into a host path API.
+func openAllowedCodeRoot(rawDir string) (*os.Root, string, []string, error) {
 	dirs, err := importDirs()
 	if err != nil {
-		return "", nil, err
+		return nil, "", nil, err
+	}
+	baseRoot, err := os.OpenRoot(dirs[0])
+	if err != nil {
+		return nil, "", dirs, fmt.Errorf("allowed root is not readable (%s)", ImportDirsEnv)
 	}
 	trimmed := strings.TrimSpace(rawDir)
-	if trimmed == "" {
-		return dirs[0], dirs, nil
+	if trimmed == "" || trimmed == "." {
+		return baseRoot, filepath.Base(dirs[0]), dirs, nil
 	}
-	if strings.Contains(trimmed, "\x00") {
-		return "", dirs, fmt.Errorf("invalid directory path")
+	if strings.Contains(trimmed, "\x00") || strings.Contains(trimmed, `\`) || strings.Contains(trimmed, "..") || strings.HasPrefix(trimmed, "/") {
+		_ = baseRoot.Close()
+		return nil, "", dirs, fmt.Errorf("directory must be a relative path under allowed roots (%s)", ImportDirsEnv)
 	}
-	var candidate string
-	if filepath.IsAbs(trimmed) {
-		candidate = filepath.Clean(trimmed)
-	} else {
-		candidate = filepath.Join(dirs[0], trimmed)
+	wantRel := path.Clean(trimmed)
+	if !fs.ValidPath(wantRel) || wantRel == "." {
+		_ = baseRoot.Close()
+		return nil, "", dirs, fmt.Errorf("invalid relative directory path")
 	}
-	abs, err := filepath.Abs(candidate)
-	if err != nil {
-		return "", dirs, fmt.Errorf("invalid directory path")
-	}
-	realPath, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		return "", dirs, fmt.Errorf("directory not found under allowed roots (%s)", ImportDirsEnv)
-	}
-	allowed := false
-	for _, d := range dirs {
-		if within(d, realPath) {
-			allowed = true
-			break
+
+	// Discover the matching directory by walking the trusted os.Root; open the
+	// discovered path value (not the raw request parameter).
+	var matchedDir string
+	visitedDirs := 0
+	_ = fs.WalkDir(baseRoot.FS(), ".", func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return fs.SkipDir
 		}
+		if !d.IsDir() {
+			return nil
+		}
+		if p != "." && (codeCompSkipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
+			return fs.SkipDir
+		}
+		visitedDirs++
+		if visitedDirs > codeCompMaxScanDirs {
+			return fs.SkipAll
+		}
+		if p == wantRel {
+			matchedDir = p
+			return fs.SkipAll
+		}
+		if p != "." && !strings.HasPrefix(wantRel, p+"/") {
+			return fs.SkipDir
+		}
+		return nil
+	})
+	if matchedDir == "" {
+		_ = baseRoot.Close()
+		return nil, "", dirs, fmt.Errorf("directory not found under allowed roots (%s)", ImportDirsEnv)
 	}
-	if !allowed {
-		return "", dirs, fmt.Errorf("directory is outside allowed roots (%s)", ImportDirsEnv)
+	subRoot, err := baseRoot.OpenRoot(matchedDir)
+	_ = baseRoot.Close()
+	if err != nil {
+		return nil, "", dirs, fmt.Errorf("directory not readable under allowed roots (%s)", ImportDirsEnv)
 	}
-	info, err := os.Stat(realPath)
-	if err != nil || !info.IsDir() {
-		return "", dirs, fmt.Errorf("path is not a readable directory")
-	}
-	return realPath, dirs, nil
+	return subRoot, path.Base(matchedDir), dirs, nil
 }
 
 func isPascalIdent(s string) bool {
@@ -288,7 +402,6 @@ func extractHTMLProps(src string) []CodeComponentPropInfo {
 		seen[name] = true
 		props = append(props, CodeComponentPropInfo{Name: name, Type: "string", DefaultValue: ""})
 	}
-	// Scan {{field}} placeholders.
 	pos := 0
 	for pos < len(src) {
 		start := strings.Index(src[pos:], "{{")
@@ -307,7 +420,6 @@ func extractHTMLProps(src string) []CodeComponentPropInfo {
 		}
 		pos = end + 2
 	}
-	// Scan data-prop="name".
 	pos = 0
 	for pos < len(src) {
 		idx := strings.Index(src[pos:], `data-prop="`)
@@ -326,7 +438,7 @@ func extractHTMLProps(src string) []CodeComponentPropInfo {
 }
 
 func pascalFromFilename(file string) string {
-	stem := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
+	stem := strings.TrimSuffix(path.Base(file), path.Ext(file))
 	var b strings.Builder
 	upper := true
 	for _, r := range stem {
@@ -360,36 +472,36 @@ func buildCodePreviewURL(dirParam, modulePath, compName string) string {
 	return "/api/code-components/preview?" + q.Encode()
 }
 
-func scanCodeComponentsDir(root, dirParam string) ([]CodeComponentInfo, error) {
-	rootFS, err := os.OpenRoot(root)
-	if err != nil {
-		return nil, err
+func isScannableCodeFile(name string) (string, bool) {
+	lower := strings.ToLower(name)
+	if strings.HasSuffix(lower, ".d.ts") || strings.Contains(lower, ".test.") || strings.Contains(lower, ".spec.") {
+		return "", false
 	}
-	defer func() { _ = rootFS.Close() }()
+	ext := strings.ToLower(path.Ext(name))
+	if ext != ".tsx" && ext != ".jsx" && ext != ".html" && ext != ".htm" {
+		return "", false
+	}
+	return ext, true
+}
 
+func scanCodeComponentsDir(rootFS *os.Root, dirParam string) ([]CodeComponentInfo, error) {
 	var components []CodeComponentInfo
 	scanned := 0
-	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
+	err := fs.WalkDir(rootFS.FS(), ".", func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
-			// Skip unreadable entries during discovery.
 			return fs.SkipDir
 		}
 		if d.IsDir() {
-			if p != root && (codeCompSkipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
-				return filepath.SkipDir
+			if p != "." && (codeCompSkipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
+				return fs.SkipDir
 			}
 			return nil
 		}
 		if scanned >= codeCompMaxScanFiles || len(components) >= codeCompMaxComponents {
-			return filepath.SkipAll
+			return fs.SkipAll
 		}
-		name := d.Name()
-		lower := strings.ToLower(name)
-		if strings.HasSuffix(lower, ".d.ts") || strings.Contains(lower, ".test.") || strings.Contains(lower, ".spec.") {
-			return nil
-		}
-		ext := strings.ToLower(filepath.Ext(name))
-		if ext != ".tsx" && ext != ".jsx" && ext != ".html" && ext != ".htm" {
+		ext, ok := isScannableCodeFile(d.Name())
+		if !ok {
 			return nil
 		}
 		scanned++
@@ -400,44 +512,38 @@ func scanCodeComponentsDir(root, dirParam string) ([]CodeComponentInfo, error) {
 		if info.Size() > codeCompMaxFileBytes {
 			return nil
 		}
-		rel, relErr := filepath.Rel(root, p)
-		if relErr != nil {
-			return nil //nolint:nilerr // skip non-relative path
-		}
-		modPath := filepath.ToSlash(rel)
-		data, readErr := rootFS.ReadFile(rel)
+		data, readErr := rootFS.ReadFile(p)
 		if readErr != nil {
-			return nil //nolint:nilerr // skip unreadable/escaped symlink file
+			return nil //nolint:nilerr // unreadable or symlink-escaped file skipped
 		}
 		text := string(data)
 		if ext == ".html" || ext == ".htm" {
-			compName := pascalFromFilename(name)
+			compName := pascalFromFilename(p)
 			components = append(components, CodeComponentInfo{
 				Name:       compName,
-				ModulePath: modPath,
+				ModulePath: p,
 				Framework:  "html",
 				ExportKind: "default",
 				Props:      extractHTMLProps(text),
-				PreviewURL: buildCodePreviewURL(dirParam, modPath, compName),
+				PreviewURL: buildCodePreviewURL(dirParam, p, compName),
 			})
 			return nil
 		}
 		framework := "react"
-		if strings.Contains(lower, ".stories.") {
+		if strings.Contains(strings.ToLower(d.Name()), ".stories.") {
 			framework = "storybook"
 		}
-		exported := extractExportedComponents(text)
-		for _, exp := range exported {
+		for _, exp := range extractExportedComponents(text) {
 			if len(components) >= codeCompMaxComponents {
 				break
 			}
 			components = append(components, CodeComponentInfo{
 				Name:       exp.name,
-				ModulePath: modPath,
+				ModulePath: p,
 				Framework:  framework,
 				ExportKind: exp.exportKind,
 				Props:      extractTSProps(text, exp.name),
-				PreviewURL: buildCodePreviewURL(dirParam, modPath, exp.name),
+				PreviewURL: buildCodePreviewURL(dirParam, p, exp.name),
 			})
 		}
 		return nil
@@ -464,12 +570,14 @@ func handleCodeComponentsScan(c *gin.Context) {
 		return
 	}
 	dirParam := strings.TrimSpace(parsed.Str("dir"))
-	root, dirs, err := resolveAllowedCodeRoot(dirParam)
+	rootFS, rootLabel, dirs, err := openAllowedCodeRoot(dirParam)
 	if err != nil {
 		send(c.Writer, 400, errBody(err.Error()), "")
 		return
 	}
-	components, err := scanCodeComponentsDir(root, dirParam)
+	defer func() { _ = rootFS.Close() }()
+
+	components, err := scanCodeComponentsDir(rootFS, dirParam)
 	if err != nil {
 		send(c.Writer, 500, errBody("failed scanning repository"), "")
 		return
@@ -482,191 +590,73 @@ func handleCodeComponentsScan(c *gin.Context) {
 		allowedBase = append(allowedBase, filepath.Base(d))
 	}
 	send(c.Writer, 200, jsonv.NewObject(
-		"root", filepath.Base(root),
+		"root", rootLabel,
 		"allowedRoots", jsonv.FromGo(allowedBase),
 		"components", jsonv.FromGo(components),
 	), "")
 }
 
-func findEsbuildBinary(repoRoot string) string {
-	local := filepath.Join(repoRoot, "node_modules", ".bin", "esbuild")
-	if info, err := os.Stat(local); err == nil && !info.IsDir() {
-		return local
-	}
-	if p, err := exec.LookPath("esbuild"); err == nil {
-		return p
-	}
-	return ""
+type codeCardTmplData struct {
+	Bg         string
+	Fg         string
+	CardBg     string
+	Border     string
+	Muted      string
+	BadgeBg    string
+	BadgeFg    string
+	CompName   string
+	ModulePath string
 }
 
-func tryBundleCodeComponent(ctx context.Context, repoRoot, filePath string) (string, string) {
-	info, err := os.Stat(filePath)
-	if err != nil {
-		return "", "file unavailable"
-	}
-	key := repoRoot + "\x00" + filePath
-	codeCompBundleCacheMu.Lock()
-	if cached, ok := codeCompBundleCache[key]; ok && cached.modTime == info.ModTime().UnixNano() && cached.size == info.Size() {
-		codeCompBundleCacheMu.Unlock()
-		return cached.code, cached.errMsg
-	}
-	codeCompBundleCacheMu.Unlock()
+type codeHTMLTmplData struct {
+	Bg   string
+	Fg   string
+	Body template.HTML
+}
 
-	bin := findEsbuildBinary(repoRoot)
-	if bin == "" {
-		return "", "esbuild not installed (using structural preview; connect a Vite/Storybook URL for full runtime)"
-	}
-	bctx, cancel := context.WithTimeout(ctx, codeCompBundleTimeout)
-	defer cancel()
-	// #nosec G204 -- bin is resolved from repo node_modules/.bin or PATH, filePath is symlink-verified inside PAPRIKA_IMPORT_DIRS.
-	cmd := exec.CommandContext(bctx, bin, filePath, "--bundle", "--format=esm", "--jsx=automatic", "--platform=browser", "--external:react", "--external:react-dom", "--external:react/jsx-runtime")
-	cmd.Dir = repoRoot
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	err = cmd.Run()
-	code := ""
-	errMsg := ""
-	if err != nil {
-		errMsg = strings.TrimSpace(stderr.String())
-		if errMsg == "" {
-			errMsg = err.Error()
+// findScannedComponentFile walks the trusted os.Root and returns the matched file's
+// discovered path and contents so no user-supplied path flows into file read APIs.
+func findScannedComponentFile(rootFS *os.Root, wantModule string) (matchedPath string, ext string, data []byte, found bool) {
+	scanned := 0
+	_ = fs.WalkDir(rootFS.FS(), ".", func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return fs.SkipDir
 		}
-		if len(errMsg) > 240 {
-			errMsg = errMsg[:240]
+		if d.IsDir() {
+			if p != "." && (codeCompSkipDirs[d.Name()] || strings.HasPrefix(d.Name(), ".")) {
+				return fs.SkipDir
+			}
+			if p != "." && !strings.HasPrefix(wantModule, p+"/") {
+				return fs.SkipDir
+			}
+			return nil
 		}
-	} else {
-		code = stdout.String()
-	}
-
-	codeCompBundleCacheMu.Lock()
-	if len(codeCompBundleCache) >= codeCompMaxBundleCache {
-		clear(codeCompBundleCache)
-	}
-	codeCompBundleCache[key] = codeCompBundleEntry{
-		modTime: info.ModTime().UnixNano(),
-		size:    info.Size(),
-		code:    code,
-		errMsg:  errMsg,
-	}
-	codeCompBundleCacheMu.Unlock()
-	return code, errMsg
-}
-
-func renderHTMLComponentPreview(rawHTML, propsJSON, theme string) string {
-	bg := "#ffffff"
-	fg := "#111827"
-	if theme == "dark" {
-		bg = "#141827"
-		fg = "#f3f4f6"
-	}
-	safeProps := "{}"
-	if propsJSON != "" && json.Valid([]byte(propsJSON)) {
-		safeProps = propsJSON
-	}
-	// Escape </script> so inline JSON cannot break out of script tags.
-	safeProps = strings.ReplaceAll(safeProps, "</", `<\/`)
-	return fmt.Sprintf(`<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-  html, body { margin: 0; padding: 0; width: 100%%; height: 100%%; background: %s; color: %s; font-family: Inter, system-ui, sans-serif; box-sizing: border-box; }
-  #paprika-root { width: 100%%; height: 100%%; }
-</style>
-</head>
-<body>
-<div id="paprika-root">%s</div>
-<script>
-(function() {
-  var root = document.getElementById("paprika-root");
-  var template = root.innerHTML;
-  function applyProps(props) {
-    window.__PAPRIKA_PROPS__ = props || {};
-    var html = template;
-    Object.keys(window.__PAPRIKA_PROPS__).forEach(function(k) {
-      var v = window.__PAPRIKA_PROPS__[k];
-      var str = v === null || v === undefined ? "" : String(v);
-      html = html.split("{{" + k + "}}").join(str.replace(/[&<>"]/g, function(c) {
-        return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];
-      }));
-    });
-    root.innerHTML = html;
-    root.querySelectorAll("[data-prop]").forEach(function(el) {
-      var key = el.getAttribute("data-prop");
-      if (key && Object.prototype.hasOwnProperty.call(window.__PAPRIKA_PROPS__, key)) {
-        el.textContent = String(window.__PAPRIKA_PROPS__[key] ?? "");
-      }
-    });
-  }
-  applyProps(%s);
-  window.addEventListener("message", function(ev) {
-    if (ev.data && ev.data.type === "paprika:props") applyProps(ev.data.props);
-  });
-})();
-</script>
-</body>
-</html>`, bg, fg, rawHTML, safeProps)
-}
-
-func renderCodeCardPreview(compName, modulePath, propsJSON, theme, note string) string {
-	bg, cardBg, border, fg, muted, badgeBg, badgeFg := "#f8fafc", "#ffffff", "#e2e8f0", "#0f172a", "#475569", "#e0f2fe", "#0369a1"
-	if theme == "dark" {
-		bg, cardBg, border, fg, muted, badgeBg, badgeFg = "#0f172a", "#1e293b", "#334155", "#f8fafc", "#94a3b8", "#1e3a5f", "#7dd3fc"
-	}
-	safeProps := "{}"
-	if propsJSON != "" && json.Valid([]byte(propsJSON)) {
-		safeProps = propsJSON
-	}
-	safeProps = strings.ReplaceAll(safeProps, "</", `<\/`)
-	return fmt.Sprintf(`<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-  * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; width: 100%%; height: 100%%; background: %s; color: %s; font: 13px/1.4 Inter, system-ui, sans-serif; display: flex; align-items: stretch; }
-  .card { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: %s; border: 1px solid %s; border-radius: 8px; overflow: hidden; }
-  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .name { font-weight: 700; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 13px; }
-  .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: %s; color: %s; }
-  .path { font-size: 11px; color: %s; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .props { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-  .chip { font-size: 11px; font-family: ui-monospace, monospace; padding: 2px 6px; border-radius: 4px; border: 1px solid %s; }
-  .note { margin-top: auto; font-size: 11px; color: %s; }
-</style>
-</head>
-<body>
-<div class="card">
-  <div class="head">
-    <span class="name">&lt;%s /&gt;</span>
-    <span class="badge">CODE</span>
-  </div>
-  <div class="path">%s</div>
-  <div id="props" class="props"></div>
-  <div class="note">%s</div>
-</div>
-<script>
-(function() {
-  var box = document.getElementById("props");
-  function renderProps(p) {
-    box.textContent = "";
-    var entries = Object.entries(p || {});
-    entries.forEach(function(pair) {
-      var el = document.createElement("span");
-      el.className = "chip";
-      el.textContent = pair[0] + "=" + JSON.stringify(pair[1]);
-      box.appendChild(el);
-    });
-  }
-  renderProps(%s);
-  window.addEventListener("message", function(ev) {
-    if (ev.data && ev.data.type === "paprika:props") renderProps(ev.data.props);
-  });
-})();
-</script>
-</body>
-</html>`, bg, fg, cardBg, border, badgeBg, badgeFg, muted, border, muted, html.EscapeString(compName), html.EscapeString(modulePath), html.EscapeString(note), safeProps)
+		scanned++
+		if scanned > codeCompMaxScanFiles {
+			return fs.SkipAll
+		}
+		if p != wantModule {
+			return nil
+		}
+		fileExt, ok := isScannableCodeFile(d.Name())
+		if !ok {
+			return fs.SkipAll
+		}
+		info, infoErr := d.Info()
+		if infoErr != nil || info.Size() > codeCompMaxFileBytes {
+			return fs.SkipAll
+		}
+		content, readErr := rootFS.ReadFile(p)
+		if readErr != nil {
+			return fs.SkipAll
+		}
+		matchedPath = p
+		ext = fileExt
+		data = content
+		found = true
+		return fs.SkipAll
+	})
+	return matchedPath, ext, data, found
 }
 
 func handleCodeComponentsPreview(c *gin.Context) {
@@ -676,68 +666,91 @@ func handleCodeComponentsPreview(c *gin.Context) {
 	}
 	dirParam := strings.TrimSpace(c.Query("dir"))
 	moduleParam := strings.TrimSpace(c.Query("module"))
-	compName := strings.TrimSpace(c.Query("component"))
-	propsJSON := strings.TrimSpace(c.Query("props"))
-	theme := strings.TrimSpace(c.Query("theme"))
+	wantComponent := strings.TrimSpace(c.Query("component"))
+	isDark := strings.EqualFold(strings.TrimSpace(c.Query("theme")), "dark")
 
 	if moduleParam == "" || strings.Contains(moduleParam, "..") || strings.Contains(moduleParam, `\`) || strings.HasPrefix(moduleParam, "/") {
 		send(c.Writer, 400, errBody("invalid module path"), "")
 		return
 	}
 	cleanMod := path.Clean(moduleParam)
-	if cleanMod == "." || strings.HasPrefix(cleanMod, "../") {
+	if !fs.ValidPath(cleanMod) || cleanMod == "." {
 		send(c.Writer, 400, errBody("invalid module path"), "")
 		return
 	}
 
-	root, _, err := resolveAllowedCodeRoot(dirParam)
+	rootFS, _, _, err := openAllowedCodeRoot(dirParam)
 	if err != nil {
 		send(c.Writer, 400, errBody(err.Error()), "")
 		return
 	}
-	full := filepath.Join(root, filepath.FromSlash(cleanMod))
-	realFile, err := filepath.EvalSymlinks(full)
-	if err != nil || !within(root, realFile) {
+	defer func() { _ = rootFS.Close() }()
+
+	matchedPath, ext, data, found := findScannedComponentFile(rootFS, cleanMod)
+	if !found {
 		send(c.Writer, 404, errBody("component file not found inside allowed root"), "")
 		return
 	}
-	info, err := os.Stat(realFile)
-	if err != nil || info.IsDir() || info.Size() > codeCompMaxFileBytes {
-		send(c.Writer, 404, errBody("component file unreadable or exceeds 512 KiB"), "")
-		return
+
+	var buf bytes.Buffer
+	if ext == ".html" || ext == ".htm" {
+		bg, fg := "#ffffff", "#111827"
+		if isDark {
+			bg, fg = "#141827", "#f3f4f6"
+		}
+		// #nosec G203 -- HTML component file is explicitly read from PAPRIKA_IMPORT_DIRS and served inside CSP sandbox.
+		if err := codeHTMLPreviewTmpl.Execute(&buf, codeHTMLTmplData{
+			Bg:   bg,
+			Fg:   fg,
+			Body: template.HTML(data),
+		}); err != nil {
+			send(c.Writer, 500, errBody("failed rendering HTML preview"), "")
+			return
+		}
+	} else {
+		// Derive component name strictly from exported identifiers in the trusted source file.
+		resolvedComp := pascalFromFilename(matchedPath)
+		exported := extractExportedComponents(string(data))
+		if len(exported) > 0 {
+			resolvedComp = exported[0].name
+			for _, exp := range exported {
+				if exp.name == wantComponent {
+					resolvedComp = exp.name
+					break
+				}
+			}
+		}
+		tmplData := codeCardTmplData{
+			Bg:         "#f8fafc",
+			Fg:         "#0f172a",
+			CardBg:     "#ffffff",
+			Border:     "#e2e8f0",
+			Muted:      "#475569",
+			BadgeBg:    "#e0f2fe",
+			BadgeFg:    "#0369a1",
+			CompName:   resolvedComp,
+			ModulePath: matchedPath,
+		}
+		if isDark {
+			tmplData.Bg = "#0f172a"
+			tmplData.Fg = "#f8fafc"
+			tmplData.CardBg = "#1e293b"
+			tmplData.Border = "#334155"
+			tmplData.Muted = "#94a3b8"
+			tmplData.BadgeBg = "#1e3a5f"
+			tmplData.BadgeFg = "#7dd3fc"
+		}
+		if err := codeCardPreviewTmpl.Execute(&buf, tmplData); err != nil {
+			send(c.Writer, 500, errBody("failed rendering component preview"), "")
+			return
+		}
 	}
 
-	ext := strings.ToLower(filepath.Ext(realFile))
-	if ext != ".html" && ext != ".htm" && ext != ".svg" && ext != ".tsx" && ext != ".jsx" && ext != ".js" && ext != ".mjs" {
-		send(c.Writer, 400, errBody("unsupported component file extension"), "")
-		return
-	}
-	data, err := os.ReadFile(realFile)
-	if err != nil {
-		send(c.Writer, 500, errBody("failed reading component file"), "")
-		return
-	}
-
-	if compName == "" {
-		compName = pascalFromFilename(realFile)
-	}
 	c.Writer.Header().Set("content-type", "text/html; charset=utf-8")
 	c.Writer.Header().Set("cache-control", "no-store")
 	c.Writer.Header().Set("x-content-type-options", "nosniff")
 	c.Writer.Header().Set("referrer-policy", "no-referrer")
-
-	if ext == ".html" || ext == ".htm" || ext == ".svg" {
-		c.Writer.WriteHeader(200)
-		_, _ = c.Writer.Write([]byte(renderHTMLComponentPreview(string(data), propsJSON, theme)))
-		return
-	}
-
-	// For TS/JSX components: try optional esbuild check (metadata) and render live interactive preview card.
-	_, bundleNote := tryBundleCodeComponent(c.Request.Context(), root, realFile)
-	note := "Live props synced from Paprika Inspector."
-	if bundleNote != "" {
-		note = bundleNote
-	}
+	c.Writer.Header().Set("content-security-policy", "sandbox allow-scripts; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
 	c.Writer.WriteHeader(200)
-	_, _ = c.Writer.Write([]byte(renderCodeCardPreview(compName, cleanMod, propsJSON, theme, note)))
+	_, _ = c.Writer.Write(buf.Bytes())
 }

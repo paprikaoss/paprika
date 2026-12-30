@@ -398,8 +398,7 @@ export function EmbedView({ doc, node, interactive = false }: EmbedViewProps) {
     el.playbackRate = node.speed;
   }, [node.speed, resolvedSrc]);
 
-  useEffect(() => {
-    if (node.kind !== "code") return;
+  const postCodeProps = () => {
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
     try {
@@ -407,6 +406,11 @@ export function EmbedView({ doc, node, interactive = false }: EmbedViewProps) {
     } catch {
       // Sandboxed opaque iframe origin may ignore postMessage until loaded.
     }
+  };
+
+  useEffect(() => {
+    if (node.kind !== "code") return;
+    postCodeProps();
   }, [node.kind, node.component, node.props]);
 
   if (node.kind === "code") {
@@ -418,6 +422,7 @@ export function EmbedView({ doc, node, interactive = false }: EmbedViewProps) {
           title={node.title || node.component || node.name || "Code component"}
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"
+          onLoad={postCodeProps}
           className={interactive ? "size-full border-0" : "pointer-events-none size-full border-0"}
         />
       </div>

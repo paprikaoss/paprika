@@ -1,7 +1,7 @@
 ---
 import Head from "../components/Head.astro";
 import "../styles/docs.css";
-import { REPO } from "../lib/paths";
+import { REPO, X_URL } from "../lib/paths";
 ---
 <!doctype html>
 <html lang="en">
@@ -9,7 +9,7 @@ import { REPO } from "../lib/paths";
   <body>
     <header class="top">
       <a class="brand" href="/"><img src="/brand/lockup.svg" alt="Paprika" width="110" height="28" /></a>
-      <div class="top-right"><a href="/downloads/">Downloads</a><a href="/docs/">Docs</a><a href="/pt-BR/">Português</a><a href={REPO} rel="noopener noreferrer">GitHub</a></div>
+      <div class="top-right"><a href="/downloads/">Downloads</a><a href="/docs/">Docs</a><a href="/pt-BR/">Português</a><a href={REPO} rel="noopener noreferrer">GitHub</a><a href={X_URL} rel="noopener noreferrer" aria-label="X (@paprikaoss)">X</a></div>
     </header>
     <main>
       <h1>Page not found</h1>

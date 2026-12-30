@@ -592,6 +592,29 @@ describe("Overview", () => {
       expect(screen.getByRole("heading", { level: 1, name: "explore page" })).toBeInTheDocument();
       expect(onOpenCommunity).toHaveBeenCalledTimes(1);
     });
+
+    it("renders the official X link under Community when xUrl is provided and omits it otherwise", async () => {
+      setup();
+      expect(screen.queryByRole("link", { name: /@paprikaoss/ })).not.toBeInTheDocument();
+      cleanup();
+
+      await i18n.changeLanguage("en");
+      setup({ xUrl: "https://x.com/paprikaoss" });
+      const sidebar = within(screen.getByRole("complementary", { name: "Workspace menu" }));
+      const link = sidebar.getByRole("link", { name: "Follow @paprikaoss on X" });
+      expect(link).toHaveAttribute("href", "https://x.com/paprikaoss");
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      expect(link).toHaveTextContent("@paprikaoss");
+
+      await act(async () => {
+        await i18n.changeLanguage("pt-BR");
+      });
+      expect(sidebar.getByRole("link", { name: "Seguir @paprikaoss no X" })).toHaveAttribute("href", "https://x.com/paprikaoss");
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    });
   });
 
   describe("overview top header (PAP-A-076)", () => {

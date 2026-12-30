@@ -14,18 +14,14 @@ Feature: Computed tokens, cross-workspace copy, scales, and responsive frames (R
   #   server/internal/core/render.go, server/internal/core/exporttailwind.go,
   #   apps/web/src/components/frontends/properties-panel/sections/responsive-section.tsx.
   #
-  # QA findings (PR #727):
-  # 1. server/internal/core/derived.go:404-412 (incremental fast path
-  #    derivedScope.webSemanticsError) compares n.Num("minWidth") > n.Num("maxWidth")
-  #    without resolving $tokens or inspecting rules in n.Arr("responsive"), unlike
-  #    ops.go:2691-2706 (full path). The validation below covers the invariants
-  #    rejected on the live server (breakpoint <= 0, color token in minWidth and
-  #    responsive.maxWidth, and numeric minWidth > maxWidth on the frame).
-  # 2. apps/web/src/components/frontends/canvas/render-index.ts:26-41 treats "width"
-  #    as OWN_ONLY in reachesDescendants even for frames with responsive rules,
-  #    so resizing over WS updates flex-direction live, whereas child overrides
-  #    (fontSize/display:none) only reflect in the DOM after remount/reload
-  #    (while get_bounds and export_code reflect them immediately).
+  # QA findings (PR #727 — resolved in BUG-5 and BUG-6; see qa/BUGS-FOUND.md):
+  # 1. BUG-5: server/internal/core/derived.go (derivedScope.webSemanticsError)
+  #    now shares webSemanticsNodeError with ops.go so incremental mutations
+  #    resolve $tokens in minWidth/maxWidth, validate responsive[] rule bounds,
+  #    and walk container descendants on mode/parent changes.
+  # 2. BUG-6: apps/web/src/components/frontends/canvas/render-index.ts now
+  #    re-renders descendants when resizing a responsive frame crosses a
+  #    breakpoint, so child overrides (fontSize/display:none) update live over WS.
 
   Background:
     Given the Paprika server is running with the "demo" fixture

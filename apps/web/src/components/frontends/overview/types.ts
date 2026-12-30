@@ -144,6 +144,8 @@ export type OverviewProps = {
   newVersion?: string | null;
   onOpenNewVersion?: () => void;
   onOpenSuggestion?: () => void;
+  /** Link to Paprika's official X account, shown under Community in the sidebar. */
+  xUrl?: string;
   /** Explore and Federations in the sidebar: each item says its state; without it both read "soon". */
   community?: { explore: CommunityStatus; federation: CommunityStatus };
   /** A click on Explore or Federations while the feature is off (the owner opens the consent screen); on, Federations opens its view. */

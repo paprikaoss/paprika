@@ -1,5 +1,5 @@
 import { trimTrailing } from "./markdown";
-import { REPO, pretty } from "./paths";
+import { REPO, X_URL, pretty } from "./paths";
 
 export const SITE_NAME = "Paprika";
 export const DEFAULT_SITE = "https://paprikaspice.org";
@@ -27,7 +27,7 @@ export function organization(origin: string): JsonLd {
     name: SITE_NAME,
     url: `${origin}/`,
     logo: `${origin}/brand/icon.svg`,
-    sameAs: [REPO],
+    sameAs: [REPO, X_URL],
   };
 }
 

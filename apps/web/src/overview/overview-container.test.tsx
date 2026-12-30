@@ -62,6 +62,10 @@ describe("/ (overview)", () => {
     mount((url) => (url.startsWith("/api/workspaces?") || url === "/api/workspaces" ? reply({ active: "a", workspaces: [workspace("a", "Demo Paprika", { active: true }), workspace("b", "Checkout")], folders: [] }) : reply({}, 404)));
     expect(await screen.findByText("Demo Paprika")).toBeInTheDocument();
     expect(screen.getByText("Checkout")).toBeInTheDocument();
+    const xLink = screen.getByRole("link", { name: "Follow @paprikaoss on X" });
+    expect(xLink).toHaveAttribute("href", "https://x.com/paprikaoss");
+    expect(xLink).toHaveAttribute("target", "_blank");
+    expect(xLink).toHaveAttribute("rel", "noopener noreferrer");
   });
 
   it("opens a workspace: navigates first, then tells the server to make it the active one", async () => {

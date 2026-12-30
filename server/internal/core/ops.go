@@ -2671,31 +2671,32 @@ func contourError(n *Node) string {
 	return ""
 }
 
-func webSemanticsError(doc *Document) string {
-	for _, id := range Nodes(doc).Keys() {
-		n := GetNode(doc, id)
-		if n == nil {
-			continue
-		}
-		if msg := contourError(n); msg != "" {
-			return msg
-		}
-		switch n.Str("type") {
-		case "frame":
-			minRaw, hasMin := n.Get("minWidth")
-			maxRaw, hasMax := n.Get("maxWidth")
-			mode := ModeOf(doc, n)
-			if hasMin || hasMax {
-				if !IsRootFrame(doc, n) {
-					return fmt.Sprintf(`minWidth and maxWidth are only valid on a root frame ("%s")`, id)
-				}
-				minW, okMin := ResolveLength(doc, minRaw, mode)
-				maxW, okMax := ResolveLength(doc, maxRaw, mode)
-				if okMin && okMax && minW > maxW {
-					return fmt.Sprintf(`minWidth cannot be greater than maxWidth on "%s"`, id)
-				}
+func webSemanticsNodeError(doc *Document, n *Node) string {
+	if n == nil {
+		return ""
+	}
+	if msg := contourError(n); msg != "" {
+		return msg
+	}
+	id := n.Str("id")
+	switch n.Str("type") {
+	case "frame":
+		minRaw, hasMin := n.Get("minWidth")
+		maxRaw, hasMax := n.Get("maxWidth")
+		if hasMin || hasMax {
+			if !IsRootFrame(doc, n) {
+				return fmt.Sprintf(`minWidth and maxWidth are only valid on a root frame ("%s")`, id)
 			}
-			for i, item := range n.Arr("responsive") {
+			mode := ModeOf(doc, n)
+			minW, okMin := ResolveLength(doc, minRaw, mode)
+			maxW, okMax := ResolveLength(doc, maxRaw, mode)
+			if okMin && okMax && minW > maxW {
+				return fmt.Sprintf(`minWidth cannot be greater than maxWidth on "%s"`, id)
+			}
+		}
+		if rules := n.Arr("responsive"); len(rules) > 0 {
+			mode := ModeOf(doc, n)
+			for i, item := range rules {
 				r, ok := item.(*jsonv.Object)
 				if !ok {
 					continue
@@ -2705,26 +2706,35 @@ func webSemanticsError(doc *Document) string {
 					return fmt.Sprintf(`responsive[%d]: minWidth cannot be greater than maxWidth on "%s"`, i, id)
 				}
 			}
-		case "image":
-			if src := n.Str("src"); strings.HasPrefix(src, "$") {
-				name := src[1:]
-				assets := doc.Obj("assets")
-				if assets == nil || !assets.Has(name) {
-					return fmt.Sprintf(`image "%s" src "%s" does not match an asset (set_assets)`, id, src)
-				}
-			}
-		case "embed":
+		}
+	case "image":
+		if src := n.Str("src"); strings.HasPrefix(src, "$") {
+			name := src[1:]
 			assets := doc.Obj("assets")
-			if src := n.Str("src"); strings.HasPrefix(src, "$") {
-				if assets == nil || !assets.Has(src[1:]) {
-					return fmt.Sprintf(`embed "%s" src "%s" does not match an asset (set_assets)`, id, src)
-				}
+			if assets == nil || !assets.Has(name) {
+				return fmt.Sprintf(`image "%s" src "%s" does not match an asset (set_assets)`, id, src)
 			}
-			if poster := n.Str("poster"); strings.HasPrefix(poster, "$") {
-				if assets == nil || !assets.Has(poster[1:]) {
-					return fmt.Sprintf(`embed "%s" poster "%s" does not match an asset (set_assets)`, id, poster)
-				}
+		}
+	case "embed":
+		assets := doc.Obj("assets")
+		if src := n.Str("src"); strings.HasPrefix(src, "$") {
+			if assets == nil || !assets.Has(src[1:]) {
+				return fmt.Sprintf(`embed "%s" src "%s" does not match an asset (set_assets)`, id, src)
 			}
+		}
+		if poster := n.Str("poster"); strings.HasPrefix(poster, "$") {
+			if assets == nil || !assets.Has(poster[1:]) {
+				return fmt.Sprintf(`embed "%s" poster "%s" does not match an asset (set_assets)`, id, poster)
+			}
+		}
+	}
+	return ""
+}
+
+func webSemanticsError(doc *Document) string {
+	for _, id := range Nodes(doc).Keys() {
+		if msg := webSemanticsNodeError(doc, GetNode(doc, id)); msg != "" {
+			return msg
 		}
 	}
 	return ""

@@ -1,5 +1,6 @@
-//! OS keychain adapter isolating `keyring` from desktop IPC protocol handling.
+//! OS keychain adapter isolating `keyring-core` from desktop IPC protocol handling.
 
+use std::sync::Arc;
 use zeroize::Zeroize;
 
 const KEYRING_SERVICE: &str = "org.paprikaspice.desktop";
@@ -14,9 +15,35 @@ pub trait Keychain {
 
 pub struct OsKeychain;
 
+#[cfg(target_os = "macos")]
+fn default_store() -> keyring_core::Result<Arc<keyring_core::CredentialStore>> {
+    let store: Arc<keyring_core::CredentialStore> =
+        apple_native_keyring_store::keychain::Store::new()?;
+    Ok(store)
+}
+
+#[cfg(windows)]
+fn default_store() -> keyring_core::Result<Arc<keyring_core::CredentialStore>> {
+    let store: Arc<keyring_core::CredentialStore> = windows_native_keyring_store::Store::new()?;
+    Ok(store)
+}
+
+#[cfg(target_os = "linux")]
+fn default_store() -> keyring_core::Result<Arc<keyring_core::CredentialStore>> {
+    let store: Arc<keyring_core::CredentialStore> =
+        dbus_secret_service_keyring_store::Store::new()?;
+    Ok(store)
+}
+
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+fn default_store() -> keyring_core::Result<Arc<keyring_core::CredentialStore>> {
+    Err(keyring_core::Error::NoDefaultStore)
+}
+
 impl OsKeychain {
-    fn entry() -> keyring::Result<keyring::Entry> {
-        keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
+    fn entry() -> keyring_core::Result<keyring_core::Entry> {
+        let store = default_store()?;
+        keyring_core::Entry::new_in_store(&store, KEYRING_SERVICE, KEYRING_USER)
     }
 }
 
@@ -34,7 +61,7 @@ impl Keychain for OsKeychain {
     fn get(&self) -> Result<Option<String>, String> {
         match Self::entry().and_then(|entry| entry.get_password()) {
             Ok(key) => Ok(Some(key)),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(err) => Err(err.to_string()),
         }
     }
@@ -48,7 +75,7 @@ impl Keychain for OsKeychain {
     fn delete(&self) -> Result<(), String> {
         Self::entry()
             .and_then(|entry| match entry.delete_credential() {
-                Err(keyring::Error::NoEntry) => Ok(()),
+                Err(keyring_core::Error::NoEntry) => Ok(()),
                 other => other,
             })
             .map_err(|err| err.to_string())

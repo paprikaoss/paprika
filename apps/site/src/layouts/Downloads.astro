@@ -2,7 +2,7 @@
 import Head from "../components/Head.astro";
 import "../styles/downloads.css";
 import type { Lang } from "../docs.config";
-import { REPO, href, rel } from "../lib/paths";
+import { REPO, X_URL, href, rel } from "../lib/paths";
 import {
   DOCKER_CMD,
   DOWNLOADS_COPY,
@@ -92,6 +92,7 @@ const accentColor = {
           <a href={href(page, landing)}>{ui.home}</a>
           <a href={href(page, docsHome)}>{ui.docs}</a>
           <a href={REPO} rel="noopener noreferrer">GitHub</a>
+          <a href={X_URL} rel="noopener noreferrer" aria-label="X (@paprikaoss)">X</a>
           <a href={href(page, counterpart)} hreflang={ui.other}>{ui.otherLabel}</a>
         </nav>
         <button class="icon-btn theme-btn" type="button" aria-label={ui.theme} title={ui.theme}>
@@ -114,6 +115,7 @@ const accentColor = {
       <a href={href(page, landing)}>{ui.home}</a>
       <a href={href(page, docsHome)}>{ui.docs}</a>
       <a href={REPO} rel="noopener noreferrer">GitHub</a>
+      <a href={X_URL} rel="noopener noreferrer" aria-label="X (@paprikaoss)">X</a>
       <a href={href(page, counterpart)} hreflang={ui.other}>{ui.otherLabel}</a>
     </nav>
 
@@ -263,6 +265,7 @@ const accentColor = {
           <a href={href(page, landing)}>{ui.home}</a>
           <a href={href(page, docsHome)}>{ui.docs}</a>
           <a href={REPO} rel="noopener noreferrer">GitHub</a>
+          <a href={X_URL} rel="noopener noreferrer" aria-label="X (@paprikaoss)">X</a>
           <a href={href(page, counterpart)} hreflang={ui.other}>{ui.otherLabel}</a>
         </nav>
       </div>

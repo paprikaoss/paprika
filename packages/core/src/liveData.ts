@@ -58,11 +58,83 @@ export const LIVE_DATA_HARD_MAX_REPEAT = 100;
 
 const FORBIDDEN_PATH_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 const WELL_KNOWN_ARRAY_KEYS = ["data", "items", "results", "rows", "records", "entries", "values", "products", "users", "list"];
-const TEMPLATE_RE = /\{\{\s*([^{}]+?)\s*\}\}/g;
-const EXPLICIT_PREFIX_RE = /^(?:(fill|color|href|src|text|data)\s*:\s*|#|\{\{\s*)([A-Za-z0-9_.\-[\] ]+?)(?:\s*\}\})?$/i;
+const EXPLICIT_PREFIXES = new Set(["fill", "color", "href", "src", "text", "data"]);
+const EXPLICIT_FIELD_RE = /^[A-Za-z0-9_.\-[\] ]+$/;
 const IMAGE_SRC_RE = /^(?:https?:|data:image\/|\$[\w.-]+$)/;
 const COLOR_FORBIDDEN_RE = /[;{}<>]/;
 const COLOR_HINT_RE = /^(?:#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|(?:rgb|rgba|hsl|hsla|oklch|oklab|lab|lch|color)\(|var\(--|\$[A-Za-z0-9_.-]+)$/i;
+
+/** Linear-time mustache scanner (`{{field}}`) avoiding regex backtracking on adversarial inputs. */
+function extractMustacheFields(text: string): string[] {
+  const fields: string[] = [];
+  let pos = 0;
+  while (pos < text.length) {
+    const start = text.indexOf("{{", pos);
+    if (start === -1) break;
+    const end = text.indexOf("}}", start + 2);
+    if (end === -1) break;
+    const innerStart = Math.max(start, text.lastIndexOf("{{", end - 2));
+    const inner = text.slice(innerStart + 2, end);
+    if (!inner.includes("{") && !inner.includes("}")) {
+      const field = inner.trim();
+      if (field && !fields.includes(field)) fields.push(field);
+    }
+    pos = end + 2;
+  }
+  return fields;
+}
+
+/** Linear-time mustache replacer matching `extractMustacheFields`. */
+function replaceMustacheFields(template: string, replacer: (full: string, field: string) => string): string {
+  let out = "";
+  let pos = 0;
+  while (pos < template.length) {
+    const start = template.indexOf("{{", pos);
+    if (start === -1) {
+      out += template.slice(pos);
+      break;
+    }
+    const end = template.indexOf("}}", start + 2);
+    if (end === -1) {
+      out += template.slice(pos);
+      break;
+    }
+    const innerStart = Math.max(start, template.lastIndexOf("{{", end - 2));
+    const inner = template.slice(innerStart + 2, end);
+    if (!inner.includes("{") && !inner.includes("}")) {
+      out += template.slice(pos, innerStart);
+      const field = inner.trim();
+      const full = template.slice(innerStart, end + 2);
+      out += field ? replacer(full, field) : full;
+    } else {
+      out += template.slice(pos, end + 2);
+    }
+    pos = end + 2;
+  }
+  return out;
+}
+
+/** Linear-time parser for explicit layer bindings (`{{field}}`, `#field`, `<prefix>:<field>`). */
+function parseExplicitLayerBinding(rawName: string): { prefix: string; field: string } | null {
+  let prefix = "";
+  let field = "";
+  if (rawName.startsWith("{{") && rawName.endsWith("}}") && rawName.length > 4) {
+    const inner = rawName.slice(2, -2);
+    if (inner.includes("{") || inner.includes("}")) return null;
+    field = inner.trim();
+  } else if (rawName.startsWith("#")) {
+    field = rawName.slice(1).trim();
+  } else {
+    const colon = rawName.indexOf(":");
+    if (colon <= 0) return null;
+    const candidatePrefix = rawName.slice(0, colon).trim().toLowerCase();
+    if (!EXPLICIT_PREFIXES.has(candidatePrefix)) return null;
+    prefix = candidatePrefix;
+    field = rawName.slice(colon + 1).trim();
+  }
+  if (!field || !EXPLICIT_FIELD_RE.test(field)) return null;
+  return { prefix, field };
+}
 
 /**
  * Normalizes a Google Sheets share/edit/pubhtml URL into a direct CSV export URL.
@@ -94,12 +166,16 @@ export function normalizeLiveDataUrl(rawUrl: string): string {
 }
 
 export function normalizeFieldKey(key: string): string {
-  return key
+  const snake = key
     .trim()
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
+    .replace(/[^a-z0-9]+/g, "_");
+  let start = 0;
+  let end = snake.length;
+  while (start < end && snake[start] === "_") start++;
+  while (end > start && snake[end - 1] === "_") end--;
+  return snake.slice(start, end);
 }
 
 function resolveJsonPath(root: unknown, path: string): unknown {
@@ -376,13 +452,7 @@ function detectNodeBindings(
 
   // 1. Mustache template in text / shape text content.
   if ((node.type === "text" || node.type === "shape") && typeof node.text === "string" && node.text.includes("{{")) {
-    const fields: string[] = [];
-    TEMPLATE_RE.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = TEMPLATE_RE.exec(node.text)) !== null) {
-      const f = (m[1] ?? "").trim();
-      if (f && !fields.includes(f)) fields.push(f);
-    }
+    const fields = extractMustacheFields(node.text);
     if (fields.length > 0) {
       const matched = colLookup ? fields.some((f) => Boolean(lookupColumn(f, colLookup))) : false;
       out.push({
@@ -402,10 +472,9 @@ function detectNodeBindings(
   // 2. Explicit layer name binding ({{field}}, #field, data:field, fill:field, color:field, href:field, src:field, text:field).
   const rawName = (node.name ?? "").trim();
   if (rawName) {
-    const explicit = rawName.match(EXPLICIT_PREFIX_RE);
+    const explicit = parseExplicitLayerBinding(rawName);
     if (explicit) {
-      const prefix = (explicit[1] ?? "").toLowerCase();
-      const field = (explicit[2] ?? "").trim();
+      const { prefix, field } = explicit;
       let property: LiveDataProperty | null = null;
       if (prefix === "fill" || prefix === "color") property = "fill";
       else if (prefix === "href") property = "href";
@@ -518,8 +587,8 @@ function resolveBindingValue(
 ): { value: string; matched: boolean } {
   if (binding.kind === "template" && binding.template !== undefined) {
     let anyMatched = false;
-    const value = binding.template.replace(TEMPLATE_RE, (full, rawField: string) => {
-      const col = lookupColumn(rawField.trim(), colLookup);
+    const value = replaceMustacheFields(binding.template, (full, rawField) => {
+      const col = lookupColumn(rawField, colLookup);
       if (!col) return full;
       anyMatched = true;
       return row[col] ?? "";

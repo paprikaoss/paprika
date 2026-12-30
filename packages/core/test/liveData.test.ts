@@ -177,4 +177,33 @@ describe("inspectLiveDataBindings & buildLiveDataOps", () => {
     expect((finalDoc.nodes[c1.children[1]] as { text: string }).text).toBe("$10");
     expect((finalDoc.nodes[c2.children[1]] as { text: string }).text).toBe("$20");
   });
+
+  it("handles adversarial mustache and explicit-prefix inputs in linear time without backtracking", () => {
+    const doc = applyOps(createDocument("ReDoS"), [
+      {
+        op: "create",
+        parentId: null,
+        node: {
+          type: "frame",
+          id: "f1",
+          name: "Root",
+          width: 200,
+          height: 100,
+          children: [
+            { type: "text", id: "adv1", name: "#" + " ".repeat(190), text: "{{{{".repeat(2000) + " ".repeat(5000) + "{{title}}" },
+          ],
+        },
+      },
+    ]).doc;
+    const ds = parseLiveDataText(JSON.stringify([{ title: "Safe" }]));
+    const t0 = performance.now();
+    const info = inspectLiveDataBindings(doc, ["f1"], ds);
+    const built = buildLiveDataOps(doc, ["f1"], ds);
+    const elapsed = performance.now() - t0;
+    expect(elapsed).toBeLessThan(100);
+    expect(info.bindings).toHaveLength(1);
+    expect(info.bindings[0]?.matched).toBe(true);
+    const applied = applyOps(doc, built.ops).doc;
+    expect((applied.nodes["adv1"] as { text: string }).text.endsWith("Safe")).toBe(true);
+  });
 });

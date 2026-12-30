@@ -84,10 +84,11 @@ executable and blocking in `pnpm test:bdd`.
 
 ---
 
-## QA Findings — Responsive Frames (PR #727, Wave 4 — resolved)
+## QA Findings — Responsive Frames (PR #727, Wave 4 — resolved in PR #770)
 
 Discovered on 2026-12-23 while implementing BDD scenarios in
-`qa/features/responsive-tokens.feature` (resolved on 2026-12-30).
+`qa/features/responsive-tokens.feature` (resolved on 2026-12-30 in PR #770,
+commit `8d7e6160`; re-verified in Wave 7 on `451a3e7a`).
 
 ## BUG-5 — Incremental fast path `derivedScope.webSemanticsError` ignores `$token` in `minWidth`/`maxWidth` and `responsive[]` rules (**resolved**)
 
@@ -100,17 +101,23 @@ Discovered on 2026-12-23 while implementing BDD scenarios in
 - **Impact**: incremental mutations that set inverted bounds via `$token` or
   `responsive[]` rules with invalid bounds could bypass the incremental
   validation that the full path in `ops.go` rejected.
-- **Fix**: extracted `webSemanticsNodeError(doc, n)` in
+- **Fix (PR #770 / `8d7e6160`)**: extracted `webSemanticsNodeError(doc, n)` in
   `server/internal/core/ops.go` (shared by both full and incremental paths) and
   updated `derivedScope.webSemanticsError` in `server/internal/core/derived.go`
   to validate every touched node with it and walk container descendants when
   `mode` or `parentId` changes, delegating to `webSemanticsError(draft)` on a
   hit for full-pass parity. Added Go regression tests in
-  `server/internal/core/responsive_test.go` and enabled live server assertions
-  for `$token` and `responsive[]` inverted bounds in
+  `server/internal/core/responsive_test.go` and live server assertions in
   `packages/bdd/src/steps/responsive-tokens.ts`.
-- **Suite reference**: `qa/features/responsive-tokens.feature` (header comment
-  and the responsive frame container/breakpoint resize + undo scenario).
+- **Verification (Wave 7)**: added an explicit incremental `update_nodes` BDD
+  scenario (*Incremental updates rejecting inverted token bounds and invalid
+  responsive rule bounds preserve the document*) in
+  `qa/features/responsive-tokens.feature` +
+  `packages/bdd/src/steps/responsive-tokens.ts` that creates a valid responsive
+  frame, settles `History`, attempts incremental updates with inverted `$token`
+  bounds and invalid `$token`/numeric `responsive[]` rule bounds, confirms the
+  server rejects all with actionable bounds errors, and asserts the document
+  remains unmutated.
 
 ## BUG-6 — `OWN_ONLY` includes `"width"` in `render-index.ts`, preventing live updates of child overrides on responsive frames over WS (**resolved**)
 
@@ -124,7 +131,7 @@ Discovered on 2026-12-23 while implementing BDD scenarios in
   but child overrides (e.g. `fontSize: 18px` and `display: none`) only appeared
   in the canvas DOM after a remount/reload (while `get_bounds` and
   `export_code` reflected the new state immediately).
-- **Fix**: updated `reachesDescendants` in
+- **Fix (PR #770 / `8d7e6160`)**: updated `reachesDescendants` in
   `apps/web/src/components/frontends/canvas/render-index.ts` to compare
   `matchingResponsiveRules(prevDoc, prev)` against
   `matchingResponsiveRules(nextDoc, next)` when a responsive frame's `width`
@@ -132,18 +139,21 @@ Discovered on 2026-12-23 while implementing BDD scenarios in
   (keeping non-responsive and within-breakpoint resizes cheap). Added Vitest
   coverage in `apps/web/src/components/frontends/canvas/render-index.test.ts`
   and removed the `page.reload()` workarounds from
-  `packages/bdd/src/steps/responsive-tokens.ts` so child overrides are verified
-  live over WS on resize and undo.
+  `packages/bdd/src/steps/responsive-tokens.ts`.
+- **Verification (Wave 7)**: tightened the resize and undo assertions in
+  `packages/bdd/src/steps/responsive-tokens.ts` with a live-document marker to
+  prove frame `flex-direction` and child overrides (`fontSize`, `display: none`)
+  update immediately over WebSocket in the same page instance without reload.
 - **Suite reference**: `qa/features/responsive-tokens.feature` (header comment
-  and its corresponding step definitions in `packages/bdd/src/steps/`).
+  and its corresponding step definitions in `packages/bdd/src/steps/responsive-tokens.ts`).
 
-## Suite status (Wave 4)
+## Suite status (Wave 4 & Wave 7)
 
-Both responsive frame bugs (BUG-5 and BUG-6) have been fixed. The
-`qa/features/responsive-tokens.feature` scenarios now assert `$token` and
-`responsive[]` inverted-bounds rejection on the live server and verify child
-override DOM updates live over WebSocket on resize and undo without page
-reloads.
+Both responsive frame bugs (BUG-5 and BUG-6) have been fixed in PR #770
+(`8d7e6160`) and verified in Wave 7 (`8/8` `@responsive` scenarios passing
+2x with 0 flakes). The `@a11y` audit (`6/6` scenarios) also passes on
+`451a3e7a` with zero new `axe-core` WCAG 2.2 AA violations after PR #772
+(open-file tabs) and PR #773 (X link in overview).
 
 ---
 
@@ -172,3 +182,6 @@ product code left untouched).
 - **Suite reference**: `qa/features/shaders-and-embeds.feature` (header comment
   above the native `EmbedNode` scenario; canvas scenarios use inline data URIs
   matching `packages/e2e/test/e2e/embeds.e2e.test.ts`).
+- **Status check (Wave 7 on `451a3e7a`)**: confirmed still **open** — PR #770
+  addressed BUG-5 and BUG-6 only; `computeClosure` still lacks `case "embed":`
+  and `resumeMessage` still ignores `poster` on `embed` nodes.

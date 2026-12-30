@@ -8,7 +8,7 @@
 
 import { After, Given, Then, When } from "@cucumber/cucumber";
 import assert from "node:assert/strict";
-import { selectLayerViaPanel } from "./editor-common.js";
+import { pressMod, selectLayerViaPanel } from "./editor-common.js";
 import { PaprikaWorld } from "../world.js";
 
 const POLL_TIMEOUT_MS = 12_000;
@@ -286,12 +286,12 @@ When(
   "I cycle open-file tabs forward and backward with keyboard shortcuts",
   async function (this: PaprikaWorld) {
     await this.page.locator("body").focus();
-    await this.page.keyboard.press("Control+Shift+]");
+    await pressMod(this.page, "Shift+]");
     const mobile = await resolveFileRef(this, "Mobile App");
     await pollUntil(
       () => this.page.url(),
       (url) => url.includes(`/w/${mobile.id}`),
-      `Ctrl+Shift+] switching to Mobile App`,
+      `Mod+Shift+] switching to Mobile App`,
     );
     this.data.tabAfterForward = await tabStrip(this)
       .locator('li[data-active] button')
@@ -299,12 +299,12 @@ When(
       .innerText();
 
     await this.page.locator("body").focus();
-    await this.page.keyboard.press("Control+Shift+[");
+    await pressMod(this.page, "Shift+[");
     const demo = await resolveFileRef(this, "Demo Paprika");
     await pollUntil(
       () => this.page.url(),
       (url) => url.includes(`/w/${demo.id}`),
-      `Ctrl+Shift+[ returning to Demo Paprika`,
+      `Mod+Shift+[ returning to Demo Paprika`,
     );
     this.data.tabAfterBackward = await tabStrip(this)
       .locator('li[data-active] button')
@@ -315,7 +315,7 @@ When(
 
 When("I toggle focus mode on and off in the editor", async function (this: PaprikaWorld) {
   await this.page.locator("body").focus();
-  await this.page.keyboard.press("Control+\\");
+  await pressMod(this.page, "\\");
   await pollUntil(
     () => tabStrip(this).isVisible(),
     (visible) => visible === false,
@@ -323,7 +323,7 @@ When("I toggle focus mode on and off in the editor", async function (this: Papri
   );
   this.data.stripHiddenInFocusMode = true;
 
-  await this.page.keyboard.press("Control+\\");
+  await pressMod(this.page, "\\");
   await pollUntil(
     () => tabStrip(this).isVisible(),
     (visible) => visible === true,

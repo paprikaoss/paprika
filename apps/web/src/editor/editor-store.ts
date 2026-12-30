@@ -26,7 +26,7 @@ export type EditorRendererMode = "auto" | "dom";
 import type { VerifyOverlayMode } from "@/components/frontends/verify-report";
 
 /** Panels and dialogs that open over the editor. `agents` is the roster popover; the team is a tab of the right panel (`rightTab`), not a dialog. */
-export const editorDialogs = ["history", "pins", "export", "import", "liveData", "agents", "fonts", "chat", "connectAgent", "verify", "present", "timeline"] as const;
+export const editorDialogs = ["history", "pins", "export", "import", "liveData", "codeComponents", "agents", "fonts", "chat", "connectAgent", "verify", "present", "timeline"] as const;
 export type EditorDialog = (typeof editorDialogs)[number];
 export type EditorToolbarDock = "top" | "bottom" | "left" | "right";
 export type EditorVerifyView = {
@@ -240,7 +240,7 @@ export function initialEditorState(overrides: EditorStateOverrides = {}): Editor
     rendererStatus: { backend: "idle", detail: "" },
     rightTab: "properties",
     rightExpandSeq: 0,
-    dialogs: { history: false, pins: false, export: false, import: false, liveData: false, agents: false, fonts: false, chat: false, connectAgent: false, verify: false, present: false, timeline: false, ...dialogs },
+    dialogs: { history: false, pins: false, export: false, import: false, liveData: false, codeComponents: false, agents: false, fonts: false, chat: false, connectAgent: false, verify: false, present: false, timeline: false, ...dialogs },
     hoveredId: null,
     pinId: null,
     agentTones: {},

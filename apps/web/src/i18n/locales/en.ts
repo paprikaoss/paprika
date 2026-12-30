@@ -35,6 +35,7 @@ import { presentPlayerEn } from "./frontends/presentPlayer";
 import { overviewEn } from "./frontends/overview";
 import { importDialogEn } from "./frontends/importDialog";
 import { liveDataEn } from "./frontends/liveData";
+import { codeComponentsEn } from "./frontends/codeComponents";
 import { exportDialogEn } from "./frontends/exportDialog";
 import { canvasErrorEn } from "./frontends/canvasError";
 import { canvasEn } from "./frontends/canvas";
@@ -73,6 +74,7 @@ export const en = {
   frontends: {
     fontImport: fontImportEn,
     liveData: liveDataEn,
+    codeComponents: codeComponentsEn,
     fontPicker: fontPickerEn,
     propertiesPanel: propertiesPanelEn,
     agents: agentsEn,

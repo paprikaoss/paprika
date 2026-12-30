@@ -157,4 +157,58 @@ describe("EmbedNode (video, lottie, rive)", () => {
       ]),
     ).toThrow(/does not match an asset/);
   });
+
+  it("supports kind: code components with props, HTML iframe, React JSX export, and SVG badge", () => {
+    let doc = createDocument("CodeComp", "emb-code");
+    doc = applyOps(doc, [
+      {
+        op: "create",
+        parentId: null,
+        node: {
+          id: "c1",
+          type: "embed",
+          kind: "code",
+          name: "Button",
+          src: "/api/code-components/preview?module=src%2FButton.tsx&component=Button",
+          component: "Button",
+          modulePath: "src/Button.tsx",
+          props: { label: "Buy now", disabled: false, size: 2 },
+          width: 240,
+          height: 64,
+        },
+      },
+    ]).doc;
+
+    const html = renderHTML(doc, { rootId: "c1" }).html;
+    expect(html).toContain('data-paprika-embed="code"');
+    expect(html).toContain('sandbox="allow-scripts"');
+    expect(html).toContain('data-component="Button"');
+    expect(html).toContain('data-module-path="src/Button.tsx"');
+
+    const react = exportReact(doc, "c1");
+    expect(react).toContain("{/* src/Button.tsx */}");
+    expect(react).toContain('<Button disabled={false} label="Buy now" size={2}');
+
+    const svg = exportSVG(doc, { rootId: "c1" }).svg;
+    expect(svg).toContain("CODE · &lt;Button /&gt;");
+
+    // Reject path traversal in modulePath or preview src.
+    expect(() =>
+      applyOps(doc, [
+        {
+          op: "create",
+          parentId: null,
+          node: {
+            id: "cbad",
+            type: "embed",
+            kind: "code",
+            src: "/api/code-components/preview?module=../../etc/passwd",
+            modulePath: "../secret.tsx",
+            width: 100,
+            height: 40,
+          },
+        },
+      ]),
+    ).toThrow();
+  });
 });

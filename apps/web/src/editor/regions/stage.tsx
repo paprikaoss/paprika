@@ -133,6 +133,7 @@ const StageToolbar = memo(function StageToolbar() {
   const onValueChange = useCallback((id: string) => (store.state.pixel ? isPixelTool(id) && store.actions.setPixel({ tool: id }) : isTool(id) && store.actions.setTool(id)), [store]);
   const onHistory = useCallback(() => editor.toggleDialog("history"), [editor]);
   const onLiveData = useCallback(() => editor.openDialog("liveData"), [editor]);
+  const onCodeComponents = useCallback(() => editor.openDialog("codeComponents"), [editor]);
   const onImport = useCallback(() => editor.openDialog("import"), [editor]);
   const onExport = useCallback(() => editor.openDialog("export"), [editor]);
   return (
@@ -146,6 +147,7 @@ const StageToolbar = memo(function StageToolbar() {
       onRedo={() => void history.redoOwn()}
       onHistory={onHistory}
       onLiveData={onLiveData}
+      onCodeComponents={onCodeComponents}
       onImport={onImport}
       onExport={onExport}
       onDockChange={editor.setToolbarDock}

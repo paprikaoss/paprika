@@ -918,6 +918,10 @@ Given(
       true,
       `minWidth ($cnt.lg) > maxWidth ($cnt.sm) should be rejected, got: ${toolText(invertedTokenBounds)}`,
     );
+    assert.ok(
+      toolText(invertedTokenBounds).includes("minWidth cannot be greater than maxWidth"),
+      `unexpected error for inverted token bounds: ${toolText(invertedTokenBounds)}`,
+    );
 
     const invertedRuleBounds = await callRaw(this, "create_nodes", {
       nodes: [
@@ -934,6 +938,10 @@ Given(
       invertedRuleBounds.isError,
       true,
       `responsive rule minWidth > maxWidth should be rejected, got: ${toolText(invertedRuleBounds)}`,
+    );
+    assert.ok(
+      toolText(invertedRuleBounds).includes("responsive[0]: minWidth cannot be greater than maxWidth"),
+      `unexpected error for inverted responsive rule bounds: ${toolText(invertedRuleBounds)}`,
     );
   },
 );
@@ -985,6 +993,12 @@ Then(
         .locator('[data-paprika-id="respTitle"]')
         .evaluate((el) => getComputedStyle(el).fontSize);
       assert.equal(titleSize, "28px");
+    });
+
+    // Stamp a live-document marker to guarantee BUG-6 assertions below run over
+    // live WebSocket updates in the same page instance without any page reload.
+    await this.page.evaluate(() => {
+      document.documentElement.setAttribute("data-bdd-resp-live-ws", "1");
     });
   },
 );
@@ -1040,6 +1054,11 @@ Then(
         .locator(`[data-paprika-id="${sideId}"]`)
         .evaluate((el) => getComputedStyle(el).display);
       assert.equal(sideDisplay, "none");
+
+      const liveMarker = await this.page.evaluate(() =>
+        document.documentElement.getAttribute("data-bdd-resp-live-ws"),
+      );
+      assert.equal(liveMarker, "1", "expected live WS update without page reload");
     });
   },
 );
@@ -1079,7 +1098,128 @@ Then(
         .locator('[data-paprika-id="respTitle"]')
         .evaluate((el) => getComputedStyle(el).fontSize);
       assert.equal(titleSize, "28px");
+
+      const liveMarker = await this.page.evaluate(() =>
+        document.documentElement.getAttribute("data-bdd-resp-live-ws"),
+      );
+      assert.equal(liveMarker, "1", "expected live WS undo update without page reload");
     });
+  },
+);
+
+// ---------------------------------------------------------------- BUG-5: incremental update_nodes validation (PR #770)
+
+When(
+  "the agent attempts incremental updates on {string} with inverted token bounds and invalid responsive rule bounds",
+  async function (this: PaprikaWorld, frameId: string) {
+    // Perform a benign update first so History is settled and subsequent mutations
+    // exercise the incremental derivedScope.webSemanticsError fast path.
+    await callOk(this, "update_nodes", {
+      updates: [{ id: frameId, props: { name: "Responsive Incremental" } }],
+    });
+
+    const invertedTokenUpdate = await callRaw(this, "update_nodes", {
+      updates: [
+        {
+          id: frameId,
+          props: { minWidth: "$cnt.lg", maxWidth: "$cnt.sm" },
+        },
+      ],
+    });
+
+    const invertedTokenRuleUpdate = await callRaw(this, "update_nodes", {
+      updates: [
+        {
+          id: frameId,
+          props: {
+            responsive: [{ name: "bad-token-rule", minWidth: "$cnt.lg", maxWidth: "$bp.mobile" }],
+          },
+        },
+      ],
+    });
+
+    const invertedNumericRuleUpdate = await callRaw(this, "update_nodes", {
+      updates: [
+        {
+          id: frameId,
+          props: {
+            responsive: [{ name: "bad-numeric-rule", minWidth: 900, maxWidth: 640 }],
+          },
+        },
+      ],
+    });
+
+    this.data.respIncrementalRejections = {
+      frameId,
+      invertedTokenUpdate,
+      invertedTokenRuleUpdate,
+      invertedNumericRuleUpdate,
+    };
+  },
+);
+
+Then(
+  "both incremental updates are rejected with actionable bounds errors",
+  async function (this: PaprikaWorld) {
+    const results = this.data.respIncrementalRejections as {
+      frameId: string;
+      invertedTokenUpdate: ToolResult;
+      invertedTokenRuleUpdate: ToolResult;
+      invertedNumericRuleUpdate: ToolResult;
+    };
+    assert.ok(results, "missing incremental update results");
+
+    assert.equal(
+      results.invertedTokenUpdate.isError,
+      true,
+      `incremental $token minWidth > maxWidth should be rejected, got: ${toolText(results.invertedTokenUpdate)}`,
+    );
+    const tokMsg = toolText(results.invertedTokenUpdate);
+    assert.ok(
+      tokMsg.includes("minWidth cannot be greater than maxWidth") && tokMsg.includes(results.frameId),
+      `expected actionable bounds error for "${results.frameId}", got: ${tokMsg}`,
+    );
+
+    assert.equal(
+      results.invertedTokenRuleUpdate.isError,
+      true,
+      `incremental $token responsive rule bounds should be rejected, got: ${toolText(results.invertedTokenRuleUpdate)}`,
+    );
+    const tokRuleMsg = toolText(results.invertedTokenRuleUpdate);
+    assert.ok(
+      tokRuleMsg.includes("responsive[0]: minWidth cannot be greater than maxWidth") &&
+        tokRuleMsg.includes(results.frameId),
+      `expected actionable responsive rule bounds error for "${results.frameId}", got: ${tokRuleMsg}`,
+    );
+
+    assert.equal(
+      results.invertedNumericRuleUpdate.isError,
+      true,
+      `incremental numeric responsive rule bounds should be rejected, got: ${toolText(results.invertedNumericRuleUpdate)}`,
+    );
+    const numRuleMsg = toolText(results.invertedNumericRuleUpdate);
+    assert.ok(
+      numRuleMsg.includes("responsive[0]: minWidth cannot be greater than maxWidth") &&
+        numRuleMsg.includes(results.frameId),
+      `expected actionable numeric responsive rule bounds error for "${results.frameId}", got: ${numRuleMsg}`,
+    );
+  },
+);
+
+Then(
+  "frame {string} keeps its original minWidth, maxWidth, and responsive rules unchanged",
+  async function (this: PaprikaWorld, frameId: string) {
+    const node = await nodeById(this, frameId);
+    assert.equal(node.name, "Responsive Incremental");
+    assert.equal(node.minWidth, "$cnt.sm", `minWidth mutated unexpectedly: ${String(node.minWidth)}`);
+    assert.equal(node.maxWidth, "$cnt.lg", `maxWidth mutated unexpectedly: ${String(node.maxWidth)}`);
+    const rules = Array.isArray(node.responsive)
+      ? (node.responsive as Array<{ name?: string; minWidth?: unknown; maxWidth?: unknown }>)
+      : [];
+    assert.equal(rules.length, 1, `expected 1 responsive rule, got ${rules.length}`);
+    assert.equal(rules[0]?.name, "mobile");
+    assert.equal(rules[0]?.minWidth, undefined);
+    assert.equal(rules[0]?.maxWidth, "$bp.mobile");
   },
 );
 

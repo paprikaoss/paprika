@@ -8,6 +8,7 @@ import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { ExternalServer } from "../../../e2e/test/harness.js";
 import { PaprikaWorld } from "../world.js";
+import { pressMod } from "./editor-common.js";
 
 type BrowserContext = Awaited<ReturnType<NonNullable<PaprikaWorld["session"]>["browser"]["newContext"]>>;
 type Page = NonNullable<PaprikaWorld["session"]>["page"];
@@ -1721,7 +1722,7 @@ Then("Ana's history panel does not list Bruno's edit", async function (this: Pap
 
   const panel = state.historyPeerPage.locator('[data-testid="history-panel"]');
   if (!(await panel.isVisible())) {
-    await state.historyPeerPage.keyboard.press("Control+h");
+    await pressMod(state.historyPeerPage, "h");
     await state.historyPeerPage.waitForSelector('[data-testid="history-panel"]', { timeout: 5_000 });
   }
   assert.equal(
@@ -1735,7 +1736,7 @@ Then("local Ctrl+Z does not revert the peer's edit", async function (this: Papri
   const state = teamState(this);
   assert.ok(state.historyPeerPage && state.historyAna && state.lastPeerEdit, "peer history state missing");
 
-  await state.historyPeerPage.keyboard.press("Control+z");
+  await pressMod(state.historyPeerPage, "z");
   await state.historyPeerPage.waitForTimeout(200);
   const doc = await state.historyAna.server.doc();
   const node = safeGet(doc.nodes as Record<string, any>, state.lastPeerEdit.nodeId);

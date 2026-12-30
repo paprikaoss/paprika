@@ -6,13 +6,13 @@
 | --- | --- |
 | Product version | 2.4.1 |
 | Inventory updated | 2026-12-30 |
-| Total mapped rules | **170** |
-| Covered (full automation) | **166** (97.6%) |
-| Partial (partial automation / BDD `@todo`) | **3** (1.8%) |
-| With any automation (covered + partial) | **169** (99.4%) |
+| Total mapped rules | **173** |
+| Covered (full automation) | **169** (97.7%) |
+| Partial (partial automation / BDD `@todo`) | **3** (1.7%) |
+| With any automation (covered + partial) | **172** (99.4%) |
 | Manual (outside CI scope) | **1** (0.6%) |
 | Gaps (no automated test) | **0** (0.0%) |
-| BDD scenarios (`qa/features/*.feature`) | **146** executable, **7** `@todo`, **0** `@todo-ui` (**153** total across 25 features) |
+| BDD scenarios (`qa/features/*.feature`) | **156** executable, **7** `@todo`, **0** `@todo-ui` (**163** total across 27 features) |
 
 ## Summary by area (RF)
 
@@ -20,18 +20,18 @@
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | RF-01 | Canvas & Editor | 38 | 38 | 0 | 0 | 0 | 100.0% | 100.0% | 39 | 2 |
 | RF-02 | History & Undo | 7 | 7 | 0 | 0 | 0 | 100.0% | 100.0% | 6 | 0 |
-| RF-03 | Components & Design System | 22 | 22 | 0 | 0 | 0 | 100.0% | 100.0% | 21 | 0 |
-| RF-04 | Workspaces & Pages | 11 | 11 | 0 | 0 | 0 | 100.0% | 100.0% | 9 | 0 |
+| RF-03 | Components & Design System | 22 | 22 | 0 | 0 | 0 | 100.0% | 100.0% | 22 | 0 |
+| RF-04 | Workspaces & Pages | 14 | 14 | 0 | 0 | 0 | 100.0% | 100.0% | 15 | 0 |
 | RF-05 | Sprites & Animation | 11 | 11 | 0 | 0 | 0 | 100.0% | 100.0% | 8 | 0 |
 | RF-06 | MCP & Agents | 33 | 33 | 0 | 0 | 0 | 100.0% | 100.0% | 16 | 0 |
 | RF-07 | Team Collaboration | 11 | 11 | 0 | 0 | 0 | 100.0% | 100.0% | 5 | 0 |
 | RF-08 | Import & Export | 6 | 6 | 0 | 0 | 0 | 100.0% | 100.0% | 10 | 0 |
 | RF-09 | Security & Auth | 10 | 10 | 0 | 0 | 0 | 100.0% | 100.0% | 17 | 0 |
 | RF-10 | Accessibility | 3 | 3 | 0 | 0 | 0 | 100.0% | 100.0% | 6 | 0 |
-| RF-11 | Performance | 4 | 3 | 1 | 0 | 0 | 75.0% | 100.0% | 0 | 0 |
+| RF-11 | Performance | 4 | 3 | 1 | 0 | 0 | 75.0% | 100.0% | 3 | 0 |
 | RF-12 | Installation & Distribution | 12 | 9 | 2 | 1 | 0 | 75.0% | 91.7% | 6 | 5 |
 | RF-VV | Visual Verification | 2 | 2 | 0 | 0 | 0 | 100.0% | 100.0% | 3 | 0 |
-| **Total** | **All areas** | **170** | **166** | **3** | **1** | **0** | **97.6%** | **99.4%** | **146** | **7** |
+| **Total** | **All areas** | **173** | **169** | **3** | **1** | **0** | **97.7%** | **99.4%** | **156** | **7** |
 
 ## BDD feature inventory (`qa/features/*.feature`)
 
@@ -50,9 +50,11 @@
 | `mcp-advanced-flows.feature` | RF-06 | 4 | 0 | 0 | 4 |
 | `mcp-agent-canvas.feature` | RF-06 | 6 | 0 | 0 | 6 |
 | `mcp-unified-surface.feature` | RF-06 | 6 | 0 | 0 | 6 |
+| `memory-eviction.feature` | RF-11 | 3 | 0 | 0 | 3 |
+| `open-file-tabs.feature` | RF-04 | 6 | 0 | 0 | 6 |
 | `ota-updater.feature` | RF-12 | 0 | 5 | 0 | 5 |
 | `overview-workspaces.feature` | RF-04 | 9 | 0 | 0 | 9 |
-| `responsive-tokens.feature` | RF-03 | 7 | 0 | 0 | 7 |
+| `responsive-tokens.feature` | RF-03 | 8 | 0 | 0 | 8 |
 | `shaders-and-embeds.feature` | RF-01 | 7 | 0 | 0 | 7 |
 | `spacing-handles.feature` | RF-01 | 6 | 0 | 0 | 6 |
 | `sprites-animation.feature` | RF-05 | 8 | 0 | 0 | 8 |
@@ -62,14 +64,14 @@
 | `vectors-handdrawn.feature` | RF-01 | 6 | 0 | 0 | 6 |
 | `video-export.feature` | RF-08 | 6 | 0 | 0 | 6 |
 | `visual-verification.feature` | RF-VV | 3 | 0 | 0 | 3 |
-| **Total (25 files)** | — | **146** | **7** | **0** | **153** |
+| **Total (27 files)** | — | **156** | **7** | **0** | **163** |
 
 ## Rules needing attention — gaps, partial, and manual (4)
 
 | ID | RF | Status | Rule | Note |
 | --- | --- | --- | --- | --- |
 | R-111 | RF-12 | manual | Images published to GHCR and Docker Hub with exact release tags; major.minor, major, and latest move only when a release is stable and newest; digest verification via cosign verify and verify-attestation (SPDX SBOM) | Post-publish verification of container images, cosign signatures, and SBOM in the release pipeline |
-| R-112 | RF-11 | partial | Container memory: active workspace plus the 2 most recently read stay in memory; a workspace idle for 5 minutes is evicted back to DB; a 15,000-node workspace uses ~75 MiB Go heap; screenshots hold a 4 bytes/px pixmap; Go heap has a 60% soft limit of the memory cap with warnings above 80% at most 1×/10 min | Aside cache and soft-limit/warning mechanisms are covered by Go unit tests; 15k-node soak inside a container with a real cgroup limit is manual |
+| R-112 | RF-11 | partial | Container memory: active workspace plus the 2 most recently read stay in memory; a workspace idle for 5 minutes is evicted back to DB; a 15,000-node workspace uses ~75 MiB Go heap; screenshots hold a 4 bytes/px pixmap; Go heap has a 60% soft limit of the memory cap with warnings above 80% at most 1×/10 min | GOMEMLIMIT startup/restart, >2-slot LRU aside-cache eviction with undo preservation, and 2,000-node clean SIGTERM/WAL stability are covered in memory-eviction.feature; hardcoded 5m idle TTL, 30s/10m WatchMemory ticker, and 15k-node real-cgroup container soak remain in Go unit tests and manual soak |
 | R-140 | RF-12 | partial | Signed desktop OTA updater (PAP-A-161): tauri-plugin-updater with origin-checked IPC commands (desktop_updater_capabilities\|check\|install), minisign verification, monotonic anti-downgrade comparison, deterministic install-id rollout bucketing, pending-update.json closing rollback loops, and honest Manual badge fallback on unsigned builds | Rust logic (11 tests in updater.rs + guards in main.rs in CI Desktop shell), manifest generator, and CI contract are covered; BDD scenarios in ota-updater.feature remain @todo because they require a signed build with a real public key |
 | R-147 | RF-12 | partial | Tauri desktop — default native Vulkan renderer on Linux with DOM/CPU fallback (ADR 0026) and about:srcdoc navigation allowlist in sandboxed subframes for Design System component previews | JS transport and Rust logic (is_allowed_navigation allowing about:srcdoc in main.rs + Vulkan default/fallback in native_gpu.rs, running in CI Desktop shell) are covered by unit tests; BDD scenarios in surfaces-2-0.feature remain @todo (require a live Tauri WebView window and real Vulkan GPU) |
 
@@ -153,11 +155,11 @@
 | R-155 | covered | Numeric sizing tokens ($token) scale proportionally inside scaled component instances (scaleGeometry in both TS and Go cores, mode-aware, and automatically rescaled when editing the token via set_tokens) | `responsive-tokens.feature` | — | `api.test.ts` | `component.test.ts`, `scale_tokens_test.go` | CHANGELOG.md — Unreleased (PR #725) |
 | R-156 | covered | Computed tokens calc(...) and color-mix(...) resolve deterministically and mode-aware across TS/Go cores, the canvas, the Design system page, and export_code with cssVariables: true (var(--...)), rejecting cycles, division by zero, invalid units, and malformed expressions/references | `responsive-tokens.feature` | — | `api.test.ts` | `tokenExpr.test.ts`, `tokenexpr_test.go`, `design-system.test.tsx` | CHANGELOG.md — Unreleased (PR #723) / docs/en-US/mcp.md |
 | R-157 | covered | Portable cross-workspace token copy (TokenBundle, GET /api/workspaces/:id/tokens, MCP set_tokens fromWorkspaceId/names/overwrite, and the Import tokens… dialog on the Design system page) preserves expressions, modes, and metadata, respects conflicts by default, and supports overwrite and undo in the destination | `responsive-tokens.feature` | — | `api.test.ts` | `tokens_copy_test.go`, `design-system.test.tsx` | CHANGELOG.md — Unreleased (PR #723) / docs/en-US/mcp.md |
-| R-158 | covered | Typed container and breakpoint tokens, $token minWidth/maxWidth bounds, and responsive frames (containerName, responsive[] with layout and per-child visible/width/height/fontSize/layoutGrow overrides) switch layout and visibility across breakpoints with undo and emit faithful container-type and @container queries in HTML/React/Tailwind export_code | `responsive-tokens.feature` | — | `api.test.ts` | `responsive.test.ts`, `responsive_test.go`, `responsive-section.test.tsx` | CHANGELOG.md — Unreleased (PR #727) / docs/en-US/mcp.md |
+| R-158 | covered | Typed container and breakpoint tokens, $token minWidth/maxWidth bounds (validated on both full and incremental update paths, PR #770 BUG-5), and responsive frames (containerName, responsive[] with layout and per-child visible/width/height/fontSize/layoutGrow overrides) switch layout and visibility live over WS across breakpoints with undo (PR #770 BUG-6) and emit faithful container-type and @container queries in HTML/React/Tailwind export_code | `responsive-tokens.feature` | — | `api.test.ts` | `responsive.test.ts`, `responsive_test.go`, `render-index.test.ts`, `responsive-section.test.tsx` | CHANGELOG.md — Unreleased (PR #727, PR #770) / docs/en-US/mcp.md |
 | R-165 | covered | Local per-user component library favorites (POST/DELETE /api/libraries/:id/favorite, MCP manage_library favorite/unfavorite) do not pollute undo history, reject non-library or invalid requests, filter in overview Favorites and sidebar across browser reload, and sort favorited libraries first with a star indicator in Load library | `library-favorites-and-scoping.feature` | `library-canvas.e2e.test.ts` | `api.test.ts` | `libraries_test.go`, `libraries.test.ts`, `library-view.test.tsx`, `library-load.test.tsx`, `overview-container.test.tsx` | CHANGELOG.md — 2.4.0 (PR #753) / docs/en-US/mcp.md |
 | R-166 | covered | Project-scoped component libraries (folderId on create_library, POST /api/libraries/:id/folder, manage_library move, list_libraries all/folderId) are usable within their project, isolated (403/scope error) from other projects and root workspaces, preserve existing loads and 409 loadedBy deletion protection across moves/re-scoping, inherit project scope (with global override) on page extraction, and display scope badges/controls in Overview and Load library | `library-favorites-and-scoping.feature` | — | `api.test.ts` | `libraries_scope_test.go`, `libraries.test.ts`, `library-view.test.tsx`, `library-load.test.tsx`, `library-move.test.tsx` | CHANGELOG.md — 2.4.0 (PR #754) / docs/en-US/mcp.md |
 
-### RF-04 — Workspaces & Pages (11/11 covered)
+### RF-04 — Workspaces & Pages (14/14 covered)
 
 | ID | Status | Rule | BDD | E2E | API | Unit | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -172,6 +174,9 @@
 | R-142 | covered | Page reordering (PAP-A-225): drag & drop honoring prefers-reduced-motion, Alt+↑/Alt+↓ keyboard shortcuts, Move up/down menu, guards (active search, single page, rename), pinned Design system entry, and a single undo step | — | `reorder-pages.e2e.test.ts` | `api.test.ts` | `pageReorder.test.ts`, `page_reorder_test.go`, `pages-panel.test.tsx` | CHANGELOG.md — 1.7.0 (PAP-A-225) / qa/TEST-PLAN.md RF-04 |
 | R-143 | covered | Overview Favorites/Recent (lastOpenedAt), segmented All/Favorites/Archived filter, Move across projects with undo, atomic Import (POST /api/workspaces/import), and Damaged cards (GET /api/workspaces/:id/raw with open/drag disabled and restricted menu) | `overview-workspaces.feature` | `canvas.e2e.test.ts` | `api.test.ts` | `store_invalid_test.go`, `store_import_test.go`, `overview-container.test.tsx` | CHANGELOG.md — 1.8.0 (PAP-A-077..084, PAP-A-098) |
 | R-154 | covered | Workspace covers in live: true mode via manage_workspace (action: set_cover, debounced automatic refresh on frame edits, rejects live+clear and live+image, clearing disables live) and cover round-trip as optional cover data URL field in .paprika.json | `mcp-unified-surface.feature` | — | `api.test.ts` | `conveniences_test.go` | CHANGELOG.md — Unreleased (PR #725) / docs/en-US/mcp.md |
+| R-171 | covered | Open-file tabs strip and quick switcher (PR #772): displays open workspaces and component libraries above the editor header, supports Mod+Shift+]/Mod+Shift+[ cycling, Alt+W active-tab close (activating neighbor or returning to overview when closing the last tab), focus mode hide/restore, searchable quick switcher (open badges, empty state, Escape clear/dismiss, Enter jump), accessible navigation with roving tabindex and Delete close, and ID-only persistence in paprika.openTabs across reload | `open-file-tabs.feature` | `open-file-tabs.e2e.test.ts` | — | `file-tabs.test.ts`, `file-tabs.test.tsx`, `open-tabs-store.test.ts`, `file-tabs.test.tsx` | CHANGELOG.md — Unreleased (PR #772) / apps/web/src/components/frontends/file-tabs/file-tabs.tsx |
+| R-172 | covered | Per-tab in-memory session state (PR #772): switching between open-file tabs restores each tab's active page, node selection, and camera zoom/pan from in-memory TabSessionSnapshot without persisting session state or workspace names to localStorage, and prunes deleted or archived tabs on live workspaceOp events | `open-file-tabs.feature` | `open-file-tabs.e2e.test.ts` | — | `open-tabs-store.test.ts`, `file-tabs.test.tsx` | CHANGELOG.md — Unreleased (PR #772) / apps/web/src/editor/open-tabs-store.tsx |
+| R-173 | covered | Official X (@paprikaoss) links (PR #773): web overview sidebar displays the official X link pointing to https://x.com/paprikaoss with accessible label, target="_blank", and rel="noopener noreferrer", alongside EN/pt-BR READMEs and Astro docs/SEO metadata | `open-file-tabs.feature` | — | — | `overview.test.tsx`, `overview-container.test.tsx` | README.md / apps/web/src/components/frontends/overview/sidebar.tsx (PR #773) |
 
 ### RF-05 — Sprites & Animation (11/11 covered)
 
@@ -281,7 +286,7 @@
 
 | ID | Status | Rule | BDD | E2E | API | Unit | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R-112 | partial | Container memory: active workspace plus the 2 most recently read stay in memory; a workspace idle for 5 minutes is evicted back to DB; a 15,000-node workspace uses ~75 MiB Go heap; screenshots hold a 4 bytes/px pixmap; Go heap has a 60% soft limit of the memory cap with warnings above 80% at most 1×/10 min | — | — | — | `aside_memory_test.go`, `memlimit_test.go` | docs/en-US/docker.md — Memory |
+| R-112 | partial | Container memory: active workspace plus the 2 most recently read stay in memory; a workspace idle for 5 minutes is evicted back to DB; a 15,000-node workspace uses ~75 MiB Go heap; screenshots hold a 4 bytes/px pixmap; Go heap has a 60% soft limit of the memory cap with warnings above 80% at most 1×/10 min | `memory-eviction.feature` | — | — | `aside_memory_test.go`, `memlimit_test.go` | docs/en-US/docker.md — Memory |
 | R-137 | covered | Server (workspace, version) snapshot cache and 5k layer tree (PAP-A-074, PAP-A-085): bounded per-engine snapshotCache caches serialized JSON per version without changing the contract; LayersPanel avoids full rebuilds and unchanged row re-renders on rename/collapse/scroll, with enforced server-snapshot and layers-5k perf budgets | — | `perf.test.ts` | — | `snapshot_cache_test.go`, `layers-panel.stable.test.tsx`, `tree-data.test.ts`, `budgets.test.ts` | CHANGELOG.md — 2.1.0 (PAP-A-074, PAP-A-085) / docs/en-US/performance.md |
 | R-146 | covered | Worst-case perf suite with 100% enforced budgets (pan/zoom p95, panel resize, incoming write, agent-created 200-node frame, component master write with 1k instances, sprite stroke/scrub/onion) | — | `perf.test.ts`, `perf.yml` | — | `budgets.test.ts`, `desktop-perf.test.ts`, `ci-plan.test.mjs` | docs/en-US/performance.md / AGENTS.md rule 7 |
 | R-169 | covered | Server worst-case performance hardening caches serialized /api/document bytes and optimizes component-master writes and copy-on-write apply_ops dryRun to meet all 35 enforced pnpm test:perf budgets, while weekly Go fuzzing passes package paths before -test.fuzzcachedir | — | `perf.test.ts`, `budgets.test.ts` | — | `jsonv_cow_test.go`, `mcp_changes_test.go`, `snapshot_cache_test.go` | CHANGELOG.md — 2.4.1 (PR #758) / docs/en-US/performance.md |

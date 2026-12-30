@@ -73,6 +73,41 @@ export async function focusCanvas(world: PaprikaWorld) {
   await world.page.getByRole("region", { name: "Canvas" }).focus();
 }
 
+/**
+ * Resolves the primary modifier (`Meta` on macOS / macOS-UA WebKit, `Control`
+ * elsewhere) to match `@tanstack/hotkeys`'s `detectPlatform()` behavior.
+ * Playwright WebKit on Linux spoofs a macOS Safari User-Agent, so `Mod+*`
+ * bindings listen for `Meta+*` rather than `Control+*`.
+ */
+export async function modModifier(page: PaprikaWorld["page"]): Promise<"Meta" | "Control"> {
+  const isMac = await page.evaluate(
+    () => /mac/i.test(navigator.platform) || /mac/i.test(navigator.userAgent),
+  );
+  return isMac ? "Meta" : "Control";
+}
+
+/** Presses a `Mod+<key>` shortcut using the modifier resolved for the page's platform/UA. */
+export async function pressMod(page: PaprikaWorld["page"], key: string): Promise<void> {
+  const mod = await modModifier(page);
+  await page.keyboard.press(`${mod}+${key}`);
+}
+
+/** Polls an async predicate until true or timeout (avoids races between async WS commits and HTTP reads). */
+export async function pollNode<T>(
+  world: PaprikaWorld,
+  read: () => Promise<T>,
+  predicate: (value: T) => boolean,
+  timeoutMs = 5_000,
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  let value = await read();
+  while (!predicate(value) && Date.now() < deadline) {
+    await world.page.waitForTimeout(50);
+    value = await read();
+  }
+  return value;
+}
+
 /** Maps English BDD tool names to the seeded pt-BR toolbar aria-labels. */
 const TOOL_LABELS_PT = new Map<string, string>([
   ["Select", "Selecionar"],
@@ -182,19 +217,24 @@ const KEY_MAP = new Map<string, string>([
   ["V", "v"],
   ["R", "r"],
   ["T", "t"],
-  ["Ctrl+Z", "Control+z"],
   ["Esc", "Escape"],
   ["Enter", "Enter"],
   ["Page Up", "PageUp"],
   ["Page Down", "PageDown"],
-  ["Control+backslash", "Control+\\"],
-  ["Ctrl+\\", "Control+\\"],
+]);
+
+const MOD_KEY_MAP = new Map<string, string>([
+  ["Ctrl+Z", "z"],
+  ["Ctrl+Y", "y"],
+  ["Ctrl+Shift+Z", "Shift+z"],
+  ["Ctrl+H", "h"],
+  ["Control+backslash", "\\"],
+  ["Ctrl+\\", "\\"],
 ]);
 
 When(
   "I press {string}",
   async function (this: PaprikaWorld, key: string) {
-    const pressKey = KEY_MAP.get(key) ?? key;
     const id = this.data.lastSelectedId as string | undefined;
     if (key === "Ctrl+Z") {
       await clickEmpty(this);
@@ -206,7 +246,13 @@ When(
     } else if (key === "Page Up" || key === "Page Down") {
       await focusCanvas(this);
     }
-    await this.page.keyboard.press(pressKey);
+    const modKey = MOD_KEY_MAP.get(key);
+    if (modKey) {
+      await pressMod(this.page, modKey);
+    } else {
+      const pressKey = KEY_MAP.get(key) ?? key;
+      await this.page.keyboard.press(pressKey);
+    }
     if (key === "Esc" || key === "Enter") {
       await syncSelectedFromPanel(this);
     }

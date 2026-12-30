@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Product | Paprika — local-first design tool (web canvas + Go/MCP server + Tauri desktop app) |
-| Product version | 2.4.1 (includes v2.4.0/v2.4.1 PRs #752, #753, #754, #755, #756, #758, #768) |
-| Plan version | 1.5 — 2026-12-30 |
+| Product version | 2.4.1 (includes v2.4.0/v2.4.1 PRs #752–#756, #758, #768, #770, #772, #773) |
+| Plan version | 1.6 — 2026-12-30 |
 | Author | QA (Hermes `qa` profile), from code + documentation audit |
 | Target tools | Playwright, Cucumber (BDD layer), debug-instrumented desktop app |
 | Scope | Software behavior (business rules) **and** graphical interface |
@@ -91,7 +91,7 @@ Playwright (1.66, Chromium + WebKit installed) is the E2E backbone. **Mandatory*
 - **Selectors**: ARIA-first using **pt-BR accessible names** (default app locale is pt-BR; `pinLocale` pins the locale); `data-testid` only for canvas overlays; nodes/layers via `[data-paprika-id]` / `[data-layer-id]`.
 - **Async assertions**: `expect.poll` (expect timeout = 8s; testTimeout 30s).
 - **Guards**: browser suites skip silently if `apps/web/dist/client` does not exist → run `pnpm build` first.
-- **Env vars**: `PAPRIKA_E2E_SHOTS`, `PAPRIKA_HISTORY_SHOTS` (optional debug screenshots, never baselines), `PAPRIKA_E2E_CPU_THROTTLE`, `PAPRIKA_GPU`, `PAPRIKA_TEAM`, `PAPRIKA_WEBKIT=1`, `PAPRIKA_PERF_BROWSER_ONLY`, `PAPRIKA_CHROMIUM`.
+- **Env vars**: `PAPRIKA_E2E_SHOTS`, `PAPRIKA_HISTORY_SHOTS` (optional debug screenshots, never baselines), `PAPRIKA_E2E_CPU_THROTTLE`, `PAPRIKA_GPU`, `PAPRIKA_TEAM`, `PAPRIKA_BROWSER=webkit` (selects the WebKit engine in `packages/e2e/test/browser.ts`; `PAPRIKA_WEBKIT` is an executable-path override, not an engine toggle), `PAPRIKA_PERF_BROWSER_ONLY`, `PAPRIKA_CHROMIUM`.
 
 ### 4.2 Cucumber
 
@@ -108,7 +108,7 @@ Playwright (1.66, Chromium + WebKit installed) is the E2E backbone. **Mandatory*
   1. **Agent action** steps use MCP (`callTool`); **verification** steps inspect the DOM + `doc()`/`version()` — matching the E2E separation.
   2. Steps reuse `startServer`/`openSeededCanvas`/`closeSeededCanvas`; avoid adding new fixtures unnecessarily.
   3. Screenshots only via debug env vars, never as baselines.
-  4. One scenario = one testable business rule (the 170 rules extracted from the docs form the inventory — §7).
+  4. One scenario = one testable business rule (the 173 rules extracted from the docs form the inventory — §7).
   5. Integrated into CI (`suites` matrix job `bdd`, blocking alongside `e2e` and `api`).
 
 ### 4.3 Debug-instrumented desktop app
@@ -124,7 +124,7 @@ Current state: `apps/desktop` is a Tauri 2 shell running the Go server as a side
 
 ## 5. BDD layer — domain mapping
 
-The 12 business domains below (`RF-01`…`RF-12`, plus `RF-VV` for Visual Verification) are derived from the 170 testable rules extracted from the documentation (`docs/en-US/*`). Each suite below references its source rules, and `qa/features/*.feature` holds the executable BDD specifications for each domain.
+The 12 business domains below (`RF-01`…`RF-12`, plus `RF-VV` for Visual Verification) are derived from the 173 testable rules extracted from the documentation (`docs/en-US/*`). Each suite below references its source rules, and `qa/features/*.feature` holds the executable BDD specifications for each domain.
 
 ## 6. Suites by business domain
 
@@ -186,8 +186,9 @@ Rules (`canvas.md`, `mcp.md`):
 - Favorites/Recent (1.8.0): SQLite migration 20, All/Favorites/Archived filters; Move across projects with post-move undo; **Damaged** cards (`GET /api/workspaces/:id/raw`, open/drag disabled, restricted menu); atomic import `POST /api/workspaces/import` (failure never leaves an orphaned workspace).
 - MCP: `manage_workspace` (`open` unarchives; `archive` hands the active slot to the most recently updated non-archived workspace; `favorite` is a local unsynced bookmark; `set_cover` with `live: true` auto-updates cover on frame edits), two-step `delete_workspace` with ~2 min scoped single-use token, last workspace cannot be deleted, `list_workspace_ops` (delete entries survive), `set_workspace_cover` (`rootId`|`image`|`clear`; PNG/JPEG/WebP/GIF ≤2 MiB; rejects SVG).
 - HTTP: `GET/POST /api/workspaces`, import, open, PATCH/DELETE (409 if only workspace).
+- Open-file tabs & official X link (PRs #772, #773): tab strip above the editor header for open workspaces and component libraries (`Mod+Shift+]`/`Mod+Shift+[` cycle, `Alt+W` close, `Ctrl+\` focus mode hide/restore), searchable quick switcher (`Aberto` badge, empty state, Escape/Enter), in-memory per-tab session state (active page, selection, zoom), ID-only `paprika.openTabs` persistence across reload, accessible `<nav>`/`<ul>` roving keyboard navigation + `Delete` close, and official X (`@paprikaoss`) sidebar link with `target="_blank"` + `rel="noopener noreferrer"`.
 
-Existing coverage: `view-workspace`, `open-transition`, `copy-link`, `reorder-pages`, `view-gesture`, `reconnect-page`, `page-snapshot`, `stale-panel`, overview delete confirmation (PAP-B-026), `overview-workspaces.feature`.
+Existing coverage: `view-workspace`, `open-transition`, `copy-link`, `reorder-pages`, `view-gesture`, `reconnect-page`, `page-snapshot`, `stale-panel`, `open-file-tabs`, overview delete confirmation (PAP-B-026), `overview-workspaces.feature`, `open-file-tabs.feature`.
 
 ### RF-05 Sprites & Animation (P1)
 
@@ -298,7 +299,7 @@ Rules (`performance.md`, `docker.md`, `AGENTS.md` rule 7):
 - Container memory: active workspace + 2 most recently read stay in memory; 5 min idle evicts back to DB; 15,000 nodes ≈ 75 MiB Go heap; screenshot holds 4 bytes/px; soft limit 60% of memory limit with warning >80% at most 1×/10 min.
 - Scheduled CI workflow: `.github/workflows/perf.yml` runs weekly (Sunday 05:17 UTC) + `workflow_dispatch` (with optional `webkit`), uploads `perf-report` artifact.
 
-Existing coverage: `packages/e2e/test/perf/` (budgets, synthetic, desktop-perf, JSON report at `$PAPRIKA_PERF_REPORT`), `pnpm test:perf` (+ `:webkit`), `textMetrics`/`displayLists` goldens, `.github/workflows/perf.yml`.
+Existing coverage: `packages/e2e/test/perf/` (budgets, synthetic, desktop-perf, JSON report at `$PAPRIKA_PERF_REPORT`), `pnpm test:perf` (+ `:webkit`), `textMetrics`/`displayLists` goldens, `.github/workflows/perf.yml`, `memory-eviction.feature` (black-box `GOMEMLIMIT`, >2-slot LRU aside-cache eviction with undo preservation, and 2,000-node SIGTERM/WAL stability).
 
 ### RF-12 Installation & Distribution (P1)
 
@@ -313,7 +314,7 @@ Existing coverage: CI "Docker image" job (build + `docker-smoke.sh` + Trivy CVE 
 
 ## 7. Rule → test traceability
 
-The complete living traceability matrix is generated at **`qa/COVERAGE-MATRIX.md`** from the structured inventory **`qa/EXTRACTED-RULES.json`** (**170 rules**, `R-001`…`R-170`, covering v1.8…v2.4.1) and an automatic scan of `qa/features/*.feature`.
+The complete living traceability matrix is generated at **`qa/COVERAGE-MATRIX.md`** from the structured inventory **`qa/EXTRACTED-RULES.json`** (**173 rules**, `R-001`…`R-173`, covering v1.8…v2.4.1 + PRs #770/#772/#773) and an automatic scan of `qa/features/*.feature`.
 
 Deterministic tool (Node ESM, zero external dependencies):
 
@@ -326,17 +327,17 @@ node qa/coverage-report.mjs --json   # structured JSON summary
 
 Each rule in `qa/EXTRACTED-RULES.json` carries `id` (`R-001`…), `rf` (`RF-01`…`RF-12` + `RF-VV`), `area`, `rule`, `source`, `since`, disk-verified per-layer arrays (`bdd`, `e2e`, `api`, `unit`), and `status` (`covered` | `partial` | `manual` | `gap`).
 
-Integrated snapshot (v2.4.1, 2026-12-30 — post-Wave 6 coverage of PRs #752, #753, #754, #755, #756, #758, and #768):
+Integrated snapshot (v2.4.1, 2026-12-30 — post-Wave 7 coverage of PRs #770, #772, #773, R-112 memory/eviction, and 100% WebKit BDD parity):
 
 | Metric | Value |
 |---|---|
-| Total mapped rules | **170** (`R-001`…`R-170`) |
-| Covered (full automation) | **166** (97.6%) |
-| Partial (partial automation / `@todo` BDD) | **3** (1.8% — `R-112` container memory soak, `R-140` signed OTA, `R-147` live Tauri WebView Vulkan/`about:srcdoc`) |
-| With any automation (`covered` + `partial`) | **169** (99.4%) |
+| Total mapped rules | **173** (`R-001`…`R-173`) |
+| Covered (full automation) | **169** (97.7%) |
+| Partial (partial automation / `@todo` BDD) | **3** (1.7% — `R-112` container memory soak, `R-140` signed OTA, `R-147` live Tauri WebView Vulkan/`about:srcdoc`) |
+| With any automation (`covered` + `partial`) | **172** (99.4%) |
 | Manual (outside CI scope) | **1** (0.6% — `R-111`, post-release cosign/SBOM verification) |
 | Gaps (no automated test) | **0** (0.0% — all gaps G1–G10 closed) |
-| BDD scenarios (`qa/features/*.feature`) | **146** executable, **7** `@todo`, **0** `@todo-ui` (153 total across 25 features) |
+| BDD scenarios (`qa/features/*.feature`) | **156** executable, **7** `@todo`, **0** `@todo-ui` (163 total across 27 features; **156/156** passing on both Chromium and `PAPRIKA_BROWSER=webkit`) |
 
 ## 8. Environments, test data, and execution
 
@@ -359,7 +360,7 @@ Fixtures in `packages/e2e/fixtures/`: `demo.paprika.json` (canonical), `brand`, 
 | `pnpm check` | build + typecheck + goldens + TS unit + Go + API + E2E | pre-PR (local gate) |
 | `pnpm test:api` | MCP/HTTP/WS vs Go binary | fast, always |
 | `pnpm test:e2e` / `:webkit` | Playwright canvas (2 engines) | PR |
-| `pnpm test:bdd` | Cucumber BDD behavioral suite (146 executable scenarios) | PR |
+| `pnpm test:bdd` | Cucumber BDD behavioral suite (156 executable scenarios; add `PAPRIKA_BROWSER=webkit` for WebKit parity) | PR |
 | `pnpm test:parity:webkit` | pixel-by-pixel WASM vs DOM | PR (if renderer built) |
 | `pnpm test:gpu` | WebGPU vs vello_cpu vs DOM (SwiftShader, ~26 min) | CI/manual |
 | `PAPRIKA_TEAM=1 pnpm --filter @paprika/e2e test:team` | two servers + two browsers | dedicated CI job |
@@ -434,6 +435,14 @@ Fixtures in `packages/e2e/fixtures/`: `demo.paprika.json` (canonical), `brand`, 
 - **RF-11 & RF-09 (v2.4.1 Hardening — PRs #758, #768)**: recorded the fresh v2.4.1 `pnpm test:perf` baseline (**35/35 enforced budgets `ok`**, including PR #758 gains `serverWriteMasterMs` `41 ms → 21 ms` and `serverApplyBatch200Ms`/`serverDryRun200Ms` at `2 ms`) in `qa/BASELINE.md`, and mapped PR #758 (`R-169`) and PR #768 `keyring-core` desktop migration (`R-170`) into `qa/EXTRACTED-RULES.json`.
 - **Integrated coverage (Wave 6, v2.4.1)**: inventory expanded from 161 to **170 rules** (`R-001`…`R-170`); **166/170 covered (97.6%)**, **3 partial (1.8%)**, **169/170 (99.4%) with any automation**, **1 manual (0.6%)**, **0 gaps (0.0%)**; **146 executable BDD scenarios**, **7 `@todo`**, **0 `@todo-ui`** across **25 features**.
 
+**Update 2026-12-30 (v2.4.1 — Wave 7: PR #770 BUG-5/BUG-6 Verification, PR #772 Open-File Tabs & PR #773 X Link, R-112 Memory/Eviction, and 100% WebKit BDD Parity):**
+
+- **RF-03 / RF-10 (PR #770 BUG-5/BUG-6 Verification & `@a11y` Check)**: verified PR #770 (`8d7e6160`) resolved both responsive frame bugs in `qa/BUGS-FOUND.md` — added an explicit incremental `update_nodes` BDD scenario (*Incremental updates rejecting inverted token bounds and invalid responsive rule bounds preserve the document*) to `qa/features/responsive-tokens.feature` (**8/8 `@responsive` scenarios**) and stamped a live-document marker (`data-bdd-resp-live-ws`) in `packages/bdd/src/steps/responsive-tokens.ts` proving live WS updates without page reload; re-verified `BUG-7` (`pageview.go` `computeClosure` / `changelog.go` `resumeMessage` embed `$asset` sync) remains open on `451a3e7a`; confirmed `6/6` `@a11y` scenarios pass with 0 new WCAG 2.2 AA violations after PR #772 and PR #773.
+- **RF-04 (Open-File Tabs, Quick Switcher, Per-Tab Session State & Official X Link — PRs #772, #773)**: added `qa/features/open-file-tabs.feature` + `packages/bdd/src/steps/open-file-tabs.ts` (**6 executable `@tabs` scenarios**, 0 `@todo`): multi-tab workspace/library switching + `Mod+Shift+]`/`Mod+Shift+[` cycling + `Ctrl+\` focus mode hide/restore; background, `Alt+W` active, and final tab close returning to `/` and clearing `paprika.openTabs`; per-tab in-memory active page, selection, and zoom preservation; quick switcher filtering (`Aberto` badge, empty state, Escape clear/dismiss, Enter jump); reload persistence with ID-only storage + accessible `<nav>`/`<ul>` roving keyboard navigation and `Delete` close; and overview sidebar official X `@paprikaoss` link (`https://x.com/paprikaoss`, `target="_blank"`, `rel` containing `noopener`/`noreferrer`). Mapped as `R-171`…`R-173`.
+- **RF-11 (R-112 Black-Box Memory & Eviction Suite)**: added `qa/features/memory-eviction.feature` + `packages/bdd/src/steps/memory-eviction.ts` (**3 executable `@memory @cli` scenarios** against `server/bin/paprika`): `GOMEMLIMIT="128MiB"` startup/health/restart persistence, multi-workspace LRU aside-cache eviction (>2 slots preserving writes & undo history across 6 workspaces), and 2,000-node synthetic import/read/live-update/clean SIGTERM (exit 0, no lingering WAL). Kept `R-112` honestly `partial` because `asideIdle=5m`, `WatchMemory` 30s/10m timers, and 15k-node real-cgroup container soak remain in Go unit tests / manual soak.
+- **Cross-Engine WebKit BDD Parity (`PAPRIKA_BROWSER=webkit` — 156/156 = 100%)**: discovered `packages/e2e/test/browser.ts` selects WebKit via `PAPRIKA_BROWSER=webkit` (not `PAPRIKA_WEBKIT=1`); audited all BDD features on Playwright WebKit 27.2 (`webkit-2413`). Initial run passed 134/146 with **0 product bugs** and 2 test-step assumptions (11/12 from macOS-spoofed WebKit UA binding `@tanstack/hotkeys` `Mod+*` to `Meta+*` vs hardcoded `Control+*`, 1/12 from WebKit fractional pointer truncation on zoomed spacing drags). Added `modModifier`/`pressMod` in `packages/bdd/src/steps/editor-common.ts` (used in `editor-common.ts`, `history.ts`, `shortcuts.ts`, `team.ts`, `sprites.ts`, `open-file-tabs.ts`) and integer pixel drag rounding + `zoom >= 1` in `spacing.ts`, achieving **156/156 (100%)** passing on both Chromium (`2m 18.1s`) and WebKit (`3m 10.9s`), recorded in `qa/BASELINE.md`.
+- **Integrated coverage (Wave 7, v2.4.1)**: inventory expanded from 170 to **173 rules** (`R-001`…`R-173`); **169/173 covered (97.7%)**, **3 partial (1.7%)**, **172/173 (99.4%) with any automation**, **1 manual (0.6%)**, **0 gaps (0.0%)**; **156 executable BDD scenarios**, **7 `@todo`**, **0 `@todo-ui`** across **27 features**.
+
 Plan-level risks: (a) browser suites skip silently without a build — always run `pnpm build`; (b) WASM E2E depends on the Rust toolchain — conditional gates are in place; (c) Cucumber must not duplicate `api.test.ts` — BDD specs cover **product behavior**, not low-level protocol contracts.
 
 ## 10. Implementation roadmap
@@ -445,8 +454,8 @@ Plan-level risks: (a) browser suites skip silently without a build — always ru
 
 **Phase 2 — BDD layer (Cucumber + Playwright)** — *implemented and validated on 2026-12-19*
 1. ~~Create `packages/bdd` with `@cucumber/cucumber`, World reusing `startServer`/`openSeededCanvas`/`closeSeededCanvas` and MCP client.~~ **Done**: `packages/bdd` (cucumber-js 13 + tsx) with `PaprikaWorld`, per-scenario session hooks, and domain step definitions reusing the `packages/e2e` harness via dynamic import. Run with: `pnpm test:bdd`.
-2. Write feature specs for `RF-01`…`RF-12` + `RF-VV` + v2.2/v2.3/v2.4 from the mapped rules. **Done (2026-12-30, Wave 6)**: **146 executable BDD scenarios** across **25 features** (up from 126 in 22: +7 RF-01 `shaders-and-embeds.feature`, +6 RF-08 `video-export.feature`, +7 RF-03 `library-favorites-and-scoping.feature`; see "Update 2026-12-30" in §9). Only **7 `@todo`** remain (5 signed OTA, 2 live Tauri WebView `about:srcdoc`/Vulkan) and **0 `@todo-ui`**.
-3. CI job & rule coverage metrics: **Done** — the `bdd` suite runs in the `suites` job matrix (`pnpm test:bdd`, blocking alongside `e2e`/`api`) and the zero-dep gate `node qa/coverage-report.mjs --check` runs on every PR in the `plan` job of `.github/workflows/ci.yml`. Routing in `ci-plan-lib.mjs`: `packages/bdd`, `qa/`, imported e2e helpers/fixtures (`harness.ts`, `browser.ts`, `seededCanvas.ts`, `locale.ts`, `demo.paprika.json`), lockfile importer `packages/bdd` (in `KNOWN_LOCKFILE_IMPORTERS`), and setup actions; `packages/bdd` code also triggers `tscheck` (covered by root `pnpm typecheck` via `pnpm -r`). Passing tests: **126/126** in `.github/scripts/test/` + **10/10** in `qa/coverage-report.test.mjs`, with EN/pt-BR `ci.md` updated in the same change. Integrated coverage (v2.4.1): **166/170 covered (97.6%)**, **3 partial (1.8%)**, **1 manual**, **0 gaps** (**99.4%** with any automation); **146 executable BDD scenarios**, **7 `@todo`**, **0 `@todo-ui`** across 25 features.
+2. Write feature specs for `RF-01`…`RF-12` + `RF-VV` + v2.2/v2.3/v2.4 from the mapped rules. **Done (2026-12-30, Wave 7)**: **156 executable BDD scenarios** across **27 features** (up from 146 in 25: +1 RF-03 incremental BUG-5 regression in `responsive-tokens.feature`, +6 RF-04 `open-file-tabs.feature`, +3 RF-11 `memory-eviction.feature`; see "Update 2026-12-30 (Wave 7)" in §9), passing **156/156** on both Chromium and `PAPRIKA_BROWSER=webkit`. Only **7 `@todo`** remain (5 signed OTA, 2 live Tauri WebView `about:srcdoc`/Vulkan) and **0 `@todo-ui`**.
+3. CI job & rule coverage metrics: **Done** — the `bdd` suite runs in the `suites` job matrix (`pnpm test:bdd`, blocking alongside `e2e`/`api`) and the zero-dep gate `node qa/coverage-report.mjs --check` runs on every PR in the `plan` job of `.github/workflows/ci.yml`. Routing in `ci-plan-lib.mjs`: `packages/bdd`, `qa/`, imported e2e helpers/fixtures (`harness.ts`, `browser.ts`, `seededCanvas.ts`, `locale.ts`, `demo.paprika.json`), lockfile importer `packages/bdd` (in `KNOWN_LOCKFILE_IMPORTERS`), and setup actions; `packages/bdd` code also triggers `tscheck` (covered by root `pnpm typecheck` via `pnpm -r`). Passing tests: **126/126** in `.github/scripts/test/` + **10/10** in `qa/coverage-report.test.mjs`, with EN/pt-BR `ci.md` updated in the same change. Integrated coverage (v2.4.1, Wave 7): **169/173 covered (97.7%)**, **3 partial (1.7%)**, **1 manual**, **0 gaps** (**99.4%** with any automation); **156 executable BDD scenarios**, **7 `@todo`**, **0 `@todo-ui`** across 27 features.
 
 **Phase 3 — Instrumented desktop and end-to-end security**
 1. Debug DevTools + sidecar log capture + renderer matrix + Rust desktop shell test suite (G10, RF-12). — **Done (2026-12-21, Wave 3)**: `qa/DESKTOP-QA.md` runbook (incl. §3.5) + **40 Rust unit tests** in `apps/desktop/src-tauri/src/{main.rs,native_gpu.rs,updater.rs,keychain.rs}` executed in CI (`Desktop shell`), closing Gap G10 (`R-148` → `covered`) and covering `about:srcdoc`/Vulkan fallback (`R-147`). Only live native WebView/GPU visual inspection remains on the manual checklist.
@@ -455,4 +464,4 @@ Plan-level risks: (a) browser suites skip silently without a build — always ru
 
 ---
 
-*Attachments in this folder: `README.md` (how to use this folder and run Cucumber), `features/*.feature` (BDD specs), `EXTRACTED-RULES.json` (structured inventory of 170 testable rules `R-001`…`R-170`), `coverage-report.mjs` (validator and matrix generator), `COVERAGE-MATRIX.md` (generated traceability matrix), and `BUGS-FOUND.md` (QA bug findings BUG-1…BUG-7).*
+*Attachments in this folder: `README.md` (how to use this folder and run Cucumber), `features/*.feature` (BDD specs), `EXTRACTED-RULES.json` (structured inventory of 173 testable rules `R-001`…`R-173`), `coverage-report.mjs` (validator and matrix generator), `COVERAGE-MATRIX.md` (generated traceability matrix), and `BUGS-FOUND.md` (QA bug findings BUG-1…BUG-7).*

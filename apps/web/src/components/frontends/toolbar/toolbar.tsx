@@ -23,6 +23,7 @@ export function Toolbar({
   onUndo,
   onRedo,
   onHistory,
+  onLiveData,
   onImport,
   onExport,
   dock,
@@ -104,6 +105,7 @@ export function Toolbar({
           ]
         : []),
       ...(onHistory ? [{ hotkey: "Mod+H" as const, callback: () => onHistory() }] : []),
+      ...(onLiveData ? [{ hotkey: "Mod+Shift+D" as const, callback: () => onLiveData() }] : []),
       ...(onImport ? [{ hotkey: "Mod+O" as const, callback: () => onImport() }] : []),
       ...(onExport ? [{ hotkey: "Mod+E" as const, callback: () => onExport() }] : []),
     ],
@@ -183,6 +185,7 @@ export function Toolbar({
               if (action === "undo") onUndo?.();
               else if (action === "redo") onRedo?.();
               else if (action === "history") onHistory?.();
+              else if (action === "live-data") onLiveData?.();
               else if (action === "import-file") onImport?.();
               else if (action === "export") onExport?.();
             }}
@@ -199,10 +202,15 @@ export function Toolbar({
               <MenuItem value="redo" shortcut="mod+y" disabled={!canRedo}>
                 {t("frontends.toolbar.redo")}
               </MenuItem>
-              {onHistory || onImport || onExport ? <MenuSeparator /> : null}
+              {onHistory || onLiveData || onImport || onExport ? <MenuSeparator /> : null}
               {onHistory ? (
                 <MenuItem value="history" shortcut="mod+h">
                   {t("frontends.toolbar.history")}
+                </MenuItem>
+              ) : null}
+              {onLiveData ? (
+                <MenuItem value="live-data" shortcut="mod+shift+d">
+                  {t("frontends.toolbar.liveData")}
                 </MenuItem>
               ) : null}
               {onImport ? (

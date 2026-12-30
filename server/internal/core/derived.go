@@ -5,7 +5,6 @@ import (
 	"maps"
 	"math"
 	"slices"
-	"strings"
 
 	"github.com/paprikaoss/paprika/server/internal/jsonv"
 )
@@ -409,35 +408,32 @@ func (d *derivedScope) lengthTokenError() string {
 }
 
 func (d *derivedScope) webSemanticsError() string {
-	draft := d.draft
+	draft, prev := d.draft, d.prev
+	check := func(n *Node) bool { return webSemanticsNodeError(draft, n) == "" }
+	var walk func(n *Node) bool
+	walk = func(n *Node) bool {
+		if !check(n) {
+			return false
+		}
+		if IsContainer(n.Str("type")) {
+			for _, c := range n.Strings("children") {
+				if cn := GetNode(draft, c); cn != nil && !walk(cn) {
+					return false
+				}
+			}
+		}
+		return true
+	}
 	for _, id := range d.present {
 		n := GetNode(draft, id)
-		if contourError(n) != "" {
+		old := GetNode(prev, id)
+		reshaped := old == nil || old.Str("mode") != n.Str("mode") || mustGet(old, "parentId") != mustGet(n, "parentId")
+		if reshaped && IsContainer(n.Str("type")) {
+			if !walk(n) {
+				return webSemanticsError(draft)
+			}
+		} else if !check(n) {
 			return webSemanticsError(draft)
-		}
-		switch n.Str("type") {
-		case "frame":
-			_, hasMin := n.Get("minWidth")
-			_, hasMax := n.Get("maxWidth")
-			if hasMin || hasMax {
-				if !IsRootFrame(draft, n) || (hasMin && hasMax && n.Num("minWidth") > n.Num("maxWidth")) {
-					return webSemanticsError(draft)
-				}
-			}
-		case "image":
-			if src := n.Str("src"); strings.HasPrefix(src, "$") {
-				if assets := draft.Obj("assets"); assets == nil || !assets.Has(src[1:]) {
-					return webSemanticsError(draft)
-				}
-			}
-		case "embed":
-			assets := draft.Obj("assets")
-			if src := n.Str("src"); strings.HasPrefix(src, "$") && (assets == nil || !assets.Has(src[1:])) {
-				return webSemanticsError(draft)
-			}
-			if poster := n.Str("poster"); strings.HasPrefix(poster, "$") && (assets == nil || !assets.Has(poster[1:])) {
-				return webSemanticsError(draft)
-			}
 		}
 	}
 	return ""

@@ -32,6 +32,57 @@ describe("diffDocs: who must paint again", () => {
     expect(dirty(doc, set(doc, "home", { mode: "dark" }))).toEqual(sub);
   });
 
+  it("resizing a responsive frame across a breakpoint repaints its subtree, while staying within a breakpoint repaints only the frame", () => {
+    const sub = ["home", "turned", "ghost", "title", "plain", "pic", "squiggle", "pair", "dot"].sort();
+    const withResponsive: Document = {
+      ...doc,
+      tokens: { ...doc.tokens, "bp.mobile": 640 },
+      nodes: {
+        ...doc.nodes,
+        home: {
+          ...doc.nodes.home!,
+          width: 1000,
+          responsive: [
+            {
+              name: "mobile",
+              maxWidth: "$bp.mobile",
+              layout: { mode: "column", gap: 8, padding: 12, align: "stretch", justify: "start" },
+              children: {
+                title: { fontSize: 18 },
+                plain: { visible: false },
+              },
+            },
+          ],
+        } as never,
+      },
+    };
+    // Staying above the breakpoint does not dirty descendants.
+    expect(dirty(withResponsive, set(withResponsive, "home", { width: 800 }))).toEqual(["home"]);
+    // Crossing below the $bp.mobile breakpoint dirties the whole subtree.
+    const mobile = set(withResponsive, "home", { width: 500 });
+    expect(dirty(withResponsive, mobile)).toEqual(sub);
+    // Staying below the breakpoint does not dirty descendants.
+    expect(dirty(mobile, set(mobile, "home", { width: 420 }))).toEqual(["home"]);
+    // Crossing back above the breakpoint (e.g. undo) dirties the whole subtree.
+    expect(dirty(mobile, set(mobile, "home", { width: 1000 }))).toEqual(sub);
+
+    // Store listeners for descendants are notified live on breakpoint crossings.
+    const store = createRenderStore(withResponsive, "page");
+    const onTitle = vi.fn();
+    const onPlain = vi.fn();
+    store.subscribe("title", onTitle);
+    store.subscribe("plain", onPlain);
+    store.setDoc(set(withResponsive, "home", { width: 800 }), "page");
+    expect(onTitle).not.toHaveBeenCalled();
+    expect(onPlain).not.toHaveBeenCalled();
+    store.setDoc(mobile, "page");
+    expect(onTitle).toHaveBeenCalledTimes(1);
+    expect(onPlain).toHaveBeenCalledTimes(1);
+    store.setDoc(withResponsive, "page");
+    expect(onTitle).toHaveBeenCalledTimes(2);
+    expect(onPlain).toHaveBeenCalledTimes(2);
+  });
+
   it("a sprite layer that changes repaints its sprite, which draws the layers", () => {
     const withSprite = {
       ...doc,

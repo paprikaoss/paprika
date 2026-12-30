@@ -1,6 +1,6 @@
 # Bugs Found — QA (axe-core Audit & BDD)
 
-Initial date: 2026-12-20 · Last updated: 2026-12-23.
+Initial date: 2026-12-20 · Last updated: 2026-12-30.
 
 ## axe-core Audit (G3, resolved)
 
@@ -84,38 +84,63 @@ executable and blocking in `pnpm test:bdd`.
 
 ---
 
-## QA Findings — Responsive Frames (PR #727, Wave 4 — open)
+## QA Findings — Responsive Frames (PR #727, Wave 4 — resolved)
 
 Discovered on 2026-12-23 while implementing BDD scenarios in
-`qa/features/responsive-tokens.feature` (out of scope for the QA test PR;
-product code left untouched).
+`qa/features/responsive-tokens.feature` (resolved on 2026-12-30).
 
-## BUG-5 — Incremental fast path `derivedScope.webSemanticsError` ignores `$token` in `minWidth`/`maxWidth` and `responsive[]` rules (**open**)
+## BUG-5 — Incremental fast path `derivedScope.webSemanticsError` ignores `$token` in `minWidth`/`maxWidth` and `responsive[]` rules (**resolved**)
 
-- **Where**: `server/internal/core/derived.go:404-412` (in contrast to the full
-  validation path `webSemanticsError(draft)` in `server/internal/core/ops.go:2691-2706`)
+- **Where**: `server/internal/core/derived.go` and `server/internal/core/ops.go`
 - **Observed behavior**: in the incremental web semantics validation fast path,
-  the server compares `n.Num("minWidth") > n.Num("maxWidth")` directly on raw
+  the server compared `n.Num("minWidth") > n.Num("maxWidth")` directly on raw
   values without resolving `$token` references (e.g.
-  `minWidth: "$cnt.lg"`, `maxWidth: "$cnt.sm"` evaluates `0 > 0 == false`) and
-  does not inspect rule bounds in `n.Arr("responsive")`.
+  `minWidth: "$cnt.lg"`, `maxWidth: "$cnt.sm"` evaluated `0 > 0 == false`) and
+  did not inspect rule bounds in `n.Arr("responsive")`.
 - **Impact**: incremental mutations that set inverted bounds via `$token` or
-  `responsive[]` rules with invalid bounds can bypass the incremental validation
-  that the full path in `ops.go` rejects.
+  `responsive[]` rules with invalid bounds could bypass the incremental
+  validation that the full path in `ops.go` rejected.
+- **Fix**: extracted `webSemanticsNodeError(doc, n)` in
+  `server/internal/core/ops.go` (shared by both full and incremental paths) and
+  updated `derivedScope.webSemanticsError` in `server/internal/core/derived.go`
+  to validate every touched node with it and walk container descendants when
+  `mode` or `parentId` changes, delegating to `webSemanticsError(draft)` on a
+  hit for full-pass parity. Added Go regression tests in
+  `server/internal/core/responsive_test.go` and enabled live server assertions
+  for `$token` and `responsive[]` inverted bounds in
+  `packages/bdd/src/steps/responsive-tokens.ts`.
 - **Suite reference**: `qa/features/responsive-tokens.feature` (header comment
   and the responsive frame container/breakpoint resize + undo scenario).
 
-## BUG-6 — `OWN_ONLY` includes `"width"` in `render-index.ts`, preventing live updates of child overrides on responsive frames over WS (**open**)
+## BUG-6 — `OWN_ONLY` includes `"width"` in `render-index.ts`, preventing live updates of child overrides on responsive frames over WS (**resolved**)
 
-- **Where**: `apps/web/src/components/frontends/canvas/render-index.ts:26-41`
-- **Observed behavior**: `OWN_ONLY` lists `"width"` as a property that never
-  affects descendants in `reachesDescendants(prev, next)`, even when the frame
-  has `responsive[]` rules with per-child overrides (`visible`, `fontSize`,
+- **Where**: `apps/web/src/components/frontends/canvas/render-index.ts`
+- **Observed behavior**: `OWN_ONLY` listed `"width"` as a property that never
+  affected descendants in `reachesDescendants(prev, next)`, even when the frame
+  had `responsive[]` rules with per-child overrides (`visible`, `fontSize`,
   `width`, `height`, `layoutGrow`).
 - **Impact**: when resizing a responsive frame over WebSocket across a
-  breakpoint, the frame itself updates `flex-direction` immediately in the DOM,
-  but child overrides (e.g. `fontSize: 18px` and `display: none`) only appear
+  breakpoint, the frame itself updated `flex-direction` immediately in the DOM,
+  but child overrides (e.g. `fontSize: 18px` and `display: none`) only appeared
   in the canvas DOM after a remount/reload (while `get_bounds` and
-  `export_code` reflect the new state immediately).
+  `export_code` reflected the new state immediately).
+- **Fix**: updated `reachesDescendants` in
+  `apps/web/src/components/frontends/canvas/render-index.ts` to compare
+  `matchingResponsiveRules(prevDoc, prev)` against
+  `matchingResponsiveRules(nextDoc, next)` when a responsive frame's `width`
+  changes, dirtying descendants only when active responsive rules change
+  (keeping non-responsive and within-breakpoint resizes cheap). Added Vitest
+  coverage in `apps/web/src/components/frontends/canvas/render-index.test.ts`
+  and removed the `page.reload()` workarounds from
+  `packages/bdd/src/steps/responsive-tokens.ts` so child overrides are verified
+  live over WS on resize and undo.
 - **Suite reference**: `qa/features/responsive-tokens.feature` (header comment
   and its corresponding step definitions in `packages/bdd/src/steps/`).
+
+## Suite status (Wave 4)
+
+Both responsive frame bugs (BUG-5 and BUG-6) have been fixed. The
+`qa/features/responsive-tokens.feature` scenarios now assert `$token` and
+`responsive[]` inverted-bounds rejection on the live server and verify child
+override DOM updates live over WebSocket on resize and undo without page
+reloads.

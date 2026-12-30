@@ -1,4 +1,4 @@
-import { hasPageFlows, hasShaderFilter, interactionsOf, pageRoots, type Document, type Node } from "@paprika/core";
+import { hasPageFlows, hasShaderFilter, interactionsOf, matchingResponsiveRules, pageRoots, type Document, type Node } from "@paprika/core";
 import { collectShaderFilters, sameShaderFilters, type ShaderFilterEntry } from "../_shared";
 
 export function deepEqual(a: unknown, b: unknown): boolean {
@@ -21,8 +21,9 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 
 /**
  * The properties of a node that change nothing in how ITS DESCENDANTS are painted. `nodeStyle` reads from a node's ancestors
- * only the mode, the parent's layout, the fill a connector's label halo is drawn over and the component a variant belongs to:
- * a change in any other key (a move, a resize, a rename, a stroke) leaves the descendants as they are.
+ * only the mode, the parent's layout, active responsive rules (which depend on `width` when `responsive` is set), the fill a
+ * connector's label halo is drawn over and the component a variant belongs to: a change in any other key (a move, a resize
+ * without crossing a responsive breakpoint, a rename, a stroke) leaves the descendants as they are.
  */
 const OWN_ONLY = new Set(["x", "y", "width", "height", "name", "rotation", "opacity", "blendMode", "visible", "locked", "stroke", "shadow", "radius", "clip", "filter", "backdropFilter", "outline", "children", "href", "text", "runs", "deviceFrame", "interactions", "flowStart", "animation"]);
 
@@ -31,12 +32,21 @@ const ENV_KEYS = ["tokens", "modes", "tokenMeta", "assets", "fonts"] as const;
 
 const isContainerType = (node: Node) => node.type === "frame" || node.type === "group" || node.type === "page";
 
-function reachesDescendants(prev: Node, next: Node): boolean {
+function reachesDescendants(prev: Node, next: Node, prevDoc: Document, nextDoc: Document): boolean {
   if (!isContainerType(next) && !isContainerType(prev)) return false;
   const a = prev as unknown as Record<string, unknown>;
   const b = next as unknown as Record<string, unknown>;
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (!OWN_ONLY.has(key) && !deepEqual(a[key], b[key])) return true;
+  }
+  if (
+    prev.type === "frame" &&
+    next.type === "frame" &&
+    next.responsive?.length &&
+    !deepEqual(a.width, b.width) &&
+    !deepEqual(matchingResponsiveRules(prevDoc, prev), matchingResponsiveRules(nextDoc, next))
+  ) {
+    return true;
   }
   return false;
 }
@@ -112,7 +122,7 @@ export function diffDocs(prev: Document | null, next: Document): DocDiff {
       ancestors(node.parentId, next);
       continue;
     }
-    if (reachesDescendants(old, node)) descendants(id);
+    if (reachesDescendants(old, node, prev, next)) descendants(id);
     const o = old as unknown as { outline?: unknown };
     const n = node as unknown as { outline?: unknown };
     if (!deepEqual(o.outline, n.outline)) ancestors(node.parentId, next);

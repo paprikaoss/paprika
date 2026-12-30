@@ -6,6 +6,8 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+- **Abas para arquivos abertos**: adicionada uma barra de abas de 32 px (`FileTabs` / `FileTabsRegion`, oculta junto com o cabeçalho no modo foco) acima do `EditorHeader` com botão Home para o Overview, abas de workspaces e bibliotecas (selo `· Biblioteca`, botão de fechar, fechamento com clique do meio, navegação por teclado e transferência de foco ao fechar), popover de seletor rápido `+` com filtro ao vivo por workspaces e bibliotecas, preservação em memória da sessão por aba (página ativa, visão do Design System, zoom/câmera e seleção de nós), persistência local apenas dos IDs opacos abertos (`paprika.openTabs`, sem nomes nem dados do documento) e atalhos `Ctrl/Cmd+Shift+[` / `]` + `Alt+W` com zero commits extras em deltas de nós do canvas.
+
 ## 2.4.1 - 2026-12-30
 
 - **Correção de segurança no chaveiro do app desktop (`RUSTSEC-2026-0724`)** (#768): migrado `apps/desktop/src-tauri` de `keyring 3.6` para `keyring-core 1.1` com stores nativos explícitos por plataforma (`apple-native-keyring-store`, `windows-native-keyring-store` e `dbus-secret-service-keyring-store` com `crypto-rust`), removendo a árvore vulnerável e não utilizada de `zbus 4.4.0` / `secret-service 4.0.0` (e 3 crates transitivos sem manutenção) do `Cargo.lock` mantendo o mesmo formato de armazenamento no chaveiro do sistema.

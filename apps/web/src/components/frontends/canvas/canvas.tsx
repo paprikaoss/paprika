@@ -100,13 +100,14 @@ function CanvasBody(props: CanvasProps) {
   const snapRef = useRef(feed.get().snap !== false);
   const ratioLockedRef = useRef(feed.get().ratioLocked === true);
   const capturing = !!props.capture;
+  const initialView = useRef(!capturing ? (props.initialView ?? null) : null);
 
   const [rt] = useState<CanvasRuntime>(() => {
     const input = feed.get();
     const index = createRenderStore(input.doc, input.pageId);
     const preview = createPreviewController(store.actions, () => ({ state: store.state, doc: index.doc() }));
     const runtime = createRuntime({
-      view: createViewStore(),
+      view: createViewStore(initialView.current ?? undefined),
       index,
       store,
       preview,
@@ -145,6 +146,10 @@ function CanvasBody(props: CanvasProps) {
       ownerZoom.current = zoom;
       latest.current.onZoomChange?.(zoom);
     }, []),
+    {
+      initialMoved: initialView.current !== null,
+      onSettledView: useCallback((view) => latest.current.onViewChange?.(view), []),
+    },
   );
 
   // Taking the camera somewhere: a box in world units, or nodes whose boxes are read once they are painted (after a page change they are not there yet, so it tries for a few frames).
@@ -232,7 +237,7 @@ function CanvasBody(props: CanvasProps) {
       else delete viewport.dataset.picking;
     };
     armPick(pickingRef.current);
-    if (!latest.current.capture) camera.fit();
+    if (!latest.current.capture && initialView.current === null) camera.fit();
     const sync = () => {
       const next = feed.get();
       if (next === last) return;
@@ -251,7 +256,7 @@ function CanvasBody(props: CanvasProps) {
       const nextKey = keyOf(next);
       if (nextKey !== key) {
         key = nextKey;
-        if (!latest.current.capture) camera.fit();
+        if (!latest.current.capture && initialView.current === null) camera.fit();
       }
       if ((next.sampling === true) !== samplingRef.current) arm(next.sampling === true);
       if (viewport && next.library !== before.library) {
@@ -303,7 +308,7 @@ function CanvasBody(props: CanvasProps) {
       } else if (next.doc !== before.doc || next.pageId !== before.pageId) retryFocus(next.pageId);
       if (next.fitRequest !== fitSeen) {
         fitSeen = next.fitRequest;
-        if (!latest.current.capture) camera.fit();
+        if (!latest.current.capture && initialView.current === null) camera.fit();
       }
       if (next.zoom !== zoomSeen) {
         zoomSeen = next.zoom;

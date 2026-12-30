@@ -198,6 +198,10 @@ export type CanvasProps = {
   onRendererStatus?: (status: CanvasRendererStatus) => void;
   /** The WASM renderer failed and the DOM paints again (the message is the cause). The owner tells the person and may take the choice back to DOM. */
   onRendererError?: (message: string, mode: WasmMode) => void;
+  /** Optional camera (`x`, `y`, `zoom`) restored on mount instead of fitting the page (e.g. when returning to an open tab). */
+  initialView?: View | null;
+  /** Called when the camera settles at rest (never per animation frame), so the owner can preserve per-tab viewport state. */
+  onViewChange?: (view: View) => void;
   className?: string;
 };
 

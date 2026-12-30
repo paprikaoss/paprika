@@ -2,7 +2,7 @@ import type { BooleanOp } from "@paprika/core";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { Canvas, type CanvasPinPoint, type CanvasRendererStatus, type PixelSelection, type WasmMode } from "@/components/frontends/canvas";
+import { Canvas, type CanvasPinPoint, type CanvasRendererStatus, type PixelSelection, type View, type WasmMode } from "@/components/frontends/canvas";
 import { isTeamWorkspaceShared } from "@/adapters/canvas-collab";
 import { resolvePageId } from "@/adapters/pages";
 import { useLiveClient } from "@/data/live";
@@ -13,6 +13,7 @@ import { useCanvasCollab } from "../canvas-collab";
 import { useCanvasInputHandler } from "../canvas-input";
 import { readCaptureParams } from "../capture";
 import { useEditorStore } from "../editor-store";
+import { useOpenTabsActions } from "../open-tabs-store";
 import { createWasmLoader } from "../wasm-module";
 import { isExplicitRendererUrl, markGpuUnavailable, writeRendererPreference } from "../renderer-preference";
 import { useApplyOps } from "../use-apply";
@@ -31,9 +32,25 @@ export function CanvasRegion() {
   const { t } = useTranslation();
   const client = useLiveClient();
   const editor = useEditorStore();
+  const openTabs = useOpenTabsActions();
   const apply = useApplyOps();
   const selection = useSelectionActions();
   const feed = useMemo(() => createEditorFeed(client.store, editor), [client, editor]);
+  const initialView = useMemo<View | null>(() => {
+    const doc = client.store.state.doc;
+    if (!doc) return null;
+    const saved = openTabs.getSnapshot(doc.id);
+    if (!saved?.camera) return null;
+    if (saved.pageId !== null && doc.nodes[saved.pageId]?.type !== "page") return null;
+    return saved.camera;
+  }, [client, openTabs]);
+  const onViewChange = useCallback(
+    (view: View) => {
+      const id = client.store.state.doc?.id;
+      if (id) openTabs.saveSnapshot(id, { camera: view, zoom: view.zoom });
+    },
+    [client, openTabs],
+  );
   const { collab, source } = useCanvasCollab();
   const onInput = useCanvasInputHandler();
   const capture = useMemo(readCaptureParams, []);
@@ -223,6 +240,8 @@ export function CanvasRegion() {
         onHover={onHover}
         onCursorMove={onCursorMove}
         onZoomChange={onZoomChange}
+        initialView={initialView}
+        onViewChange={onViewChange}
         onCameraGesture={onCameraGesture}
         onApply={apply}
         defaults={canvasDefaults}

@@ -6,6 +6,8 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+- **Tabs for open files**: added a 32 px file tab strip (`FileTabs` / `FileTabsRegion`, hidden together with the header in focus mode) above `EditorHeader` with a Home button to Overview, workspace and library tabs (`· Library` badge, close button, middle-click close, roving keyboard navigation, focus handoff on close), a `+` quick-switcher popover with live filtering across workspaces and libraries, per-tab in-memory session preservation (active page, Design System view, zoom/camera viewport, and node selection), local persistence of opaque open workspace IDs only (`paprika.openTabs`, no names or document data), and `Ctrl/Cmd+Shift+[` / `]` + `Alt+W` shortcuts with zero extra commits on canvas node deltas.
+
 ## 2.4.1 - 2026-12-30
 
 - **Desktop keychain security fix (`RUSTSEC-2026-0724`)** (#768): migrated `apps/desktop/src-tauri` from `keyring 3.6` to `keyring-core 1.1` with explicit target-specific credential stores (`apple-native-keyring-store`, `windows-native-keyring-store`, and `dbus-secret-service-keyring-store` with `crypto-rust`), removing the unused vulnerable `zbus 4.4.0` / `secret-service 4.0.0` dependency tree (and 3 unmaintained transitive crates) from `Cargo.lock` while preserving existing OS keychain storage format.

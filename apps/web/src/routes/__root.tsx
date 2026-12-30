@@ -6,6 +6,7 @@ import { RoutedNotifications } from "./-routed-notifications";
 import { SettingsHotkey } from "./-settings-hotkey";
 import { registerShellPropertiesScript } from "./-shell-properties";
 import { LiveProvider } from "@/data/live";
+import { OpenTabsProvider } from "@/editor/open-tabs-store";
 import { PerfProvider } from "@/perf";
 import { useTranslation } from "react-i18next";
 import "@/i18n";
@@ -40,7 +41,9 @@ function RootComponent() {
           <DesktopFrame>
             <AuthGate>
               <LiveProvider>
-                <Outlet />
+                <OpenTabsProvider>
+                  <Outlet />
+                </OpenTabsProvider>
               </LiveProvider>
               <DesktopActionDialogs />
               <SettingsHotkey />

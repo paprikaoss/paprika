@@ -28,6 +28,7 @@ import { toolbarPtBR } from "./frontends/toolbar";
 import { layersPanelPtBR } from "./frontends/layersPanel";
 import { leftPanelSearchPtBR } from "./frontends/leftPanelSearch";
 import { editorHeaderPtBR } from "./frontends/editorHeader";
+import { fileTabsPtBR } from "./frontends/fileTabs";
 import { fontImportPtBR } from "./frontends/fontImport";
 import { fontPickerPtBR } from "./frontends/fontPicker";
 import { propertiesPanelPtBR } from "./frontends/propertiesPanel";
@@ -133,6 +134,7 @@ export const ptBR: Translation = {
       deleteCancel: "Cancelar",
     },
     editorHeader: editorHeaderPtBR,
+    fileTabs: fileTabsPtBR,
     layersPanel: layersPanelPtBR,
     toolbar: toolbarPtBR,
     zoomBar: zoomBarPtBR,

@@ -5,6 +5,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useLive } from "@/data/live";
 import type { LinkSearch, ReturnTo } from "@/lib/node-link";
 import { Editor } from "./editor";
+import { useOpenTabsActions } from "./open-tabs-store";
 import { ShellWarmup } from "./shell-warmup";
 import { useWorkspaceView } from "./use-workspace-view";
 
@@ -52,6 +53,10 @@ export type WorkspaceRouteProps = {
 
 export function WorkspaceRoute({ id, link, onLinkOpened, back, onBack, onDismissBack }: WorkspaceRouteProps) {
   useWorkspaceView(id);
+  const openTabs = useOpenTabsActions();
+  useEffect(() => {
+    openTabs.ensureOpen(id);
+  }, [id, openTabs]);
   const ready = useLive((s) => s.doc?.id === id);
   if (!ready) return <OpeningWorkspace />;
   return (

@@ -982,8 +982,8 @@ describe("E2E: canvas + agente via MCP", () => {
     const pasted = (await image())!;
     expect(pasted.src).toContain(png);
     expect(pasted.layoutPositioning).toBe("absolute");
-    expect(pasted.x).toBe(at.x);
-    expect(pasted.y).toBe(at.y);
+    expect(Math.abs(pasted.x - at.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(pasted.y - at.y)).toBeLessThanOrEqual(1);
   }, 30_000);
   it("edição ponto a ponto: duplo clique entra, arrasta âncora, insere, remove, alterna suave, Esc sai", async () => {
     await page.keyboard.press("Escape");

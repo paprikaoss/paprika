@@ -86,7 +86,7 @@ export const librariesQuery = () =>
     queryFn: async ({ signal }): Promise<ServerLibrary[]> => (await api<{ libraries?: ServerLibrary[] }>("/api/libraries?includeArchived=1", { signal })).libraries ?? [],
   });
 
-export const useLibraries = () => useQuery(librariesQuery());
+export const useLibraries = (enabled = true) => useQuery({ ...librariesQuery(), enabled });
 
 /** The library with this id, or `null` when the document is a workspace (read from the list, which the overview has already fetched). */
 export const useLibrary = (id: string | null) =>

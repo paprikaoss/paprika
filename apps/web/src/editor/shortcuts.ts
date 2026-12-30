@@ -68,6 +68,8 @@ export const shortcutTable = [
   ["Mod+E", "open export"],
   ["Mod+K, Mod+F", "search pages and layers"],
   ["Mod+\\", "toggle focus mode (hide UI)"],
+  ["Mod+Shift+[, Mod+Shift+]", "switch to previous / next open file tab"],
+  ["Alt+W", "close active file tab"],
   ["Mod+A", "select all (siblings of the selection, or the page)"],
   ["Mod+G", "group"],
   ["Mod+Alt+G", "wrap in frame"],

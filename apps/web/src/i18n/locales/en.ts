@@ -4,6 +4,7 @@ import { toolbarEn } from "./frontends/toolbar";
 import { layersPanelEn } from "./frontends/layersPanel";
 import { leftPanelSearchEn } from "./frontends/leftPanelSearch";
 import { editorHeaderEn } from "./frontends/editorHeader";
+import { fileTabsEn } from "./frontends/fileTabs";
 import { fontImportEn } from "./frontends/fontImport";
 import { fontPickerEn } from "./frontends/fontPicker";
 import { propertiesPanelEn } from "./frontends/propertiesPanel";
@@ -133,6 +134,7 @@ export const en = {
       deleteCancel: "Cancel",
     },
     editorHeader: editorHeaderEn,
+    fileTabs: fileTabsEn,
     layersPanel: layersPanelEn,
     toolbar: toolbarEn,
     zoomBar: zoomBarEn,

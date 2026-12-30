@@ -23,7 +23,7 @@ Where Paprika is going, in three horizons. This page is the short version: every
 
 Remaining exploratory workflow, developer, and ecosystem capabilities from the [backlog](docs/en-US/backlog.md) capability tables, pulled in as prioritized:
 
-- **Developer & workspace workflow:** tabs for open files, live data in designs (API/sheet), visual diff between versions for CI, code components, and script/plugin pane.
+- **Developer & workspace workflow:** live data in designs (API/sheet), visual diff between versions for CI, code components, and script/plugin pane. *(Tabs for open files ✅ on `main`.)*
 - **Ecosystem, capture & generative helpers:** icon packs / UI kit starters, browser extension to capture web elements into nodes, generative SVG/image/remix helpers, and CJK word-keep / combining marks / multi-codepoint emoji checks beyond browser defaults.
 
 ## Later

@@ -12,6 +12,8 @@ import {
   focusCanvas,
   getOrigin,
   nodeById,
+  pollNode,
+  pressMod,
   recordOrigin,
   resolveNodeId,
   revealLayer,
@@ -97,7 +99,7 @@ Given(
 Given(
   "the history panel is open",
   async function (this: PaprikaWorld) {
-    await this.page.keyboard.press("Control+h");
+    await pressMod(this.page, "h");
     await this.page.waitForSelector('[data-testid="history-panel"]', { timeout: 5_000 });
   },
 );
@@ -149,9 +151,9 @@ When("I enable the {string} filter", async function (this: PaprikaWorld, filter:
 
 Then("the node {string} returns to its original position", async function (this: PaprikaWorld, ref: string) {
   const id = await resolveNodeId(this, ref);
-  const node = await nodeById(this, id);
   const origin = getOrigin(this, id);
   assert.ok(origin, `no recorded origin for "${ref}"`);
+  const node = await pollNode(this, () => nodeById(this, id), (n) => n.x === origin.x);
   assert.equal(node.x, origin.x, `"${ref}" should return to its original position`);
 });
 

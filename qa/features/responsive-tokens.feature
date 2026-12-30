@@ -14,14 +14,15 @@ Feature: Computed tokens, cross-workspace copy, scales, and responsive frames (R
   #   server/internal/core/render.go, server/internal/core/exporttailwind.go,
   #   apps/web/src/components/frontends/properties-panel/sections/responsive-section.tsx.
   #
-  # QA findings (PR #727 — resolved in BUG-5 and BUG-6; see qa/BUGS-FOUND.md):
+  # QA findings (PR #727 — resolved in PR #770 / 8d7e6160 for BUG-5 and BUG-6; see qa/BUGS-FOUND.md):
   # 1. BUG-5: server/internal/core/derived.go (derivedScope.webSemanticsError)
   #    now shares webSemanticsNodeError with ops.go so incremental mutations
   #    resolve $tokens in minWidth/maxWidth, validate responsive[] rule bounds,
   #    and walk container descendants on mode/parent changes.
   # 2. BUG-6: apps/web/src/components/frontends/canvas/render-index.ts now
   #    re-renders descendants when resizing a responsive frame crosses a
-  #    breakpoint, so child overrides (fontSize/display:none) update live over WS.
+  #    breakpoint, so child overrides (fontSize/display:none) update live over WS
+  #    without reloading the page.
 
   Background:
     Given the Paprika server is running with the "demo" fixture
@@ -79,6 +80,13 @@ Feature: Computed tokens, cross-workspace copy, scales, and responsive frames (R
     Then at mobile width 500 frame "respBoard" switches to column, adjusts the title to 18px, stretches "respHero", and hides "respSide"
     When the agent undoes the responsive frame resize via step_history
     Then frame "respBoard" returns to width 1000 in row layout with "respSide" visible again
+
+  @responsive
+  Scenario: Incremental updates rejecting inverted token bounds and invalid responsive rule bounds preserve the document
+    Given the agent configured container and breakpoint tokens and created responsive frame "respInc"
+    When the agent attempts incremental updates on "respInc" with inverted token bounds and invalid responsive rule bounds
+    Then both incremental updates are rejected with actionable bounds errors
+    And frame "respInc" keeps its original minWidth, maxWidth, and responsive rules unchanged
 
   @responsive
   Scenario: Responsive frame export to HTML, React, and Tailwind emits faithful container-type and @container rules

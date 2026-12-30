@@ -3,7 +3,7 @@
   "productVersion": "2.4.1",
   "updatedAt": "2026-12-30",
   "source": "docs/en-US (canvas.md, mcp.md, team-sync.md, docker.md, visual-verification.md, performance.md, adr/0029-3d-transforms-perspective.md) + ACCESSIBILITY.md + SECURITY.md + CHANGELOG.md",
-  "total": 170,
+  "total": 173,
   "rules": [
     {
       "id": "R-001",
@@ -2225,7 +2225,9 @@
       "rule": "Container memory: active workspace plus the 2 most recently read stay in memory; a workspace idle for 5 minutes is evicted back to DB; a 15,000-node workspace uses ~75 MiB Go heap; screenshots hold a 4 bytes/px pixmap; Go heap has a 60% soft limit of the memory cap with warnings above 80% at most 1×/10 min",
       "source": "docs/en-US/docker.md — Memory",
       "since": "1.8",
-      "bdd": [],
+      "bdd": [
+        "qa/features/memory-eviction.feature"
+      ],
       "e2e": [],
       "api": [],
       "unit": [
@@ -2233,7 +2235,7 @@
         "server/internal/server/memlimit_test.go"
       ],
       "status": "partial",
-      "note": "Aside cache and soft-limit/warning mechanisms are covered by Go unit tests; 15k-node soak inside a container with a real cgroup limit is manual"
+      "note": "GOMEMLIMIT startup/restart, >2-slot LRU aside-cache eviction with undo preservation, and 2,000-node clean SIGTERM/WAL stability are covered in memory-eviction.feature; hardcoded 5m idle TTL, 30s/10m WatchMemory ticker, and 15k-node real-cgroup container soak remain in Go unit tests and manual soak"
     },
     {
       "id": "R-113",
@@ -3176,8 +3178,8 @@
       "id": "R-158",
       "rf": "RF-03",
       "area": "Components & Design System",
-      "rule": "Typed container and breakpoint tokens, $token minWidth/maxWidth bounds, and responsive frames (containerName, responsive[] with layout and per-child visible/width/height/fontSize/layoutGrow overrides) switch layout and visibility across breakpoints with undo and emit faithful container-type and @container queries in HTML/React/Tailwind export_code",
-      "source": "CHANGELOG.md — Unreleased (PR #727) / docs/en-US/mcp.md",
+      "rule": "Typed container and breakpoint tokens, $token minWidth/maxWidth bounds (validated on both full and incremental update paths, PR #770 BUG-5), and responsive frames (containerName, responsive[] with layout and per-child visible/width/height/fontSize/layoutGrow overrides) switch layout and visibility live over WS across breakpoints with undo (PR #770 BUG-6) and emit faithful container-type and @container queries in HTML/React/Tailwind export_code",
+      "source": "CHANGELOG.md — Unreleased (PR #727, PR #770) / docs/en-US/mcp.md",
       "since": "2.3",
       "bdd": [
         "qa/features/responsive-tokens.feature"
@@ -3189,6 +3191,7 @@
       "unit": [
         "packages/core/test/responsive.test.ts",
         "server/internal/core/responsive_test.go",
+        "apps/web/src/components/frontends/canvas/render-index.test.ts",
         "apps/web/src/components/frontends/properties-panel/sections/responsive-section.test.tsx"
       ],
       "status": "covered"
@@ -3450,6 +3453,66 @@
       "api": [],
       "unit": [
         "apps/desktop/src-tauri/src/keychain.rs"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-171",
+      "rf": "RF-04",
+      "area": "Workspaces & Pages",
+      "rule": "Open-file tabs strip and quick switcher (PR #772): displays open workspaces and component libraries above the editor header, supports Mod+Shift+]/Mod+Shift+[ cycling, Alt+W active-tab close (activating neighbor or returning to overview when closing the last tab), focus mode hide/restore, searchable quick switcher (open badges, empty state, Escape clear/dismiss, Enter jump), accessible navigation with roving tabindex and Delete close, and ID-only persistence in paprika.openTabs across reload",
+      "source": "CHANGELOG.md — Unreleased (PR #772) / apps/web/src/components/frontends/file-tabs/file-tabs.tsx",
+      "since": "2.4.1",
+      "bdd": [
+        "qa/features/open-file-tabs.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/open-file-tabs.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/adapters/file-tabs.test.ts",
+        "apps/web/src/components/frontends/file-tabs/file-tabs.test.tsx",
+        "apps/web/src/editor/open-tabs-store.test.ts",
+        "apps/web/src/editor/regions/file-tabs.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-172",
+      "rf": "RF-04",
+      "area": "Workspaces & Pages",
+      "rule": "Per-tab in-memory session state (PR #772): switching between open-file tabs restores each tab's active page, node selection, and camera zoom/pan from in-memory TabSessionSnapshot without persisting session state or workspace names to localStorage, and prunes deleted or archived tabs on live workspaceOp events",
+      "source": "CHANGELOG.md — Unreleased (PR #772) / apps/web/src/editor/open-tabs-store.tsx",
+      "since": "2.4.1",
+      "bdd": [
+        "qa/features/open-file-tabs.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/open-file-tabs.e2e.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "apps/web/src/editor/open-tabs-store.test.ts",
+        "apps/web/src/editor/regions/file-tabs.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-173",
+      "rf": "RF-04",
+      "area": "Workspaces & Pages",
+      "rule": "Official X (@paprikaoss) links (PR #773): web overview sidebar displays the official X link pointing to https://x.com/paprikaoss with accessible label, target=\"_blank\", and rel=\"noopener noreferrer\", alongside EN/pt-BR READMEs and Astro docs/SEO metadata",
+      "source": "README.md / apps/web/src/components/frontends/overview/sidebar.tsx (PR #773)",
+      "since": "2.4.1",
+      "bdd": [
+        "qa/features/open-file-tabs.feature"
+      ],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "apps/web/src/components/frontends/overview/overview.test.tsx",
+        "apps/web/src/overview/overview-container.test.tsx"
       ],
       "status": "covered"
     }

@@ -1,9 +1,65 @@
-# Documented Baseline for `pnpm check` and `pnpm test:perf`
+# Documented Baseline for `pnpm check`, `pnpm test:perf`, and Cross-Engine WebKit BDD
 
 Log of runs of the full verification gate (`pnpm check` = build && typecheck &&
-go:golden && golden diff && test && go:test && test:api && test:e2e) and the
-worst-case performance suite (`pnpm test:perf`).
+go:golden && golden diff && test && go:test && test:api && test:e2e), the
+worst-case performance suite (`pnpm test:perf`), and cross-engine WebKit BDD
+parity (`PAPRIKA_BROWSER=webkit pnpm test:bdd`).
 Format: one entry per run, newest first.
+
+---
+
+## Run of 2026-12-30 — Cross-Engine BDD Parity (`PAPRIKA_BROWSER=webkit` vs Chromium, v2.4.1 Wave 7) — GREEN (156/156 = 100%)
+
+**Context**: base `origin/main` @ `451a3e7a` (includes PR #770 BUG-5/6 fixes,
+PR #772 open-file tabs, PR #773 official X links; branch
+`qa/wave7-integration`), isolated worktree, clean `pnpm build` (core + web +
+WASM `wasm-bindgen` + Go server). Node 24.22.1, pnpm 10.0.0, Go 1.25.14
+(`linux/amd64`), Playwright Chromium & Playwright WebKit 27.2 (`webkit-2413`).
+
+**Engine toggle finding**: `packages/e2e/test/browser.ts` selects Playwright
+WebKit via **`PAPRIKA_BROWSER=webkit`**, NOT `PAPRIKA_WEBKIT=1`
+(`PAPRIKA_WEBKIT` is an executable-path override; setting `PAPRIKA_WEBKIT=1`
+silently runs Chromium). `qa/TEST-PLAN.md` has been updated accordingly.
+
+**Pre-fix WebKit audit on `451a3e7a` (146 baseline scenarios)**:
+- Initial result: **134/146 scenarios passed (91.8%)**, 12 failures across 5
+  feature files (`2,177/2,206` steps passed, `4m 7.7s`); **20/25** feature files
+  passed 100% out of the box.
+- **Zero Paprika product bugs** — all 12 failures stemmed from 2 Playwright
+  WebKit test-step assumptions:
+  1. **11/12 failures (UA-spoofed `Mod` modifier mismatch)**: Playwright WebKit
+     27.2 on Linux reports `navigator.platform = "Linux x86_64"` while spoofing
+     a macOS Safari `navigator.userAgent` (`Macintosh; Intel Mac OS X 10_15_7`).
+     `@tanstack/hotkeys` `detectPlatform()` checks `platform` OR `userAgent` for
+     `mac` and binds `Mod+*` (`Mod+Z`, `Mod+Y`, `Mod+Shift+Z`, `Mod+H`,
+     `Mod+\`) to `Meta+*`, whereas BDD steps sent hardcoded `Control+*`
+     (`author-aware-undo-history.feature` 6, `editor-canvas-shortcuts.feature`
+     2, `spacing-handles.feature` 1, `sprites-animation.feature` 1,
+     `surfaces-2-0.feature` 1). Resolved by adding `modModifier(page)` /
+     `pressMod(page, key)` in `packages/bdd/src/steps/editor-common.ts` and
+     routing `Mod+*` shortcuts through it in `editor-common.ts`, `history.ts`,
+     `shortcuts.ts`, `team.ts`, `sprites.ts`, and `open-file-tabs.ts`.
+  2. **1/12 failure (subpixel pointer quantization on zoomed drags)**:
+     `spacing-handles.feature:23` (*Alt equalizes all four sides*) produced
+     `[7,7,7,7]` instead of `[8,8,8,8]` because WebKit truncates fractional
+     pointer coordinates when `zoom < 1`. Resolved in
+     `packages/bdd/src/steps/spacing.ts` by ensuring `zoom >= 1` and rounding
+     drag start/end coordinates to integer CSS pixels.
+
+**Post-fix integrated Wave 7 results (all 27 feature files, 0 product edits)**:
+
+| Engine | Command | Scenarios | Steps | Runtime | Orphans | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Chromium | `pnpm test:bdd` | **156/156 (100%)** | **2,523/2,523** | `2m 18.1s` | `0` | `PASS` |
+| WebKit 27.2 (`webkit-2413`) | `PAPRIKA_BROWSER=webkit pnpm test:bdd` | **156/156 (100%)** | **2,523/2,523** | `3m 10.9s` | `0` | `PASS` |
+
+**How to reproduce**:
+
+```bash
+pnpm build
+pnpm test:bdd
+PAPRIKA_BROWSER=webkit pnpm test:bdd
+```
 
 ---
 

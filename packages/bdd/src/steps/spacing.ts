@@ -56,6 +56,15 @@ async function spacingFrame(world: PaprikaWorld) {
   await world.page.locator(`[data-selection-box="${FRAME_ID}"]`).waitFor({ state: "attached", timeout: 10_000 });
   await world.page.locator('[data-spacing="padding-top"]').waitFor({ state: "visible", timeout: 10_000 });
   await world.page.waitForTimeout(500);
+  // Ensure zoom >= 1 so every 1px world spacing step maps to >=1 integer CSS pixel
+  // (WebKit truncates fractional pointer coords, so zoom < 1 can skip integer values like 8).
+  const zoomInButton = world.page.getByRole("button", { name: "Aumentar zoom" }).first();
+  for (let i = 0; i < 3; i++) {
+    const z = await canvasZoom(world, '[data-spacing="padding-top"]');
+    if (z >= 1) break;
+    await zoomInButton.click();
+    await world.page.waitForTimeout(200);
+  }
 }
 
 async function spacingFrameNode(world: PaprikaWorld): Promise<Record<string, any>> {
@@ -146,14 +155,16 @@ async function barCenter(world: PaprikaWorld, selector: string) {
 async function dragSpacingBar(world: PaprikaWorld, selector: string, dx: number, dy: number, alt = false) {
   const page = world.page;
   const { cx, cy } = await barCenter(world, selector);
+  const startX = Math.round(cx);
+  const startY = Math.round(cy);
   const zoom = await canvasZoom(world, selector);
   let hint: string | null = null;
   for (let attempt = 0; attempt < 3 && !hint; attempt++) {
     if (attempt > 0) {
       // Leave and re-enter to force clean pointerleave/pointerenter.
-      await page.mouse.move(cx - 30, cy - 30);
+      await page.mouse.move(startX - 30, startY - 30);
     }
-    await page.mouse.move(cx, cy);
+    await page.mouse.move(startX, startY);
     const deadline = Date.now() + 2_000;
     while (Date.now() < deadline && !hint) {
       hint = await spacingHintText(world);
@@ -167,7 +178,9 @@ async function dragSpacingBar(world: PaprikaWorld, selector: string, dx: number,
   const versionBefore = await world.session!.external.version();
   if (alt) await page.keyboard.down("Alt");
   await page.mouse.down();
-  await page.mouse.move(cx + dx * zoom, cy + dy * zoom, { steps: 5 });
+  // Round both start and target to integer CSS pixels: WebKit truncates
+  // fractional pointer coordinates, which otherwise drops ~1 world px on zoomed drags.
+  await page.mouse.move(startX + Math.round(dx * zoom), startY + Math.round(dy * zoom), { steps: 5 });
   await page.mouse.up();
   if (alt) await page.keyboard.up("Alt");
   // Wait for the async WebSocket commit to reflect in the server version before

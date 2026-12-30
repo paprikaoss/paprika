@@ -66,6 +66,10 @@ describe("/ (overview)", () => {
     expect(xLink).toHaveAttribute("href", "https://x.com/paprikaoss");
     expect(xLink).toHaveAttribute("target", "_blank");
     expect(xLink).toHaveAttribute("rel", "noopener noreferrer");
+    const ytLink = screen.getByRole("link", { name: "Watch @paprikaoss on YouTube" });
+    expect(ytLink).toHaveAttribute("href", "https://www.youtube.com/@paprikaoss");
+    expect(ytLink).toHaveAttribute("target", "_blank");
+    expect(ytLink).toHaveAttribute("rel", "noopener noreferrer");
   });
 
   it("opens a workspace: navigates first, then tells the server to make it the active one", async () => {

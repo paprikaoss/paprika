@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-<p align="center"><em>Jogue um pouco de tempero</em> · <a href="https://paprikaspice.org/pt-BR/">paprikaspice.org</a> · <a href="https://x.com/paprikaoss">@paprikaoss no X</a></p>
+<p align="center"><em>Jogue um pouco de tempero</em> · <a href="https://paprikaspice.org/pt-BR/">paprikaspice.org</a> · <a href="https://x.com/paprikaoss">@paprikaoss no X</a> · <a href="https://www.youtube.com/@paprikaoss">YouTube</a></p>
 
 <div align="center">
 
@@ -16,6 +16,7 @@
 [![Imagem Docker no GHCR](https://img.shields.io/badge/ghcr.io-paprikaoss%2Fpaprika-2496ED?logo=docker&logoColor=white&style=flat)](https://github.com/paprikaoss/paprika/pkgs/container/paprika)
 [![Downloads no Docker Hub](https://img.shields.io/docker/pulls/paprikaoss/paprika?logo=docker&logoColor=white&style=flat)](https://hub.docker.com/r/paprikaoss/paprika)
 [![Siga @paprikaoss no X](https://img.shields.io/badge/X-%40paprikaoss-000000?logo=x&logoColor=white&style=flat)](https://x.com/paprikaoss)
+[![Inscreva-se em @paprikaoss no YouTube](https://img.shields.io/badge/YouTube-%40paprikaoss-FF0000?logo=youtube&logoColor=white&style=flat)](https://www.youtube.com/@paprikaoss)
 <br>
 [![Verificações de segurança na main](https://img.shields.io/github/actions/workflow/status/paprikaoss/paprika/main-health.yml?branch=main&label=security%20checks&logo=github&style=flat)](https://github.com/paprikaoss/paprika/actions/workflows/main-health.yml)
 [![Quality gate do SonarCloud](https://img.shields.io/sonar/quality_gate/leonardo-moraes360_paprika?server=https%3A%2F%2Fsonarcloud.io&label=SonarCloud&logo=sonarcloud&style=flat)](https://sonarcloud.io/summary/new_code?id=leonardo-moraes360_paprika)
@@ -132,7 +133,7 @@ A lista completa de ferramentas e atalhos está em [Usando o canvas](canvas.md).
 | Conferir uma tela contra o board aprovado | [Verificação visual](verificacao-visual.md) |
 | Ver o que o MCP de outro agente ensinou sobre o nosso | [Estudo de MCP: Paper 0.5.19](research/paper-mcp-0.5.19.md) |
 | Ver o que está planejado | [Roadmap](ROADMAP.md) · [Backlog](backlog.md) |
-| Acompanhar novidades, demos e lançamentos | [@paprikaoss no X](https://x.com/paprikaoss) |
+| Acompanhar novidades, demos e lançamentos | [@paprikaoss no X](https://x.com/paprikaoss) · [@paprikaoss no YouTube](https://www.youtube.com/@paprikaoss) |
 
 ## Bom saber
 

@@ -93,6 +93,7 @@ function OverviewView({
   onOpenNewVersion,
   onOpenSuggestion,
   xUrl,
+  youtubeUrl,
   onOpenSettings,
   onSignOut,
   community,
@@ -585,6 +586,7 @@ function OverviewView({
         onOpenNewVersion={onOpenNewVersion}
         onOpenSuggestion={onOpenSuggestion}
         xUrl={xUrl}
+        youtubeUrl={youtubeUrl}
         onOpenSettings={onOpenSettings}
         onSignOut={onSignOut}
         community={community}

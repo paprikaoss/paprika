@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Product | Paprika — local-first design tool (web canvas + Go/MCP server + Tauri desktop app) |
-| Product version | 2.2.0 + Unreleased (v2.3: PRs #723, #725, #727, #741, #744, #745) |
-| Plan version | 1.4 — 2026-12-23 |
+| Product version | 2.4.1 (includes v2.4.0/v2.4.1 PRs #752, #753, #754, #755, #756, #758, #768) |
+| Plan version | 1.5 — 2026-12-30 |
 | Author | QA (Hermes `qa` profile), from code + documentation audit |
 | Target tools | Playwright, Cucumber (BDD layer), debug-instrumented desktop app |
 | Scope | Software behavior (business rules) **and** graphical interface |
@@ -108,7 +108,7 @@ Playwright (1.66, Chromium + WebKit installed) is the E2E backbone. **Mandatory*
   1. **Agent action** steps use MCP (`callTool`); **verification** steps inspect the DOM + `doc()`/`version()` — matching the E2E separation.
   2. Steps reuse `startServer`/`openSeededCanvas`/`closeSeededCanvas`; avoid adding new fixtures unnecessarily.
   3. Screenshots only via debug env vars, never as baselines.
-  4. One scenario = one testable business rule (the 161 rules extracted from the docs form the inventory — §7).
+  4. One scenario = one testable business rule (the 170 rules extracted from the docs form the inventory — §7).
   5. Integrated into CI (`suites` matrix job `bdd`, blocking alongside `e2e` and `api`).
 
 ### 4.3 Debug-instrumented desktop app
@@ -124,7 +124,7 @@ Current state: `apps/desktop` is a Tauri 2 shell running the Go server as a side
 
 ## 5. BDD layer — domain mapping
 
-The 12 business domains below (`RF-01`…`RF-12`, plus `RF-VV` for Visual Verification) are derived from the 161 testable rules extracted from the documentation (`docs/en-US/*`). Each suite below references its source rules, and `qa/features/*.feature` holds the executable BDD specifications for each domain.
+The 12 business domains below (`RF-01`…`RF-12`, plus `RF-VV` for Visual Verification) are derived from the 170 testable rules extracted from the documentation (`docs/en-US/*`). Each suite below references its source rules, and `qa/features/*.feature` holds the executable BDD specifications for each domain.
 
 ## 6. Suites by business domain
 
@@ -313,7 +313,7 @@ Existing coverage: CI "Docker image" job (build + `docker-smoke.sh` + Trivy CVE 
 
 ## 7. Rule → test traceability
 
-The complete living traceability matrix is generated at **`qa/COVERAGE-MATRIX.md`** from the structured inventory **`qa/EXTRACTED-RULES.json`** (**161 rules**, `R-001`…`R-161`, covering v1.8…v2.2.0 + Unreleased v2.3) and an automatic scan of `qa/features/*.feature`.
+The complete living traceability matrix is generated at **`qa/COVERAGE-MATRIX.md`** from the structured inventory **`qa/EXTRACTED-RULES.json`** (**170 rules**, `R-001`…`R-170`, covering v1.8…v2.4.1) and an automatic scan of `qa/features/*.feature`.
 
 Deterministic tool (Node ESM, zero external dependencies):
 
@@ -326,17 +326,17 @@ node qa/coverage-report.mjs --json   # structured JSON summary
 
 Each rule in `qa/EXTRACTED-RULES.json` carries `id` (`R-001`…), `rf` (`RF-01`…`RF-12` + `RF-VV`), `area`, `rule`, `source`, `since`, disk-verified per-layer arrays (`bdd`, `e2e`, `api`, `unit`), and `status` (`covered` | `partial` | `manual` | `gap`).
 
-Integrated snapshot (v2.2.0 + Unreleased v2.3, 2026-12-23 — post-Wave 4 coverage of PRs #723, #725, #727, #741, #744, and #745):
+Integrated snapshot (v2.4.1, 2026-12-30 — post-Wave 6 coverage of PRs #752, #753, #754, #755, #756, #758, and #768):
 
 | Metric | Value |
 |---|---|
-| Total mapped rules | **161** (`R-001`…`R-161`) |
-| Covered (full automation) | **157** (97.5%) |
-| Partial (partial automation / `@todo` BDD) | **3** (1.9% — `R-112` container memory soak, `R-140` signed OTA, `R-147` live Tauri WebView Vulkan/`about:srcdoc`) |
-| With any automation (`covered` + `partial`) | **160** (99.4%) |
+| Total mapped rules | **170** (`R-001`…`R-170`) |
+| Covered (full automation) | **166** (97.6%) |
+| Partial (partial automation / `@todo` BDD) | **3** (1.8% — `R-112` container memory soak, `R-140` signed OTA, `R-147` live Tauri WebView Vulkan/`about:srcdoc`) |
+| With any automation (`covered` + `partial`) | **169** (99.4%) |
 | Manual (outside CI scope) | **1** (0.6% — `R-111`, post-release cosign/SBOM verification) |
 | Gaps (no automated test) | **0** (0.0% — all gaps G1–G10 closed) |
-| BDD scenarios (`qa/features/*.feature`) | **126** executable, **7** `@todo`, **0** `@todo-ui` (133 total across 22 features) |
+| BDD scenarios (`qa/features/*.feature`) | **146** executable, **7** `@todo`, **0** `@todo-ui` (153 total across 25 features) |
 
 ## 8. Environments, test data, and execution
 
@@ -359,7 +359,7 @@ Fixtures in `packages/e2e/fixtures/`: `demo.paprika.json` (canonical), `brand`, 
 | `pnpm check` | build + typecheck + goldens + TS unit + Go + API + E2E | pre-PR (local gate) |
 | `pnpm test:api` | MCP/HTTP/WS vs Go binary | fast, always |
 | `pnpm test:e2e` / `:webkit` | Playwright canvas (2 engines) | PR |
-| `pnpm test:bdd` | Cucumber BDD behavioral suite (126 executable scenarios) | PR |
+| `pnpm test:bdd` | Cucumber BDD behavioral suite (146 executable scenarios) | PR |
 | `pnpm test:parity:webkit` | pixel-by-pixel WASM vs DOM | PR (if renderer built) |
 | `pnpm test:gpu` | WebGPU vs vello_cpu vs DOM (SwiftShader, ~26 min) | CI/manual |
 | `PAPRIKA_TEAM=1 pnpm --filter @paprika/e2e test:team` | two servers + two browsers | dedicated CI job |
@@ -426,6 +426,14 @@ Fixtures in `packages/e2e/fixtures/`: `demo.paprika.json` (canonical), `brand`, 
 - **RF-03 (Computed Tokens, Cross-Workspace Copy, Scaling & Responsive Frames — PRs #723, #725, #727)**: added `qa/features/responsive-tokens.feature` (**7 executable scenarios**: computed `calc()` and `color-mix()` tokens with `dark` mode, canvas, Design system page, and HTML `cssVariables` export; rejection of cycles/divide-by-zero/bad units/invalid expressions; cross-workspace token copy via MCP + `GET /api/workspaces/:id/tokens` + undo; UI **Import tokens…** dialog on the Design system page honoring conflicts; scaled component instances with `$token` sizing rescaling on token edit; responsive frame with `container`/`breakpoint` tokens toggling layout/visibility on resize + undo; and HTML/React/Tailwind `export_code` emitting `container-type` and `@container`). Two real bugs found in PR #727 are recorded in `qa/BUGS-FOUND.md` (**BUG-5** `derivedScope.webSemanticsError` in `server/internal/core/derived.go:404-412` and **BUG-6** `OWN_ONLY` containing `"width"` in `apps/web/src/components/frontends/canvas/render-index.ts:26-41`).
 - **Integrated coverage (Wave 4 & Wave 5)**: inventory expanded from 149 to **161 rules** (`R-001`…`R-161`, with `R-046` updated to 73 unified tools); **157/161 covered (97.5%)**, **3 partial (1.9%)**, **160/161 (99.4%) with any automation**, **1 manual (0.6%)**, **0 gaps (0.0%)**; **126 executable BDD scenarios**, **7 `@todo`**, **0 `@todo-ui`** across **22 features**.
 
+**Update 2026-12-30 (v2.4.1 — Wave 6: Procedural Shaders & Surface Filters, Native EmbedNode, Pure-Go Video Export, Library Favorites & Project Scoping, Perf/Keyring Refresh):**
+
+- **RF-01 (Procedural Shader Fills, Surface Filters & Native EmbedNode — PRs #752, #756)**: added `qa/features/shaders-and-embeds.feature` + `packages/bdd/src/steps/shaders-and-embeds.ts` (**7 executable `@shaders-media` scenarios**: `mesh`/`halftone`/`warp` shader fills with `$token` resolution, `detach`, HTML/SVG export, and single-step undo; invalid shader payload rejection; `texture`/`glass`/`distortion` surface filters mounting in-document SVG `<filter>` defs, HTML/React `svgFilterDefs`/SVG screenshot export, and undo; invalid surface filter rejection without mutating the node; native `EmbedNode` `video`/`lottie`/`rive` rendering with zoom-invariant bounds, properties panel inspection, interactive Present mode controls, HTML/React/SVG export, and undo; and rejection of unsafe schemes/missing assets/invalid props plus safe fallback cards for malformed inline payloads). One real product bug found in PR #756 is recorded in `qa/BUGS-FOUND.md` (**BUG-7** — `server/internal/server/pageview.go:165-179` `computeClosure` missing `case "embed":` for `src`/`poster` and `server/internal/server/changelog.go:208-211` `resumeMessage` missing `poster` `$asset` sync over live WS).
+- **RF-08 (Pure-Go Video Export of Animated Frames — PR #755)**: added `qa/features/video-export.feature` + `packages/bdd/src/steps/video-export.ts` (**6 executable `@video-export` scenarios**: multi-frame GIF89a and animated WebP (`ANIM`/`ANMF`) via MCP and HTTP; pure-Go faststart AV1 MP4 (`ftyp`/`av01`/`av1C`/`moov < mdat`) and EBML AV1 WebM (`V_AV1`) inline and to disk; HTTP/MCP invalid parameter rejection without mutating the document; 300-frame cap enforcement on HTTP and MCP; Export dialog **Video** tab format/FPS switching, metadata preview, and valid GIF89a download; and 300-frame cap warning/disabled button clearing when FPS is lowered).
+- **RF-03 (Component Library Favorites & Project Scoping — PRs #753, #754)**: added `qa/features/library-favorites-and-scoping.feature` + `packages/bdd/src/steps/library-favorites-and-scoping.ts` (**7 executable `@libraries-v24` scenarios**: MCP/HTTP library favoriting without polluting undo history + validation; Overview Favorites filter, reload persistence, and favorite-first sorting in **Load library**; project-scoped library usability inside its project and `403`/scope isolation outside; workspace move preserving loaded libraries and `409 loadedBy` deletion protection until unload; un-scoping and re-scoping libraries preserving existing loads; extracting pages into a new library inheriting project scope with global override and cross-project refusal; and Overview scope badges, **Project libraries** section, **Load library** filtering, and card menu move to no project).
+- **RF-11 & RF-09 (v2.4.1 Hardening — PRs #758, #768)**: recorded the fresh v2.4.1 `pnpm test:perf` baseline (**35/35 enforced budgets `ok`**, including PR #758 gains `serverWriteMasterMs` `41 ms → 21 ms` and `serverApplyBatch200Ms`/`serverDryRun200Ms` at `2 ms`) in `qa/BASELINE.md`, and mapped PR #758 (`R-169`) and PR #768 `keyring-core` desktop migration (`R-170`) into `qa/EXTRACTED-RULES.json`.
+- **Integrated coverage (Wave 6, v2.4.1)**: inventory expanded from 161 to **170 rules** (`R-001`…`R-170`); **166/170 covered (97.6%)**, **3 partial (1.8%)**, **169/170 (99.4%) with any automation**, **1 manual (0.6%)**, **0 gaps (0.0%)**; **146 executable BDD scenarios**, **7 `@todo`**, **0 `@todo-ui`** across **25 features**.
+
 Plan-level risks: (a) browser suites skip silently without a build — always run `pnpm build`; (b) WASM E2E depends on the Rust toolchain — conditional gates are in place; (c) Cucumber must not duplicate `api.test.ts` — BDD specs cover **product behavior**, not low-level protocol contracts.
 
 ## 10. Implementation roadmap
@@ -437,8 +445,8 @@ Plan-level risks: (a) browser suites skip silently without a build — always ru
 
 **Phase 2 — BDD layer (Cucumber + Playwright)** — *implemented and validated on 2026-12-19*
 1. ~~Create `packages/bdd` with `@cucumber/cucumber`, World reusing `startServer`/`openSeededCanvas`/`closeSeededCanvas` and MCP client.~~ **Done**: `packages/bdd` (cucumber-js 13 + tsx) with `PaprikaWorld`, per-scenario session hooks, and domain step definitions reusing the `packages/e2e` harness via dynamic import. Run with: `pnpm test:bdd`.
-2. Write feature specs for `RF-01`…`RF-12` + `RF-VV` + v2.2/v2.3 from the mapped rules. **Done (2026-12-23, Wave 4)**: **126 executable BDD scenarios** across **22 features** (up from 107 in 19: +6 RF-06 `mcp-unified-surface.feature`, +6 RF-01 `vectors-handdrawn.feature`, +7 RF-03 `responsive-tokens.feature`; see "Update 2026-12-23" in §9). Only **7 `@todo`** remain (5 signed OTA, 2 live Tauri WebView `about:srcdoc`/Vulkan) and **0 `@todo-ui`**.
-3. CI job & rule coverage metrics: **Done** — the `bdd` suite runs in the `suites` job matrix (`pnpm test:bdd`, blocking alongside `e2e`/`api`) and the zero-dep gate `node qa/coverage-report.mjs --check` runs on every PR in the `plan` job of `.github/workflows/ci.yml`. Routing in `ci-plan-lib.mjs`: `packages/bdd`, `qa/`, imported e2e helpers/fixtures (`harness.ts`, `browser.ts`, `seededCanvas.ts`, `locale.ts`, `demo.paprika.json`), lockfile importer `packages/bdd` (in `KNOWN_LOCKFILE_IMPORTERS`), and setup actions; `packages/bdd` code also triggers `tscheck` (covered by root `pnpm typecheck` via `pnpm -r`). Passing tests: **126/126** in `.github/scripts/test/` + **10/10** in `qa/coverage-report.test.mjs`, with EN/pt-BR `ci.md` updated in the same change. Integrated coverage (v2.2.0 + Unreleased v2.3): **157/161 covered (97.5%)**, **3 partial (1.9%)**, **1 manual**, **0 gaps** (**99.4%** with any automation); **126 executable BDD scenarios**, **7 `@todo`**, **0 `@todo-ui`** across 22 features.
+2. Write feature specs for `RF-01`…`RF-12` + `RF-VV` + v2.2/v2.3/v2.4 from the mapped rules. **Done (2026-12-30, Wave 6)**: **146 executable BDD scenarios** across **25 features** (up from 126 in 22: +7 RF-01 `shaders-and-embeds.feature`, +6 RF-08 `video-export.feature`, +7 RF-03 `library-favorites-and-scoping.feature`; see "Update 2026-12-30" in §9). Only **7 `@todo`** remain (5 signed OTA, 2 live Tauri WebView `about:srcdoc`/Vulkan) and **0 `@todo-ui`**.
+3. CI job & rule coverage metrics: **Done** — the `bdd` suite runs in the `suites` job matrix (`pnpm test:bdd`, blocking alongside `e2e`/`api`) and the zero-dep gate `node qa/coverage-report.mjs --check` runs on every PR in the `plan` job of `.github/workflows/ci.yml`. Routing in `ci-plan-lib.mjs`: `packages/bdd`, `qa/`, imported e2e helpers/fixtures (`harness.ts`, `browser.ts`, `seededCanvas.ts`, `locale.ts`, `demo.paprika.json`), lockfile importer `packages/bdd` (in `KNOWN_LOCKFILE_IMPORTERS`), and setup actions; `packages/bdd` code also triggers `tscheck` (covered by root `pnpm typecheck` via `pnpm -r`). Passing tests: **126/126** in `.github/scripts/test/` + **10/10** in `qa/coverage-report.test.mjs`, with EN/pt-BR `ci.md` updated in the same change. Integrated coverage (v2.4.1): **166/170 covered (97.6%)**, **3 partial (1.8%)**, **1 manual**, **0 gaps** (**99.4%** with any automation); **146 executable BDD scenarios**, **7 `@todo`**, **0 `@todo-ui`** across 25 features.
 
 **Phase 3 — Instrumented desktop and end-to-end security**
 1. Debug DevTools + sidecar log capture + renderer matrix + Rust desktop shell test suite (G10, RF-12). — **Done (2026-12-21, Wave 3)**: `qa/DESKTOP-QA.md` runbook (incl. §3.5) + **40 Rust unit tests** in `apps/desktop/src-tauri/src/{main.rs,native_gpu.rs,updater.rs,keychain.rs}` executed in CI (`Desktop shell`), closing Gap G10 (`R-148` → `covered`) and covering `about:srcdoc`/Vulkan fallback (`R-147`). Only live native WebView/GPU visual inspection remains on the manual checklist.
@@ -447,4 +455,4 @@ Plan-level risks: (a) browser suites skip silently without a build — always ru
 
 ---
 
-*Attachments in this folder: `README.md` (how to use this folder and run Cucumber), `features/*.feature` (BDD specs), `EXTRACTED-RULES.json` (structured inventory of 161 testable rules `R-001`…`R-161`), `coverage-report.mjs` (validator and matrix generator), `COVERAGE-MATRIX.md` (generated traceability matrix), and `BUGS-FOUND.md` (QA bug findings BUG-1…BUG-6).*
+*Attachments in this folder: `README.md` (how to use this folder and run Cucumber), `features/*.feature` (BDD specs), `EXTRACTED-RULES.json` (structured inventory of 170 testable rules `R-001`…`R-170`), `coverage-report.mjs` (validator and matrix generator), `COVERAGE-MATRIX.md` (generated traceability matrix), and `BUGS-FOUND.md` (QA bug findings BUG-1…BUG-7).*

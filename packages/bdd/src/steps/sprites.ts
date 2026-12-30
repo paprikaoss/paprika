@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { Given, Then, When } from "@cucumber/cucumber";
 import { PaprikaWorld } from "../world.js";
+import { pressMod } from "./editor-common.js";
 import { ensureAgent, nodeById, seededCanvasModule } from "./editor-common.js";
 
 /** Grid size of the "Hero" sprite in these scenarios (create_sprite gridWidth/gridHeight 4). */
@@ -212,7 +213,11 @@ When(
 When(
   "the agent presses the {string} key",
   async function (this: PaprikaWorld, key: string) {
-    await this.page.keyboard.press(key);
+    if (key.startsWith("Control+")) {
+      await pressMod(this.page, key.slice("Control+".length));
+    } else {
+      await this.page.keyboard.press(key);
+    }
   },
 );
 

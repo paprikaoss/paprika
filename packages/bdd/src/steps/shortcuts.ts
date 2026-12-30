@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { Given, Then, When } from "@cucumber/cucumber";
 import { PaprikaWorld } from "../world.js";
-import { clickEmpty, focusCanvas, getOrigin, isToolActive, nodeById, resolveNodeId } from "./editor-common.js";
+import { clickEmpty, focusCanvas, getOrigin, isToolActive, nodeById, pollNode, pressMod, resolveNodeId } from "./editor-common.js";
 
 /** Maps English BDD labels to the seeded pt-BR UI text for focus mode controls. */
 const FOCUS_UI_PT = new Map<string, string>([
@@ -101,12 +101,12 @@ Then("the node moved another {int}px to the right", async function (this: Paprik
 
 Then("a single Ctrl+Z undoes only the last move", async function (this: PaprikaWorld) {
   await clickEmpty(this);
-  await this.page.keyboard.press("Control+z");
+  await pressMod(this.page, "z");
   const id = this.data.lastSelectedId as string;
-  const node = await nodeById(this, id);
   const xs = (this.data.moveXs ?? []) as number[];
   const expected = xs.length >= 2 ? xs[xs.length - 2] : xs[0];
   assert.ok(expected !== undefined, `no move history for "${id}"`);
+  const node = await pollNode(this, () => nodeById(this, id), (n) => n.x === expected);
   assert.equal(node.x, expected, "a single Ctrl+Z should undo only the last move");
 });
 
@@ -139,11 +139,17 @@ Then("{string} moves down one step in Z order", async function (this: PaprikaWor
 
 Then("the operation counts as a single undo step", async function (this: PaprikaWorld) {
   await clickEmpty(this);
-  await this.page.keyboard.press("Control+z");
+  await pressMod(this.page, "z");
   const id = this.data.lastSelectedId as string;
-  const node = await nodeById(this, id);
-  const parent = await nodeById(this, node.parentId);
-  const index = (parent.children ?? []).indexOf(id);
+  const index = await pollNode(
+    this,
+    async () => {
+      const node = await nodeById(this, id);
+      const parent = await nodeById(this, node.parentId);
+      return (parent.children ?? []).indexOf(id);
+    },
+    (idx) => idx === this.data.zBefore,
+  );
   assert.equal(index, this.data.zBefore, "a single Ctrl+Z should undo the Z reorder");
 });
 

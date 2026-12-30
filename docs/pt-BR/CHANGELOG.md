@@ -6,6 +6,12 @@ Toda mudança visível para quem usa entra em **Unreleased** (não lançado). Um
 
 ## Unreleased
 
+## 2.4.1 - 2026-12-30
+
+- **Correção de segurança no chaveiro do app desktop (`RUSTSEC-2026-0724`)** (#768): migrado `apps/desktop/src-tauri` de `keyring 3.6` para `keyring-core 1.1` com stores nativos explícitos por plataforma (`apple-native-keyring-store`, `windows-native-keyring-store` e `dbus-secret-service-keyring-store` com `crypto-rust`), removendo a árvore vulnerável e não utilizada de `zbus 4.4.0` / `secret-service 4.0.0` (e 3 crates transitivos sem manutenção) do `Cargo.lock` mantendo o mesmo formato de armazenamento no chaveiro do sistema.
+- **Desempenho de pior caso do servidor e correção do workflow de fuzz na CI** (#758): adicionado cache de bytes serializados em `/api/document`, aceleradas escritas de masters de componentes e caminhos copy-on-write de `dryRun` para respeitar os orçamentos de pior caso do servidor, e corrigida a ordem de argumentos (`-test.fuzzcachedir` após o pacote Go) em `.github/workflows/fuzz.yml`.
+- **Atualizações de dependências e toolchain** (#760, #761, #762, #763, #764, #765, #766, #767): atualizados os digests fixados das imagens base Go e Rust no `Dockerfile`, `tokio` em `crates/render`, atualizações minor/patch em `crates/sync`, `golangci/golangci-lint-action` para `v10.0.0`, dependências npm do frontend e site (`astro`, `shiki`, `@tanstack/react-hotkeys`, `@tanstack/react-query`, `@tanstack/react-router`, `@tanstack/react-start`, `vite`, `lucide-react`, `i18next`, `react-i18next`) e `@fontsource-variable/inter` + `@fontsource/jetbrains-mono` para `6.0.0`.
+
 ## 2.4.0 - 2026-12-24
 
 - **Embeds nativos (`video`, `lottie` e `rive`)** (#756): adicionado o nó de primeira classe `EmbedNode` (`type: "embed"`, allowlist estrita `EmbedSrc` de URLs/data URIs + suporte a `$asset`, `poster`, `fit`, `autoplay`, `loop`, `muted`, `controls`, `speed`, `artboard`, `stateMachine`, `title` e `radius`) com paridade 1:1 nos cores TS/Go, contrato e guia MCP, exports HTML/React/Tailwind/SVG e screenshots com poster/selo no `paprika-render`; adicionada renderização ao vivo sem dependências no Canvas e modo Apresentar (`EmbedView`: `<video>` nativo, player vetorial SVG de Lottie JSON inline com animação de keyframes e respeito a `prefers-reduced-motion`, e card com validação binária de cabeçalho `.riv`), integração em Camadas e busca entre páginas, e seção `EmbedSection` no inspetor com seletor de tipo e upload local de `.mp4`/`.webm`/`.json`/`.riv`.

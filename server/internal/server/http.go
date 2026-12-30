@@ -1356,6 +1356,7 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 	})
 	engine.Any("/api/code-components/scan", handleCodeComponentsScan)
 	engine.Any("/api/code-components/preview", handleCodeComponentsPreview)
+	engine.Any("/api/live-data/fetch", handleLiveDataFetch)
 	engine.Any("/api/fonts/inspect", func(c *gin.Context) {
 		if c.Request.Method != http.MethodPost {
 			send(c.Writer, 405, errBody("method not allowed"), "")

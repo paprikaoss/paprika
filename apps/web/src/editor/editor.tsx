@@ -18,6 +18,7 @@ import { Fonts } from "./regions/fonts";
 import { Header } from "./regions/header";
 import { History } from "./regions/history";
 import { Import } from "./regions/import";
+import { LiveData } from "./regions/live-data";
 import { LeftPanel } from "./regions/left-panel";
 import { Notice } from "./regions/notice";
 import { Pins } from "./regions/pins";
@@ -168,6 +169,9 @@ export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: Edit
           </RegionProfiler>
           <RegionProfiler id="import">
             <Import />
+          </RegionProfiler>
+          <RegionProfiler id="live-data">
+            <LiveData />
           </RegionProfiler>
           <RegionProfiler id="code-components">
             <CodeComponents />

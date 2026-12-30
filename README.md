@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-<p align="center"><em>Throw in a little spice</em> · <a href="https://paprikaspice.org/">paprikaspice.org</a> · <a href="https://x.com/paprikaoss">@paprikaoss on X</a></p>
+<p align="center"><em>Throw in a little spice</em> · <a href="https://paprikaspice.org/">paprikaspice.org</a> · <a href="https://x.com/paprikaoss">@paprikaoss on X</a> · <a href="https://www.youtube.com/@paprikaoss">YouTube</a></p>
 
 <div align="center">
 
@@ -16,6 +16,7 @@
 [![Docker image on GHCR](https://img.shields.io/badge/ghcr.io-paprikaoss%2Fpaprika-2496ED?logo=docker&logoColor=white&style=flat)](https://github.com/paprikaoss/paprika/pkgs/container/paprika)
 [![Docker Hub pulls](https://img.shields.io/docker/pulls/paprikaoss/paprika?logo=docker&logoColor=white&style=flat)](https://hub.docker.com/r/paprikaoss/paprika)
 [![Follow @paprikaoss on X](https://img.shields.io/badge/X-%40paprikaoss-000000?logo=x&logoColor=white&style=flat)](https://x.com/paprikaoss)
+[![Subscribe to @paprikaoss on YouTube](https://img.shields.io/badge/YouTube-%40paprikaoss-FF0000?logo=youtube&logoColor=white&style=flat)](https://www.youtube.com/@paprikaoss)
 <br>
 [![Security checks on main](https://img.shields.io/github/actions/workflow/status/paprikaoss/paprika/main-health.yml?branch=main&label=security%20checks&logo=github&style=flat)](https://github.com/paprikaoss/paprika/actions/workflows/main-health.yml)
 [![SonarCloud quality gate](https://img.shields.io/sonar/quality_gate/leonardo-moraes360_paprika?server=https%3A%2F%2Fsonarcloud.io&label=SonarCloud&logo=sonarcloud&style=flat)](https://sonarcloud.io/summary/new_code?id=leonardo-moraes360_paprika)
@@ -130,7 +131,7 @@ The full list of tools and shortcuts is in [Using the canvas](docs/en-US/canvas.
 | Check a screen against its approved board | [Visual verification](docs/en-US/visual-verification.md) |
 | See what another agent MCP taught us about ours | [Agent MCP study: Paper 0.5.19](docs/en-US/research/paper-mcp-0.5.19.md) |
 | See what's planned | [Roadmap](ROADMAP.md) · [Backlog](docs/en-US/backlog.md) |
-| Follow releases, demos and updates | [@paprikaoss on X](https://x.com/paprikaoss) |
+| Follow releases, demos and updates | [@paprikaoss on X](https://x.com/paprikaoss) · [@paprikaoss on YouTube](https://www.youtube.com/@paprikaoss) |
 
 ## Good to know
 

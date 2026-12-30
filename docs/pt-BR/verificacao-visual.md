@@ -134,3 +134,23 @@ Ler os arquivos PNG consome cerca de 9 ms desse tempo. Em um loop completo (vár
 A técnica de comparação (distância YIQ combinada com filtro de borda misturada) foi popularizada pelo pixelmatch, sob licença ISC. Este pacote é uma implementação própria e nenhum código foi copiado do pixelmatch.
 
 Se um pull request alterar alguma regra de comparação (a barra, o teste de borda, o que uma máscara pode cobrir ou o denominador da similaridade), registre isso no pull request porque a mudança altera todos os scores passados e futuros.
+
+## Diff visual entre versões na CI (`paprika diff`)
+
+Para comparar duas versões de um documento Paprika na CI sem abrir navegador, use `paprika diff`:
+
+```bash
+# Comparar dois arquivos .paprika.json
+paprika diff base.paprika.json head.paprika.json --out visual-diff/ --min-similarity 0.99
+
+# Comparar uma prancha versionada contra a branch base no Git e gerar resumo no GitHub Actions
+paprika diff --git origin/main design/landing.paprika.json \
+  --mode light,dark \
+  --out visual-diff/ \
+  --markdown "$GITHUB_STEP_SUMMARY"
+
+# Comparar duas revisões direto do histórico no SQLite
+paprika diff --db paprika.db --from -1 --to current --json
+```
+
+O `paprika diff` renderiza cada quadro/página nas duas versões com o `paprika-render` (com fallback automático para o rasterizador SVG em Go puro quando o sidecar não estiver presente, configurável via `--renderer auto|sidecar|pure-go`), compara com o `visualdiff`, grava `report.json`, `summary.md` e os PNGs de base/head/diff em `--out`, e encerra com código `0` (aprovado), `1` (regressão visual) ou `2` (erro de uso). Use `--fail-on-added-removed` para também reprovar quando quadros forem adicionados ou removidos.

@@ -24,6 +24,25 @@
 [paprika completion zsh]
 --help	-h	bool	"false"
 --no-descriptions	-	bool	"false"
+[paprika diff]
+--db	-	string	""
+--doc	-	string	""
+--fail-on-added-removed	-	bool	"false"
+--from	-	string	""
+--git	-	string	""
+--help	-h	bool	"false"
+--include-aa	-	bool	"false"
+--json	-	bool	"false"
+--markdown	-	string	""
+--min-similarity	-	float64	"1"
+--mode	-	stringSlice	"[]"
+--out	-o	string	""
+--pixel-threshold	-	float64	"0.005"
+--renderer	-	string	"auto"
+--root	-	stringSlice	"[]"
+--scale	-	float64	"1"
+--to	-	string	"current"
+--write-all-images	-	bool	"false"
 [paprika explore]
 --help	-h	bool	"false"
 [paprika explore block]

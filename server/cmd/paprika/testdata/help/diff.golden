@@ -1,0 +1,29 @@
+Renderiza e compara visualmente duas versões de um documento Paprika quadro a quadro, sem Chromium.
+Três modos de entrada:
+  1. Arquivos:  paprika diff base.paprika.json head.paprika.json
+  2. Git:       paprika diff --git origin/main design/landing.paprika.json (ou --git origin/main..HEAD)
+  3. Histórico: paprika diff --db paprika.db [--doc ID] --from -1 [--to current]
+Retorna código 0 quando todos os quadros atingem --min-similarity, 1 em regressão visual e 2 em erro de uso.
+
+Uso:
+  paprika diff [BASE.paprika.json HEAD.paprika.json | --git REF ARQUIVO.paprika.json | --db BANCO --from PASSO] [flags]
+
+Opções:
+      --db string               Banco SQLite para comparar versões do histórico (combine com --from)
+      --doc string              Id do documento; sem ele, o atualizado mais recentemente (um vazio é criado se o banco estiver vazio). Os documentos do banco são os workspaces da página inicial (/)
+      --fail-on-added-removed   Reprova a execução quando quadros forem adicionados ou removidos
+      --from string             Versão base no histórico do banco: 0/initial, -N (passos atrás) ou id do passo
+      --git string              Referência git base (ex.: origin/main) ou intervalo BASE..HEAD para comparar um arquivo .paprika.json versionado
+  -h, --help                    Mostra a ajuda
+      --include-aa              Conta pixels de anti-aliasing como diferença
+      --json                    Imprime o relatório JSON estruturado em stdout
+      --markdown string         Grava o resumo em Markdown no caminho indicado (ex.: $GITHUB_STEP_SUMMARY)
+      --min-similarity float    Similaridade mínima exigida por quadro (0 a 1; padrão: 1.0) (default 1)
+      --mode strings            Modos de tema a renderizar (ex.: light,dark)
+  -o, --out string              Pasta de saída para report.json, summary.md e PNGs (base, head e diff)
+      --pixel-threshold float   Limiar perceptual YIQ por pixel (0 a 1) (default 0.005)
+      --renderer string         Motor de renderização: auto (paprika-render com fallback pure-go), sidecar ou pure-go (default "auto")
+      --root strings            Filtra ids específicos de frames/páginas (repetível ou separado por vírgula)
+      --scale float             Escala de renderização (0.1 a 4) (default 1)
+      --to string               Versão alvo no histórico do banco (padrão: current) (default "current")
+      --write-all-images        Grava PNGs em --out mesmo para quadros sem diferença

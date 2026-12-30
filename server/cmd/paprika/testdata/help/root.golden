@@ -7,6 +7,7 @@ Uso:
 Comandos:
   backup      Faz um backup criptografado do banco e do time
   completion  Gera o script de autocompletar para o shell
+  diff        Diff visual entre versões de documentos (para CI)
   explore     Liga, desliga e anuncia bibliotecas no Explorar (Comunidade, gossip P2P, opt-in)
   export      Exporta o documento como .paprika.json
   federation  Liga, desliga e publica bibliotecas na federação ActivityPub (F2P, opt-in)

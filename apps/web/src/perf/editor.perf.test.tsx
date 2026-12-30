@@ -126,13 +126,14 @@ describe("editor commits with a document of 5 000 nodes", () => {
     view.unmount();
   }, 30_000);
 
-  it("control: what a region does depend on does commit it (renaming the document re-renders the header, the document panel, and the first edit the toolbar)", async () => {
+  it("control: what a region does depend on does commit it (renaming the document re-renders the header, the file tabs, the document panel, and the first edit the toolbar)", async () => {
     const view = await openEditor();
     const before = view.rig.client.store.state.doc!;
     view.rig.deliver({ ...nodeDelta(before, Object.keys(before.nodes)[1] as string, {}, 2), nodes: undefined, name: "Renamed" });
     expect(view.log.commits("header")).toBe(1);
+    expect(view.log.commits("file-tabs")).toBe(1);
     // (the stage commits too: this edit is the first one, so "can undo" flips; the document panel shows the name and the new activity entry)
-    for (const id of editorRegionIds.filter((r) => r !== "header" && r !== "stage")) expect(view.log.commits(id), id).toBe(id === "properties" ? 1 : 0);
+    for (const id of editorRegionIds.filter((r) => r !== "header" && r !== "file-tabs" && r !== "stage")) expect(view.log.commits(id), id).toBe(id === "properties" ? 1 : 0);
     view.unmount();
   }, 30_000);
 

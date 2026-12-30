@@ -81,7 +81,7 @@ describe.skipIf(!existsSync(webDist))("E2E: hiding a side panel never scrolls th
     await page.route("**/api/team", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(teamPayload) }));
     await page.reload();
     await page.waitForSelector('[data-testid="viewport"] [data-paprika-id="login"]');
-    const chip = page.getByRole("button", { name: /Paprika/ });
+    const chip = page.getByRole("banner").getByRole("button", { name: /Paprika/ });
     await chip.waitFor();
 
     await toggle(/painel de propriedades/, "false");

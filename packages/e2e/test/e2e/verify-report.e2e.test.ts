@@ -186,6 +186,12 @@ describe.skipIf(!built)("E2E: visual verification report on the canvas (PAP-A-15
     await page.locator("[data-verify-legend]").waitFor({ state: "visible" });
 
     // Toggling the per-frame overlay button hides and restores the diff image.
+    // Pan slightly down so the frame's top badge clears the floating top toolbar cleanly.
+    const vpBox = await page.locator('[data-testid="viewport"]').boundingBox();
+    if (vpBox) {
+      await page.mouse.move(vpBox.x + vpBox.width / 2, vpBox.y + vpBox.height / 2);
+      await page.mouse.wheel(0, -120);
+    }
     const frameToggle = page.locator('[data-verify-frame-toggle="login"]');
     await frameToggle.click();
     await expect.poll(() => page.locator('[data-verify-overlay-img="login"]').count()).toBe(0);

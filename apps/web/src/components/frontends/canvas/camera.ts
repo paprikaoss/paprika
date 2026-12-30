@@ -32,10 +32,17 @@ const keyboardFocus = (target: EventTarget | null) => {
  * The camera of a canvas: the wheel (pan, Shift for the other axis, Ctrl/Cmd for zoom at the cursor), Space for panning,
  * the viewport's size, and what the owner asks (`fit`, `setZoom`). Everything lands in the view store, so none of it is React state.
  */
-export function useCamera(rt: CanvasRuntime, viewportRef: RefObject<HTMLElement | null>, onSettledZoom: (zoom: number) => void): CameraController {
+export function useCamera(
+  rt: CanvasRuntime,
+  viewportRef: RefObject<HTMLElement | null>,
+  onSettledZoom: (zoom: number) => void,
+  options?: { initialMoved?: boolean; onSettledView?: (view: View) => void },
+): CameraController {
   const settledZoom = useRef(onSettledZoom);
   settledZoom.current = onSettledZoom;
-  const state = useRef<{ moved: boolean; controller: CameraController | null }>({ moved: false, controller: null });
+  const settledView = useRef(options?.onSettledView);
+  settledView.current = options?.onSettledView;
+  const state = useRef<{ moved: boolean; controller: CameraController | null }>({ moved: options?.initialMoved === true, controller: null });
 
   if (!state.current.controller) {
     const size = () => {
@@ -92,8 +99,15 @@ export function useCamera(rt: CanvasRuntime, viewportRef: RefObject<HTMLElement 
     };
   }, [rt, viewportRef]);
 
-  // Zoom at rest goes to the owner.
-  useEffect(() => rt.view.onSettled((v) => settledZoom.current(v.zoom)), [rt]);
+  // Zoom and camera at rest go to the owner.
+  useEffect(
+    () =>
+      rt.view.onSettled((v) => {
+        settledZoom.current(v.zoom);
+        settledView.current?.(v);
+      }),
+    [rt],
+  );
 
   // Any move of the camera counts as the person's (`fit` clears it again): a later resize then leaves the camera where it is.
   useEffect(

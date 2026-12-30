@@ -1,14 +1,18 @@
+import { useEffect } from "react";
 import { EditorLayout } from "@/components/frontends/editor-layout";
+import { useLiveClient } from "@/data/live";
 import type { LinkSearch, ReturnTo } from "@/lib/node-link";
 import { RegionProfiler } from "@/perf";
 import { readPersisted } from "@/lib/persist";
-import { EditorProvider, initialEditorState, useEditor, type EditorToolbarDock } from "./editor-store";
+import { EditorProvider, initialEditorState, useEditor, useEditorStore, type EditorToolbarDock } from "./editor-store";
+import { useOpenTabsActions } from "./open-tabs-store";
 import { readNudgePreference } from "./nudge-preference";
 import { readRatioLockPreference } from "./ratio-lock-preference";
 import { readRendererMode, readRendererPreference } from "./renderer-preference";
 import { readSnapPreference } from "./snap-preference";
 import { EditorBoundary } from "./regions/boundary";
 import { Export } from "./regions/export";
+import { FileTabsRegion } from "./regions/file-tabs";
 import { Fonts } from "./regions/fonts";
 import { Header } from "./regions/header";
 import { History } from "./regions/history";
@@ -40,11 +44,44 @@ function EditorHeaderChrome() {
   const focusMode = useEditor((s) => s.focusMode);
   return (
     <div className={focusMode ? "hidden" : undefined}>
+      <RegionProfiler id="file-tabs">
+        <FileTabsRegion />
+      </RegionProfiler>
       <RegionProfiler id="header">
         <Header />
       </RegionProfiler>
     </div>
   );
+}
+
+/** Keeps the current tab's session snapshot (page, designSystemOpen, zoom, selection) updated outside React so node deltas cause 0 renders. */
+function TabSessionSync() {
+  const client = useLiveClient();
+  const editor = useEditorStore();
+  const openTabs = useOpenTabsActions();
+  useEffect(() => {
+    let lastPageId = editor.state.pageId;
+    const save = () => {
+      const id = client.store.state.doc?.id;
+      if (!id) return;
+      const { pageId, designSystemOpen, zoom, selection } = editor.state;
+      const pageChanged = pageId !== lastPageId;
+      lastPageId = pageId;
+      openTabs.saveSnapshot(id, {
+        pageId,
+        designSystemOpen,
+        zoom,
+        selection,
+        ...(pageChanged ? { camera: null } : {}),
+      });
+    };
+    const sub = editor.subscribe(save);
+    return () => {
+      sub.unsubscribe();
+      save();
+    };
+  }, [client, editor, openTabs]);
+  return null;
 }
 
 function EditorWorkspaceLayout() {
@@ -74,8 +111,35 @@ const readToolbarDock = (): EditorToolbarDock => {
 };
 
 export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: EditorProps = {}) {
+  const client = useLiveClient();
+  const openTabs = useOpenTabsActions();
   return (
-    <EditorProvider initial={() => initialEditorState({ renderer: readRendererPreference(), rendererMode: readRendererMode(), toolbarDock: readToolbarDock(), snap: readSnapPreference(), ratioLocked: readRatioLockPreference(), nudge: readNudgePreference() })}>
+    <EditorProvider
+      initial={() => {
+        const doc = client.store.state.doc;
+        const hasLinkTarget = Boolean(link?.page || link?.node);
+        const saved = !hasLinkTarget && doc ? openTabs.getSnapshot(doc.id) : null;
+        const validPage = saved && saved.pageId !== null && doc?.nodes[saved.pageId]?.type === "page" ? saved.pageId : null;
+        const validSelection = saved && doc ? saved.selection.filter((id) => Boolean(doc.nodes[id])) : [];
+        return initialEditorState({
+          ...(saved
+            ? {
+                pageId: validPage,
+                designSystemOpen: saved.designSystemOpen,
+                zoom: saved.zoom,
+                selection: validSelection,
+              }
+            : {}),
+          renderer: readRendererPreference(),
+          rendererMode: readRendererMode(),
+          toolbarDock: readToolbarDock(),
+          snap: readSnapPreference(),
+          ratioLocked: readRatioLockPreference(),
+          nudge: readNudgePreference(),
+        });
+      }}
+    >
+      <TabSessionSync />
       <WorkspaceFonts />
       {link ? <OpenLink link={link} onOpened={onLinkOpened} /> : null}
       <EditorBoundary>
@@ -115,6 +179,6 @@ export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: Edit
 }
 
 /** Names of the regions (the profiler ids). `agents` (the roster, inside the header) and `team` (the team tab of the right panel) mount only when there are agents or a team; `return` (the "Back to" bar) only when the editor was opened from another workspace. */
-export const editorRegionIds = ["header", "pages", "layers", "stage", "properties", "activity", "history", "pins", "chat", "verify", "agents", "team", "notice", "export", "import", "fonts", "return"] as const;
+export const editorRegionIds = ["file-tabs", "header", "pages", "layers", "stage", "properties", "activity", "history", "pins", "chat", "verify", "agents", "team", "notice", "export", "import", "fonts", "return"] as const;
 /** The regions that are always mounted once the editor is open. */
 export const alwaysMountedRegionIds = editorRegionIds.filter((id) => id !== "agents" && id !== "team" && id !== "return");

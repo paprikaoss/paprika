@@ -122,8 +122,8 @@ describe("shell regions with 5 000 nodes", () => {
     only(view, {});
     view.log.reset();
     view.rig.deliver(deltaMessage(view.rig.client.store.state.doc!, 3, { name: "Still the header only" }));
-    // header: the name. properties: the name of the document and the new activity entry.
-    only(view, { header: 1, properties: 1 });
+    // header + file-tabs: the name. properties: the name of the document and the new activity entry.
+    only(view, { "file-tabs": 1, header: 1, properties: 1 });
     view.unmount();
   }, 30_000);
 

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { isOfflineError, useLiveClient, useLiveEvent } from "@/data/live";
 import { showOpenFailure } from "@/overview/open-failure";
 import { showStatusToast } from "@/lib/notify";
+import { useOpenTabsActions } from "./open-tabs-store";
 
 /**
  * Asks the server for the workspace in the URL and sends the user back to the overview when it cannot be shown:
@@ -13,14 +14,16 @@ import { showStatusToast } from "@/lib/notify";
 export function useWorkspaceView(id: string) {
   const client = useLiveClient();
   const navigate = useNavigate();
+  const openTabs = useOpenTabsActions();
   const { t } = useTranslation();
-  const latest = useRef({ t, navigate });
-  latest.current = { t, navigate };
+  const latest = useRef({ t, navigate, openTabs });
+  latest.current = { t, navigate, openTabs };
   useEffect(() => {
     let active = true;
     client.view(id).catch((error: unknown) => {
       if (!active || isOfflineError(error)) return;
-      const { t, navigate } = latest.current;
+      const { t, navigate, openTabs } = latest.current;
+      openTabs.close(id, null);
       showOpenFailure(t, error);
       void navigate({ to: "/", replace: true });
     });

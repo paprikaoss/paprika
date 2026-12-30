@@ -15,6 +15,7 @@ import { createLiveClient, type FlushScheduler, type LiveClient, type LiveClient
 import type { ClientMessage, DeltaMessage, DocMessage, ServerMessage } from "@/data/live/protocol";
 import type { SocketFactory, SocketLike } from "@/data/live/socket";
 import { createPerfLog, PerfProvider, type PerfLog } from "@/perf";
+import { OpenTabsProvider } from "@/editor/open-tabs-store";
 import { WorkspaceRoute } from "@/editor/workspace-route";
 
 /** A `WebSocket` stand-in: nothing happens until the test says so. */
@@ -242,10 +243,12 @@ export async function renderEditorRig(options: EditorRigOptions = {}) {
       <PerfProvider log={log}>
         <QueryClientProvider client={queryClient}>
           <LiveProvider client={rig.client}>
-            <DocLintTransportProvider transport={lint}>
-              <Outlet />
-            </DocLintTransportProvider>
-            <Notifications />
+            <OpenTabsProvider initialIds={[workspaceId]}>
+              <DocLintTransportProvider transport={lint}>
+                <Outlet />
+              </DocLintTransportProvider>
+              <Notifications />
+            </OpenTabsProvider>
           </LiveProvider>
         </QueryClientProvider>
       </PerfProvider>

@@ -598,6 +598,7 @@ export function checkAppFile(env: Environment, file: string, source: string, exc
 
 /** Files of `src/editor/regions` and the component each exports, as `editor.tsx` mounts them (see the plan, batches 2 to 4). */
 export const editorRegions: Record<string, string> = {
+  "file-tabs.tsx": "FileTabsRegion",
   "header.tsx": "Header",
   "pages.tsx": "Pages",
   "layers.tsx": "Layers",

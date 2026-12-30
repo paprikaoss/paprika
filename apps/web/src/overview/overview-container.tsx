@@ -38,6 +38,7 @@ import { openWithTransition } from "./open-transition";
 import { type OpenTransitionMode, readOpenTransitionMode } from "./open-transition-mode";
 
 const librariesView = { kind: "libraries" } as const;
+const paprikaXUrl = "https://x.com/paprikaoss";
 
 function openTransitionMode(): OpenTransitionMode {
   return readOpenTransitionMode();
@@ -405,6 +406,7 @@ export function OverviewContainer({ initialView }: OverviewContainerProps = {}) 
           newVersion={newVersion}
           onOpenNewVersion={onOpenNewVersion}
           onOpenSuggestion={onOpenSuggestion}
+          xUrl={paprikaXUrl}
           onOpenConnectAgent={onOpenConnectAgent}
           profile={profile}
           onOpenSettings={canOpenSettings ? onOpenSettings : undefined}

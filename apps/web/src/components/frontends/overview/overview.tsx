@@ -92,6 +92,7 @@ function OverviewView({
   newVersion,
   onOpenNewVersion,
   onOpenSuggestion,
+  xUrl,
   onOpenSettings,
   onSignOut,
   community,
@@ -583,6 +584,7 @@ function OverviewView({
         newVersion={newVersion}
         onOpenNewVersion={onOpenNewVersion}
         onOpenSuggestion={onOpenSuggestion}
+        xUrl={xUrl}
         onOpenSettings={onOpenSettings}
         onSignOut={onSignOut}
         community={community}

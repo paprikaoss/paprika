@@ -1,6 +1,6 @@
 ---
 import { fontFaces, PRELOAD } from "../lib/fonts";
-import { rel } from "../lib/paths";
+import { X_HANDLE, rel } from "../lib/paths";
 import { UI } from "../lib/ui";
 import { SITE_NAME, absoluteUrl, graph, siteOrigin, type JsonLd } from "../lib/seo";
 
@@ -50,6 +50,7 @@ const locale = (l: string) => (l === "pt-BR" ? "pt_BR" : "en_US");
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content={imageAlt} />
 <meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:site" content={X_HANDLE} />
 <meta name="twitter:image" content={image} />
 <meta name="twitter:image:alt" content={imageAlt} />
 <meta name="twitter:title" content={title} />

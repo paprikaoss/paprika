@@ -1,5 +1,5 @@
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
-import { Archive, Briefcase, ChevronsUpDown, Clock, Download, Globe, Layers, Library, Lightbulb, LogOut, Network, Plug, Plus, Settings, Star, Upload } from "lucide-react";
+import { Archive, Briefcase, ChevronsUpDown, Clock, Download, ExternalLink, Globe, Layers, Library, Lightbulb, LogOut, Network, Plug, Plus, Settings, Star, Upload } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar } from "@/components/ui/avatar";
@@ -43,6 +43,7 @@ export type SidebarProps = {
   newVersion?: string | null;
   onOpenNewVersion?: () => void;
   onOpenSuggestion?: () => void;
+  xUrl?: string;
   onOpenSettings?: () => void;
   onSignOut?: () => ActionResult;
   community?: { explore: CommunityStatus; federation: CommunityStatus };
@@ -71,6 +72,7 @@ export function Sidebar({
   newVersion,
   onOpenNewVersion,
   onOpenSuggestion,
+  xUrl,
   onOpenSettings,
   onSignOut,
   community,
@@ -273,6 +275,15 @@ export function Sidebar({
           feminine
         />
         {onOpenSuggestion ? <NavItem icon={<Lightbulb />} label={t("frontends.overview.sidebar.suggest")} onClick={onOpenSuggestion} /> : null}
+        {xUrl ? (
+          <NavItem
+            render={<a href={xUrl} target="_blank" rel="noopener noreferrer" />}
+            icon={<XMarkIcon />}
+            label={t("frontends.overview.sidebar.socialX")}
+            aria-label={t("frontends.overview.sidebar.socialXLabel")}
+            trailing={<ExternalLink aria-hidden="true" className="size-3.5" />}
+          />
+        ) : null}
       </div>
       <div className="flex-1" />
       {showFooter ? (
@@ -353,4 +364,12 @@ function CommunityItem({ icon, label, status, active, onClick, feminine = false 
   const soon = status === "soon" || onClick === undefined;
   const trailing = soon ? t("frontends.overview.sidebar.soon") : t(`frontends.overview.sidebar.community${status === "on" ? "On" : "Off"}${feminine ? "F" : ""}`);
   return <NavItem icon={icon} label={label} trailing={trailing} active={active} disabled={soon} onClick={soon ? undefined : onClick} />;
+}
+
+function XMarkIcon() {
+  return (
+    <svg viewBox="-1 -1 26 26" fill="currentColor" aria-hidden="true">
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  );
 }

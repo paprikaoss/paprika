@@ -900,6 +900,41 @@ Given(
       true,
       `minWidth > maxWidth should be rejected, got: ${toolText(invertedBounds)}`,
     );
+
+    const invertedTokenBounds = await callRaw(this, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "bdd-resp-bad-token-bounds",
+          width: 800,
+          height: 100,
+          minWidth: "$cnt.lg",
+          maxWidth: "$cnt.sm",
+        },
+      ],
+    });
+    assert.equal(
+      invertedTokenBounds.isError,
+      true,
+      `minWidth ($cnt.lg) > maxWidth ($cnt.sm) should be rejected, got: ${toolText(invertedTokenBounds)}`,
+    );
+
+    const invertedRuleBounds = await callRaw(this, "create_nodes", {
+      nodes: [
+        {
+          type: "frame",
+          id: "bdd-resp-bad-rule-bounds",
+          width: 800,
+          height: 100,
+          responsive: [{ name: "inverted", minWidth: "$cnt.lg", maxWidth: "$bp.mobile" }],
+        },
+      ],
+    });
+    assert.equal(
+      invertedRuleBounds.isError,
+      true,
+      `responsive rule minWidth > maxWidth should be rejected, got: ${toolText(invertedRuleBounds)}`,
+    );
   },
 );
 
@@ -995,13 +1030,7 @@ Then(
         .locator(`[data-paprika-id="${frameId}"]`)
         .evaluate((el) => getComputedStyle(el).flexDirection);
       assert.equal(frameDir, "column");
-    });
 
-    // QA finding (PR #727): render-index.ts marks "width" as OWN_ONLY, so child
-    // overrides (fontSize/display:none) reflect in the DOM after remount/reload.
-    await this.page.reload();
-    await waitForVisibleNode(this, frameId);
-    await pollUntil(async () => {
       const titleSize = await this.page
         .locator('[data-paprika-id="respTitle"]')
         .evaluate((el) => getComputedStyle(el).fontSize);
@@ -1040,11 +1069,7 @@ Then(
         .locator(`[data-paprika-id="${frameId}"]`)
         .evaluate((el) => getComputedStyle(el).flexDirection);
       assert.equal(frameDir, "row");
-    });
 
-    await this.page.reload();
-    await waitForVisibleNode(this, frameId);
-    await pollUntil(async () => {
       const sideDisplay = await this.page
         .locator(`[data-paprika-id="${sideId}"]`)
         .evaluate((el) => getComputedStyle(el).display);

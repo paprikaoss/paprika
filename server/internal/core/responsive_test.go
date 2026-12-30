@@ -93,3 +93,102 @@ func TestResponsiveFramesAndBreakpointTokens(t *testing.T) {
 		t.Fatalf("expected @container/shell and responsiveCss in Tailwind: %s", tw)
 	}
 }
+
+func TestIncrementalWebSemanticsResponsiveAndTokenBounds(t *testing.T) {
+	seed := CreateDocument("RespIncremental", "d")
+	res, err := ApplyOps(seed, []any{
+		jsonv.NewObject("op", "set_tokens", "type", "container", "tokens", jsonv.NewObject("container.sm", 320.0, "container.lg", 1200.0)),
+		jsonv.NewObject("op", "set_tokens", "type", "breakpoint", "tokens", jsonv.NewObject("bp.sm", 640.0, "bp.md", 900.0)),
+		jsonv.NewObject("op", "set_tokens", "mode", "inverted", "tokens", jsonv.NewObject("container.sm", 1400.0, "container.lg", 300.0, "bp.sm", 950.0, "bp.md", 500.0)),
+		jsonv.NewObject("op", "create", "node", jsonv.NewObject("type", "page", "id", "pg", "name", "Home")),
+		jsonv.NewObject("op", "create", "parentId", "pg", "node", jsonv.NewObject(
+			"type", "frame", "id", "board", "x", 0.0, "y", 0.0, "width", 1000.0, "height", 400.0,
+			"minWidth", "$container.sm", "maxWidth", "$container.lg",
+			"responsive", []any{
+				jsonv.NewObject("name", "range", "minWidth", "$bp.sm", "maxWidth", "$bp.md"),
+			},
+		)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Settle History so subsequent mutations run through the incremental derivedScope fast path.
+	h := NewHistory(res.Doc)
+	if _, err := h.Apply([]any{
+		jsonv.NewObject("op", "update", "id", "board", "props", jsonv.NewObject("name", "Board")),
+	}, "a", "settle"); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name    string
+		ops     []any
+		wantErr string
+	}{
+		{
+			name: "create frame with inverted $token minWidth/maxWidth",
+			ops: []any{
+				jsonv.NewObject("op", "create", "parentId", "pg", "node", jsonv.NewObject(
+					"type", "frame", "id", "bad-tok-bounds", "width", 800.0, "height", 100.0,
+					"minWidth", "$container.lg", "maxWidth", "$container.sm",
+				)),
+			},
+			wantErr: `minWidth cannot be greater than maxWidth on "bad-tok-bounds"`,
+		},
+		{
+			name: "update frame with inverted $token minWidth/maxWidth",
+			ops: []any{
+				jsonv.NewObject("op", "update", "id", "board", "props", jsonv.NewObject(
+					"minWidth", "$container.lg", "maxWidth", "$container.sm",
+				)),
+			},
+			wantErr: `minWidth cannot be greater than maxWidth on "board"`,
+		},
+		{
+			name: "create frame with inverted numeric responsive rule bounds",
+			ops: []any{
+				jsonv.NewObject("op", "create", "parentId", "pg", "node", jsonv.NewObject(
+					"type", "frame", "id", "bad-resp-num", "width", 800.0, "height", 100.0,
+					"responsive", []any{
+						jsonv.NewObject("name", "bad", "minWidth", 900.0, "maxWidth", 640.0),
+					},
+				)),
+			},
+			wantErr: `responsive[0]: minWidth cannot be greater than maxWidth on "bad-resp-num"`,
+		},
+		{
+			name: "update frame with inverted $token responsive rule bounds",
+			ops: []any{
+				jsonv.NewObject("op", "update", "id", "board", "props", jsonv.NewObject(
+					"responsive", []any{
+						jsonv.NewObject("name", "bad-tok", "minWidth", "$bp.md", "maxWidth", "$bp.sm"),
+					},
+				)),
+			},
+			wantErr: `responsive[0]: minWidth cannot be greater than maxWidth on "board"`,
+		},
+		{
+			name: "update page mode inverting descendant frame token bounds",
+			ops: []any{
+				jsonv.NewObject("op", "update", "id", "pg", "props", jsonv.NewObject("mode", "inverted")),
+			},
+			wantErr: `minWidth cannot be greater than maxWidth on "board"`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Incremental fast path (settled History)
+			_, fastErr := h.Apply(tc.ops, "a", tc.name)
+			if fastErr == nil || !strings.Contains(fastErr.Error(), tc.wantErr) {
+				t.Fatalf("incremental path: got err=%v, want substring %q", fastErr, tc.wantErr)
+			}
+			// Full path parity check
+			_, fullErr := ApplyOps(h.Doc(), tc.ops)
+			if fullErr == nil || fastErr.Error() != fullErr.Error() {
+				t.Fatalf("parity mismatch: fast=%v full=%v", fastErr, fullErr)
+			}
+		})
+	}
+}

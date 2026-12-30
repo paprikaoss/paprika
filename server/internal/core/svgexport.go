@@ -1289,8 +1289,12 @@ func exportSVG(doc *Document, rootID string, measure *Measure, layerIDs map[stri
 				}
 			} else {
 				lbl := strings.ToUpper(n.Str("kind"))
-				if t := n.Str("title"); t != "" {
-					lbl += " · " + t
+				detail := n.Str("title")
+				if n.Str("kind") == "code" && n.Str("component") != "" {
+					detail = "<" + n.Str("component") + " />"
+				}
+				if detail != "" {
+					lbl += " · " + detail
 				}
 				fmt.Fprintf(&body, `<text x="%s" y="%s" text-anchor="middle" dominant-baseline="central" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" fill="#64748b">%s</text>`, f(w/2), f(h/2), EscapeHTML(lbl))
 			}

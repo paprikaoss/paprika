@@ -24,7 +24,7 @@ describe("editor store", () => {
       rightTab: "properties",
       rightExpandSeq: 0,
       pixelRightTab: "palette",
-      dialogs: { history: false, pins: false, export: false, import: false, agents: false, fonts: false, chat: false, connectAgent: false, verify: false, present: false, timeline: false },
+      dialogs: { history: false, pins: false, export: false, import: false, codeComponents: false, agents: false, fonts: false, chat: false, connectAgent: false, verify: false, present: false, timeline: false },
       toolbarDock: "top",
       snap: true,
       ratioLocked: false,

@@ -18,6 +18,8 @@ var (
 	reFontForbidden  = regexp.MustCompile(`[;{}<>()]`)
 	reImageSrc       = regexp.MustCompile(`^(https?:|data:image/)`)
 	reEmbedSrc       = regexp.MustCompile(`^(https?:|data:video/|data:application/json\b|data:application/octet-stream\b|data:application/x-rive\b)`)
+	reCodePreviewSrc = regexp.MustCompile(`^/api/code-components/preview\?`)
+	reCodeCompName   = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$.]*$`)
 	reAssetSrc       = regexp.MustCompile(`^(https?:|data:image/|data:video/|data:application/json\b|data:application/octet-stream\b|data:application/x-rive\b)`)
 	reAssetRef       = regexp.MustCompile(`^\$[A-Za-z0-9_.-]+$`)
 	reHrefSpace      = regexp.MustCompile("[\x00-\x1f\x7f\\s<>\"']")
@@ -154,11 +156,28 @@ var (
 		return ""
 	})
 	embedSrcSchema = z.String().Max(5_000_000).Refine(func(v string) string {
-		if !reEmbedSrc.MatchString(v) && !reAssetRef.MatchString(v) {
-			return "src must be http(s), data:video/, data:application/json, data:application/octet-stream, data:application/x-rive, or $asset"
+		if reEmbedSrc.MatchString(v) || reAssetRef.MatchString(v) {
+			return ""
+		}
+		if reCodePreviewSrc.MatchString(v) && !strings.Contains(v, "..") && !hasControlChar(v) {
+			return ""
+		}
+		return "src must be http(s), data:video/, data:application/json, data:application/octet-stream, data:application/x-rive, /api/code-components/preview?..., or $asset"
+	})
+	codeComponentNameSchema = z.String().Min(1).Max(120).Refine(func(v string) string {
+		if !reCodeCompName.MatchString(v) {
+			return "component must be a valid component identifier"
 		}
 		return ""
 	})
+	codeModulePathSchema = z.String().Min(1).Max(300).Refine(func(v string) string {
+		if strings.Contains(v, "..") || strings.Contains(v, `\`) || strings.HasPrefix(v, "/") || hasControlChar(v) {
+			return "modulePath must be a repo-relative path"
+		}
+		return ""
+	})
+	codePropValueSchema   = z.Union(z.String().Max(4000), z.Number(), z.Bool(), z.Null())
+	codePropsSchema       = z.Record(z.String().Min(1).Max(120), codePropValueSchema)
 	solidPaintLayerSchema = z.Object(
 		z.Field{Name: "kind", Schema: z.Literal("solid")},
 		z.Field{Name: "color", Schema: colorValue()},
@@ -981,7 +1000,7 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "rendering", Schema: z.Optional(z.Enum("smooth", "pixelated"))},
 	).Extend(z.Field{Name: "radius", Schema: cornerRadiusSchema()}),
 	"embed": nodeSchema("embed",
-		z.Field{Name: "kind", Schema: z.Enum("video", "lottie", "rive")},
+		z.Field{Name: "kind", Schema: z.Enum("video", "lottie", "rive", "code")},
 		z.Field{Name: "src", Schema: embedSrcSchema},
 		z.Field{Name: "poster", Schema: z.Optional(imageSrcSchema)},
 		z.Field{Name: "fit", Schema: z.Default(z.Enum("cover", "contain", "fill"), "cover")},
@@ -993,7 +1012,17 @@ var NodeSchemas = map[string]*z.ObjectSchema{
 		z.Field{Name: "artboard", Schema: z.Optional(z.String().Max(120))},
 		z.Field{Name: "stateMachine", Schema: z.Optional(z.String().Max(120))},
 		z.Field{Name: "title", Schema: z.Default(z.String().Max(240), "")},
-	).Extend(z.Field{Name: "radius", Schema: cornerRadiusSchema()}),
+		z.Field{Name: "component", Schema: z.Optional(codeComponentNameSchema)},
+		z.Field{Name: "modulePath", Schema: z.Optional(codeModulePathSchema)},
+		z.Field{Name: "props", Schema: z.Optional(codePropsSchema)},
+	).Extend(z.Field{Name: "radius", Schema: cornerRadiusSchema()}).Check(func(v any) string {
+		if o, ok := v.(*jsonv.Object); ok {
+			if p := o.Obj("props"); p != nil && p.Len() > 64 {
+				return "props supports at most 64 entries"
+			}
+		}
+		return ""
+	}),
 	"path": nodeSchema("path",
 		z.Field{Name: "d", Schema: pathDataSchema()},
 		z.Field{Name: "fillRule", Schema: z.Default(z.Enum("nonzero", "evenodd"), "nonzero")},
@@ -1213,4 +1242,13 @@ func overridesSchema() z.Schema {
 	source := z.String().Regex(`^[A-Za-z0-9_-]{1,64}(/[A-Za-z0-9_-]{1,64}){0,6}$`, `/^[A-Za-z0-9_-]{1,64}(\/[A-Za-z0-9_-]{1,64}){0,6}$/`, "override path must be an id or id/id (up to 7 ids)")
 	field := z.String().Regex(`^[A-Za-z]{1,32}$`, `/^[A-Za-z]{1,32}$/`, "field must be [A-Za-z]{1,32}")
 	return z.Record(source, z.Record(field, z.Unknown()))
+}
+
+func hasControlChar(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] == 0x7f {
+			return true
+		}
+	}
+	return false
 }

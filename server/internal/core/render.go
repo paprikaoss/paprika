@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -351,6 +352,26 @@ func renderNode(doc *Document, node *Node, asRoot, vars bool, emit styleEmitter,
 				speedAttr = ` data-speed="` + jsonv.FormatNumber(speed) + `"`
 			}
 			return "<video " + attrs + ` data-paprika-embed="video" src="` + EscapeHTML(src) + `"` + posterAttr + flags.String() + speedAttr + titleAttr + "></video>"
+		}
+		if kind == "code" {
+			var extra strings.Builder
+			if comp := node.Str("component"); comp != "" {
+				extra.WriteString(` data-component="` + EscapeHTML(comp) + `"`)
+			}
+			if mp := node.Str("modulePath"); mp != "" {
+				extra.WriteString(` data-module-path="` + EscapeHTML(mp) + `"`)
+			}
+			if propsObj := node.Obj("props"); propsObj != nil && propsObj.Len() > 0 {
+				keys := slices.Clone(propsObj.Keys())
+				slices.Sort(keys)
+				ordered := jsonv.NewObject()
+				for _, k := range keys {
+					v, _ := propsObj.Get(k)
+					ordered.Set(k, v)
+				}
+				extra.WriteString(` data-props="` + EscapeHTML(jsonv.Stringify(ordered, "")) + `"`)
+			}
+			return "<iframe " + attrs + ` data-paprika-embed="code" src="` + EscapeHTML(src) + `" sandbox="allow-scripts" referrerpolicy="no-referrer"` + extra.String() + titleAttr + "></iframe>"
 		}
 		var dataAttrs strings.Builder
 		dataAttrs.WriteString(` data-paprika-embed="` + EscapeHTML(kind) + `"`)
@@ -904,6 +925,38 @@ func jsxNode(doc *Document, node *Node, asRoot bool, indent string, vars bool, e
 				speedAttr = " data-speed=" + jsxAttrValue(jsonv.FormatNumber(speed))
 			}
 			return indent + "<video" + name + style + ` data-paprika-embed="video" src=` + jsxAttrValue(src) + posterAttr + flags.String() + speedAttr + titleAttr + " />"
+		}
+		if kind == "code" {
+			if comp := node.Str("component"); comp != "" {
+				var propParts strings.Builder
+				if propsObj := node.Obj("props"); propsObj != nil && propsObj.Len() > 0 {
+					keys := slices.Clone(propsObj.Keys())
+					slices.Sort(keys)
+					for _, k := range keys {
+						v, _ := propsObj.Get(k)
+						switch tv := v.(type) {
+						case string:
+							propParts.WriteString(" " + k + "=" + jsxAttrValue(tv))
+						case bool:
+							if tv {
+								propParts.WriteString(" " + k)
+							} else {
+								propParts.WriteString(" " + k + "={false}")
+							}
+						case float64:
+							propParts.WriteString(" " + k + "={" + jsonv.FormatNumber(tv) + "}")
+						default:
+							propParts.WriteString(" " + k + "={null}")
+						}
+					}
+				}
+				importNote := ""
+				if mp := node.Str("modulePath"); mp != "" {
+					importNote = indent + "{/* " + mp + " */}\n"
+				}
+				return importNote + indent + "<" + comp + propParts.String() + style + " />"
+			}
+			return indent + "<iframe" + name + style + ` data-paprika-embed="code" src=` + jsxAttrValue(src) + ` sandbox="allow-scripts" referrerPolicy="no-referrer"` + titleAttr + " />"
 		}
 		var dataAttrs strings.Builder
 		dataAttrs.WriteString(" data-paprika-embed=" + jsxAttrValue(kind))

@@ -303,6 +303,18 @@ function renderNode(doc: Document, node: Node, asRoot: boolean, vars: boolean, e
         const speedAttr = node.speed !== 1 ? ` data-speed="${node.speed}"` : "";
         return `<video ${attrs} data-paprika-embed="video" src="${escapeHtml(src)}"${posterAttr}${flags}${speedAttr}${titleAttr}></video>`;
       }
+      if (node.kind === "code") {
+        const compAttr = node.component ? ` data-component="${escapeHtml(node.component)}"` : "";
+        const modAttr = node.modulePath ? ` data-module-path="${escapeHtml(node.modulePath)}"` : "";
+        const propKeys = node.props ? Object.keys(node.props).sort() : [];
+        let propsAttr = "";
+        if (propKeys.length > 0 && node.props) {
+          const ordered: Record<string, unknown> = {};
+          for (const k of propKeys) ordered[k] = node.props[k];
+          propsAttr = ` data-props="${escapeHtml(JSON.stringify(ordered))}"`;
+        }
+        return `<iframe ${attrs} data-paprika-embed="code" src="${escapeHtml(src)}" sandbox="allow-scripts" referrerpolicy="no-referrer"${compAttr}${modAttr}${propsAttr}${titleAttr}></iframe>`;
+      }
       const dataAttrs = [
         ` data-paprika-embed="${node.kind}"`,
         ` data-src="${escapeHtml(src)}"`,
@@ -545,6 +557,21 @@ export function jsxNode(doc: Document, node: Node, asRoot: boolean, indent: stri
         const posterAttr = poster ? ` poster=${jsxAttrValue(poster)}` : "";
         const speedAttr = node.speed !== 1 ? ` data-speed=${jsxAttrValue(String(node.speed))}` : "";
         return `${indent}<video${name}${style} data-paprika-embed="video" src=${jsxAttrValue(src)}${posterAttr}${flags}${speedAttr}${titleAttr} />`;
+      }
+      if (node.kind === "code") {
+        if (node.component) {
+          const propKeys = node.props ? Object.keys(node.props).sort() : [];
+          const propParts = propKeys.map((k) => {
+            const v = node.props![k];
+            if (typeof v === "string") return ` ${k}=${jsxAttrValue(v)}`;
+            if (typeof v === "boolean") return v ? ` ${k}` : ` ${k}={false}`;
+            if (typeof v === "number") return ` ${k}={${v}}`;
+            return ` ${k}={null}`;
+          });
+          const importNote = node.modulePath ? `${indent}{/* ${node.modulePath} */}\n` : "";
+          return `${importNote}${indent}<${node.component}${propParts.join("")}${style} />`;
+        }
+        return `${indent}<iframe${name}${style} data-paprika-embed="code" src=${jsxAttrValue(src)} sandbox="allow-scripts" referrerPolicy="no-referrer"${titleAttr} />`;
       }
       const dataAttrs = [
         ` data-paprika-embed=${jsxAttrValue(node.kind)}`,

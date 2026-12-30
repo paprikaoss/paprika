@@ -567,7 +567,8 @@ export function exportSVG(
           body += `<image href="${href}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="${fit}" clip-path="url(#clip-${id})"/>`;
         } else body += `<image href="${href}" width="${f(w)}" height="${f(h)}" preserveAspectRatio="${fit}"/>`;
       } else {
-        const label = escapeHtml(`${n.kind.toUpperCase()}${n.title ? ` · ${n.title}` : ""}`);
+        const detail = n.kind === "code" && n.component ? `<${n.component} />` : n.title;
+        const label = escapeHtml(`${n.kind.toUpperCase()}${detail ? ` · ${detail}` : ""}`);
         body += `<text x="${f(w / 2)}" y="${f(h / 2)}" text-anchor="middle" dominant-baseline="central" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" fill="#64748b">${label}</text>`;
       }
     }

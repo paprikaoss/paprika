@@ -111,4 +111,48 @@ describe("EmbedSection and EmbedView", () => {
     render(<EmbedView doc={doc} node={doc.nodes.r as EmbedNode} />);
     expect(screen.getByText(/RIVE v7\.0 · Hero · Idle/)).toBeInTheDocument();
   });
+
+  it("renders sandboxed iframe for kind: code and lets the inspector edit component props", async () => {
+    const user = userEvent.setup();
+    const { doc } = applyOps(createDocument("CodeEmbed", "d3"), [
+      {
+        op: "create",
+        parentId: null,
+        node: {
+          id: "c1",
+          type: "embed",
+          kind: "code",
+          src: "/api/code-components/preview?module=src%2FButton.tsx&component=Button",
+          component: "Button",
+          modulePath: "src/Button.tsx",
+          props: { label: "Buy now", disabled: false },
+          width: 240,
+          height: 80,
+          title: "Button",
+        },
+      },
+    ]);
+    const codeNode = doc.nodes.c1 as EmbedNode;
+    const { container } = render(<EmbedView doc={doc} node={codeNode} />);
+    const iframe = container.querySelector("iframe");
+    expect(iframe).toBeTruthy();
+    expect(iframe?.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(iframe?.getAttribute("src")).toContain("props=");
+
+    const set = vi.fn();
+    render(
+      <PropertiesPanelRegion.Provider initial={initialPropertiesPanelState}>
+        <EmbedSection node={codeNode} set={set} />
+      </PropertiesPanelRegion.Provider>,
+    );
+    expect(screen.getByLabelText("Component")).toHaveValue("Button");
+    expect(screen.getByLabelText("Module path")).toHaveValue("src/Button.tsx");
+    await user.type(screen.getByLabelText("Prop name"), "variant");
+    await user.type(screen.getByLabelText("Value"), "primary");
+    await user.click(screen.getByRole("button", { name: "Add prop" }));
+    expect(set).toHaveBeenCalledWith(
+      { props: { label: "Buy now", disabled: false, variant: "primary" } },
+      expect.any(String),
+    );
+  });
 });

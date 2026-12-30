@@ -1,5 +1,5 @@
-import { resolveAsset, type Document, type EmbedNode } from "@paprika/core";
-import { Clapperboard, Film, Sparkles } from "lucide-react";
+import { buildCodePreviewUrlWithProps, resolveAsset, type Document, type EmbedNode } from "@paprika/core";
+import { Clapperboard, Code2, Film, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "@/lib/reduced-motion";
 
@@ -375,8 +375,13 @@ export type EmbedViewProps = {
 export function EmbedView({ doc, node, interactive = false }: EmbedViewProps) {
   const reducedMotion = useReducedMotion();
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const resolvedSrc = resolveAsset(doc, node.src);
   const resolvedPoster = node.poster ? resolveAsset(doc, node.poster) : "";
+  const codeIframeSrc = useMemo(
+    () => (node.kind === "code" ? buildCodePreviewUrlWithProps(resolvedSrc, node.props) : ""),
+    [node.kind, resolvedSrc, node.props],
+  );
 
   const parsedLottie = useMemo(
     () => (node.kind === "lottie" ? parseInlineLottie(resolvedSrc) : null),
@@ -392,6 +397,32 @@ export function EmbedView({ doc, node, interactive = false }: EmbedViewProps) {
     if (!el) return;
     el.playbackRate = node.speed;
   }, [node.speed, resolvedSrc]);
+
+  useEffect(() => {
+    if (node.kind !== "code") return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    try {
+      win.postMessage({ type: "paprika:props", component: node.component ?? "", props: node.props ?? {} }, "*");
+    } catch {
+      // Sandboxed opaque iframe origin may ignore postMessage until loaded.
+    }
+  }, [node.kind, node.component, node.props]);
+
+  if (node.kind === "code") {
+    return (
+      <div className="relative size-full overflow-hidden bg-panel" data-paprika-embed="code" data-component={node.component ?? ""}>
+        <iframe
+          ref={iframeRef}
+          src={codeIframeSrc}
+          title={node.title || node.component || node.name || "Code component"}
+          sandbox="allow-scripts"
+          referrerPolicy="no-referrer"
+          className={interactive ? "size-full border-0" : "pointer-events-none size-full border-0"}
+        />
+      </div>
+    );
+  }
 
   if (node.kind === "video") {
     return (
@@ -449,7 +480,7 @@ export function EmbedView({ doc, node, interactive = false }: EmbedViewProps) {
     if (node.artboard) metaParts.push(node.artboard);
     if (node.stateMachine) metaParts.push(node.stateMachine);
   }
-  const Icon = node.kind === "lottie" ? Sparkles : node.kind === "rive" ? Clapperboard : Film;
+  const Icon = node.kind === "lottie" ? Sparkles : node.kind === "rive" ? Clapperboard : node.kind === "code" ? Code2 : Film;
 
   return (
     <div

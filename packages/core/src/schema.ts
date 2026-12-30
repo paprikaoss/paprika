@@ -60,12 +60,64 @@ const EmbedSrc = z
   .refine(
     (v) =>
       /^(https?:|data:video\/|data:application\/json\b|data:application\/octet-stream\b|data:application\/x-rive\b)/.test(v) ||
+      (/^\/api\/code-components\/preview\?/.test(v) && !v.includes("..") && !/[\x00-\x1f\x7f]/.test(v)) ||
       /^\$[\w.-]+$/.test(v),
-    "src must be http(s), data:video/, data:application/json, data:application/octet-stream, data:application/x-rive, or $asset",
+    "src must be http(s), data:video/, data:application/json, data:application/octet-stream, data:application/x-rive, /api/code-components/preview?..., or $asset",
   );
 
-export const EmbedKind = z.enum(["video", "lottie", "rive"]);
+export const EmbedKind = z.enum(["video", "lottie", "rive", "code"]);
 export type EmbedKind = z.infer<typeof EmbedKind>;
+
+export const CodePropValue = z.union([z.string().max(4000), z.number(), z.boolean(), z.null()]);
+export type CodePropValue = z.infer<typeof CodePropValue>;
+
+const CODE_PREVIEW_PREFIX = "/api/code-components/preview?";
+
+/** Checks whether a string is an accepted code-component preview URL (`http(s)` or Paprika's built-in preview route). */
+export function isValidCodePreviewUrl(raw: string): boolean {
+  const t = raw.trim();
+  if (t.startsWith("http://") || t.startsWith("https://")) return true;
+  return t.startsWith(CODE_PREVIEW_PREFIX) && !t.includes("..") && !/[\x00-\x1f\x7f]/.test(t);
+}
+
+/** Appends live scalar props to a built-in preview route or Storybook `iframe.html` URL. */
+export function buildCodePreviewUrlWithProps(rawSrc: string, props?: Record<string, CodePropValue>): string {
+  const trimmed = rawSrc.trim();
+  if (!props || Object.keys(props).length === 0) return trimmed;
+  if (trimmed.startsWith(CODE_PREVIEW_PREFIX)) {
+    const base = new URL(trimmed, "http://paprika.local");
+    base.searchParams.set("props", JSON.stringify(props));
+    return `${base.pathname}${base.search}`;
+  }
+  try {
+    const u = new URL(trimmed);
+    if (u.pathname.endsWith("/iframe.html") && !u.searchParams.has("args")) {
+      const pairs = Object.entries(props)
+        .filter(([, v]) => v !== null)
+        .map(([k, v]) => `${k}:${String(v)}`);
+      if (pairs.length > 0) u.searchParams.set("args", pairs.join(";"));
+    }
+    return u.toString();
+  } catch {
+    return trimmed;
+  }
+}
+
+const CodeComponentName = z
+  .string()
+  .min(1)
+  .max(120)
+  .refine((v) => /^[A-Za-z_$][A-Za-z0-9_$.]*$/.test(v), "component must be a valid component identifier");
+
+const CodeModulePath = z
+  .string()
+  .min(1)
+  .max(300)
+  .refine((v) => !v.includes("..") && !/[\x00-\x1f\x7f\\]/.test(v) && !v.startsWith("/"), "modulePath must be a repo-relative path");
+
+export const CodeProps = z
+  .record(z.string().min(1).max(120), CodePropValue)
+  .refine((r) => Object.keys(r).length <= 64, "props supports at most 64 entries");
 
 export const ImageFillFit = z.enum(["cover", "contain", "tile"]);
 export type ImageFillFit = z.infer<typeof ImageFillFit>;
@@ -800,6 +852,9 @@ export const EmbedNode = z.object({
   artboard: z.string().max(120).optional(),
   stateMachine: z.string().max(120).optional(),
   title: z.string().max(240).default(""),
+  component: CodeComponentName.optional(),
+  modulePath: CodeModulePath.optional(),
+  props: CodeProps.optional(),
 });
 
 export const VectorTangentSchema = z.object({

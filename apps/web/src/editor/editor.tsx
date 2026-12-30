@@ -11,6 +11,7 @@ import { readRatioLockPreference } from "./ratio-lock-preference";
 import { readRendererMode, readRendererPreference } from "./renderer-preference";
 import { readSnapPreference } from "./snap-preference";
 import { EditorBoundary } from "./regions/boundary";
+import { CodeComponents } from "./regions/code-components";
 import { Export } from "./regions/export";
 import { FileTabsRegion } from "./regions/file-tabs";
 import { Fonts } from "./regions/fonts";
@@ -167,6 +168,9 @@ export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: Edit
           </RegionProfiler>
           <RegionProfiler id="import">
             <Import />
+          </RegionProfiler>
+          <RegionProfiler id="code-components">
+            <CodeComponents />
           </RegionProfiler>
           <RegionProfiler id="fonts">
             <Fonts />

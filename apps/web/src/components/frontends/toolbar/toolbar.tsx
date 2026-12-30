@@ -23,6 +23,7 @@ export function Toolbar({
   onUndo,
   onRedo,
   onHistory,
+  onCodeComponents,
   onImport,
   onExport,
   dock,
@@ -104,6 +105,7 @@ export function Toolbar({
           ]
         : []),
       ...(onHistory ? [{ hotkey: "Mod+H" as const, callback: () => onHistory() }] : []),
+      ...(onCodeComponents ? [{ hotkey: "Mod+Shift+C" as const, callback: () => onCodeComponents() }] : []),
       ...(onImport ? [{ hotkey: "Mod+O" as const, callback: () => onImport() }] : []),
       ...(onExport ? [{ hotkey: "Mod+E" as const, callback: () => onExport() }] : []),
     ],
@@ -183,6 +185,7 @@ export function Toolbar({
               if (action === "undo") onUndo?.();
               else if (action === "redo") onRedo?.();
               else if (action === "history") onHistory?.();
+              else if (action === "code-components") onCodeComponents?.();
               else if (action === "import-file") onImport?.();
               else if (action === "export") onExport?.();
             }}
@@ -199,10 +202,15 @@ export function Toolbar({
               <MenuItem value="redo" shortcut="mod+y" disabled={!canRedo}>
                 {t("frontends.toolbar.redo")}
               </MenuItem>
-              {onHistory || onImport || onExport ? <MenuSeparator /> : null}
+              {onHistory || onCodeComponents || onImport || onExport ? <MenuSeparator /> : null}
               {onHistory ? (
                 <MenuItem value="history" shortcut="mod+h">
                   {t("frontends.toolbar.history")}
+                </MenuItem>
+              ) : null}
+              {onCodeComponents ? (
+                <MenuItem value="code-components" shortcut="mod+shift+c">
+                  {t("frontends.toolbar.codeComponents")}
                 </MenuItem>
               ) : null}
               {onImport ? (

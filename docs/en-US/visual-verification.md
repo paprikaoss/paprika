@@ -134,3 +134,23 @@ Reading the PNG files takes about 9 ms of that time. Across a full loop (several
 The comparison technique (YIQ distance with an edge-blend filter) was popularised by pixelmatch under the ISC licence. This package is an independent implementation and copies no code from pixelmatch.
 
 If a pull request changes any comparison rule (the threshold, the blend test, what a mask may cover, or the similarity denominator), call it out in the pull request description because it shifts every past and future score.
+
+## Visual diff between document versions in CI (`paprika diff`)
+
+To compare two versions of a Paprika document in CI without running a browser, use `paprika diff`:
+
+```bash
+# Compare two .paprika.json files
+paprika diff base.paprika.json head.paprika.json --out visual-diff/ --min-similarity 0.99
+
+# Compare a tracked board against a Git base branch and write a GitHub Actions job summary
+paprika diff --git origin/main design/landing.paprika.json \
+  --mode light,dark \
+  --out visual-diff/ \
+  --markdown "$GITHUB_STEP_SUMMARY"
+
+# Compare two revisions directly from SQLite workspace history
+paprika diff --db paprika.db --from -1 --to current --json
+```
+
+`paprika diff` renders every frame/page across both versions with `paprika-render` (falling back automatically to the pure-Go SVG rasterizer when the sidecar is absent, configurable via `--renderer auto|sidecar|pure-go`), compares them with `visualdiff`, writes `report.json`, `summary.md`, and base/head/diff PNGs into `--out`, and exits `0` on pass, `1` on visual regression, or `2` on usage error. Use `--fail-on-added-removed` to also fail when frames are added or removed.

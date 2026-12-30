@@ -206,6 +206,20 @@ func LoadDocument(q querier, id string) (*core.Document, int64, error) {
 	return doc, version, nil
 }
 
+// LoadDocumentWithHistory loads a document along with its persisted undo history
+// stack and current version without modifying the database.
+func LoadDocumentWithHistory(q querier, id string) (*core.Document, []core.HistoryEntry, int64, error) {
+	doc, version, err := LoadDocument(q, id)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	undo, _, err := loadHistory(q, id)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	return doc, undo, version, nil
+}
+
 const parallelNodeRows = 2048
 
 func loadTokens(q querier, id string) (*jsonv.Object, error) {

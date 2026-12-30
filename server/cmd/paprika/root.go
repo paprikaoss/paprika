@@ -67,6 +67,7 @@ type handlers struct {
 	verifyRefs    func(verifyRefsOptions, io.Writer, io.Writer) error
 	verifyLoop    func(verifyLoopOptions, io.Writer, io.Writer) error
 	verifyPublish func(verifyPublishOptions, io.Writer, io.Writer) error
+	diff          func(diffOptions, io.Reader, io.Writer, io.Writer) error
 }
 
 func defaultHandlers() handlers {
@@ -102,6 +103,9 @@ func defaultHandlers() handlers {
 		},
 		verifyPublish: func(o verifyPublishOptions, stdout, stderr io.Writer) error {
 			return runVerifyPublish(o, stdout, stderr)
+		},
+		diff: func(o diffOptions, stdin io.Reader, stdout, stderr io.Writer) error {
+			return runDiff(o, stdin, stdout, stderr, nil)
 		},
 	}
 }
@@ -189,6 +193,7 @@ func newRootCmd(h handlers) *cobra.Command {
 		newFederationCmd(h),
 		newExploreCmd(h),
 		newVerifyCmd(h),
+		newDiffCmd(h),
 		newVersionCmd(),
 	)
 	root.InitDefaultCompletionCmd()

@@ -144,3 +144,31 @@ Both responsive frame bugs (BUG-5 and BUG-6) have been fixed. The
 `responsive[]` inverted-bounds rejection on the live server and verify child
 override DOM updates live over WebSocket on resize and undo without page
 reloads.
+
+---
+
+## QA Findings — Native EmbedNode Live Asset Sync (PR #756, Wave 6 — open)
+
+Discovered on 2026-12-30 while implementing BDD scenarios in
+`qa/features/shaders-and-embeds.feature` (out of scope for the QA test PR;
+product code left untouched).
+
+## BUG-7 — Partial-page WS `computeClosure` and `resumeMessage` omit `$asset` references on `embed` nodes (**open**)
+
+- **Where**: `server/internal/server/pageview.go:165-179` (`computeClosure`)
+  and `server/internal/server/changelog.go:208-211` (`resumeMessage`)
+- **Observed behavior**:
+  1. `computeClosure` collects `$asset` keys only for `case "image":` (`src`)
+     and `case "frame":` (`deviceFrame.assetId`), with no `case "embed":` to
+     include `$asset` references stored in `embed.src` or `embed.poster`.
+  2. `resumeMessage` collects `$asset` keys for sent nodes only from
+     `Obj(id).Str("src")`, omitting `poster` on `embed` nodes (and because
+     `computeClosure` omits `embed` assets from `c.assets`, even `src` is
+     filtered out by `if want[k] && c.assets[k]`).
+- **Impact**: when an agent or user creates or updates an `EmbedNode` whose
+  `src` or `poster` points to a `$asset` registered via `set_assets`, the
+  referenced asset bytes are not synced over live WebSocket partial-page
+  snapshots/deltas to the browser canvas.
+- **Suite reference**: `qa/features/shaders-and-embeds.feature` (header comment
+  above the native `EmbedNode` scenario; canvas scenarios use inline data URIs
+  matching `packages/e2e/test/e2e/embeds.e2e.test.ts`).

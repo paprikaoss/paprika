@@ -44,6 +44,7 @@ export type SidebarProps = {
   onOpenNewVersion?: () => void;
   onOpenSuggestion?: () => void;
   xUrl?: string;
+  youtubeUrl?: string;
   onOpenSettings?: () => void;
   onSignOut?: () => ActionResult;
   community?: { explore: CommunityStatus; federation: CommunityStatus };
@@ -73,6 +74,7 @@ export function Sidebar({
   onOpenNewVersion,
   onOpenSuggestion,
   xUrl,
+  youtubeUrl,
   onOpenSettings,
   onSignOut,
   community,
@@ -284,6 +286,15 @@ export function Sidebar({
             trailing={<ExternalLink aria-hidden="true" className="size-3.5" />}
           />
         ) : null}
+        {youtubeUrl ? (
+          <NavItem
+            render={<a href={youtubeUrl} target="_blank" rel="noopener noreferrer" />}
+            icon={<YouTubeMarkIcon />}
+            label={t("frontends.overview.sidebar.socialYouTube")}
+            aria-label={t("frontends.overview.sidebar.socialYouTubeLabel")}
+            trailing={<ExternalLink aria-hidden="true" className="size-3.5" />}
+          />
+        ) : null}
       </div>
       <div className="flex-1" />
       {showFooter ? (
@@ -370,6 +381,18 @@ function XMarkIcon() {
   return (
     <svg viewBox="-1 -1 26 26" fill="currentColor" aria-hidden="true">
       <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  );
+}
+
+function YouTubeMarkIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M21.582 6.186a2.506 2.506 0 0 0-1.768-1.768C18.254 4 12 4 12 4s-6.254 0-7.814.418c-.86.23-1.538.908-1.768 1.768C2 7.746 2 12 2 12s0 4.254.418 5.814c.23.86.908 1.538 1.768 1.768C5.746 20 12 20 12 20s6.254 0 7.814-.418a2.506 2.506 0 0 0 1.768-1.768C22 16.254 22 12 22 12s0-4.254-.418-5.814ZM10 15.464V8.536L16 12l-6 3.464Z"
+      />
     </svg>
   );
 }

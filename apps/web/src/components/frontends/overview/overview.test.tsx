@@ -593,24 +593,31 @@ describe("Overview", () => {
       expect(onOpenCommunity).toHaveBeenCalledTimes(1);
     });
 
-    it("renders the official X link under Community when xUrl is provided and omits it otherwise", async () => {
+    it("renders the official X and YouTube links under Community when URLs are provided and omits them otherwise", async () => {
       setup();
       expect(screen.queryByRole("link", { name: /@paprikaoss/ })).not.toBeInTheDocument();
       cleanup();
 
       await i18n.changeLanguage("en");
-      setup({ xUrl: "https://x.com/paprikaoss" });
+      setup({ xUrl: "https://x.com/paprikaoss", youtubeUrl: "https://www.youtube.com/@paprikaoss" });
       const sidebar = within(screen.getByRole("complementary", { name: "Workspace menu" }));
-      const link = sidebar.getByRole("link", { name: "Follow @paprikaoss on X" });
-      expect(link).toHaveAttribute("href", "https://x.com/paprikaoss");
-      expect(link).toHaveAttribute("target", "_blank");
-      expect(link).toHaveAttribute("rel", "noopener noreferrer");
-      expect(link).toHaveTextContent("@paprikaoss");
+      const xLink = sidebar.getByRole("link", { name: "Follow @paprikaoss on X" });
+      expect(xLink).toHaveAttribute("href", "https://x.com/paprikaoss");
+      expect(xLink).toHaveAttribute("target", "_blank");
+      expect(xLink).toHaveAttribute("rel", "noopener noreferrer");
+      expect(xLink).toHaveTextContent("@paprikaoss");
+
+      const ytLink = sidebar.getByRole("link", { name: "Watch @paprikaoss on YouTube" });
+      expect(ytLink).toHaveAttribute("href", "https://www.youtube.com/@paprikaoss");
+      expect(ytLink).toHaveAttribute("target", "_blank");
+      expect(ytLink).toHaveAttribute("rel", "noopener noreferrer");
+      expect(ytLink).toHaveTextContent("YouTube");
 
       await act(async () => {
         await i18n.changeLanguage("pt-BR");
       });
       expect(sidebar.getByRole("link", { name: "Seguir @paprikaoss no X" })).toHaveAttribute("href", "https://x.com/paprikaoss");
+      expect(sidebar.getByRole("link", { name: "Assistir @paprikaoss no YouTube" })).toHaveAttribute("href", "https://www.youtube.com/@paprikaoss");
       await act(async () => {
         await i18n.changeLanguage("en");
       });

@@ -4,34 +4,34 @@
 
 | Metric | Value |
 | --- | --- |
-| Product version | 2.2.0 + Unreleased (v2.3) |
-| Inventory updated | 2026-12-23 |
-| Total mapped rules | **161** |
-| Covered (full automation) | **157** (97.5%) |
-| Partial (partial automation / BDD `@todo`) | **3** (1.9%) |
-| With any automation (covered + partial) | **160** (99.4%) |
+| Product version | 2.4.1 |
+| Inventory updated | 2026-12-30 |
+| Total mapped rules | **170** |
+| Covered (full automation) | **166** (97.6%) |
+| Partial (partial automation / BDD `@todo`) | **3** (1.8%) |
+| With any automation (covered + partial) | **169** (99.4%) |
 | Manual (outside CI scope) | **1** (0.6%) |
 | Gaps (no automated test) | **0** (0.0%) |
-| BDD scenarios (`qa/features/*.feature`) | **126** executable, **7** `@todo`, **0** `@todo-ui` (**133** total across 22 features) |
+| BDD scenarios (`qa/features/*.feature`) | **146** executable, **7** `@todo`, **0** `@todo-ui` (**153** total across 25 features) |
 
 ## Summary by area (RF)
 
 | RF | Area | Rules | Covered | Partial | Manual | Gaps | % Covered | % Automated | BDD exec | BDD @todo |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| RF-01 | Canvas & Editor | 35 | 35 | 0 | 0 | 0 | 100.0% | 100.0% | 32 | 2 |
+| RF-01 | Canvas & Editor | 38 | 38 | 0 | 0 | 0 | 100.0% | 100.0% | 39 | 2 |
 | RF-02 | History & Undo | 7 | 7 | 0 | 0 | 0 | 100.0% | 100.0% | 6 | 0 |
-| RF-03 | Components & Design System | 20 | 20 | 0 | 0 | 0 | 100.0% | 100.0% | 14 | 0 |
+| RF-03 | Components & Design System | 22 | 22 | 0 | 0 | 0 | 100.0% | 100.0% | 21 | 0 |
 | RF-04 | Workspaces & Pages | 11 | 11 | 0 | 0 | 0 | 100.0% | 100.0% | 9 | 0 |
 | RF-05 | Sprites & Animation | 11 | 11 | 0 | 0 | 0 | 100.0% | 100.0% | 8 | 0 |
 | RF-06 | MCP & Agents | 33 | 33 | 0 | 0 | 0 | 100.0% | 100.0% | 16 | 0 |
 | RF-07 | Team Collaboration | 11 | 11 | 0 | 0 | 0 | 100.0% | 100.0% | 5 | 0 |
-| RF-08 | Import & Export | 4 | 4 | 0 | 0 | 0 | 100.0% | 100.0% | 4 | 0 |
-| RF-09 | Security & Auth | 9 | 9 | 0 | 0 | 0 | 100.0% | 100.0% | 17 | 0 |
+| RF-08 | Import & Export | 6 | 6 | 0 | 0 | 0 | 100.0% | 100.0% | 10 | 0 |
+| RF-09 | Security & Auth | 10 | 10 | 0 | 0 | 0 | 100.0% | 100.0% | 17 | 0 |
 | RF-10 | Accessibility | 3 | 3 | 0 | 0 | 0 | 100.0% | 100.0% | 6 | 0 |
-| RF-11 | Performance | 3 | 2 | 1 | 0 | 0 | 66.7% | 100.0% | 0 | 0 |
+| RF-11 | Performance | 4 | 3 | 1 | 0 | 0 | 75.0% | 100.0% | 0 | 0 |
 | RF-12 | Installation & Distribution | 12 | 9 | 2 | 1 | 0 | 75.0% | 91.7% | 6 | 5 |
 | RF-VV | Visual Verification | 2 | 2 | 0 | 0 | 0 | 100.0% | 100.0% | 3 | 0 |
-| **Total** | **All areas** | **161** | **157** | **3** | **1** | **0** | **97.5%** | **99.4%** | **126** | **7** |
+| **Total** | **All areas** | **170** | **166** | **3** | **1** | **0** | **97.6%** | **99.4%** | **146** | **7** |
 
 ## BDD feature inventory (`qa/features/*.feature`)
 
@@ -46,20 +46,23 @@
 | `distribution-cli.feature` | RF-12 | 6 | 0 | 0 | 6 |
 | `editor-canvas-shortcuts.feature` | RF-01 | 6 | 0 | 0 | 6 |
 | `federation-explore.feature` | RF-09 | 6 | 0 | 0 | 6 |
+| `library-favorites-and-scoping.feature` | RF-03 | 7 | 0 | 0 | 7 |
 | `mcp-advanced-flows.feature` | RF-06 | 4 | 0 | 0 | 4 |
 | `mcp-agent-canvas.feature` | RF-06 | 6 | 0 | 0 | 6 |
 | `mcp-unified-surface.feature` | RF-06 | 6 | 0 | 0 | 6 |
 | `ota-updater.feature` | RF-12 | 0 | 5 | 0 | 5 |
 | `overview-workspaces.feature` | RF-04 | 9 | 0 | 0 | 9 |
 | `responsive-tokens.feature` | RF-03 | 7 | 0 | 0 | 7 |
+| `shaders-and-embeds.feature` | RF-01 | 7 | 0 | 0 | 7 |
 | `spacing-handles.feature` | RF-01 | 6 | 0 | 0 | 6 |
 | `sprites-animation.feature` | RF-05 | 8 | 0 | 0 | 8 |
 | `surfaces-2-0.feature` | RF-01 | 5 | 2 | 0 | 7 |
 | `surfaces-2-2.feature` | RF-01 | 9 | 0 | 0 | 9 |
 | `team-collaboration.feature` | RF-07 | 5 | 0 | 0 | 5 |
 | `vectors-handdrawn.feature` | RF-01 | 6 | 0 | 0 | 6 |
+| `video-export.feature` | RF-08 | 6 | 0 | 0 | 6 |
 | `visual-verification.feature` | RF-VV | 3 | 0 | 0 | 3 |
-| **Total (22 files)** | — | **126** | **7** | **0** | **133** |
+| **Total (25 files)** | — | **146** | **7** | **0** | **153** |
 
 ## Rules needing attention — gaps, partial, and manual (4)
 
@@ -72,7 +75,7 @@
 
 ## Full rule → test matrix
 
-### RF-01 — Canvas & Editor (35/35 covered)
+### RF-01 — Canvas & Editor (38/38 covered)
 
 | ID | Status | Rule | BDD | E2E | API | Unit | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -111,6 +114,9 @@
 | R-159 | covered | Vector tools mirror_nodes (horizontal/vertical mirroring in-place or as a copy with gap, flipping arcs, negating rotation, and reversing auto-layout child order in one undo step) and shape_builder (non-mutating inspect and build with subtract/union/keepSources in one undo step) | `vectors-handdrawn.feature` | — | `api.test.ts` | `vectorTools.test.ts`, `vector_tools_test.go`, `vector_tools_test.go` | CHANGELOG.md — Unreleased (PR #744) / docs/en-US/mcp.md |
 | R-160 | covered | Branched vector networks (PathNode.network with vertices, segments with Bézier tangents, and regions) compile and normalize deterministically in TS/Go applyOps, recompute geometry when vertices update, export faithful SVG, and reject out-of-range segment indices | `vectors-handdrawn.feature` | — | `api.test.ts` | `vectorTools.test.ts`, `vector_tools_test.go` | CHANGELOG.md — Unreleased (PR #744) / docs/en-US/mcp.md |
 | R-161 | covered | Deterministic hand-drawn style (handDrawn/roughness on shapes, connectors, paths, and draw_diagram with DOM fallback, SVG export, and undo) and vector-point/half-pixel snapping (alignment guides on edges/anchors, 0.5 px grid on odd centered strokes, bypass when snap is off, and promoting an edited path inside auto-layout to layoutPositioning absolute) | `vectors-handdrawn.feature` | — | `api.test.ts` | `sketch.test.ts`, `wasmPaintable.test.ts`, `sketch_test.go`, `snap.test.ts`, `path-edit.test.ts`, `shape-section.test.tsx` | CHANGELOG.md — Unreleased (PR #741, PR #725) / docs/en-US/mcp.md |
+| R-162 | covered | Procedural shader fills (mesh, halftone, warp) in fills[] persist with $token color resolution and detach, render byte-identical 64x64 PNG fills on canvas, export to HTML/SVG, undo in one step, and reject invalid shader parameters (mesh <2 points, warp <2 colors, out-of-range halftone density) | `shaders-and-embeds.feature` | — | `api.test.ts` | `proceduralShaders.test.ts`, `wasmPaintable.test.ts`, `procedural_test.go`, `fills-fields.test.tsx` | CHANGELOG.md — 2.4.0 (PR #752) / docs/en-US/mcp.md |
+| R-163 | covered | Surface filters (texture, glass, distortion in 0..1) on filter and backdropFilter mount in-document SVG <filter> defs on the canvas, export feDisplacementMap/feDiffuseLighting in HTML, React (svgFilterDefs), and SVG screenshots, remove mounted defs on undo, and reject out-of-range or empty filter objects without mutating the node | `shaders-and-embeds.feature` | — | `api.test.ts` | `proceduralShaders.test.ts`, `wasmPaintable.test.ts`, `procedural_test.go` | CHANGELOG.md — 2.4.0 (PR #752) / docs/en-US/mcp.md |
+| R-164 | covered | Native EmbedNode (type embed; kinds video, lottie, rive) enforces strict URL/data-URI/$asset validation, renders native <video>, inline Lottie SVG player, and Rive .riv header card with accurate bounds on canvas and interactive controls in Present mode, inspects in EmbedSection, exports HTML/React/SVG, undoes atomically, and falls back safely on malformed inline payloads | `shaders-and-embeds.feature` | `embeds.e2e.test.ts` | `api.test.ts` | `embed.test.ts`, `embed-section.test.tsx` | CHANGELOG.md — 2.4.0 (PR #756) / docs/en-US/mcp.md |
 
 ### RF-02 — History & Undo (7/7 covered)
 
@@ -124,7 +130,7 @@
 | R-116 | covered | Selective undo records actor and footprint in history.meta and applies the inverse as a normal write only if no newer applied step has an overlapping footprint; otherwise returns conflict; undone step moves to the redo list marked with who undid it | `author-aware-undo-history.feature` | `history-undo.e2e.test.ts` | — | `history_select_test.go`, `history_steps_test.go` | docs/en-US/canvas.md — Selective undo |
 | R-117 | covered | WebSocket: Ctrl+Z sends {"type":"undo","mode":"own"} and the panel sends {"type":"undo"\|"redo","mode":"step","step":<id>}; result ∈ undone/redone/nothing/conflict/missing; GET /api/workspaces/<id>/history feeds the panel; team peer edits are not history steps | `author-aware-undo-history.feature` | `history-undo.e2e.test.ts` | — | `ws_author_test.go`, `history_steps_test.go`, `history.test.tsx` | docs/en-US/canvas.md — Author-aware undo |
 
-### RF-03 — Components & Design System (20/20 covered)
+### RF-03 — Components & Design System (22/22 covered)
 
 | ID | Status | Rule | BDD | E2E | API | Unit | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -148,6 +154,8 @@
 | R-156 | covered | Computed tokens calc(...) and color-mix(...) resolve deterministically and mode-aware across TS/Go cores, the canvas, the Design system page, and export_code with cssVariables: true (var(--...)), rejecting cycles, division by zero, invalid units, and malformed expressions/references | `responsive-tokens.feature` | — | `api.test.ts` | `tokenExpr.test.ts`, `tokenexpr_test.go`, `design-system.test.tsx` | CHANGELOG.md — Unreleased (PR #723) / docs/en-US/mcp.md |
 | R-157 | covered | Portable cross-workspace token copy (TokenBundle, GET /api/workspaces/:id/tokens, MCP set_tokens fromWorkspaceId/names/overwrite, and the Import tokens… dialog on the Design system page) preserves expressions, modes, and metadata, respects conflicts by default, and supports overwrite and undo in the destination | `responsive-tokens.feature` | — | `api.test.ts` | `tokens_copy_test.go`, `design-system.test.tsx` | CHANGELOG.md — Unreleased (PR #723) / docs/en-US/mcp.md |
 | R-158 | covered | Typed container and breakpoint tokens, $token minWidth/maxWidth bounds, and responsive frames (containerName, responsive[] with layout and per-child visible/width/height/fontSize/layoutGrow overrides) switch layout and visibility across breakpoints with undo and emit faithful container-type and @container queries in HTML/React/Tailwind export_code | `responsive-tokens.feature` | — | `api.test.ts` | `responsive.test.ts`, `responsive_test.go`, `responsive-section.test.tsx` | CHANGELOG.md — Unreleased (PR #727) / docs/en-US/mcp.md |
+| R-165 | covered | Local per-user component library favorites (POST/DELETE /api/libraries/:id/favorite, MCP manage_library favorite/unfavorite) do not pollute undo history, reject non-library or invalid requests, filter in overview Favorites and sidebar across browser reload, and sort favorited libraries first with a star indicator in Load library | `library-favorites-and-scoping.feature` | `library-canvas.e2e.test.ts` | `api.test.ts` | `libraries_test.go`, `libraries.test.ts`, `library-view.test.tsx`, `library-load.test.tsx`, `overview-container.test.tsx` | CHANGELOG.md — 2.4.0 (PR #753) / docs/en-US/mcp.md |
+| R-166 | covered | Project-scoped component libraries (folderId on create_library, POST /api/libraries/:id/folder, manage_library move, list_libraries all/folderId) are usable within their project, isolated (403/scope error) from other projects and root workspaces, preserve existing loads and 409 loadedBy deletion protection across moves/re-scoping, inherit project scope (with global override) on page extraction, and display scope badges/controls in Overview and Load library | `library-favorites-and-scoping.feature` | — | `api.test.ts` | `libraries_scope_test.go`, `libraries.test.ts`, `library-view.test.tsx`, `library-load.test.tsx`, `library-move.test.tsx` | CHANGELOG.md — 2.4.0 (PR #754) / docs/en-US/mcp.md |
 
 ### RF-04 — Workspaces & Pages (11/11 covered)
 
@@ -235,7 +243,7 @@
 | R-102 | covered | Shared library versions travel in <doc>/versions accepting envelopes only from editors and admins; versions cannot be removed; two concurrent offline publishes are ordered by createdAt and then key | — | — | — | `library_sync_test.go`, `libraries_sync_test.go`, `libraries_team_test.go` | docs/en-US/team-sync.md — Versions |
 | R-103 | covered | Local undo reverts only local transactions and may partially fail if a peer deleted a touched node; a CRDT merge rejected by core makes Go apply op by op and report rejected ops | `author-aware-undo-history.feature`, `team-collaboration.feature` | — | — | `sync_test.go` | docs/en-US/team-sync.md — v1 limits |
 
-### RF-08 — Import & Export (4/4 covered)
+### RF-08 — Import & Export (6/6 covered)
 
 | ID | Status | Rule | BDD | E2E | API | Unit | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -243,8 +251,10 @@
 | R-037 | covered | 8 built-in device presets; Custom category accepts PNG/SVG/WebP uploads into doc.assets; bezels are canvas-only overlays and are omitted from code exports | `code-export.feature` | `device-frames.e2e.test.ts`, `custom-bezel.e2e.test.ts` | `api.test.ts` | `deviceFrames.test.ts`, `device_frames_test.go`, `device-section.test.tsx` | docs/en-US/canvas.md — Presets |
 | R-085 | covered | export_code generates standalone HTML, React (TSX), vector SVG (computed from layout(doc), no headless Chromium), React+Tailwind, HTML+Tailwind, React+CSS Modules, Angular, and Svelte; fonts accepts link/embed/none (PAP-A-155) | `code-export.feature` | `export.e2e.test.ts`, `canvas.e2e.test.ts` | `api.test.ts` | `exportFonts.test.ts`, `exportfonts_test.go`, `export_test.go` | docs/en-US/mcp.md — export_code |
 | R-086 | covered | import_html with computed: true runs the built-in CSS parser (selectors, specificity, !important, var() custom properties, rem/em units) and inlines resolved styles without Chromium or network access | `code-export.feature` | — | `api.test.ts` | `htmlcomputed_test.go`, `importExport.test.ts` | docs/en-US/mcp.md — import_html |
+| R-167 | covered | Pure-Go video export of animated frames (GET /api/video and MCP render_screenshot with mp4, webm, gif, animated-webp, fps, loop, path) encodes valid multi-frame GIF89a, animated WebP (ANIM/ANMF), faststart AV1 ISO BMFF MP4 (ftyp/av01/av1C/moov<mdat), and EBML AV1 WebM (V_AV1) inline and to disk without ffmpeg or Chromium | `video-export.feature` | `animations-preview.e2e.test.ts` | `api.test.ts` | `animation.test.ts`, `animation_test.go`, `video_test.go`, `video_test.go` | CHANGELOG.md — 2.4.0 (PR #755) / docs/en-US/mcp.md |
+| R-168 | covered | Video export validation rejects invalid formats, missing/non-frame/non-animated roots, out-of-range FPS/scale, fps on static formats, and animations exceeding the 300-frame cap (400 HTTP / MCP error) without mutating the document; the Export dialog Video tab switches formats/FPS, downloads valid files, and warns/disables export over the 300-frame cap | `video-export.feature` | `animations-preview.e2e.test.ts` | `api.test.ts` | `video_test.go`, `export-dialog.test.tsx`, `animation-timeline.test.tsx` | CHANGELOG.md — 2.4.0 (PR #755) / docs/en-US/canvas.md |
 
-### RF-09 — Security & Auth (9/9 covered)
+### RF-09 — Security & Auth (10/10 covered)
 
 | ID | Status | Rule | BDD | E2E | API | Unit | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -257,6 +267,7 @@
 | R-133 | covered | Profile menu in the Overview sidebar with Sign out and encrypted DB lock (PAP-A-228): groups Connect agent, Import…, Settings, and destructive Sign out action that calls POST /api/auth/lock, clears non-auth client caches, and immediately returns to the lock screen | — | `profile-sign-out.e2e.test.ts` | — | `auth-gate.test.tsx` | CHANGELOG.md — 2.1.0 (PAP-A-228) |
 | R-134 | covered | Scoped agent tokens (ppk_…, PAP-A-183 / PAP-A-207): generated in Settings › Agents (shown once, stored hashed), enforce per-scope MCP limits (viewer: readOnlyHint + inline export without path/dir only; commenter adds pins/chat; editor ≤ member role), and sign history with the same actor name across HTTP and stdio | `access-security.feature` | — | `api.test.ts` | `mcp_token_test.go`, `mcp_actor_parity_test.go`, `agents_test.go` | SECURITY.md / docs/en-US/mcp.md — Per-agent tokens |
 | R-149 | covered | Community (Explore & Federation) 100% opt-in via UI in Settings › Community (no env vars in v2.0), with explicit human consent, external content marked readOnly + untrusted: true for agents, and signed .paprika-lib packages | `federation-explore.feature` | — | `api.test.ts` | `federation_test.go`, `explore_test.go`, `community_http_test.go`, `federation_test.go`, `explore_test.go`, `community.test.tsx` | SECURITY.md / CHANGELOG.md — 2.0.0 (ADR 0028) |
+| R-170 | covered | Desktop keychain storage migrates from keyring 3.6 to keyring-core 1.1 with explicit native OS credential stores (apple/windows/dbus-secret-service + crypto-rust), dropping vulnerable zbus 4.4 / secret-service 4.0 crates (RUSTSEC-2026-0724) while preserving existing OS keychain storage format | — | — | — | `keychain.rs` | CHANGELOG.md — 2.4.1 (PR #768) / SECURITY.md |
 
 ### RF-10 — Accessibility (3/3 covered)
 
@@ -266,13 +277,14 @@
 | R-144 | covered | WCAG 2.2 AA — keyboard (single tab stop toolbar, arrows, Esc in menus/dialogs), landmarks and accessible names (aria-label, aria-keyshortcuts, aria-current), numeric fields with aria-invalid/alert, visible focus ring, and ≥4.5:1 / ≥3:1 contrast | — | `a11y.e2e.test.ts`, `canvas.e2e.test.ts` | — | `focus-ring.test.ts`, `numeric-field.test.tsx` | ACCESSIBILITY.md / qa/TEST-PLAN.md RF-10 |
 | R-145 | covered | Automated axe-core audit (overview and canvas free of serious/critical wcag2a/2aa/21a/21aa violations), dynamic <html lang> per locale, live status region in editor-header, and reflow without horizontal scroll on a narrow viewport | `accessibility-audit.feature` | — | — | — | ACCESSIBILITY.md / qa/TEST-PLAN.md §9 G3 |
 
-### RF-11 — Performance (2/3 covered)
+### RF-11 — Performance (3/4 covered)
 
 | ID | Status | Rule | BDD | E2E | API | Unit | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | R-112 | partial | Container memory: active workspace plus the 2 most recently read stay in memory; a workspace idle for 5 minutes is evicted back to DB; a 15,000-node workspace uses ~75 MiB Go heap; screenshots hold a 4 bytes/px pixmap; Go heap has a 60% soft limit of the memory cap with warnings above 80% at most 1×/10 min | — | — | — | `aside_memory_test.go`, `memlimit_test.go` | docs/en-US/docker.md — Memory |
 | R-137 | covered | Server (workspace, version) snapshot cache and 5k layer tree (PAP-A-074, PAP-A-085): bounded per-engine snapshotCache caches serialized JSON per version without changing the contract; LayersPanel avoids full rebuilds and unchanged row re-renders on rename/collapse/scroll, with enforced server-snapshot and layers-5k perf budgets | — | `perf.test.ts` | — | `snapshot_cache_test.go`, `layers-panel.stable.test.tsx`, `tree-data.test.ts`, `budgets.test.ts` | CHANGELOG.md — 2.1.0 (PAP-A-074, PAP-A-085) / docs/en-US/performance.md |
 | R-146 | covered | Worst-case perf suite with 100% enforced budgets (pan/zoom p95, panel resize, incoming write, agent-created 200-node frame, component master write with 1k instances, sprite stroke/scrub/onion) | — | `perf.test.ts`, `perf.yml` | — | `budgets.test.ts`, `desktop-perf.test.ts`, `ci-plan.test.mjs` | docs/en-US/performance.md / AGENTS.md rule 7 |
+| R-169 | covered | Server worst-case performance hardening caches serialized /api/document bytes and optimizes component-master writes and copy-on-write apply_ops dryRun to meet all 35 enforced pnpm test:perf budgets, while weekly Go fuzzing passes package paths before -test.fuzzcachedir | — | `perf.test.ts`, `budgets.test.ts` | — | `jsonv_cow_test.go`, `mcp_changes_test.go`, `snapshot_cache_test.go` | CHANGELOG.md — 2.4.1 (PR #758) / docs/en-US/performance.md |
 
 ### RF-12 — Installation & Distribution (9/12 covered)
 

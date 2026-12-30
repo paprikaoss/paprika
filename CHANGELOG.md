@@ -6,6 +6,12 @@ Every user-visible change goes into **Unreleased**. A release turns that section
 
 ## Unreleased
 
+## 2.4.1 - 2026-12-30
+
+- **Desktop keychain security fix (`RUSTSEC-2026-0724`)** (#768): migrated `apps/desktop/src-tauri` from `keyring 3.6` to `keyring-core 1.1` with explicit target-specific credential stores (`apple-native-keyring-store`, `windows-native-keyring-store`, and `dbus-secret-service-keyring-store` with `crypto-rust`), removing the unused vulnerable `zbus 4.4.0` / `secret-service 4.0.0` dependency tree (and 3 unmaintained transitive crates) from `Cargo.lock` while preserving existing OS keychain storage format.
+- **Server worst-case performance & CI fuzz workflow fixes** (#758): cached serialized `/api/document` bytes, sped up component-master writes and copy-on-write `dryRun` paths to stay within worst-case server performance budgets, and fixed argument order (`-test.fuzzcachedir` after the Go package) in `.github/workflows/fuzz.yml`.
+- **Dependency & toolchain updates** (#760, #761, #762, #763, #764, #765, #766, #767): updated pinned Go and Rust base image digests in `Dockerfile`, `tokio` in `crates/render`, sync crate patch/minor updates in `crates/sync`, `golangci/golangci-lint-action` to `v10.0.0`, frontend/site npm dependencies (`astro`, `shiki`, `@tanstack/react-hotkeys`, `@tanstack/react-query`, `@tanstack/react-router`, `@tanstack/react-start`, `vite`, `lucide-react`, `i18next`, `react-i18next`), and `@fontsource-variable/inter` + `@fontsource/jetbrains-mono` to `6.0.0`.
+
 ## 2.4.0 - 2026-12-24
 
 - **Native embeds (`video`, `lottie`, and `rive`)** (#756): added first-class `EmbedNode` (`type: "embed"`, strict `EmbedSrc` URL/data-URI allowlist + `$asset` support, `poster`, `fit`, `autoplay`, `loop`, `muted`, `controls`, `speed`, `artboard`, `stateMachine`, `title`, and `radius`) with 1:1 TS/Go core parity, MCP schema & guide support, HTML/React/Tailwind/SVG exports, and `paprika-render` poster/badge screenshots; added zero-dependency live Canvas & Present mode rendering (`EmbedView`: native `<video>`, inline Lottie JSON SVG vector player with keyframe animation & `prefers-reduced-motion` support, and Rive `.riv` binary header preview card), Layers & cross-page search integration, and the `EmbedSection` inspector with kind switcher and local `.mp4`/`.webm`/`.json`/`.riv` upload.

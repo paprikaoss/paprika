@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
-  "productVersion": "2.2.0 + Unreleased (v2.3)",
-  "updatedAt": "2026-12-23",
+  "productVersion": "2.4.1",
+  "updatedAt": "2026-12-30",
   "source": "docs/en-US (canvas.md, mcp.md, team-sync.md, docker.md, visual-verification.md, performance.md, adr/0029-3d-transforms-perspective.md) + ACCESSIBILITY.md + SECURITY.md + CHANGELOG.md",
-  "total": 161,
+  "total": 170,
   "rules": [
     {
       "id": "R-001",
@@ -3255,6 +3255,201 @@
         "apps/web/src/components/frontends/canvas/snap.test.ts",
         "apps/web/src/components/frontends/canvas/gestures/path-edit.test.ts",
         "apps/web/src/components/frontends/properties-panel/sections/shape-section.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-162",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Procedural shader fills (mesh, halftone, warp) in fills[] persist with $token color resolution and detach, render byte-identical 64x64 PNG fills on canvas, export to HTML/SVG, undo in one step, and reject invalid shader parameters (mesh <2 points, warp <2 colors, out-of-range halftone density)",
+      "source": "CHANGELOG.md — 2.4.0 (PR #752) / docs/en-US/mcp.md",
+      "since": "2.4.0",
+      "bdd": [
+        "qa/features/shaders-and-embeds.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/proceduralShaders.test.ts",
+        "packages/core/test/wasmPaintable.test.ts",
+        "server/internal/core/procedural_test.go",
+        "apps/web/src/components/frontends/properties-panel/sections/fills-fields.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-163",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Surface filters (texture, glass, distortion in 0..1) on filter and backdropFilter mount in-document SVG <filter> defs on the canvas, export feDisplacementMap/feDiffuseLighting in HTML, React (svgFilterDefs), and SVG screenshots, remove mounted defs on undo, and reject out-of-range or empty filter objects without mutating the node",
+      "source": "CHANGELOG.md — 2.4.0 (PR #752) / docs/en-US/mcp.md",
+      "since": "2.4.0",
+      "bdd": [
+        "qa/features/shaders-and-embeds.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/proceduralShaders.test.ts",
+        "packages/core/test/wasmPaintable.test.ts",
+        "server/internal/core/procedural_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-164",
+      "rf": "RF-01",
+      "area": "Canvas & Editor",
+      "rule": "Native EmbedNode (type embed; kinds video, lottie, rive) enforces strict URL/data-URI/$asset validation, renders native <video>, inline Lottie SVG player, and Rive .riv header card with accurate bounds on canvas and interactive controls in Present mode, inspects in EmbedSection, exports HTML/React/SVG, undoes atomically, and falls back safely on malformed inline payloads",
+      "source": "CHANGELOG.md — 2.4.0 (PR #756) / docs/en-US/mcp.md",
+      "since": "2.4.0",
+      "bdd": [
+        "qa/features/shaders-and-embeds.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/embeds.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/embed.test.ts",
+        "apps/web/src/components/frontends/properties-panel/sections/embed-section.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-165",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "Local per-user component library favorites (POST/DELETE /api/libraries/:id/favorite, MCP manage_library favorite/unfavorite) do not pollute undo history, reject non-library or invalid requests, filter in overview Favorites and sidebar across browser reload, and sort favorited libraries first with a star indicator in Load library",
+      "source": "CHANGELOG.md — 2.4.0 (PR #753) / docs/en-US/mcp.md",
+      "since": "2.4.0",
+      "bdd": [
+        "qa/features/library-favorites-and-scoping.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/library-canvas.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/libraries_test.go",
+        "apps/web/src/adapters/libraries.test.ts",
+        "apps/web/src/components/frontends/overview/library-view.test.tsx",
+        "apps/web/src/components/frontends/library-load/library-load.test.tsx",
+        "apps/web/src/overview/overview-container.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-166",
+      "rf": "RF-03",
+      "area": "Components & Design System",
+      "rule": "Project-scoped component libraries (folderId on create_library, POST /api/libraries/:id/folder, manage_library move, list_libraries all/folderId) are usable within their project, isolated (403/scope error) from other projects and root workspaces, preserve existing loads and 409 loadedBy deletion protection across moves/re-scoping, inherit project scope (with global override) on page extraction, and display scope badges/controls in Overview and Load library",
+      "source": "CHANGELOG.md — 2.4.0 (PR #754) / docs/en-US/mcp.md",
+      "since": "2.4.0",
+      "bdd": [
+        "qa/features/library-favorites-and-scoping.feature"
+      ],
+      "e2e": [],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/libraries_scope_test.go",
+        "apps/web/src/adapters/libraries.test.ts",
+        "apps/web/src/components/frontends/overview/library-view.test.tsx",
+        "apps/web/src/components/frontends/library-load/library-load.test.tsx",
+        "apps/web/src/components/frontends/library-move/library-move.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-167",
+      "rf": "RF-08",
+      "area": "Import & Export",
+      "rule": "Pure-Go video export of animated frames (GET /api/video and MCP render_screenshot with mp4, webm, gif, animated-webp, fps, loop, path) encodes valid multi-frame GIF89a, animated WebP (ANIM/ANMF), faststart AV1 ISO BMFF MP4 (ftyp/av01/av1C/moov<mdat), and EBML AV1 WebM (V_AV1) inline and to disk without ffmpeg or Chromium",
+      "source": "CHANGELOG.md — 2.4.0 (PR #755) / docs/en-US/mcp.md",
+      "since": "2.4.0",
+      "bdd": [
+        "qa/features/video-export.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/animations-preview.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "packages/core/test/animation.test.ts",
+        "server/internal/core/animation_test.go",
+        "server/internal/export/video_test.go",
+        "server/internal/server/video_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-168",
+      "rf": "RF-08",
+      "area": "Import & Export",
+      "rule": "Video export validation rejects invalid formats, missing/non-frame/non-animated roots, out-of-range FPS/scale, fps on static formats, and animations exceeding the 300-frame cap (400 HTTP / MCP error) without mutating the document; the Export dialog Video tab switches formats/FPS, downloads valid files, and warns/disables export over the 300-frame cap",
+      "source": "CHANGELOG.md — 2.4.0 (PR #755) / docs/en-US/canvas.md",
+      "since": "2.4.0",
+      "bdd": [
+        "qa/features/video-export.feature"
+      ],
+      "e2e": [
+        "packages/e2e/test/e2e/animations-preview.e2e.test.ts"
+      ],
+      "api": [
+        "packages/e2e/test/api.test.ts"
+      ],
+      "unit": [
+        "server/internal/server/video_test.go",
+        "apps/web/src/components/frontends/export-dialog/export-dialog.test.tsx",
+        "apps/web/src/components/frontends/animation-timeline/animation-timeline.test.tsx"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-169",
+      "rf": "RF-11",
+      "area": "Performance",
+      "rule": "Server worst-case performance hardening caches serialized /api/document bytes and optimizes component-master writes and copy-on-write apply_ops dryRun to meet all 35 enforced pnpm test:perf budgets, while weekly Go fuzzing passes package paths before -test.fuzzcachedir",
+      "source": "CHANGELOG.md — 2.4.1 (PR #758) / docs/en-US/performance.md",
+      "since": "2.4.1",
+      "bdd": [],
+      "e2e": [
+        "packages/e2e/test/perf/perf.test.ts",
+        "packages/e2e/test/perf/budgets.test.ts"
+      ],
+      "api": [],
+      "unit": [
+        "server/internal/jsonv/jsonv_cow_test.go",
+        "server/internal/server/mcp_changes_test.go",
+        "server/internal/server/snapshot_cache_test.go"
+      ],
+      "status": "covered"
+    },
+    {
+      "id": "R-170",
+      "rf": "RF-09",
+      "area": "Security & Auth",
+      "rule": "Desktop keychain storage migrates from keyring 3.6 to keyring-core 1.1 with explicit native OS credential stores (apple/windows/dbus-secret-service + crypto-rust), dropping vulnerable zbus 4.4 / secret-service 4.0 crates (RUSTSEC-2026-0724) while preserving existing OS keychain storage format",
+      "source": "CHANGELOG.md — 2.4.1 (PR #768) / SECURITY.md",
+      "since": "2.4.1",
+      "bdd": [],
+      "e2e": [],
+      "api": [],
+      "unit": [
+        "apps/desktop/src-tauri/src/keychain.rs"
       ],
       "status": "covered"
     }

@@ -25,6 +25,7 @@ import { Pins } from "./regions/pins";
 import { Present } from "./regions/present";
 import { ReturnBar } from "./regions/return-bar";
 import { RightPanel } from "./regions/right-panel";
+import { ScriptPaneRegion } from "./regions/script-pane";
 import { Stage } from "./regions/stage";
 import { OpenLink } from "./use-node-link";
 import { WorkspaceFonts } from "./use-workspace-fonts";
@@ -175,6 +176,9 @@ export function Editor({ link, onLinkOpened, back, onBack, onDismissBack }: Edit
           </RegionProfiler>
           <RegionProfiler id="code-components">
             <CodeComponents />
+          </RegionProfiler>
+          <RegionProfiler id="script-pane">
+            <ScriptPaneRegion />
           </RegionProfiler>
           <RegionProfiler id="fonts">
             <Fonts />

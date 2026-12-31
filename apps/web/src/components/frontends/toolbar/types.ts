@@ -31,6 +31,7 @@ export type ToolbarProps = {
   onHistory?: () => void;
   onLiveData?: () => void;
   onCodeComponents?: () => void;
+  onScripts?: () => void;
   onImport?: () => void;
   onExport?: () => void;
   dock?: ToolbarDock;

@@ -55,3 +55,4 @@ export * from "./mirror.js";
 export * from "./shapeBuilder.js";
 export * from "./sketch.js";
 export * from "./liveData.js";
+export * from "./scriptEngine.js";

@@ -36,6 +36,7 @@ import { overviewEn } from "./frontends/overview";
 import { importDialogEn } from "./frontends/importDialog";
 import { liveDataEn } from "./frontends/liveData";
 import { codeComponentsEn } from "./frontends/codeComponents";
+import { scriptPaneEn } from "./frontends/scriptPane";
 import { exportDialogEn } from "./frontends/exportDialog";
 import { canvasErrorEn } from "./frontends/canvasError";
 import { canvasEn } from "./frontends/canvas";
@@ -75,6 +76,7 @@ export const en = {
     fontImport: fontImportEn,
     liveData: liveDataEn,
     codeComponents: codeComponentsEn,
+    scriptPane: scriptPaneEn,
     fontPicker: fontPickerEn,
     propertiesPanel: propertiesPanelEn,
     agents: agentsEn,

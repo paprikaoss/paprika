@@ -23,7 +23,7 @@ Para onde o Paprika vai, em três horizontes. Esta página é a versão curta: c
 
 Capacidades exploratórias restantes de fluxo, desenvolvimento e ecossistema das tabelas do [backlog](backlog.md), puxadas conforme priorização:
 
-- **Fluxo de desenvolvimento e workspace:** painel de scripts/plugins. *(Abas para arquivos abertos, diff visual entre versões para CI, dados ao vivo no design e componentes de código ✅ na `main`.)*
+- **Fluxo de desenvolvimento e workspace:** ✅ concluído na `main` *(abas para arquivos abertos, diff visual entre versões para CI, dados ao vivo no design, componentes de código e painel de scripts/plugins).*
 - **Ecossistema, captura e apoio generativo:** pacotes de ícones / kits de UI iniciais, extensão de navegador para capturar elementos web como nós, recursos generativos de SVG/imagem/remix e checagens de CJK sem quebra / diacríticos combinados / emojis com vários codepoints além do padrão do navegador.
 
 ## Depois

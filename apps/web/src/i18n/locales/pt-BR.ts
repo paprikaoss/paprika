@@ -36,6 +36,7 @@ import { overviewPtBR } from "./frontends/overview";
 import { importDialogPtBR } from "./frontends/importDialog";
 import { liveDataPtBR } from "./frontends/liveData";
 import { codeComponentsPtBR } from "./frontends/codeComponents";
+import { scriptPanePtBR } from "./frontends/scriptPane";
 import { exportDialogPtBR } from "./frontends/exportDialog";
 import { canvasErrorPtBR } from "./frontends/canvasError";
 import { canvasPtBR } from "./frontends/canvas";
@@ -75,6 +76,7 @@ export const ptBR: Translation = {
     fontImport: fontImportPtBR,
     liveData: liveDataPtBR,
     codeComponents: codeComponentsPtBR,
+    scriptPane: scriptPanePtBR,
     fontPicker: fontPickerPtBR,
     propertiesPanel: propertiesPanelPtBR,
     agents: agentsPtBR,

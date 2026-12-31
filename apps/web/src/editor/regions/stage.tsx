@@ -134,6 +134,7 @@ const StageToolbar = memo(function StageToolbar() {
   const onHistory = useCallback(() => editor.toggleDialog("history"), [editor]);
   const onLiveData = useCallback(() => editor.openDialog("liveData"), [editor]);
   const onCodeComponents = useCallback(() => editor.openDialog("codeComponents"), [editor]);
+  const onScripts = useCallback(() => editor.toggleDialog("scripts"), [editor]);
   const onImport = useCallback(() => editor.openDialog("import"), [editor]);
   const onExport = useCallback(() => editor.openDialog("export"), [editor]);
   return (
@@ -148,6 +149,7 @@ const StageToolbar = memo(function StageToolbar() {
       onHistory={onHistory}
       onLiveData={onLiveData}
       onCodeComponents={onCodeComponents}
+      onScripts={onScripts}
       onImport={onImport}
       onExport={onExport}
       onDockChange={editor.setToolbarDock}

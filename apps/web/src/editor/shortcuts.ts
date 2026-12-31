@@ -66,6 +66,7 @@ export const shortcutTable = [
   ["Mod+H", "toggle history"],
   ["Mod+Shift+D", "open live data"],
   ["Mod+Shift+C", "open code components"],
+  ["Mod+Shift+J", "toggle scripts & plugins"],
   ["Mod+O", "open import"],
   ["Mod+E", "open export"],
   ["Mod+K, Mod+F", "search pages and layers"],
@@ -182,6 +183,7 @@ export function useEditorShortcuts() {
       { hotkey: "Mod+H", callback: act(() => actions.toggleDialog("history"), "app") },
       { hotkey: "Mod+Shift+D", callback: act(() => actions.openDialog("liveData"), "app") },
       { hotkey: "Mod+Shift+C", callback: act(() => actions.openDialog("codeComponents"), "app") },
+      { hotkey: "Mod+Shift+J", callback: act(() => actions.toggleDialog("scripts"), "app") },
       { hotkey: "Mod+O", callback: act(() => actions.openDialog("import"), "app") },
       { hotkey: "Mod+E", callback: act(() => actions.openDialog("export"), "app") },
       { hotkey: "Mod+K", callback: act(() => actions.focusLeftSearch(), "app") },
@@ -235,6 +237,7 @@ export function useEditorShortcuts() {
           if (dialogs.history) actions.closeDialog("history");
           else if (dialogs.pins) actions.closeDialog("pins");
           else if (dialogs.chat) actions.closeDialog("chat");
+          else if (dialogs.scripts) actions.closeDialog("scripts");
           else if (dialogs.timeline) actions.closeTimeline();
           else if (dialogs.verify) actions.closeDialog("verify");
           else if (editor.state.buildCodeFrameId !== null) actions.setBuildCodeFrame(null);

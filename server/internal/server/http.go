@@ -1354,6 +1354,8 @@ func buildEngine(store *Store, team TeamRoutes, e *httpEnv) (http.Handler, func(
 		}
 		send(c.Writer, 200, jsonv.NewObject("node", node, "warnings", jsonv.FromGo(warnings)), "")
 	})
+	engine.Any("/api/plugins/list", handlePluginsList)
+	engine.Any("/api/plugins/read", handlePluginsRead)
 	engine.Any("/api/code-components/scan", handleCodeComponentsScan)
 	engine.Any("/api/code-components/preview", handleCodeComponentsPreview)
 	engine.Any("/api/live-data/fetch", handleLiveDataFetch)
